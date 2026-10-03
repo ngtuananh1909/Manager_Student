@@ -62,7 +62,8 @@
       "badges": [],
       "isLocked": false,
       "mustChangePassword": false,
-      "createdAt": "2026-10-03T11:54:51.246Z"
+      "createdAt": "2026-10-03T11:54:51.246Z",
+      "points": 40
     }
   ],
   "problems": [
@@ -110,12 +111,246 @@
       "pdfUrl": "",
       "pdfFileName": "",
       "testCount": 10
+    },
+    {
+      "id": "prob-59264fc8-9bf0-43e6-918e-a1b6af8c3346",
+      "code": "TEST",
+      "title": "TEST",
+      "difficulty": "Khó",
+      "points": 100,
+      "timeLimit": 1000,
+      "memoryLimit": 256,
+      "category": "C++11",
+      "description": "### Đề bài\n\n### Dữ liệu vào (Input)\n\n### Dữ liệu ra (Output)\n",
+      "statement": "",
+      "statementHtml": "",
+      "samples": [],
+      "sampleCode": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    return 0;\n}",
+      "pdfUrl": "",
+      "pdfFileName": "",
+      "testCount": 0
+    },
+    {
+      "id": "prob-ab2fd9ab-927e-43c5-9da7-d6a30ef8edd8",
+      "code": "WOOD",
+      "title": "wood",
+      "difficulty": "Trung bình",
+      "points": 33,
+      "timeLimit": 1000,
+      "memoryLimit": 240,
+      "category": "C++11",
+      "description": "",
+      "statement": "",
+      "statementHtml": "",
+      "samples": [],
+      "sampleCode": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    return 0;\n}\n",
+      "pdfUrl": "",
+      "pdfFileName": "",
+      "testCount": 20
+    },
+    {
+      "id": "prob-7cec6add-733e-4093-8c00-b09a0c420798",
+      "code": "SCHEDULE",
+      "title": "schedule",
+      "difficulty": "Trung bình",
+      "points": 33,
+      "timeLimit": 1000,
+      "memoryLimit": 240,
+      "category": "C++11",
+      "description": "",
+      "statement": "",
+      "statementHtml": "",
+      "samples": [],
+      "sampleCode": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    return 0;\n}\n",
+      "pdfUrl": "",
+      "pdfFileName": "",
+      "testCount": 20
+    },
+    {
+      "id": "prob-042b1d6b-dcb7-42f7-9664-07af00ffa65e",
+      "code": "PASSWORD",
+      "title": "password",
+      "difficulty": "Trung bình",
+      "points": 34,
+      "timeLimit": 1000,
+      "memoryLimit": 48,
+      "category": "C++11",
+      "description": "",
+      "statement": "",
+      "statementHtml": "",
+      "samples": [],
+      "sampleCode": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    return 0;\n}\n",
+      "pdfUrl": "",
+      "pdfFileName": "",
+      "testCount": 20
     }
   ],
-  "submissions": [],
+  "submissions": [
+    {
+      "id": "sub-5f933cda-9bea-4e58-963f-458e04690ebe",
+      "userId": "usr-c321a27a-fe2f-4598-b524-fb2c06d2332d",
+      "userName": "Nguyen Tuan Anh",
+      "problemId": "prob-ab2fd9ab-927e-43c5-9da7-d6a30ef8edd8",
+      "problemCode": "WOOD",
+      "code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    cout<<\"hello\";\n    return 0;\n}\n",
+      "status": "INFRASTRUCTURE_ERROR",
+      "score": 0,
+      "passedTests": 0,
+      "totalTests": 20,
+      "executionTime": 0,
+      "memoryUsed": 0,
+      "submittedAt": "2026-10-03T12:56:48.330Z",
+      "details": [
+        {
+          "testIndex": 1,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 2,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 3,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 4,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 5,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 6,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 7,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 8,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 9,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 10,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 11,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 12,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 13,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 14,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 15,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 16,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 17,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 18,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 19,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        },
+        {
+          "testIndex": 20,
+          "status": "INFRASTRUCTURE_ERROR",
+          "time": 0,
+          "memory": 0,
+          "message": "Docker image \"gcc:13-bookworm\" chưa được pull. Chạy: docker pull gcc:13-bookworm"
+        }
+      ],
+      "contestId": "cnt-17898794-0937-42aa-a0e4-c40309182627",
+      "isVirtual": false,
+      "participationType": "REAL",
+      "virtualSessionId": null
+    }
+  ],
   "contests": [
     {
-      "id": "cnt-609c04ec-f586-40bc-9507-20f505e13aa2",
+      "id": "cnt-cd60ca63-cdc9-45a0-9d9d-421310f1dbad",
       "title": "Kỳ thi khóa Reopen",
       "description": "",
       "mode": "offline",
@@ -133,8 +368,8 @@
       "pdfFileName": "",
       "statementHtml": "",
       "_pdfDiskPath": "",
-      "startTime": "2026-10-03T11:04:32.275Z",
-      "endTime": "2026-10-03T12:04:31.275Z",
+      "startTime": "2026-10-03T12:03:03.425Z",
+      "endTime": "2026-10-03T13:03:02.425Z",
       "durationMinutes": 30,
       "status": "ended",
       "gradingMode": "direct",
@@ -151,10 +386,10 @@
         "maxTabViolations": 3,
         "preventCopyPaste": false
       },
-      "createdAt": "2026-10-03T12:04:32.275Z"
+      "createdAt": "2026-10-03T13:03:03.425Z"
     },
     {
-      "id": "cnt-3db1626f-3103-446d-b343-34799a8dd629",
+      "id": "cnt-454da869-b6bd-4426-a444-97db9cdf3a04",
       "title": "Kỳ thi thử Virtual",
       "description": "",
       "mode": "offline",
@@ -172,8 +407,8 @@
       "pdfFileName": "",
       "statementHtml": "",
       "_pdfDiskPath": "",
-      "startTime": "2026-10-03T11:04:32.270Z",
-      "endTime": "2026-10-03T12:04:31.270Z",
+      "startTime": "2026-10-03T12:03:03.416Z",
+      "endTime": "2026-10-03T13:03:02.417Z",
       "durationMinutes": 45,
       "status": "ended",
       "gradingMode": "direct",
@@ -190,10 +425,10 @@
         "maxTabViolations": 3,
         "preventCopyPaste": false
       },
-      "createdAt": "2026-10-03T12:04:32.271Z"
+      "createdAt": "2026-10-03T13:03:03.418Z"
     },
     {
-      "id": "cnt-6663a467-b3b1-4a4f-9e1e-a86b99f51594",
+      "id": "cnt-56a5c6e8-71de-475f-bb8d-5817602d35cc",
       "title": "Kỳ thi khóa Reopen",
       "description": "",
       "mode": "offline",
@@ -211,8 +446,8 @@
       "pdfFileName": "",
       "statementHtml": "",
       "_pdfDiskPath": "",
-      "startTime": "2026-10-03T10:59:27.499Z",
-      "endTime": "2026-10-03T11:59:26.499Z",
+      "startTime": "2026-10-03T12:02:10.732Z",
+      "endTime": "2026-10-03T13:02:09.732Z",
       "durationMinutes": 30,
       "status": "ended",
       "gradingMode": "direct",
@@ -229,10 +464,10 @@
         "maxTabViolations": 3,
         "preventCopyPaste": false
       },
-      "createdAt": "2026-10-03T11:59:27.499Z"
+      "createdAt": "2026-10-03T13:02:10.732Z"
     },
     {
-      "id": "cnt-339a12af-f265-4be8-9879-9606f85c513e",
+      "id": "cnt-e5dfa267-6755-448e-bdee-ad9e65501325",
       "title": "Kỳ thi thử Virtual",
       "description": "",
       "mode": "offline",
@@ -250,8 +485,8 @@
       "pdfFileName": "",
       "statementHtml": "",
       "_pdfDiskPath": "",
-      "startTime": "2026-10-03T10:59:27.492Z",
-      "endTime": "2026-10-03T11:59:26.493Z",
+      "startTime": "2026-10-03T12:02:10.712Z",
+      "endTime": "2026-10-03T13:02:09.716Z",
       "durationMinutes": 45,
       "status": "ended",
       "gradingMode": "direct",
@@ -268,84 +503,138 @@
         "maxTabViolations": 3,
         "preventCopyPaste": false
       },
-      "createdAt": "2026-10-03T11:59:27.493Z"
+      "createdAt": "2026-10-03T13:02:10.718Z"
+    },
+    {
+      "id": "cnt-17898794-0937-42aa-a0e4-c40309182627",
+      "title": "test",
+      "description": "test",
+      "mode": "offline",
+      "scopeType": "ALL",
+      "targetGrades": [],
+      "targetClasses": [],
+      "targetStudents": [],
+      "totalScore": 100,
+      "memoryLimit": 256,
+      "category": "regular",
+      "classIds": [],
+      "candidateIds": [],
+      "problemIds": [
+        "prob-ab2fd9ab-927e-43c5-9da7-d6a30ef8edd8",
+        "prob-7cec6add-733e-4093-8c00-b09a0c420798",
+        "prob-042b1d6b-dcb7-42f7-9664-07af00ffa65e"
+      ],
+      "pdfUrl": "",
+      "pdfFileName": "",
+      "statementHtml": "",
+      "_pdfDiskPath": "",
+      "startTime": "2026-10-03T12:52:00.000Z",
+      "endTime": "2026-10-03T13:52:00.000Z",
+      "durationMinutes": 45,
+      "status": "ended",
+      "gradingMode": "direct",
+      "freezeScoreboardMinutes": 15,
+      "pinCode": "",
+      "hideTestDetailsForStudents": true,
+      "requireFreopen": false,
+      "allowReopen": true,
+      "ioMode": "stdin",
+      "scoringMode": "LIVE_BEST",
+      "ipWhitelist": "",
+      "antiCheat": {
+        "preventTabSwitch": true,
+        "maxTabViolations": 3,
+        "preventCopyPaste": true
+      },
+      "createdAt": "2026-10-03T12:53:42.956Z"
     }
   ],
   "virtual_sessions": [
     {
-      "id": "vs-5831ab63-1d12-4741-b3c9-e2cbf92faece",
+      "id": "vs-510f003c-b3a2-4725-8049-47a6abb7e071",
       "userId": "test-student-vs",
       "userName": "hocsinh_vs",
-      "contestId": "cnt-339a12af-f265-4be8-9879-9606f85c513e",
+      "contestId": "cnt-e5dfa267-6755-448e-bdee-ad9e65501325",
       "contestTitle": "Kỳ thi thử Virtual",
-      "startTime": "2026-10-03T11:59:27.498Z",
-      "endTime": "2026-10-03T12:44:27.498Z",
+      "startTime": "2026-10-03T13:02:10.731Z",
+      "endTime": "2026-10-03T13:47:10.731Z",
       "durationMinutes": 45,
       "status": "completed",
       "allowReopen": true,
       "score": 0,
       "problemsSolved": 0,
       "totalSubmissions": 0,
-      "lastActiveAt": "2026-10-03T11:59:27.499Z",
-      "createdAt": "2026-10-03T11:59:27.499Z",
+      "lastActiveAt": "2026-10-03T13:02:10.732Z",
+      "createdAt": "2026-10-03T13:02:10.731Z",
       "endReason": "manual",
-      "endedAt": "2026-10-03T11:59:27.499Z"
+      "endedAt": "2026-10-03T13:02:10.732Z"
     },
     {
-      "id": "vs-d4c017d1-8142-4f13-818f-d7b94c2701a6",
+      "id": "vs-11c8204d-a50d-4abf-9c05-66f537975abd",
       "userId": "test-student-noreopen",
       "userName": "hocsinh_noreopen",
-      "contestId": "cnt-6663a467-b3b1-4a4f-9e1e-a86b99f51594",
+      "contestId": "cnt-56a5c6e8-71de-475f-bb8d-5817602d35cc",
       "contestTitle": "Kỳ thi khóa Reopen",
-      "startTime": "2026-10-03T11:59:27.503Z",
-      "endTime": "2026-10-03T12:29:27.503Z",
+      "startTime": "2026-10-03T13:02:10.735Z",
+      "endTime": "2026-10-03T13:32:10.735Z",
       "durationMinutes": 30,
       "status": "left",
       "allowReopen": false,
       "score": 0,
       "problemsSolved": 0,
       "totalSubmissions": 0,
-      "lastActiveAt": "2026-10-03T11:59:27.504Z",
-      "createdAt": "2026-10-03T11:59:27.503Z"
+      "lastActiveAt": "2026-10-03T13:02:10.735Z",
+      "createdAt": "2026-10-03T13:02:10.735Z"
     },
     {
-      "id": "vs-03c04204-eb53-493f-b870-595886dee92b",
+      "id": "vs-0867df05-962d-493c-acc5-a834a737b3ff",
       "userId": "test-student-vs",
       "userName": "hocsinh_vs",
-      "contestId": "cnt-3db1626f-3103-446d-b343-34799a8dd629",
+      "contestId": "cnt-454da869-b6bd-4426-a444-97db9cdf3a04",
       "contestTitle": "Kỳ thi thử Virtual",
-      "startTime": "2026-10-03T12:04:32.275Z",
-      "endTime": "2026-10-03T12:49:32.275Z",
+      "startTime": "2026-10-03T13:03:03.422Z",
+      "endTime": "2026-10-03T13:48:03.422Z",
       "durationMinutes": 45,
       "status": "completed",
       "allowReopen": true,
       "score": 0,
       "problemsSolved": 0,
       "totalSubmissions": 0,
-      "lastActiveAt": "2026-10-03T12:04:32.275Z",
-      "createdAt": "2026-10-03T12:04:32.275Z",
+      "lastActiveAt": "2026-10-03T13:03:03.425Z",
+      "createdAt": "2026-10-03T13:03:03.422Z",
       "endReason": "manual",
-      "endedAt": "2026-10-03T12:04:32.275Z"
+      "endedAt": "2026-10-03T13:03:03.425Z"
     },
     {
-      "id": "vs-a503b330-44f1-4a86-bc84-fa48b86c8374",
+      "id": "vs-49ac452e-886d-4716-8e54-7cb5d256e6e0",
       "userId": "test-student-noreopen",
       "userName": "hocsinh_noreopen",
-      "contestId": "cnt-609c04ec-f586-40bc-9507-20f505e13aa2",
+      "contestId": "cnt-cd60ca63-cdc9-45a0-9d9d-421310f1dbad",
       "contestTitle": "Kỳ thi khóa Reopen",
-      "startTime": "2026-10-03T12:04:32.277Z",
-      "endTime": "2026-10-03T12:34:32.277Z",
+      "startTime": "2026-10-03T13:03:03.427Z",
+      "endTime": "2026-10-03T13:33:03.427Z",
       "durationMinutes": 30,
       "status": "left",
       "allowReopen": false,
       "score": 0,
       "problemsSolved": 0,
       "totalSubmissions": 0,
-      "lastActiveAt": "2026-10-03T12:04:32.277Z",
-      "createdAt": "2026-10-03T12:04:32.277Z"
+      "lastActiveAt": "2026-10-03T13:03:03.427Z",
+      "createdAt": "2026-10-03T13:03:03.427Z"
     }
   ],
-  "contest_attendance": {},
+  "contest_attendance": {
+    "cnt-17898794-0937-42aa-a0e4-c40309182627": {
+      "usr-c321a27a-fe2f-4598-b524-fb2c06d2332d": {
+        "status": "present",
+        "extraMinutes": 0,
+        "reason": "",
+        "reopened": false,
+        "ip": "192.168.88.150",
+        "lastActive": "2026-10-03T12:56:13.168Z"
+      }
+    }
+  },
   "achievements": [
     {
       "id": "ACH_BEG_01",
@@ -1740,6 +2029,19 @@
       "isActive": true
     }
   ],
-  "student_achievements": [],
+  "student_achievements": [
+    {
+      "id": "sa_1791032208332_yoli",
+      "studentId": "usr-c321a27a-fe2f-4598-b524-fb2c06d2332d",
+      "achievementId": "ACH_BEG_01",
+      "awardedAt": "2026-10-03T12:56:48.332Z"
+    },
+    {
+      "id": "sa_1791032208332_m0ow",
+      "studentId": "usr-c321a27a-fe2f-4598-b524-fb2c06d2332d",
+      "achievementId": "ACH_BEG_10",
+      "awardedAt": "2026-10-03T12:56:48.332Z"
+    }
+  ],
   "reward_redemptions": []
 }
