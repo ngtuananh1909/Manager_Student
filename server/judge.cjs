@@ -293,7 +293,7 @@ class JudgeEngine {
     }
 
     const runArgs = [
-      'run', '--rm',
+      'run', '--rm', '-i',
       '--network=none',
       '--read-only',
       `--tmpfs=/tmp:size=32m`,

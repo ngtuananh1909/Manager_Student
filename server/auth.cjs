@@ -208,10 +208,20 @@ function createAuthService(repository, options = {}) {
     return !!resolved?.session.joinedContests.has(contestId);
   }
 
-  function authenticate(req, res, next) {
+  function extractToken(req) {
     const authorization = String(req.headers.authorization || '');
     const match = authorization.match(/^Bearer\s+([^\s]+)$/i);
-    const accessToken = match ? match[1] : '';
+    if (match) return match[1];
+    const custom = req.headers['x-access-token'] || req.headers['x-auth-token'];
+    if (custom) return String(custom).trim();
+    if (req.query?.token || req.query?.accessToken) {
+      return String(req.query.token || req.query.accessToken).trim();
+    }
+    return authorization.trim();
+  }
+
+  function authenticate(req, res, next) {
+    const accessToken = extractToken(req);
     const resolved = getSession(accessToken);
     if (!resolved) {
       return res.status(401).json({ code: 'AUTH_REQUIRED', error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });

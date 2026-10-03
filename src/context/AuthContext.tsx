@@ -37,7 +37,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const checkSystemStatus = async () => {
     try {
-      const res = await apiFetch(`${serverUrl}/api/system/status`, { signal: AbortSignal.timeout(3000) });
+      const res = await apiFetch(`${serverUrl}/api/system/status`, { signal: AbortSignal.timeout(8000) });
       if (res.ok) {
         const data = await res.json();
         setIsFirstRun(!!data.isFirstRun);
@@ -60,7 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       try {
-        const res = await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(3000) });
+        const res = await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(8000) });
         if (res.ok) {
           const body = await res.json().catch(() => ({}));
           if (!cancelled) {
@@ -84,7 +84,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
             } catch {}
           }
-          setUser(null);
+          if (res.status === 401) {
+            setUser(null);
+          }
         }
       } catch {
         if (!cancelled) {
@@ -98,7 +100,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
             }
           } catch {}
-          setUser(null);
+          if (!getAccessToken()) {
+            setUser(null);
+          }
         }
       } finally {
         if (!cancelled) setIsLoading(false);

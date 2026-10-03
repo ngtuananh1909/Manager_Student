@@ -71,12 +71,13 @@ export const ContestManager: React.FC = () => {
     problemIds: [],
     durationMinutes: 45,
     startTime: new Date().toISOString().slice(0, 16),
-    endTime: new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16),
+    endTime: new Date(Date.now() + 45 * 60 * 1000).toISOString().slice(0, 16),
     status: 'running',
     gradingMode: 'direct',
     freezeScoreboardMinutes: 15,
     pinCode: '',
     requireFreopen: false,
+    allowReopen: true,
     ipWhitelist: '',
     antiCheat: {
       preventTabSwitch: true,
@@ -725,6 +726,9 @@ export const ContestManager: React.FC = () => {
             points: 20,
             timeLimit: 1, // in seconds
             memoryLimit: 256, // in MB
+            ioMode: formContest.requireFreopen ? 'freopen' : 'stdin',
+            inputFile: `${newProb.code.toLowerCase()}.inp`,
+            outputFile: `${newProb.code.toLowerCase()}.out`,
             testCases: [],
             status: 'valid'
           };
@@ -937,14 +941,9 @@ export const ContestManager: React.FC = () => {
       }
       const isFreopen = p.ioMode === 'freopen' || formContest.requireFreopen;
       if (isFreopen) {
-        if (!p.inputFile || !p.inputFile.trim()) {
-          alert(`❌ Bài "${p.code}": Vui lòng nhập tên tệp đầu vào (Input file) khi chọn freopen`);
-          return;
-        }
-        if (!p.outputFile || !p.outputFile.trim()) {
-          alert(`❌ Bài "${p.code}": Vui lòng nhập tên tệp đầu ra (Output file) khi chọn freopen`);
-          return;
-        }
+        // Tự động gán mặc định nếu người dùng chưa gõ đè (khớp với giá trị hiển thị trên UI)
+        p.inputFile = (p.inputFile && p.inputFile.trim()) || `${p.code.toLowerCase()}.inp`;
+        p.outputFile = (p.outputFile && p.outputFile.trim()) || `${p.code.toLowerCase()}.out`;
       }
     }
 
@@ -3067,7 +3066,12 @@ export const ContestManager: React.FC = () => {
                     max={360}
                     className="input-field"
                     value={formContest.durationMinutes || 45}
-                    onChange={e => setFormContest({ ...formContest, durationMinutes: Number(e.target.value) })}
+                    onChange={e => {
+                      const newDur = Math.max(1, Number(e.target.value) || 45);
+                      const startMs = formContest.startTime ? new Date(formContest.startTime).getTime() : Date.now();
+                      const autoEnd = !isNaN(startMs) ? new Date(startMs + newDur * 60 * 1000).toISOString().slice(0, 16) : formContest.endTime;
+                      setFormContest({ ...formContest, durationMinutes: newDur, endTime: autoEnd });
+                    }}
                     required
                   />
                 </div>
@@ -3080,7 +3084,13 @@ export const ContestManager: React.FC = () => {
                     type="datetime-local"
                     className="input-field"
                     value={formContest.startTime || ''}
-                    onChange={e => setFormContest({ ...formContest, startTime: e.target.value })}
+                    onChange={e => {
+                      const newStart = e.target.value;
+                      const dur = Number(formContest.durationMinutes) || 45;
+                      const startMs = new Date(newStart).getTime();
+                      const autoEnd = !isNaN(startMs) ? new Date(startMs + dur * 60 * 1000).toISOString().slice(0, 16) : formContest.endTime;
+                      setFormContest({ ...formContest, startTime: newStart, endTime: autoEnd });
+                    }}
                     required
                   />
                 </div>

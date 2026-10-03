@@ -147,9 +147,11 @@ export const ContestsView: React.FC = () => {
     };
   }, [activeContest]);
 
-  // Rule 9 & 10: Auto-restore active virtual session on page load / F5 refresh without resetting timer
+  // Rule 9 & 10: Auto-restore active exam session (Virtual or Official) on page load / F5 refresh without resetting timer
   useEffect(() => {
     if (!user || activeContest) return;
+
+    // 1. First check Virtual Session on server
     apiFetch(`${serverUrl}/api/virtual-sessions/active`)
       .then(res => res.json())
       .then(activeSession => {
@@ -162,42 +164,113 @@ export const ContestsView: React.FC = () => {
               setActiveContest(activeSession.contest);
               setActiveContestProblems(activeSession.contest.problems || []);
             }
+            return;
           }
+        }
+
+        // 2. Check persistent Official Exam session in localStorage
+        const activeExamKey = `schooljudge_active_exam_${user.id}`;
+        const saved = localStorage.getItem(activeExamKey);
+        if (saved) {
+          try {
+            const data = JSON.parse(saved);
+            if (data.contestId) {
+              const cleanBase = (serverUrl || '').replace(/\/+$/, '');
+              apiFetch(`${cleanBase}/api/contests/${data.contestId}`)
+                .then(r => r.ok ? r.json() : null)
+                .then(c => {
+                  if (!c || c.status === 'ended') {
+                    localStorage.removeItem(activeExamKey);
+                    return;
+                  }
+                  // Verify time has not expired
+                  const studentKey = `schooljudge_contest_start_${c.id}_${user.id}`;
+                  const startMs = Number(localStorage.getItem(studentKey)) || Date.now();
+                  const durationMinutes = Number(c.durationMinutes) || 45;
+                  const durationEnd = startMs + durationMinutes * 60 * 1000;
+                  const hardEnd = new Date(c.endTime).getTime();
+                  const targetEnd = Math.min(durationEnd, !isNaN(hardEnd) ? hardEnd : durationEnd);
+
+                  if (Date.now() < targetEnd) {
+                    setActiveContest(c);
+                    setActiveContestProblems(c.problems || []);
+                    if (data.activeProblemId) {
+                      const prob = (c.problems || []).find((p: any) => p.id === data.activeProblemId);
+                      if (prob) setActiveProblem(prob);
+                    }
+                  } else {
+                    localStorage.removeItem(activeExamKey);
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch (e) {}
         }
       })
       .catch(() => {});
   }, [user, serverUrl]);
 
-  // Countdown timer calculation
+  // Keep active exam record in localStorage so leaving / switching views / refresh never kicks the student out
+  useEffect(() => {
+    if (!user) return;
+    const activeExamKey = `schooljudge_active_exam_${user.id}`;
+    if (activeContest) {
+      localStorage.setItem(activeExamKey, JSON.stringify({
+        contestId: activeContest.id,
+        virtualSessionId: activeVirtualSession?.id || null,
+        activeProblemId: activeProblem?.id || null,
+        updatedAt: Date.now()
+      }));
+    }
+  }, [activeContest, activeProblem, activeVirtualSession, user]);
+
+  // Accurate Countdown timer calculation based on durationMinutes and start timestamp
   useEffect(() => {
     if (!activeContest) {
       setRemainingSeconds(null);
       return;
     }
 
-    const targetEndTime = activeVirtualSession 
-      ? new Date(activeVirtualSession.endTime).getTime()
-      : new Date(activeContest.endTime).getTime();
+    let targetEndTime: number;
+    if (activeVirtualSession) {
+      targetEndTime = new Date(activeVirtualSession.endTime).getTime();
+    } else {
+      const studentKey = `schooljudge_contest_start_${activeContest.id}_${user?.id}`;
+      let startMs = Number(localStorage.getItem(studentKey));
+      if (!startMs || isNaN(startMs)) {
+        startMs = Date.now();
+        localStorage.setItem(studentKey, String(startMs));
+      }
+      const durationMinutes = Number(activeContest.durationMinutes) || 45;
+      const durationEnd = startMs + durationMinutes * 60 * 1000;
+      const hardEnd = new Date(activeContest.endTime).getTime();
+      targetEndTime = Math.min(durationEnd, !isNaN(hardEnd) ? hardEnd : durationEnd);
+    }
 
     const updateTimer = () => {
       const now = getServerNow ? getServerNow() : Date.now();
       const diffSec = Math.max(0, Math.floor((targetEndTime - now) / 1000));
       setRemainingSeconds(diffSec);
 
-      if (diffSec === 0 && activeVirtualSession) {
-        // Auto-finish virtual session when timer reaches zero (TIMEOUT)
-        apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/finish`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endReason: 'timeout' })
-        }).catch(() => {});
+      if (diffSec === 0) {
+        if (activeVirtualSession) {
+          apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/finish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endReason: 'timeout' })
+          }).catch(() => {});
+        }
+        if (user) {
+          localStorage.removeItem(`schooljudge_active_exam_${user.id}`);
+          localStorage.setItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`, 'true');
+        }
       }
     };
 
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [activeContest, activeVirtualSession]);
+  }, [activeContest, activeVirtualSession, user]);
 
   const fetchContests = async () => {
     setLoading(true);
@@ -265,6 +338,20 @@ export const ContestsView: React.FC = () => {
       setActiveVirtualSession(null);
       setTabViolations(0);
 
+      // Record start timestamp and active exam session in localStorage
+      if (user) {
+        const studentKey = `schooljudge_contest_start_${c.id}_${user.id}`;
+        if (!localStorage.getItem(studentKey)) {
+          localStorage.setItem(studentKey, String(Date.now()));
+        }
+        localStorage.setItem(`schooljudge_active_exam_${user.id}`, JSON.stringify({
+          contestId: fullContest.id,
+          virtualSessionId: null,
+          activeProblemId: null,
+          enteredAt: Date.now()
+        }));
+      }
+
       // Fetch authenticated student's official submissions for this contest.
       if (user) {
         try {
@@ -312,6 +399,19 @@ export const ContestsView: React.FC = () => {
       setVirtualModalContest(null);
       setTabViolations(0);
       setContestSubmissions([]);
+
+      if (user) {
+        const studentKey = `schooljudge_contest_start_${c.id}_${user.id}`;
+        if (!localStorage.getItem(studentKey)) {
+          localStorage.setItem(studentKey, String(Date.now()));
+        }
+        localStorage.setItem(`schooljudge_active_exam_${user.id}`, JSON.stringify({
+          contestId: fullContest.id,
+          virtualSessionId: session.id,
+          activeProblemId: null,
+          enteredAt: Date.now()
+        }));
+      }
     } catch (e: any) {
       alert('Lỗi khởi động thi ảo: ' + e.message);
     } finally {
@@ -333,23 +433,39 @@ export const ContestsView: React.FC = () => {
       setActiveContestProblems(c.problems || []);
       setActiveProblem(null);
       setActiveVirtualSession(updatedVs);
+
+      if (user) {
+        localStorage.setItem(`schooljudge_active_exam_${user.id}`, JSON.stringify({
+          contestId: c.id,
+          virtualSessionId: updatedVs.id,
+          activeProblemId: null,
+          enteredAt: Date.now()
+        }));
+      }
     } catch (e: any) {
       alert('Lỗi vào lại kỳ thi: ' + e.message);
     }
   };
 
-  // Rule 7: Nút "KẾT THÚC THI" - Confirm Dialog -> status = COMPLETED
-  const handleFinishVirtualSession = async () => {
-    if (!activeVirtualSession) return;
-    if (!window.confirm('Bạn có chắc chắn muốn nộp bài và KẾT THÚC KỲ THI?\n\nSau khi xác nhận, kỳ thi sẽ hoàn tất và bạn KHÔNG THỂ nộp bài tiếp.')) return;
+  // Nút "NỘP BÀI & THOÁT KỲ THI" - Confirm Dialog -> Chốt nộp bài
+  const handleFinishExam = async () => {
+    if (!activeContest) return;
+    if (!window.confirm('Bạn có chắc chắn muốn nộp bài và KẾT THÚC KỲ THI?\n\nSau khi xác nhận, toàn bộ bài làm của bạn sẽ được chốt nộp và bạn KHÔNG THỂ tiếp tục làm bài thi này.')) return;
 
     try {
-      await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endReason: 'manual' })
-      });
-      alert('Kỳ thi đã kết thúc! Kết quả của bạn đã được ghi nhận vào Bảng Xếp Hạng Thi Ảo.');
+      if (activeVirtualSession) {
+        await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endReason: 'manual' })
+        });
+      }
+      if (user) {
+        localStorage.removeItem(`schooljudge_active_exam_${user.id}`);
+        localStorage.removeItem(`schooljudge_contest_start_${activeContest.id}_${user.id}`);
+        localStorage.setItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`, 'true');
+      }
+      alert('Kỳ thi đã kết thúc! Toàn bộ bài làm của bạn đã được ghi nhận thành công.');
       setActiveVirtualSession(null);
       setActiveContest(null);
       setActiveProblem(null);
@@ -359,6 +475,8 @@ export const ContestsView: React.FC = () => {
       alert('Lỗi khi kết thúc kỳ thi: ' + (e?.message || 'Lỗi mạng LAN'));
     }
   };
+
+  const handleFinishVirtualSession = handleFinishExam;
 
   // View Virtual Leaderboard for an ended contest
   const handleOpenVirtualLeaderboard = async (c: Contest) => {
@@ -405,6 +523,7 @@ export const ContestsView: React.FC = () => {
           contestDocFileName={activeContest.pdfFileName}
           isVirtualSession={!!activeVirtualSession}
           onFinishVirtualSession={handleFinishVirtualSession}
+          onFinishExam={handleFinishExam}
           antiCheatWarning={antiCheatWarning}
           scoringMode={activeContest.scoringMode || 'LIVE_BEST'}
         />
@@ -450,7 +569,7 @@ export const ContestsView: React.FC = () => {
                 if (activeVirtualSession) {
                   const allowReopen = activeVirtualSession.allowReopen !== false;
                   const confirmMsg = allowReopen
-                    ? 'Rời khỏi màn hình thi sẽ tạm dừng phiên thi ảo của bạn (thời gian làm bài vẫn tiếp tục đếm ngược theo máy chủ). Bạn có muốn rời khỏi?'
+                    ? 'Bạn đang tạm rời màn hình làm bài ra danh sách.\n\n⚠️ Chú ý: Thời gian làm bài vẫn tiếp tục đếm ngược!\nBạn có thể nhấn "Tiếp Tục Thi" bất kỳ lúc nào để quay lại.\n\nBạn có muốn tạm rời?'
                     : 'Kỳ thi này KHÔNG CHO PHÉP VÀO LẠI sau khi thoát. Nếu bạn rời khỏi bây giờ, bạn sẽ bị khóa và không thể làm bài tiếp!\n\nBạn có chắc chắn muốn rời khỏi?';
                   if (!window.confirm(confirmMsg)) return;
 
@@ -462,12 +581,16 @@ export const ContestsView: React.FC = () => {
                   setActiveProblem(null);
                   fetchContests();
                 } else {
+                  const confirmMsg = 'Bạn đang tạm rời màn hình làm bài ra danh sách kỳ thi.\n\n⚠️ Chú ý: Kỳ thi CHƯA kết thúc và thời gian làm bài vẫn tiếp tục đếm ngược!\nBạn có thể nhấn "Tiếp Tục Làm Bài" bất kỳ lúc nào để quay lại phòng thi.\n\nBạn có muốn tạm rời?';
+                  if (!window.confirm(confirmMsg)) return;
                   setActiveContest(null);
+                  setActiveProblem(null);
                 }
               }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              title="Tạm rời màn hình thi (đồng hồ vẫn đếm tiếp)"
             >
-              <ArrowLeft size={14} /> Danh Sách
+              <ArrowLeft size={14} /> Danh Sách (Tạm rời)
             </button>
             <div className="arena-title-group">
               <h2 className="arena-contest-title">{activeContest.title}</h2>
@@ -517,17 +640,16 @@ export const ContestsView: React.FC = () => {
               </button>
             )}
 
-            {/* Virtual Finish Button */}
-            {activeVirtualSession && (
-              <button 
-                type="button"
-                className="btn btn-danger btn-sm"
-                onClick={handleFinishVirtualSession}
-                style={{ fontWeight: 700, padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              >
-                <LogOut size={13} /> KẾT THÚC THI
-              </button>
-            )}
+            {/* Dedicated Finish / Submit Button */}
+            <button 
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={handleFinishExam}
+              style={{ fontWeight: 700, padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              title="Nộp toàn bộ bài làm và kết thúc kỳ thi"
+            >
+              <LogOut size={13} /> NỘP BÀI & THOÁT
+            </button>
           </div>
         </div>
 
@@ -865,17 +987,76 @@ export const ContestsView: React.FC = () => {
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
-                        {isRunning ? (
-                          <button 
-                            type="button"
-                            className="btn btn-primary btn-sm" 
-                            style={{ padding: '4px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                            onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
-                            disabled={enteringContestId === c.id}
-                          >
-                            <Play size={13} /> {enteringContestId === c.id ? 'Đang vào...' : 'Vào Thi'}
-                          </button>
-                        ) : isUpcoming ? (
+                        {isRunning ? (() => {
+                          const isCompleted = user ? !!localStorage.getItem(`schooljudge_contest_completed_${c.id}_${user.id}`) : false;
+                          const hasActiveSession = user ? (
+                            !!localStorage.getItem(`schooljudge_contest_start_${c.id}_${user.id}`) ||
+                            (() => {
+                              try {
+                                const raw = localStorage.getItem(`schooljudge_active_exam_${user.id}`);
+                                return raw ? JSON.parse(raw).contestId === c.id : false;
+                              } catch (e) { return false; }
+                            })()
+                          ) : false;
+
+                          if (isCompleted) {
+                            return (
+                              <span 
+                                className="badge" 
+                                style={{ 
+                                  background: 'rgba(16, 185, 129, 0.15)', 
+                                  color: '#34d399', 
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  padding: '4px 10px',
+                                  fontSize: '0.76rem',
+                                  fontWeight: 600,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}
+                                title="Bạn đã nộp bài và kết thúc kỳ thi này"
+                              >
+                                <CheckCircle2 size={13} /> Đã Nộp Bài
+                              </span>
+                            );
+                          }
+
+                          if (hasActiveSession) {
+                            return (
+                              <button 
+                                type="button"
+                                className="btn btn-primary btn-sm" 
+                                style={{ 
+                                  padding: '4px 12px', 
+                                  fontSize: '0.78rem', 
+                                  display: 'inline-flex', 
+                                  alignItems: 'center', 
+                                  gap: '5px',
+                                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                  border: 'none',
+                                  fontWeight: 700
+                                }}
+                                onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
+                                disabled={enteringContestId === c.id}
+                                title="Quay lại phòng thi tiếp tục làm bài"
+                              >
+                                <Play size={13} /> {enteringContestId === c.id ? 'Đang vào...' : 'Tiếp Tục Làm Bài'}
+                              </button>
+                            );
+                          }
+
+                          return (
+                            <button 
+                              type="button"
+                              className="btn btn-primary btn-sm" 
+                              style={{ padding: '4px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                              onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
+                              disabled={enteringContestId === c.id}
+                            >
+                              <Play size={13} /> {enteringContestId === c.id ? 'Đang vào...' : 'Vào Thi'}
+                            </button>
+                          );
+                        })() : isUpcoming ? (
                           <span style={{ fontSize: '0.75rem', color: 'var(--accent-amber)', fontStyle: 'italic' }}>Chờ mở đề</span>
                         ) : (
                           <>

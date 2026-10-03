@@ -28,3 +28,4 @@ Thumbs.db
 # Large local test archives & reports
 T11_Test_Olympic_chuyen_lan_1/
 *.csv
+current_tunnel_url.txt

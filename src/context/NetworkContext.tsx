@@ -52,7 +52,9 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [internetUrl, setInternetUrlState] = useState<string>(() => {
-    return cleanUrl(localStorage.getItem('schooljudge_internet_url') || 'https://truong-abc.duckdns.org');
+    const saved = localStorage.getItem('schooljudge_internet_url');
+    if (saved && !saved.includes('truong-abc') && !saved.includes('duckdns')) return cleanUrl(saved);
+    return 'https://chaucaojudge.xyz';
   });
 
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -169,10 +171,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return prev;
         });
 
-        // If this machine is a client/student and doesn't have teacher IP yet, auto-point to discovered server!
+        // If this machine is a client/student in LAN mode and doesn't have teacher IP yet, auto-point to discovered server!
         const currentRole = localStorage.getItem('schooljudge_device_role');
+        const currentNetMode = localStorage.getItem('schooljudge_net_mode');
         const storedUrl = localStorage.getItem('schooljudge_lan_url');
-        if (currentRole !== 'host' && (!storedUrl || storedUrl.includes('localhost') || storedUrl.includes('127.0.0.1'))) {
+        if (currentNetMode !== 'internet' && currentRole !== 'host' && (!storedUrl || storedUrl.includes('localhost') || storedUrl.includes('127.0.0.1'))) {
           const autoUrl = `http://${server.ip}:${server.port}`;
           setLanUrlState(autoUrl);
           localStorage.setItem('schooljudge_lan_url', autoUrl);

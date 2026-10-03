@@ -20,6 +20,7 @@ const judge = require('./judge.cjs');
 const queue = require('./queue.cjs');
 const lan = require('./lanDiscovery.cjs');
 const antiCheat = require('./antiCheat.cjs');
+const duckdns = require('./duckdns.cjs');
 const mammoth = require('mammoth');
 
 // Read version from package.json dynamically
@@ -95,7 +96,13 @@ function submissionRateLimiter(req, res, next) {
 const onlineUsers = new Map(); // socketId -> { socketId, userId, username, fullName, role, ip, lastSeen }
 
 io.use((socket, next) => {
-  const token = String(socket.handshake.auth?.token || '');
+  const token = String(
+    socket.handshake.auth?.token ||
+    socket.handshake.headers?.['x-access-token'] ||
+    socket.handshake.headers?.authorization ||
+    socket.handshake.query?.token ||
+    ''
+  ).replace(/^Bearer\s+/i, '').trim();
   const user = auth.resolveAccessToken(token);
   if (!user) return next(new Error('AUTH_REQUIRED'));
   socket.data.user = user;
@@ -177,8 +184,15 @@ function handlePolicyFailure(res, error) {
 }
 
 function getBearerToken(req) {
-  const match = String(req.headers.authorization || '').match(/^Bearer\s+([^\s]+)$/i);
-  return match ? match[1] : '';
+  const authorization = String(req.headers.authorization || '');
+  const match = authorization.match(/^Bearer\s+([^\s]+)$/i);
+  if (match) return match[1];
+  const custom = req.headers['x-access-token'] || req.headers['x-auth-token'];
+  if (custom) return String(custom).trim();
+  if (req.query?.token || req.query?.accessToken) {
+    return String(req.query.token || req.query.accessToken).trim();
+  }
+  return '';
 }
 
 function generateTemporaryPassword() {
@@ -1980,41 +1994,59 @@ function getUpdatesDir() {
   return dir;
 }
 
-function findLatestSignedUpdate() {
+function findLatestSignedUpdate(platform = 'win32') {
   const updatesDir = getUpdatesDir();
-  const manifestPath = path.join(updatesDir, 'update-manifest.json');
+  const isLinux = platform === 'linux';
+  const manifestFileName = isLinux ? 'update-manifest-linux.json' : 'update-manifest.json';
+  const manifestPath = path.join(updatesDir, manifestFileName);
   try {
-    // 1. Kiểm tra file update-manifest.json nếu có
-    if (fs.existsSync(manifestPath)) {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      const rawFileName = manifest.fileName || (manifest.url ? path.basename(manifest.url) : '');
-      const installerPath = rawFileName ? path.join(updatesDir, rawFileName) : '';
-      if (installerPath && fs.existsSync(installerPath)) {
+    // 1. Kiểm tra file update-manifest[-linux].json nếu có
+    const candidateManifests = isLinux
+      ? [manifestPath, path.join(updatesDir, 'update-manifest.json')]
+      : [manifestPath];
+
+    for (const mPath of candidateManifests) {
+      if (fs.existsSync(mPath)) {
         try {
-          const stat = fs.statSync(installerPath);
-          if (stat.isFile()) {
-            manifest.fileName = rawFileName;
-            manifest.size = stat.size;
-            return { manifest, installerPath, manifestPath };
+          const manifest = JSON.parse(fs.readFileSync(mPath, 'utf8'));
+          const rawFileName = manifest.fileName || (manifest.url ? path.basename(manifest.url) : '');
+          const isDebOrAppImage = /\.(deb|AppImage|tar\.gz)$/i.test(rawFileName);
+          if (isLinux && !isDebOrAppImage) continue;
+          if (!isLinux && !/\.exe$/i.test(rawFileName)) continue;
+
+          const installerPath = rawFileName ? path.join(updatesDir, rawFileName) : '';
+          if (installerPath && fs.existsSync(installerPath)) {
+            const stat = fs.statSync(installerPath);
+            if (stat.isFile()) {
+              manifest.fileName = rawFileName;
+              manifest.size = stat.size;
+              return { manifest, installerPath, manifestPath: mPath };
+            }
           }
         } catch {}
       }
     }
 
-    // 2. Dự phòng: Tự động quét tìm file installer .exe trong thư mục updates nếu manifest chưa tạo hoặc file chỉ định không hợp lệ
+    // 2. Dự phòng: Tự động quét tìm file installer (.deb / .AppImage cho Linux, .exe cho Windows)
     if (fs.existsSync(updatesDir)) {
       const files = fs.readdirSync(updatesDir);
-      const exeFiles = files.filter(f => {
-        if (!f.toLowerCase().endsWith('.exe') || f.endsWith('.tmp') || f.endsWith('.part')) return false;
+      const targetFiles = files.filter(f => {
+        if (f.endsWith('.tmp') || f.endsWith('.part')) return false;
+        const lower = f.toLowerCase();
+        if (isLinux) {
+          if (!lower.endsWith('.deb') && !lower.endsWith('.appimage') && !lower.endsWith('.tar.gz')) return false;
+        } else {
+          if (!lower.endsWith('.exe')) return false;
+        }
         try {
           return fs.statSync(path.join(updatesDir, f)).isFile();
         } catch {
           return false;
         }
       });
-      if (exeFiles.length > 0) {
-        // Ưu tiên file có version cao nhất hoặc file mới nhất
-        exeFiles.sort((a, b) => {
+
+      if (targetFiles.length > 0) {
+        targetFiles.sort((a, b) => {
           const vA = (a.match(/(\d+\.\d+\.\d+)/) || [])[1] || '0.0.0';
           const vB = (b.match(/(\d+\.\d+\.\d+)/) || [])[1] || '0.0.0';
           try {
@@ -2024,18 +2056,18 @@ function findLatestSignedUpdate() {
           }
         });
 
-        const bestExe = exeFiles[0];
-        const installerPath = path.join(updatesDir, bestExe);
+        const bestFile = targetFiles[0];
+        const installerPath = path.join(updatesDir, bestFile);
         const stat = fs.statSync(installerPath);
-        const versionMatch = bestExe.match(/(\d+\.\d+\.\d+)/);
+        const versionMatch = bestFile.match(/(\d+\.\d+\.\d+)/);
         const version = versionMatch ? versionMatch[1] : APP_VERSION;
 
         const manifest = {
           schemaVersion: 1,
           appId: 'com.chaucaojudge.lan',
           version,
-          fileName: bestExe,
-          url: `updates/${bestExe}`,
+          fileName: bestFile,
+          url: `updates/${bestFile}`,
           size: stat.size,
           sha256: crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex'),
           publishedAt: new Date().toISOString()
@@ -2057,7 +2089,8 @@ function findLatestSignedUpdate() {
 app.get('/api/update/check', (req, res) => {
   const clientVersion = req.query.version || '0.0.0';
   const force = req.query.force === 'true';
-  const latest = findLatestSignedUpdate();
+  const platform = req.query.platform || (req.headers['user-agent']?.includes('Linux') ? 'linux' : 'win32');
+  const latest = findLatestSignedUpdate(platform);
 
   if (!latest) {
     return res.json({
@@ -2092,7 +2125,8 @@ app.get('/api/update/check', (req, res) => {
 
 // Get update info
 app.get('/api/update/info', requireHost, (req, res) => {
-  const latest = findLatestSignedUpdate();
+  const platform = req.query.platform || 'win32';
+  const latest = findLatestSignedUpdate(platform);
   const updatesDir = getUpdatesDir();
 
   // Try to read release notes if exists
@@ -2120,7 +2154,8 @@ app.get('/api/update/info', requireHost, (req, res) => {
 
 // Download the installer file
 app.get('/api/update/download', (req, res) => {
-  const latest = findLatestSignedUpdate();
+  const platform = req.query.platform || (req.headers['user-agent']?.includes('Linux') ? 'linux' : 'win32');
+  const latest = findLatestSignedUpdate(platform);
 
   if (!latest) {
     return res.status(404).json({ error: 'Không tìm thấy file cập nhật trên máy chủ.' });
@@ -2357,6 +2392,7 @@ function startServer(port = 4000) {
         name: settings.serverName,
         port
       });
+      duckdns.startAutoUpdate(settings.duckdns || {});
     });
   } catch (err) {
     console.error('[SchoolJudge Server listen error]', err);
@@ -2366,6 +2402,7 @@ function startServer(port = 4000) {
 function stopServer(callback) {
   try {
     lan.stopHostBeacon();
+    duckdns.stopAutoUpdate();
   } catch (e) {}
 
   if (server && server.listening) {

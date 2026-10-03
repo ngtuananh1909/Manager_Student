@@ -48,6 +48,7 @@ interface Props {
   contestDocFileName?: string;
   isVirtualSession?: boolean;
   onFinishVirtualSession?: () => void;
+  onFinishExam?: () => void;
   antiCheatWarning?: string | null;
   scoringMode?: 'LIVE_BEST' | 'OLYMPIC_LATEST' | 'PRETEST';
 }
@@ -65,6 +66,7 @@ export const ProblemDetail: React.FC<Props> = ({
   contestDocFileName,
   isVirtualSession = false,
   onFinishVirtualSession,
+  onFinishExam,
   antiCheatWarning = null,
   scoringMode = 'LIVE_BEST'
 }) => {
@@ -554,7 +556,17 @@ export const ProblemDetail: React.FC<Props> = ({
             </div>
           )}
 
-          {isVirtualSession && onFinishVirtualSession && (
+          {onFinishExam ? (
+            <button 
+              type="button"
+              className="btn btn-danger btn-sm"
+              style={{ fontSize: '0.74rem', padding: '3px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700, background: '#e11d48', color: '#fff', border: 'none' }}
+              onClick={onFinishExam}
+              title="Nộp toàn bộ bài làm và kết thúc kỳ thi"
+            >
+              <LogOut size={12} /> NỘP BÀI & THOÁT
+            </button>
+          ) : isVirtualSession && onFinishVirtualSession ? (
             <button 
               type="button"
               className="btn btn-danger btn-sm"
@@ -564,7 +576,7 @@ export const ProblemDetail: React.FC<Props> = ({
             >
               <LogOut size={12} /> KẾT THÚC THI
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 

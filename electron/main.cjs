@@ -1,4 +1,10 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+
+// Bỏ qua hạn chế AppArmor sandbox trên Ubuntu 22.04 / 24.04
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+}
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -147,7 +153,8 @@ function validateUpdateUrl(serverUrl) {
 async function checkForUpdate(serverUrl) {
   const currentVersion = getAppVersion();
   const trustedServerUrl = validateUpdateUrl(serverUrl);
-  const url = `${trustedServerUrl}/api/update/check?version=${currentVersion}`;
+  const platform = process.platform;
+  const url = `${trustedServerUrl}/api/update/check?version=${encodeURIComponent(currentVersion)}&platform=${encodeURIComponent(platform)}`;
 
   return new Promise((resolve, reject) => {
     const client = trustedServerUrl.startsWith('https:') ? https : http;
@@ -182,9 +189,10 @@ async function checkForUpdate(serverUrl) {
 // Download update file with progress
 function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
   const trustedServerUrl = validateUpdateUrl(serverUrl);
+  const platform = process.platform;
 
   return new Promise((resolve, reject) => {
-    const url = `${trustedServerUrl}/api/update/download`;
+    const url = `${trustedServerUrl}/api/update/download?platform=${encodeURIComponent(platform)}`;
     const partialPath = `${destPath}.part`;
     try { if (fs.existsSync(partialPath)) fs.unlinkSync(partialPath); } catch {}
     const file = fs.createWriteStream(partialPath);
@@ -249,17 +257,102 @@ function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
   });
 }
 
-// Install update (run the NSIS installer, relaunch app, and quit)
+// Install update (run the NSIS installer on Windows, or deb/AppImage on Linux, relaunch app, and quit)
 function installUpdate(installerPath) {
-  if (process.platform !== 'win32') throw new Error('Cài đặt tự động chỉ hỗ trợ Windows.');
-  // Khởi chạy file installer NSIS độc lập để nâng cấp ứng dụng
-  const child = spawn(installerPath, [], {
-    detached: true,
-    stdio: 'ignore',
-    shell: false
-  });
-  child.unref();
-  setTimeout(() => app.quit(), 500);
+  if (process.platform === 'win32') {
+    // Khởi chạy file installer NSIS độc lập để nâng cấp ứng dụng
+    const child = spawn(installerPath, [], {
+      detached: true,
+      stdio: 'ignore',
+      shell: false
+    });
+    child.unref();
+    setTimeout(() => app.quit(), 500);
+    return;
+  }
+
+  if (process.platform === 'linux') {
+    const pid = process.pid;
+    const scriptPath = path.join(app.getPath('temp'), 'chaucaojudge-updater.sh');
+
+    // 1. Nếu là file gói cài đặt Debian/Ubuntu .deb
+    if (installerPath.endsWith('.deb')) {
+      const scriptContent = `#!/bin/bash
+# Đợi ứng dụng cũ tắt hoàn toàn để tránh lỗi Text file busy (ETXTBSY)
+while kill -0 ${pid} 2>/dev/null; do
+  sleep 0.3
+done
+sleep 0.5
+
+INSTALLED=0
+# 1. Ưu tiên pkexec để cập nhật hệ thống
+if command -v pkexec >/dev/null 2>&1; then
+  pkexec dpkg -i "${installerPath}" && INSTALLED=1
+fi
+
+# 2. Nếu pkexec thất bại hoặc không có, thử sudo (nếu có quyền nopasswd)
+if [ $INSTALLED -eq 0 ] && command -v sudo >/dev/null 2>&1; then
+  sudo dpkg -i "${installerPath}" 2>/dev/null && INSTALLED=1
+fi
+
+# 3. Nếu không có root, giải nén trực tiếp vào thư mục cài đặt (/opt/ChauCaoJudge)
+if [ $INSTALLED -eq 0 ] && command -v dpkg-deb >/dev/null 2>&1; then
+  dpkg-deb -x "${installerPath}" / 2>/dev/null && INSTALLED=1
+fi
+
+# Đảm bảo quyền thực thi sau khi cập nhật
+chmod 755 /opt/ChauCaoJudge/chaucaojudge 2>/dev/null || true
+chmod 755 /usr/bin/chaucaojudge 2>/dev/null || true
+
+# Tự động khởi động lại ứng dụng
+sleep 0.5
+if [ -x /usr/bin/chaucaojudge ]; then
+  nohup /usr/bin/chaucaojudge --no-sandbox >/dev/null 2>&1 &
+elif [ -x /opt/ChauCaoJudge/chaucaojudge ]; then
+  nohup /opt/ChauCaoJudge/chaucaojudge --no-sandbox >/dev/null 2>&1 &
+fi
+exit 0
+`;
+      try {
+        fs.writeFileSync(scriptPath, scriptContent.replace(/\r\n/g, '\n'), { mode: 0o755 });
+      } catch (e) {
+        fs.writeFileSync(scriptPath, scriptContent.replace(/\r\n/g, '\n'), 'utf8');
+      }
+
+      const child = spawn('/bin/bash', [scriptPath], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      child.unref();
+      setTimeout(() => app.quit(), 500);
+      return;
+    }
+
+    // 2. Nếu là file AppImage hoặc tệp thực thi độc lập
+    try { fs.chmodSync(installerPath, 0o755); } catch {}
+    const scriptContent = `#!/bin/bash
+while kill -0 ${pid} 2>/dev/null; do
+  sleep 0.3
+done
+sleep 0.5
+nohup "${installerPath}" --no-sandbox >/dev/null 2>&1 &
+exit 0
+`;
+    try {
+      fs.writeFileSync(scriptPath, scriptContent.replace(/\r\n/g, '\n'), { mode: 0o755 });
+    } catch (e) {
+      fs.writeFileSync(scriptPath, scriptContent.replace(/\r\n/g, '\n'), 'utf8');
+    }
+    const child = spawn('/bin/bash', [scriptPath], {
+      detached: true,
+      stdio: 'ignore'
+    });
+    child.unref();
+    setTimeout(() => app.quit(), 500);
+    return;
+  }
+
+  throw new Error(`Cài đặt tự động chưa hỗ trợ hệ điều hành ${process.platform}.`);
 }
 
 
@@ -392,7 +485,8 @@ ipcMain.handle('update:download', async (event, serverUrl) => {
   try {
     const trustedServerUrl = validateUpdateUrl(serverUrl);
     const tempDir = getUpdateTempDir();
-    const fileName = checkedUpdate?.manifest?.fileName || 'ChauCaoJudge_Setup.exe';
+    const defaultName = process.platform === 'linux' ? 'ChauCaoJudge.deb' : 'ChauCaoJudge_Setup.exe';
+    const fileName = checkedUpdate?.manifest?.fileName || defaultName;
     const destPath = path.join(tempDir, fileName);
 
     // Clean up previous download if exists
@@ -455,11 +549,12 @@ ipcMain.handle('update:publish-file', async (event) => {
   if (rejection) return rejection;
   if (getSavedRole() !== 'host') return { success: false, error: 'Chỉ máy Host được phát hành cập nhật.' };
   try {
-    // Chỉ cần chọn 1 file .exe — manifest tự động sinh từ metadata
+    // Cho phép chọn file .exe (Windows), .deb (Ubuntu), .AppImage hoặc .tar.gz
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Chọn file installer ChauCaoJudge_Setup_x.x.x.exe để phát hành',
+      title: 'Chọn file cài đặt ChauCaoJudge (exe, deb, AppImage, tar.gz) để phát hành',
       filters: [
-        { name: 'ChauCaoJudge Installer', extensions: ['exe'] }
+        { name: 'ChauCaoJudge Package / Installer', extensions: ['exe', 'deb', 'AppImage', 'tar.gz', 'gz'] },
+        { name: 'Mọi tệp', extensions: ['*'] }
       ],
       properties: ['openFile']
     });
@@ -471,10 +566,10 @@ ipcMain.handle('update:publish-file', async (event) => {
     const installerSource = result.filePaths[0];
     const fileName = path.basename(installerSource);
 
-    // Tự trích version từ tên file (ví dụ: ChauCaoJudge_Setup_1.2.6.exe → 1.2.6)
+    // Tự trích version từ tên file (ví dụ: ChauCaoJudge_Setup_1.3.5.exe hoặc ChauCaoJudge_1.3.5_amd64.deb → 1.3.5)
     const versionMatch = fileName.match(/(\d+\.\d+\.\d+)/);
     if (!versionMatch) {
-      return { success: false, error: 'Không tìm thấy phiên bản trong tên file. Tên file phải có dạng: ChauCaoJudge_Setup_x.x.x.exe' };
+      return { success: false, error: 'Không tìm thấy phiên bản trong tên file. Tên file phải có dạng: ChauCaoJudge_Setup_x.x.x.exe hoặc ChauCaoJudge_x.x.x_amd64.deb' };
     }
     const version = versionMatch[1];
 
@@ -507,7 +602,9 @@ ipcMain.handle('update:publish-file', async (event) => {
 
     const targetPath = path.join(targetDir, fileName);
     const installerTempPath = `${targetPath}.tmp`;
-    const manifestPath = path.join(targetDir, 'update-manifest.json');
+    const isLinuxPackage = fileName.endsWith('.deb') || fileName.endsWith('.AppImage') || fileName.endsWith('.tar.gz');
+    const manifestName = isLinuxPackage ? 'update-manifest-linux.json' : 'update-manifest.json';
+    const manifestPath = path.join(targetDir, manifestName);
     const manifestTempPath = `${manifestPath}.tmp`;
 
     fs.copyFileSync(installerSource, installerTempPath);
