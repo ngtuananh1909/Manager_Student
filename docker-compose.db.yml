@@ -19,6 +19,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # Container Web UI CSDL (pgweb) siêu nhẹ (~30MB RAM)
+  db-viewer:
+    image: sosedoff/pgweb:latest
+    container_name: schooljudge_pgweb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:8081"
+    environment:
+      - PGWEB_DATABASE_URL=postgres://${PG_USER:-sj_admin}:${PG_PASSWORD}@postgres:5432/${PG_DATABASE:-schooljudge}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   sj_postgres_data:
     driver: local
