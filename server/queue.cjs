@@ -1,4 +1,4 @@
-const db = require('./db.cjs');
+const db = require('./database/index.cjs');
 const judge = require('./judge.cjs');
 const { sanitizeSubmissionForStudent } = require('./serializers.cjs');
 
