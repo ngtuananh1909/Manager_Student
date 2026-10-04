@@ -150,7 +150,7 @@ io.on('connection', (socket) => {
 
   // If teacher is currently viewing live monitor, tell connected student to activate background screen capture
   if (user.role === 'user') {
-    socket.emit('monitor:capture_state', { active: true });
+    socket.emit('monitor:capture_state', { active: activeMonitorViewers > 0 });
   }
 
   let isMonitorViewer = false;

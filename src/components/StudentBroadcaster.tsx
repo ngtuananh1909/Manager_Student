@@ -35,6 +35,9 @@ export const StudentBroadcaster: React.FC = () => {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioCtx) {
           const ctx = new AudioCtx();
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'sine';
@@ -69,7 +72,7 @@ export const StudentBroadcaster: React.FC = () => {
     canvas.width = 480;
     canvas.height = 270;
 
-    let isCapturingActive = true;
+    let isCapturingActive = false;
 
     const handleCaptureState = (data: any) => {
       if (data && data.active !== undefined) {
