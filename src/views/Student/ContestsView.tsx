@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { createViolationDeduper, ViolationSignal } from '../../lib/violationDeduper';
 import { Contest, Problem, Submission, VirtualSession, LeaderboardEntry } from '../../types';
@@ -38,6 +39,8 @@ import {
 export const ContestsView: React.FC = () => {
   const { serverUrl, socket, getServerNow } = useNetwork();
   const { user } = useAuth();
+  const { contestId, problemId } = useParams<{ contestId?: string; problemId?: string }>();
+  const navigate = useNavigate();
   const [contests, setContests] = useState<Contest[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -116,6 +119,102 @@ export const ContestsView: React.FC = () => {
       };
     }
   }, [serverUrl, socket, user?.classId, activeContest]);
+
+  // Auto-restore contest and problem state when URL changes or after page refresh (F5)
+  useEffect(() => {
+    if (!contestId) {
+      if (activeContest) {
+        setActiveContest(null);
+        setActiveProblem(null);
+        setActiveContestProblems([]);
+      }
+      return;
+    }
+
+    // If activeContest is already loaded for this contestId, just sync activeProblem
+    if (activeContest && activeContest.id === contestId) {
+      if (problemId) {
+        if (!activeProblem || activeProblem.id !== problemId) {
+          const matched = (activeContest.problems || []).find(p => p.id === problemId);
+          if (matched) setActiveProblem(matched);
+        }
+      } else if (activeProblem) {
+        setActiveProblem(null);
+      }
+      return;
+    }
+
+    // Need to load contest from server
+    let cancelled = false;
+    const restoreContest = async () => {
+      try {
+        const cleanBase = (serverUrl || '').replace(/\/+$/, '');
+        let savedPin = '';
+        try { savedPin = sessionStorage.getItem(`contest_pin_${contestId}`) || ''; } catch {}
+
+        const res = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pinCode: savedPin })
+        });
+
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            const promptPin = window.prompt('Nhập mã PIN để vào lại phòng thi:');
+            if (promptPin !== null) {
+              const retryRes = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pinCode: promptPin })
+              });
+              if (retryRes.ok) {
+                try { sessionStorage.setItem(`contest_pin_${contestId}`, promptPin); } catch {}
+                const fullContest: Contest = await retryRes.json();
+                if (!cancelled) {
+                  setActiveContest(fullContest);
+                  setActiveContestProblems(fullContest.problems || []);
+                  if (problemId) {
+                    const matched = (fullContest.problems || []).find(p => p.id === problemId);
+                    if (matched) setActiveProblem(matched);
+                  }
+                  if (user) {
+                    try {
+                      const subRes = await apiFetch(`${cleanBase}/api/submissions?contestId=${contestId}&isVirtual=false`);
+                      if (subRes.ok && !cancelled) setContestSubmissions(await subRes.json());
+                    } catch {}
+                  }
+                }
+                return;
+              }
+            }
+          }
+          if (!cancelled) navigate('/contests');
+          return;
+        }
+
+        const fullContest: Contest = await res.json();
+        if (!cancelled) {
+          setActiveContest(fullContest);
+          setActiveContestProblems(fullContest.problems || []);
+          if (problemId) {
+            const matched = (fullContest.problems || []).find(p => p.id === problemId);
+            if (matched) setActiveProblem(matched);
+          }
+          if (user) {
+            try {
+              const subRes = await apiFetch(`${cleanBase}/api/submissions?contestId=${contestId}&isVirtual=false`);
+              if (subRes.ok && !cancelled) setContestSubmissions(await subRes.json());
+            } catch {}
+          }
+        }
+      } catch (e) {
+        if (!cancelled) navigate('/contests');
+      }
+    };
+
+    restoreContest();
+    return () => { cancelled = true; };
+  }, [contestId, problemId, serverUrl]);
 
   // Anti-cheat detection: listen to tab switch & window blur
   useEffect(() => {
@@ -259,11 +358,15 @@ export const ContestsView: React.FC = () => {
       }
 
       const fullContest: Contest = await res.json();
+      if (pinCode) {
+        try { sessionStorage.setItem(`contest_pin_${c.id}`, pinCode); } catch {}
+      }
       setActiveContest(fullContest);
       setActiveContestProblems(fullContest.problems || []);
       setActiveProblem(null);
       setActiveVirtualSession(null);
       setTabViolations(0);
+      navigate(`/contests/${c.id}`);
 
       // Fetch authenticated student's official submissions for this contest.
       if (user) {
@@ -312,6 +415,7 @@ export const ContestsView: React.FC = () => {
       setVirtualModalContest(null);
       setTabViolations(0);
       setContestSubmissions([]);
+      navigate(`/contests/${fullContest.id}`);
     } catch (e: any) {
       alert('Lỗi khởi động thi ảo: ' + e.message);
     } finally {
@@ -333,6 +437,7 @@ export const ContestsView: React.FC = () => {
       setActiveContestProblems(c.problems || []);
       setActiveProblem(null);
       setActiveVirtualSession(updatedVs);
+      navigate(`/contests/${c.id}`);
     } catch (e: any) {
       alert('Lỗi vào lại kỳ thi: ' + e.message);
     }
@@ -350,10 +455,14 @@ export const ContestsView: React.FC = () => {
         body: JSON.stringify({ endReason: 'manual' })
       });
       alert('Kỳ thi đã kết thúc! Kết quả của bạn đã được ghi nhận vào Bảng Xếp Hạng Thi Ảo.');
+      if (activeContest) {
+        try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
+      }
       setActiveVirtualSession(null);
       setActiveContest(null);
       setActiveProblem(null);
       fetchContests();
+      navigate('/contests');
     } catch (e: any) {
       console.error(e);
       alert('Lỗi khi kết thúc kỳ thi: ' + (e?.message || 'Lỗi mạng LAN'));
@@ -394,11 +503,17 @@ export const ContestsView: React.FC = () => {
         {/* Problem Detail view */}
         <ProblemDetail 
           problem={activeProblem}
-          onBack={() => setActiveProblem(null)}
+          onBack={() => {
+            setActiveProblem(null);
+            navigate(`/contests/${activeContest.id}`);
+          }}
           contestId={activeContest.id}
           virtualSessionId={activeVirtualSession?.id}
           contestProblems={activeContest.problems || []}
-          onSelectProblem={(p) => setActiveProblem(p)}
+          onSelectProblem={(p) => {
+            setActiveProblem(p);
+            navigate(`/contests/${activeContest.id}/problem/${p.id}`);
+          }}
           contestTitle={activeContest.title}
           remainingSeconds={remainingSeconds}
           contestDocUrl={activeContest.pdfUrl}
@@ -457,12 +572,17 @@ export const ContestsView: React.FC = () => {
                   try {
                     await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/leave`, { method: 'POST' });
                   } catch (e) {}
+                  try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
                   setActiveContest(null);
                   setActiveVirtualSession(null);
                   setActiveProblem(null);
                   fetchContests();
+                  navigate('/contests');
                 } else {
+                  try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
                   setActiveContest(null);
+                  setActiveProblem(null);
+                  navigate('/contests');
                 }
               }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
@@ -565,7 +685,10 @@ export const ContestsView: React.FC = () => {
                   <tr 
                     key={prob.id} 
                     className="data-table-row interactive"
-                    onClick={() => setActiveProblem(prob)}
+                    onClick={() => {
+                      setActiveProblem(prob);
+                      navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                    }}
                   >
                     <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>{idx + 1}</td>
                     <td>
@@ -610,7 +733,11 @@ export const ContestsView: React.FC = () => {
                       <button 
                         type="button"
                         className="btn btn-primary btn-sm"
-                        onClick={(e) => { e.stopPropagation(); setActiveProblem(prob); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveProblem(prob);
+                          navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                        }}
                         style={{ padding: '4px 10px', fontSize: '0.78rem' }}
                       >
                         Làm Bài <ChevronRight size={13} />

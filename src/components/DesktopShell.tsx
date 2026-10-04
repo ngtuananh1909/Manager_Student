@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { StatusBar } from './StatusBar';
 import { 
@@ -22,13 +23,14 @@ import {
 } from 'lucide-react';
 
 interface Props {
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
+  activeTab?: string;
+  setActiveTab?: (tab: string) => void;
   children: React.ReactNode;
 }
 
 interface NavItem {
   id: string;
+  path: string;
   label: string;
   icon: React.ReactNode;
   shortcut?: string;
@@ -37,37 +39,59 @@ interface NavItem {
 export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, children }) => {
   const { role, user, logout } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentPath = location.pathname;
 
   // Student Navigation Tabs
   const studentNav: NavItem[] = [
-    { id: 'contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
-    { id: 'roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '2' },
-    { id: 'arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '3' },
-    { id: 'sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '4' },
-    { id: 'leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '5' },
-    { id: 'submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '6' },
-    { id: 'badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '7' },
+    { id: 'contests', path: '/contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
+    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '2' },
+    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '3' },
+    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '4' },
+    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '5' },
+    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '6' },
+    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '7' },
   ];
 
   // Teacher Navigation Tabs
   const teacherNav: NavItem[] = [
-    { id: 'contests-manage', label: 'Kỳ Thi & Ca Thi', icon: <Trophy size={18} />, shortcut: '1' },
-    { id: 'students', label: 'Quản Lý Học Sinh', icon: <Users size={18} />, shortcut: '2' },
-    { id: 'problems-manage', label: 'Ngân Hàng Đề & Test', icon: <Layers size={18} />, shortcut: '3' },
-    { id: 'roadmap-manage', label: 'Lộ Trình Học Tập', icon: <Compass size={18} />, shortcut: '4' },
-    { id: 'live-monitor', label: 'Giám Sát Phòng Thi Live', icon: <Activity size={18} />, shortcut: '5' },
-    { id: 'leaderboard', label: 'Bảng Điểm Kỳ Thi', icon: <BarChart3 size={18} />, shortcut: '6' },
-    { id: 'anti-cheat', label: 'Cảnh Báo Gian Lận', icon: <ShieldAlert size={18} />, shortcut: '7' },
-    { id: 'classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
-    { id: 'statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
-    { id: 'settings', label: 'Cấu Hình Máy Chấm (Sandbox)', icon: <Settings size={18} />, shortcut: '0' },
+    { id: 'contests-manage', path: '/teacher/contests', label: 'Kỳ Thi & Ca Thi', icon: <Trophy size={18} />, shortcut: '1' },
+    { id: 'students', path: '/teacher/students', label: 'Quản Lý Học Sinh', icon: <Users size={18} />, shortcut: '2' },
+    { id: 'problems-manage', path: '/teacher/problems', label: 'Ngân Hàng Đề & Test', icon: <Layers size={18} />, shortcut: '3' },
+    { id: 'roadmap-manage', path: '/teacher/roadmap', label: 'Lộ Trình Học Tập', icon: <Compass size={18} />, shortcut: '4' },
+    { id: 'live-monitor', path: '/teacher/live-monitor', label: 'Giám Sát Phòng Thi Live', icon: <Activity size={18} />, shortcut: '5' },
+    { id: 'leaderboard', path: '/teacher/leaderboard', label: 'Bảng Điểm Kỳ Thi', icon: <BarChart3 size={18} />, shortcut: '6' },
+    { id: 'anti-cheat', path: '/teacher/anti-cheat', label: 'Cảnh Báo Gian Lận', icon: <ShieldAlert size={18} />, shortcut: '7' },
+    { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
+    { id: 'statistics', path: '/teacher/statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
+    { id: 'settings', path: '/teacher/settings', label: 'Cấu Hình Máy Chấm (Sandbox)', icon: <Settings size={18} />, shortcut: '0' },
   ];
 
   const currentNavItems = role === 'host' ? teacherNav : studentNav;
 
-  // Determine active title
-  const activeItem = currentNavItems.find(item => item.id === activeTab);
-  const activeTitle = activeItem ? activeItem.label : (activeTab === 'problem-detail' ? 'Môi Trường Làm Bài Thi' : 'Không gian làm việc');
+  // Determine active item
+  const activeItem = currentNavItems.find(item => {
+    if (currentPath === item.path) return true;
+    if (item.path !== '/' && currentPath.startsWith(item.path)) return true;
+    if (activeTab && item.id === activeTab) return true;
+    return false;
+  });
+
+  const activeTitle = activeItem 
+    ? activeItem.label 
+    : (currentPath.includes('/problem/') || activeTab === 'problem-detail' ? 'Môi Trường Làm Bài Thi' : 'Không gian làm việc');
+
+  const handleNavClick = (item: NavItem) => {
+    if (setActiveTab) setActiveTab(item.id);
+    navigate(item.path);
+  };
+
+  const handleBrandClick = () => {
+    const defaultPath = role === 'host' ? '/teacher/contests' : '/contests';
+    if (setActiveTab) setActiveTab(role === 'host' ? 'contests-manage' : 'contests');
+    navigate(defaultPath);
+  };
 
   return (
     <div className="desktop-layout-root">
@@ -77,7 +101,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         <div 
           className="rail-brand" 
           title="ChauCaoJudge LAN — C++ Online Judge"
-          onClick={() => setActiveTab(role === 'host' ? 'contests-manage' : 'contests')}
+          onClick={handleBrandClick}
         >
           <div className="rail-brand-icon">
             <Code2 size={20} color="#fff" />
@@ -87,13 +111,13 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         {/* Primary Navigation Icons */}
         <nav className="rail-nav-group">
           {currentNavItems.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = activeItem?.id === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 className={`rail-nav-btn ${isActive ? 'active' : ''}`}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleNavClick(item)}
                 title={`${item.label} (Alt+${item.shortcut})`}
               >
                 {item.icon}

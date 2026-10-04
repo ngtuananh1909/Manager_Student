@@ -7,7 +7,7 @@ const poolConfig = {
   port: parseInt(process.env.PG_PORT || '5432', 10),
   database: process.env.PG_DATABASE || 'schooljudge',
   user: process.env.PG_USER || 'sj_admin',
-  password: process.env.PG_PASSWORD || '',
+  password: process.env.PG_PASSWORD || 'postgres',
   max: 20, // Tối đa 20 kết nối trong pool
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 3000,
