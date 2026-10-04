@@ -2632,9 +2632,9 @@ export const ContestManager: React.FC = () => {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                       <input
                                         type="number"
-                                        step={32}
+                                        step={1}
                                         min={16}
-                                        max={2048}
+                                        max={5120}
                                         className="input-field"
                                         value={prob.memoryLimit ?? 256}
                                         onChange={(e) => updateProblemConfig(prob.code, 'memoryLimit', Number(e.target.value))}
