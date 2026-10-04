@@ -73,6 +73,10 @@ class PgAdapter {
     }
   }
 
+  async reloadCache() {
+    return this.initCache();
+  }
+
   // --------------------------------------------------------------------------
   // Settings
   // --------------------------------------------------------------------------
@@ -652,6 +656,29 @@ class PgAdapter {
     return null;
   }
 
+  getVirtualSessions({ userId, contestId } = {}) {
+    if (!this.cache.virtual_sessions) this.cache.virtual_sessions = [];
+    return this.cache.virtual_sessions.filter(vs => {
+      if (userId && vs.userId !== userId) return false;
+      if (contestId && vs.contestId !== contestId) return false;
+      return true;
+    }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  getActiveVirtualSession(userId) {
+    if (!this.cache.virtual_sessions) this.cache.virtual_sessions = [];
+    const now = Date.now();
+    const session = this.cache.virtual_sessions.find(vs => 
+      vs.userId === userId && (vs.status === 'running' || vs.status === 'left')
+    );
+    if (!session) return null;
+    const end = new Date(session.endTime).getTime();
+    if (now > end) {
+      return this.finishVirtualSession(session.id, 'timeout');
+    }
+    return session;
+  }
+
   leaveVirtualSession(id) {
     const sess = this.getVirtualSession(id);
     if (sess) {
@@ -668,6 +695,147 @@ class PgAdapter {
       return sess;
     }
     return null;
+  }
+
+  getContestAttendanceRecord(contestId, userId) {
+    if (!this.cache.contest_attendance) this.cache.contest_attendance = {};
+    const record = this.cache.contest_attendance?.[contestId]?.[userId];
+    if (!record) return null;
+    return {
+      status: record.status || 'present',
+      extraMinutes: Number(record.extraMinutes) || 0,
+      reason: record.reason || '',
+      reopened: !!record.reopened,
+      ...(record.ip ? { ip: record.ip } : {}),
+      ...(record.lastActive ? { lastActive: record.lastActive } : {})
+    };
+  }
+
+  getContestAttendance(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return [];
+    if (!this.cache.contest_attendance) this.cache.contest_attendance = {};
+    if (!this.cache.contest_attendance[contestId]) this.cache.contest_attendance[contestId] = {};
+    const attMap = this.cache.contest_attendance[contestId];
+
+    const allStudents = this.getUsers().filter(u => u.role !== 'host');
+    let candidateUsers = [];
+    if (contest.candidateIds && contest.candidateIds.length > 0) {
+      candidateUsers = allStudents.filter(u => contest.candidateIds.includes(u.id));
+    } else if (contest.classIds && contest.classIds.length > 0) {
+      candidateUsers = allStudents.filter(u => contest.classIds.includes(u.classId));
+    } else {
+      candidateUsers = allStudents;
+    }
+
+    const contestSubs = (this.cache.submissions || []).filter(s => s.contestId === contestId && !s.isVirtual);
+
+    const result = candidateUsers.map(u => {
+      const record = attMap[u.id] || { status: 'absent_unexcused', extraMinutes: 0, reason: '' };
+      const mySubs = contestSubs.filter(s => s.userId === u.id);
+      
+      const probBest = {};
+      for (const s of mySubs) {
+        if (!probBest[s.problemId] || s.score > probBest[s.problemId]) {
+          probBest[s.problemId] = s.score;
+        }
+      }
+      const currentScore = Object.values(probBest).reduce((a, b) => a + b, 0);
+
+      let currentStatus = record.status;
+      if (mySubs.length > 0 && currentStatus === 'absent_unexcused') {
+        currentStatus = 'present';
+      }
+
+      return {
+        userId: u.id,
+        username: u.username,
+        fullName: u.fullName,
+        classId: u.classId,
+        isLocked: !!u.isLocked,
+        status: currentStatus,
+        extraMinutes: record.extraMinutes || 0,
+        reason: record.reason || '',
+        ip: record.ip || '',
+        lastActive: record.lastActive || (mySubs.length > 0 ? mySubs[mySubs.length - 1].submittedAt : null),
+        submissionsCount: mySubs.length,
+        currentScore
+      };
+    });
+
+    return result;
+  }
+
+  updateContestAttendance(contestId, userId, data = {}) {
+    if (!this.cache.contest_attendance) this.cache.contest_attendance = {};
+    if (!this.cache.contest_attendance[contestId]) this.cache.contest_attendance[contestId] = {};
+    
+    const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
+    if (data.status) existing.status = data.status;
+    if (data.reason !== undefined) existing.reason = data.reason;
+    if (data.extraMinutes !== undefined) existing.extraMinutes = Number(data.extraMinutes) || 0;
+    if (data.ip) existing.ip = data.ip;
+    if (data.lastActive) existing.lastActive = data.lastActive;
+    if (data.reopened !== undefined) existing.reopened = !!data.reopened;
+
+    this.cache.contest_attendance[contestId][userId] = existing;
+    return existing;
+  }
+
+  addExtraTime(contestId, userId, extraMinutes = 5) {
+    if (!this.cache.contest_attendance) this.cache.contest_attendance = {};
+    if (!this.cache.contest_attendance[contestId]) this.cache.contest_attendance[contestId] = {};
+    
+    const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
+    existing.extraMinutes = (existing.extraMinutes || 0) + Number(extraMinutes);
+    this.cache.contest_attendance[contestId][userId] = existing;
+    return existing;
+  }
+
+  reopenContestForUser(contestId, userId) {
+    if (!this.cache.contest_attendance) this.cache.contest_attendance = {};
+    if (!this.cache.contest_attendance[contestId]) this.cache.contest_attendance[contestId] = {};
+    
+    const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
+    existing.reopened = true;
+    this.cache.contest_attendance[contestId][userId] = existing;
+    return existing;
+  }
+
+  getUserExamHistory(userId) {
+    const history = [];
+    const allContests = this.getContests() || [];
+    const allSubs = this.cache.submissions || [];
+    const userSubs = allSubs.filter(s => s.userId === userId);
+
+    for (const contest of allContests) {
+      const attendance = this.getContestAttendanceRecord(contest.id, userId);
+      const isCandidate = (contest.candidateIds || []).includes(userId) || 
+                          (contest.classIds || []).includes(this.getUser(userId)?.classId) ||
+                          (!contest.candidateIds?.length && !contest.classIds?.length);
+
+      if (isCandidate || attendance || userSubs.some(s => s.contestId === contest.id)) {
+        const contestLeaderboard = this.getContestLeaderboard ? this.getContestLeaderboard(contest.id) : [];
+        const myEntry = contestLeaderboard.find(e => e.userId === userId);
+
+        history.push({
+          contestId: contest.id,
+          contestTitle: contest.title,
+          date: contest.startTime,
+          duration: contest.durationMinutes,
+          rank: myEntry ? myEntry.rank : null,
+          totalParticipants: contestLeaderboard.length,
+          score: myEntry ? myEntry.totalScore : 0,
+          totalScore: contest.totalScore || 100,
+          problemsSolved: myEntry ? myEntry.problemsSolved : 0,
+          totalProblems: contest.problemIds?.length || 0,
+          status: attendance?.status || (userSubs.length > 0 ? 'present' : 'absent_unexcused'),
+          extraMinutes: attendance?.extraMinutes || 0,
+          reason: attendance?.reason || ''
+        });
+      }
+    }
+    return history.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }
 
   // --------------------------------------------------------------------------

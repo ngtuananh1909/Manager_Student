@@ -1,5 +1,14 @@
 const fs = require('fs');
 const path = require('path');
+
+// Tự động nạp cấu hình từ .env (Node v20.12+)
+const envPath = path.resolve(__dirname, '..', '.env');
+if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile(envPath);
+  } catch (e) {}
+}
+
 const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
@@ -95,6 +104,9 @@ function submissionRateLimiter(req, res, next) {
 
 // Online User & Socket Tracking
 const onlineUsers = new Map(); // socketId -> { socketId, userId, username, fullName, role, ip, lastSeen }
+const studentLockStates = new Map(); // userId -> { isLocked: boolean, reason?: string, lockedAt: number }
+const latestScreenFrames = new Map(); // userId -> { userId, username, fullName, frame, timestamp }
+let activeMonitorViewers = 0;
 
 io.use((socket, next) => {
   const token = String(socket.handshake.auth?.token || '');
@@ -128,7 +140,171 @@ io.on('connection', (socket) => {
     activeWorkers: queue.activeWorkers
   });
 
+  // If student connects and was locked, send immediate lock state
+  if (user.role === 'user' && studentLockStates.has(user.id)) {
+    const lockInfo = studentLockStates.get(user.id);
+    if (lockInfo && lockInfo.isLocked) {
+      socket.emit('student:lock_state', lockInfo);
+    }
+  }
+
+  // If teacher is currently viewing live monitor, tell connected student to activate background screen capture
+  if (user.role === 'user') {
+    socket.emit('monitor:capture_state', { active: true });
+  }
+
+  let isMonitorViewer = false;
+
+  // Teacher joins Live Monitor room
+  socket.on('monitor:join', () => {
+    if (user.role !== 'host') return;
+    if (!isMonitorViewer) {
+      isMonitorViewer = true;
+      socket.join('room:live_monitor');
+      activeMonitorViewers++;
+    }
+    // Notify all students to start capture
+    io.to('role:user').emit('monitor:capture_state', { active: true });
+
+    // Send current lock states to this teacher
+    const locksObj = {};
+    for (const [uid, info] of studentLockStates.entries()) {
+      if (info.isLocked) locksObj[uid] = info;
+    }
+    socket.emit('monitor:all_lock_states', locksObj);
+
+    // Send cached initial frames immediately so teacher sees student screens without delay
+    const initialFrames = Array.from(latestScreenFrames.values());
+    if (initialFrames.length > 0) {
+      socket.emit('monitor:initial_frames', initialFrames);
+    }
+
+    // Immediately push current online users list to this teacher
+    socket.emit('users:online_update', Array.from(onlineUsers.values()));
+  });
+
+  // Teacher leaves Live Monitor room
+  socket.on('monitor:leave', () => {
+    if (isMonitorViewer) {
+      isMonitorViewer = false;
+      socket.leave('room:live_monitor');
+      activeMonitorViewers = Math.max(0, activeMonitorViewers - 1);
+      if (activeMonitorViewers === 0) {
+        io.to('role:user').emit('monitor:capture_state', { active: false });
+      }
+    }
+  });
+
+  // Student sends a compressed screen frame
+  socket.on('student:screen_frame', (data) => {
+    if (user.role !== 'user' || !data || !data.frame) return;
+    const frameStr = String(data.frame);
+    // Ignore invalid, empty, or dummy test frames
+    if (!frameStr.startsWith('data:image/') || frameStr.length < 200) return;
+
+    const framePayload = {
+      userId: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      frame: frameStr,
+      timestamp: Date.now()
+    };
+    latestScreenFrames.set(user.id, framePayload);
+    io.to('room:live_monitor').to('role:host').emit('monitor:frame_received', framePayload);
+  });
+
+  // Teacher locks a specific student
+  socket.on('teacher:lock_student', (data) => {
+    if (user.role !== 'host' || !data || !data.studentId) return;
+    const lockData = {
+      isLocked: true,
+      reason: data.reason || 'Giáo viên tạm khóa bài làm',
+      lockedAt: Date.now()
+    };
+    studentLockStates.set(data.studentId, lockData);
+    io.to(`user:${data.studentId}`).emit('student:lock_state', lockData);
+    io.to('room:live_monitor').to('role:host').emit('monitor:lock_updated', {
+      studentId: data.studentId,
+      ...lockData
+    });
+  });
+
+  // Teacher unlocks a specific student
+  socket.on('teacher:unlock_student', (data) => {
+    if (user.role !== 'host' || !data || !data.studentId) return;
+    studentLockStates.delete(data.studentId);
+    io.to(`user:${data.studentId}`).emit('student:lock_state', { isLocked: false });
+    io.to('room:live_monitor').to('role:host').emit('monitor:lock_updated', {
+      studentId: data.studentId,
+      isLocked: false
+    });
+  });
+
+  // Teacher locks all students
+  socket.on('teacher:broadcast_lock', (data) => {
+    if (user.role !== 'host') return;
+    const reason = (data && data.reason) || 'Giáo viên tạm khóa toàn phòng thi';
+    for (const u of onlineUsers.values()) {
+      if (u.role === 'user') {
+        const lockData = { isLocked: true, reason, lockedAt: Date.now() };
+        studentLockStates.set(u.userId, lockData);
+        io.to(`user:${u.userId}`).emit('student:lock_state', lockData);
+        io.to('room:live_monitor').to('role:host').emit('monitor:lock_updated', {
+          studentId: u.userId,
+          ...lockData
+        });
+      }
+    }
+  });
+
+  // Teacher unlocks all students
+  socket.on('teacher:broadcast_unlock', () => {
+    if (user.role !== 'host') return;
+    for (const studentId of Array.from(studentLockStates.keys())) {
+      studentLockStates.delete(studentId);
+      io.to(`user:${studentId}`).emit('student:lock_state', { isLocked: false });
+      io.to('room:live_monitor').to('role:host').emit('monitor:lock_updated', {
+        studentId,
+        isLocked: false
+      });
+    }
+  });
+
+  // Teacher sends remote alert/notification
+  socket.on('teacher:send_alert', (data) => {
+    if (user.role !== 'host' || !data || !data.message) return;
+    const payload = {
+      message: data.message,
+      level: data.level || 'warning',
+      from: user.fullName || 'Giáo viên',
+      timestamp: Date.now()
+    };
+    if (data.studentId) {
+      io.to(`user:${data.studentId}`).emit('student:received_alert', payload);
+    } else {
+      io.to('role:user').emit('student:received_alert', payload);
+    }
+  });
+
+  // Student sends ping / request unlock to teacher
+  socket.on('student:ping_teacher', (data) => {
+    if (user.role !== 'user') return;
+    io.to('room:live_monitor').to('role:host').emit('student:ping_received', {
+      studentId: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      message: (data && data.message) || 'Học sinh xin phép mở khóa bài thi.',
+      timestamp: Date.now()
+    });
+  });
+
   socket.on('disconnect', () => {
+    if (isMonitorViewer) {
+      activeMonitorViewers = Math.max(0, activeMonitorViewers - 1);
+      if (activeMonitorViewers === 0) {
+        io.to('role:user').emit('monitor:capture_state', { active: false });
+      }
+    }
     if (onlineUsers.has(socket.id)) {
       onlineUsers.delete(socket.id);
       io.to('role:host').emit('users:online_update', Array.from(onlineUsers.values()));
@@ -155,6 +331,19 @@ app.get('/api/system/status', (req, res) => {
     globalMemoryLimit: db.getSettings().globalMemoryLimit || 256,
     version: APP_VERSION
   });
+});
+
+// STUDENT EXAM LOCK STATUS
+app.get('/api/student/exam-lock-status', (req, res) => {
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/, '');
+  const user = auth.resolveAccessToken(token);
+  if (!user) return res.status(401).json({ code: 'AUTH_REQUIRED', error: 'Vui lòng đăng nhập.' });
+
+  const lockInfo = studentLockStates.get(user.id);
+  if (lockInfo && lockInfo.isLocked) {
+    return res.json({ isLocked: true, reason: lockInfo.reason, lockedAt: lockInfo.lockedAt });
+  }
+  return res.json({ isLocked: false });
 });
 
 function isLoopbackRequest(req) {
@@ -290,7 +479,12 @@ function emitContestEvent(eventName, contest) {
 }
 
 // PROBLEMS
-app.get('/api/problems', (req, res) => {
+app.get('/api/problems', async (req, res) => {
+  if (req.user && req.user.role === 'host' && (req.query.refresh === 'true' || req.query.refresh === '1')) {
+    if (typeof db.reloadCache === 'function') {
+      try { await db.reloadCache(); } catch (e) {}
+    }
+  }
   const problems = db.getProblems();
   const serializer = req.user.role === 'host' ? sanitizeProblemForHost : sanitizeProblemForStudent;
   res.json(problems.map(serializer));
@@ -1107,6 +1301,14 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     return res.status(403).json({ code: 'STUDENT_REQUIRED', error: 'Chỉ tài khoản học sinh được nộp bài.' });
   }
 
+  const lockInfo = studentLockStates.get(req.user.id);
+  if (lockInfo && lockInfo.isLocked) {
+    return res.status(403).json({
+      code: 'EXAM_LOCKED',
+      error: `Bài thi của bạn đang bị giáo viên tạm khóa: ${lockInfo.reason || 'Vui lòng chờ giáo viên mở khóa.'}`
+    });
+  }
+
   const settings = db.getSettings();
   if (settings && settings.submissionsClosed) {
     return res.status(403).json({ error: 'Cổng nộp bài hiện đã đóng. Giáo viên không nhận thêm bài nộp.' });
@@ -1377,7 +1579,12 @@ function withDynamicContestStatus(contest, now = Date.now()) {
   return { ...contest, status };
 }
 
-app.get('/api/contests', (req, res) => {
+app.get('/api/contests', async (req, res) => {
+  if (req.user && req.user.role === 'host' && (req.query.refresh === 'true' || req.query.refresh === '1')) {
+    if (typeof db.reloadCache === 'function') {
+      try { await db.reloadCache(); } catch (e) {}
+    }
+  }
   let contests = db.getContests().map(contest => withDynamicContestStatus(contest));
 
   if (req.user.role === 'host') {
@@ -1391,6 +1598,17 @@ app.get('/api/contests', (req, res) => {
     return !Array.isArray(contest.classIds) || contest.classIds.length === 0 || contest.classIds.includes(req.user.classId);
   });
   res.json(contests.map(contest => sanitizeContestForStudent(contest)));
+});
+
+app.post('/api/system/sync-db', requireHost, async (req, res) => {
+  try {
+    if (typeof db.reloadCache === 'function') {
+      await db.reloadCache();
+    }
+    res.json({ ok: true, message: 'Đã đồng bộ lại dữ liệu từ PostgreSQL Docker.' });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi khi đồng bộ CSDL: ' + err.message });
+  }
 });
 
 app.get('/api/contests/:id', (req, res) => {

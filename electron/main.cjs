@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -538,6 +538,52 @@ ipcMain.handle('update:publish-file', async (event) => {
       version,
       signed: false
     };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Screen Monitoring - Zero-permission Desktop OS & Window capture (Wayland, X11, Win, Mac)
+ipcMain.handle('screen:capture', async (event, options = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const width = options.width || 480;
+    const height = options.height || 270;
+    let frame = null;
+
+    // 1. Direct BrowserWindow capture (100% reliable on Linux Wayland/X11 and all OS)
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (win && !win.isDestroyed()) {
+      try {
+        const image = await win.webContents.capturePage();
+        if (image && !image.isEmpty()) {
+          const resized = image.resize({ width, height });
+          frame = resized.toDataURL();
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback to desktopCapturer for full OS desktop if available
+    if (!frame) {
+      try {
+        const sources = await desktopCapturer.getSources({
+          types: ['screen', 'window'],
+          thumbnailSize: { width, height }
+        });
+        if (sources && sources.length > 0) {
+          const valid = sources.find(s => s.thumbnail && !s.thumbnail.isEmpty());
+          if (valid && valid.thumbnail) {
+            frame = valid.thumbnail.toDataURL();
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (frame && frame.length > 200) {
+      return { success: true, frame };
+    }
+    return { success: false, error: 'Không thể chụp hình ảnh màn hình' };
   } catch (err) {
     return { success: false, error: err.message };
   }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { StatusBar } from './StatusBar';
+import { StudentBroadcaster } from './StudentBroadcaster';
 import { 
   Code2, 
   Trophy, 
@@ -191,6 +192,9 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         {/* Bottom Persistent Status Bar */}
         <StatusBar />
       </div>
+
+      {/* Global Student Monitor Broadcaster */}
+      {role === 'user' && <StudentBroadcaster />}
     </div>
   );
 };
