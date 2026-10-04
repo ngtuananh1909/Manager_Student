@@ -292,7 +292,7 @@ async function migrate() {
         if (Array.isArray(s.details)) {
           for (const d of s.details) {
             await client.query(`
-              INSERT INTO submission_details (submission_id, test_index, name, status, time, memory, score_earned, error_message)
+              INSERT INTO submission_details (submission_id, test_index, name, status, time, memory, score_earned, message)
               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             `, [
               s.id, d.testIndex, d.name || `test${d.testIndex}`, d.status,

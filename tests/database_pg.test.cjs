@@ -35,8 +35,11 @@ try {
   }
 
   test('PostgreSQL Database Repositories Integration Test', { skip: skipReason }, async (t) => {
-  const testSuffix = Date.now();
+    const testSuffix = Date.now();
 
+    t.after(async () => {
+      if (pool?.close) await pool.close();
+    });
   await t.test('1. Test Connection', async () => {
     const conn = await pool.testConnection();
     assert.equal(conn.ok, true, `Connection failed: ${conn.error}`);

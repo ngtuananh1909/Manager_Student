@@ -1,4 +1,4 @@
-const db = require('./db.cjs');
+const db = require('./database/index.cjs');
 
 class AntiCheatEngine {
   // Strip comments, includes, and normalize whitespace

@@ -30,9 +30,18 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { serverUrl, socket } = useNetwork();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => {
+    try {
+      const saved = localStorage.getItem('schooljudge_user');
+      if (saved && getAccessToken()) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.id && parsed?.username) return parsed;
+      }
+    } catch {}
+    return null;
+  });
   const [isFirstRun, setIsFirstRun] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!user && !!getAccessToken());
   const role: Role = user?.role === 'host' ? 'host' : 'user';
 
   const checkSystemStatus = async () => {
@@ -50,7 +59,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let cancelled = false;
     const restore = async () => {
-      setIsLoading(true);
+      // If we don't have cached user, show loading indicator
+      if (!user && getAccessToken()) setIsLoading(true);
       await checkSystemStatus();
       if (!getAccessToken()) {
         if (!cancelled) {
@@ -60,45 +70,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       try {
-        const res = await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(3000) });
+        const res = await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(4000) });
         if (res.ok) {
           const body = await res.json().catch(() => ({}));
           if (!cancelled) {
             const resolvedUser = body.user || (body.id ? body : null);
-            setUser(resolvedUser);
             if (resolvedUser) {
+              setUser(resolvedUser);
               try { localStorage.setItem('schooljudge_user', JSON.stringify(resolvedUser)); } catch {}
             }
           }
-        } else if (!cancelled) {
-          // If server returned 404 (legacy server without /api/auth/me), fall back to cached user in localStorage
-          if (res.status === 404) {
-            try {
-              const saved = localStorage.getItem('schooljudge_user');
-              if (saved) {
-                const parsed = JSON.parse(saved);
-                if (parsed?.id && parsed?.username) {
-                  setUser(parsed);
-                  return;
-                }
-              }
-            } catch {}
-          }
-          setUser(null);
+        } else if (res.status === 401 || res.status === 403) {
+          // Token is explicitly expired/revoked by server
+          clearAccessToken();
+          try { localStorage.removeItem('schooljudge_user'); } catch {}
+          if (!cancelled) setUser(null);
+        } else if (!cancelled && res.status === 404) {
+          // Legacy server fallback
+          try {
+            const saved = localStorage.getItem('schooljudge_user');
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (parsed?.id && parsed?.username) setUser(parsed);
+            }
+          } catch {}
         }
       } catch {
+        // Network timeout / connection error - retain current cached user if available
         if (!cancelled) {
           try {
             const saved = localStorage.getItem('schooljudge_user');
             if (saved) {
               const parsed = JSON.parse(saved);
-              if (parsed?.id && parsed?.username) {
-                setUser(parsed);
-                return;
-              }
+              if (parsed?.id && parsed?.username) setUser(parsed);
             }
           } catch {}
-          setUser(null);
         }
       } finally {
         if (!cancelled) setIsLoading(false);

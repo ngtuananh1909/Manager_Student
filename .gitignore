@@ -30,5 +30,13 @@ Thumbs.db
 T11_Test_Olympic_chuyen_lan_1/
 *.csv
 
-# Local environment configuration
+# Environment & secrets
 .env
+.env.local
+.env.*.local
+
+# Local storage (testcases & statements)
+storage/testcases/*
+!storage/testcases/.gitkeep
+storage/statements/*
+!storage/statements/.gitkeep
