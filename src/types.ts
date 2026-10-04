@@ -177,6 +177,7 @@ export interface Contest {
   pinCode?: string;           // Mã PIN phòng thi
   requiresPin?: boolean;      // Server-safe signal; the PIN value is never returned to students
   allowReopen?: boolean;      // Cho phép thí sinh vào lại kỳ thi sau khi rời màn hình (mặc định: true)
+  manualEndOnly?: boolean;    // Chỉ kết thúc kỳ thi khi giáo viên bấm nút Dừng (mặc định: true)
   ioMode?: 'stdin' | 'freopen'; // Phương thức I/O ('stdin' | 'freopen')
   antiCheat: {
     preventTabSwitch: boolean;

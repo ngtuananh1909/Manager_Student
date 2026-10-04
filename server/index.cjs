@@ -1368,11 +1368,17 @@ app.delete('/api/grade-all/cancel', requireHost, (req, res) => {
 function withDynamicContestStatus(contest, now = Date.now()) {
   const start = new Date(contest.startTime).getTime();
   const end = new Date(contest.endTime).getTime();
-  let status = contest.status;
+  let status = contest.status || 'upcoming';
   if (status !== 'ended') {
-    if (now < start) status = 'upcoming';
-    else if (now <= end) status = 'running';
-    else status = 'ended';
+    if (now < start) {
+      status = 'upcoming';
+    } else if (contest.manualEndOnly === true) {
+      status = 'running';
+    } else if (now <= end) {
+      status = 'running';
+    } else {
+      status = 'ended';
+    }
   }
   return { ...contest, status };
 }
@@ -1598,9 +1604,25 @@ app.post('/api/contests/:id/toggle-status', requireHost, (req, res) => {
   const contest = db.getContest(req.params.id);
   if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
   const { status } = req.body; // 'running' | 'ended' | 'upcoming'
-  const updated = db.updateContest(req.params.id, { status });
-  emitContestEvent('contest:updated', updated);
-  res.json(updated);
+  const updates = { status };
+  const now = Date.now();
+  if (status === 'running') {
+    // Nếu bấm Bắt đầu / Mở lại mà endTime đã qua hoặc chưa có:
+    // Tự động gia hạn endTime theo durationMinutes từ thời điểm hiện tại
+    const durMinutes = Math.max(1, Number(contest.durationMinutes) || 45);
+    const currentEnd = new Date(contest.endTime).getTime();
+    if (!currentEnd || now >= currentEnd) {
+      updates.startTime = new Date(now).toISOString();
+      updates.endTime = new Date(now + durMinutes * 60 * 1000).toISOString();
+    }
+  } else if (status === 'ended') {
+    // Chốt thời gian kết thúc ngay lúc giáo viên bấm nút Dừng
+    updates.endTime = new Date(now).toISOString();
+  }
+  const updated = db.updateContest(req.params.id, updates);
+  const dynamicContest = withDynamicContestStatus(updated);
+  emitContestEvent('contest:updated', dynamicContest);
+  res.json(dynamicContest);
 });
 
 app.get('/api/contests/:id/leaderboard', (req, res) => {

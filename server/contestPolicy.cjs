@@ -51,7 +51,8 @@ function assertTimingAllowed(contest, attendance, now) {
     throw new ContestPolicyError('CONTEST_NOT_STARTED', 'Kỳ thi chưa bắt đầu.');
   }
   const manuallyReopened = !!attendance?.reopened;
-  if (now > end || (contest.status === 'ended' && !manuallyReopened)) {
+  const isTimeExpired = contest.manualEndOnly !== true && now > end;
+  if ((isTimeExpired || contest.status === 'ended') && !manuallyReopened) {
     throw new ContestPolicyError('CONTEST_ENDED', 'Kỳ thi đã kết thúc.');
   }
   if (attendance?.status === 'suspended') {

@@ -727,6 +727,7 @@ class Database {
       hideTestDetailsForStudents: contest.hideTestDetailsForStudents !== false,
       requireFreopen: !!contest.requireFreopen,
       allowReopen: contest.allowReopen !== false,
+      manualEndOnly: contest.manualEndOnly !== false,
       ioMode: contest.ioMode || (contest.requireFreopen ? 'freopen' : 'stdin'),
       scoringMode: ['LIVE_BEST', 'OLYMPIC_LATEST', 'PRETEST'].includes(contest.scoringMode) ? contest.scoringMode : 'LIVE_BEST',
       ipWhitelist: String(contest.ipWhitelist || '').trim(),
@@ -771,6 +772,9 @@ class Database {
       }
       if (updates.allowReopen !== undefined) {
         merged.allowReopen = updates.allowReopen !== false;
+      }
+      if (updates.manualEndOnly !== undefined) {
+        merged.manualEndOnly = updates.manualEndOnly !== false;
       }
       if (updates.ioMode !== undefined) {
         merged.ioMode = updates.ioMode;

@@ -83,6 +83,9 @@ export const ContestsView: React.FC = () => {
       socket.on('contest:updated', (updated: Contest) => {
         setContests(prev => prev.map(c => c.id === updated.id ? updated : c));
         if (activeContest && activeContest.id === updated.id) {
+          if (activeContest.status !== 'ended' && updated.status === 'ended') {
+            alert('📢 Giám thị đã kết thúc kỳ thi! Cổng nộp bài hiện đã đóng.');
+          }
           setActiveContest(updated);
         }
       });
