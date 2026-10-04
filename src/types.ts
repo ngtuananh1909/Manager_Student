@@ -171,6 +171,8 @@ export interface Contest {
   startTime: string;          // ISO string
   endTime: string;            // ISO string
   durationMinutes: number;    // Thời lượng làm bài (phút)
+  effectiveEndTime?: string;  // Thời điểm kết thúc tính riêng cho thí sinh (ISO string)
+  joinedAt?: string;          // Thời điểm bắt đầu vào phòng thi của thí sinh (ISO string)
   status: 'upcoming' | 'running' | 'ended';
   gradingMode: 'direct' | 'batch_after_deadline'; // Chấm trực tiếp hay chấm sau khi hết giờ
   freezeScoreboardMinutes: number; // Đóng băng BXH trước khi hết giờ (phút)

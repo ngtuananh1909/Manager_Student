@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useNetwork } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
-import { Lock, AlertTriangle, Send, CheckCircle2 } from 'lucide-react';
+import { Lock, AlertTriangle, Send, CheckCircle2, Video, VideoOff } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 export const StudentBroadcaster: React.FC = () => {
-  const { socket } = useNetwork();
+  const { serverUrl, socket } = useNetwork();
   const { user } = useAuth();
   const location = useLocation();
 
@@ -13,6 +14,82 @@ export const StudentBroadcaster: React.FC = () => {
   const [remoteAlert, setRemoteAlert] = useState<{ message: string; from: string; level: string; timestamp: number } | null>(null);
   const [pingSent, setPingSent] = useState(false);
   const [pingMessage, setPingMessage] = useState('Em đã kiểm tra lại máy, xin thầy/cô mở khóa giúp em ạ.');
+
+  // Web Screen Sharing states
+  const [isCapturingActive, setIsCapturingActive] = useState(false);
+  const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const isElectronApp = typeof window !== 'undefined' && !!(window as any).electronAPI?.captureScreenThumbnail;
+
+  // Check initial lock status on mount or page refresh
+  useEffect(() => {
+    if (!user || user.role !== 'user') return;
+    apiFetch(`${serverUrl}/api/student/exam-lock-status`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data && data.isLocked) {
+          setLockState(data);
+        }
+      })
+      .catch(() => {});
+  }, [user, serverUrl]);
+
+  // Handle Web Screen Sharing
+  const handleStartScreenShare = async () => {
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        alert('Trình duyệt hiện tại không hỗ trợ tính năng chia sẻ màn hình Web.');
+        return;
+      }
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          cursor: 'always',
+          displaySurface: 'monitor'
+        } as any,
+        audio: false
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play().catch(() => {});
+      }
+      setIsSharingScreen(true);
+
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        track.onended = () => {
+          setIsSharingScreen(false);
+          streamRef.current = null;
+          if (videoRef.current) videoRef.current.srcObject = null;
+        };
+      }
+    } catch (err: any) {
+      console.warn('Student screen share was cancelled or denied:', err);
+    }
+  };
+
+  const handleStopScreenShare = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsSharingScreen(false);
+  };
+
+  // Cleanup media tracks on unmount
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   // Listen for lock state and remote alerts
   useEffect(() => {
@@ -72,18 +149,19 @@ export const StudentBroadcaster: React.FC = () => {
     canvas.width = 480;
     canvas.height = 270;
 
-    let isCapturingActive = false;
+    let activeCapturing = true;
 
     const handleCaptureState = (data: any) => {
       if (data && data.active !== undefined) {
-        isCapturingActive = !!data.active;
+        activeCapturing = !!data.active;
+        setIsCapturingActive(!!data.active);
       }
     };
 
     socket.on('monitor:capture_state', handleCaptureState);
 
     const captureAndEmit = async () => {
-      if (!isCapturingActive) return;
+      if (!activeCapturing) return;
 
       try {
         // 1. Electron Desktop OS Screen capture
@@ -91,6 +169,17 @@ export const StudentBroadcaster: React.FC = () => {
           const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
           if (res && res.success && res.frame) {
             socket.emit('student:screen_frame', { frame: res.frame });
+            return;
+          }
+        }
+
+        // 2. Real Web Screen Stream (WebRTC DisplayMedia)
+        if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(videoRef.current, 0, 0, 480, 270);
+            const frame = canvas.toDataURL('image/jpeg', 0.6);
+            socket.emit('student:screen_frame', { frame });
             return;
           }
         }
@@ -178,42 +267,53 @@ export const StudentBroadcaster: React.FC = () => {
 
           // Center Card
           ctx.fillStyle = '#111827';
-          ctx.strokeStyle = '#1f2937';
+          ctx.strokeStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#1f2937';
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.roundRect(40, 55, 400, 165, 8);
+          ctx.roundRect(40, 50, 400, 175, 8);
           ctx.fill();
           ctx.stroke();
 
           // Icon representation
-          ctx.fillStyle = '#3b82f6';
+          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#3b82f6';
           ctx.beginPath();
-          ctx.arc(240, 95, 20, 0, Math.PI * 2);
+          ctx.arc(240, 85, 18, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#fff';
-          ctx.font = 'bold 16px sans-serif';
+          ctx.fillStyle = '#000';
+          ctx.font = 'bold 15px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('⚡', 240, 101);
+          ctx.fillText(!isElectronApp && !isSharingScreen ? '📹' : '⚡', 240, 91);
 
           // Text
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#f3f4f6';
+          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#fbbf24' : '#f3f4f6';
           ctx.font = 'bold 13px sans-serif';
-          ctx.fillText(viewDesc, 240, 135);
+          ctx.fillText(!isElectronApp && !isSharingScreen ? 'CHƯA BẬT CHIA SẺ MÀN HÌNH WEB' : viewDesc, 240, 122);
 
-          ctx.fillStyle = '#9ca3af';
+          ctx.fillStyle = '#cbd5e1';
           ctx.font = '11px sans-serif';
-          ctx.fillText(`Thí sinh: ${user.fullName} (${user.username})`, 240, 155);
-          ctx.fillText(`Lớp: ${(user as any).className || user.classId || 'Mặc định'} • Thiết bị Web LAN`, 240, 175);
+          ctx.fillText(`Thí sinh: ${user.fullName} (${user.username})`, 240, 145);
+          ctx.fillText(`Thiết bị: Trình duyệt Web • ${viewDesc}`, 240, 165);
+
+          if (!isElectronApp && !isSharingScreen) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'italic 10.5px sans-serif';
+            ctx.fillText('Bấm nút "Chia sẻ màn hình" trên thanh thông báo để giám sát', 240, 190);
+          }
 
           ctx.textAlign = 'left';
 
           // Bottom Bar
           ctx.fillStyle = '#131b2e';
           ctx.fillRect(0, 246, 480, 24);
-          ctx.fillStyle = '#10b981';
+          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#10b981';
           ctx.font = '11px sans-serif';
-          ctx.fillText(`🟢 Đang trực tuyến • ${(user as any).className || user.classId || 'Học sinh'}`, 12, 262);
+          ctx.fillText(
+            !isElectronApp && !isSharingScreen
+              ? `🟡 Chờ cấp quyền chia sẻ màn hình • ${(user as any).className || user.classId || 'Học sinh'}`
+              : `🟢 Đang trực tuyến • ${(user as any).className || user.classId || 'Học sinh'}`,
+            12,
+            262
+          );
         }
 
         const frame = canvas.toDataURL('image/jpeg', 0.6);
@@ -240,6 +340,100 @@ export const StudentBroadcaster: React.FC = () => {
 
   return (
     <>
+      {/* Hidden Video element for Web DisplayMedia stream capture */}
+      <video ref={videoRef} autoPlay playsInline muted style={{ display: 'none' }} />
+
+      {/* Web Screen Share Prompt Banner */}
+      {isCapturingActive && !isSharingScreen && !isElectronApp && (
+        <div 
+          style={{
+            position: 'fixed',
+            top: '12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 99998,
+            background: 'rgba(15, 23, 42, 0.95)',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(245, 158, 11, 0.5)',
+            borderRadius: '30px',
+            padding: '8px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(245, 158, 11, 0.2)',
+            animation: 'slide-down 0.3s ease-out'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#fbbf24', fontSize: '0.85rem', fontWeight: 600 }}>
+            <span className="animate-pulse" style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#fbbf24' }} />
+            Giám thị yêu cầu giám sát: Hãy chọn <b>"Toàn bộ màn hình" (Entire Screen)</b> khi chia sẻ:
+          </div>
+          <button
+            type="button"
+            onClick={handleStartScreenShare}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: '#f59e0b',
+              color: '#000',
+              fontWeight: 800,
+              fontSize: '0.8rem',
+              padding: '6px 14px',
+              borderRadius: '20px',
+              border: 'none',
+              cursor: 'pointer'
+            }}
+          >
+            <Video size={14} /> Bật Chia Sẻ Toàn Màn Hình
+          </button>
+        </div>
+      )}
+
+      {/* Screen Sharing Active Indicator Pill for Student */}
+      {isSharingScreen && !isElectronApp && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '16px',
+            right: '16px',
+            zIndex: 99998,
+            background: 'rgba(16, 185, 129, 0.15)',
+            border: '1px solid rgba(16, 185, 129, 0.4)',
+            backdropFilter: 'blur(10px)',
+            color: '#34d399',
+            borderRadius: '20px',
+            padding: '6px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            boxShadow: '0 4px 15px rgba(0,0,0,0.3)'
+          }}
+        >
+          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+          Đang truyền hình ảnh cho giám thị
+          <button
+            type="button"
+            onClick={handleStopScreenShare}
+            title="Dừng chia sẻ màn hình"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#94a3b8',
+              cursor: 'pointer',
+              marginLeft: '4px',
+              padding: 0,
+              display: 'flex',
+              alignItems: 'center'
+            }}
+          >
+            <VideoOff size={13} />
+          </button>
+        </div>
+      )}
+
       {/* Remote Alert Banner */}
       {remoteAlert && (
         <div 

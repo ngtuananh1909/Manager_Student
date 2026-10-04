@@ -314,9 +314,29 @@ export const ContestsView: React.FC = () => {
       return;
     }
 
-    const targetEndTime = activeVirtualSession 
-      ? new Date(activeVirtualSession.endTime).getTime()
-      : new Date(activeContest.endTime).getTime();
+    const getTargetTime = () => {
+      if (activeVirtualSession) {
+        return new Date(activeVirtualSession.endTime).getTime();
+      }
+      if (activeContest.effectiveEndTime) {
+        return new Date(activeContest.effectiveEndTime).getTime();
+      }
+      const contestEnd = new Date(activeContest.endTime).getTime();
+      const durMin = Number(activeContest.durationMinutes) || 0;
+      if (durMin > 0) {
+        const startBase = activeContest.joinedAt 
+          ? new Date(activeContest.joinedAt).getTime() 
+          : Date.now();
+        const studentEnd = startBase + durMin * 60 * 1000;
+        if (Number.isFinite(contestEnd) && !activeContest.manualEndOnly) {
+          return Math.min(contestEnd, studentEnd);
+        }
+        return studentEnd;
+      }
+      return contestEnd;
+    };
+
+    const targetEndTime = getTargetTime();
 
     const updateTimer = () => {
       const now = getServerNow ? getServerNow() : Date.now();
@@ -526,9 +546,14 @@ export const ContestsView: React.FC = () => {
   };
 
   const formatTimer = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
+    if (totalSeconds <= 0) return '00:00';
+    const hours = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
     const secs = totalSeconds % 60;
     const pad = (n: number) => n < 10 ? '0' + n : n;
+    if (hours > 0) {
+      return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+    }
     return `${pad(mins)}:${pad(secs)}`;
   };
 

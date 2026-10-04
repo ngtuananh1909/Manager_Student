@@ -494,41 +494,49 @@ export const ContestManager: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  // Bidirectional Synchronization of durationMinutes, startTime, and endTime
+  // Synchronization of durationMinutes, startTime, and endTime
   const handleDurationChange = (newVal: number) => {
     const dur = Math.max(1, Number(newVal) || 1);
-    const startD = formContest.startTime ? new Date(formContest.startTime) : new Date();
-    const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
-    const pad = (n: number) => n < 10 ? '0' + n : n;
-    const endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
-    setFormContest(prev => ({
-      ...prev,
-      durationMinutes: dur,
-      endTime: endStr
-    }));
+    setFormContest(prev => {
+      const startD = prev.startTime ? new Date(prev.startTime) : new Date();
+      const currentEndD = prev.endTime ? new Date(prev.endTime) : null;
+      let endStr = prev.endTime;
+      if (!currentEndD || isNaN(currentEndD.getTime()) || currentEndD.getTime() <= startD.getTime()) {
+        const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
+        const pad = (n: number) => n < 10 ? '0' + n : n;
+        endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
+      }
+      return {
+        ...prev,
+        durationMinutes: dur,
+        endTime: endStr
+      };
+    });
   };
 
   const handleStartTimeChange = (startStr: string) => {
     const startD = startStr ? new Date(startStr) : new Date();
-    const dur = Math.max(1, Number(formContest.durationMinutes) || 45);
-    const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
-    const pad = (n: number) => n < 10 ? '0' + n : n;
-    const endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
-    setFormContest(prev => ({
-      ...prev,
-      startTime: startStr,
-      endTime: endStr
-    }));
+    setFormContest(prev => {
+      const dur = Math.max(1, Number(prev.durationMinutes) || 45);
+      const currentEndD = prev.endTime ? new Date(prev.endTime) : null;
+      let endStr = prev.endTime;
+      if (!currentEndD || isNaN(currentEndD.getTime()) || currentEndD.getTime() <= startD.getTime()) {
+        const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
+        const pad = (n: number) => n < 10 ? '0' + n : n;
+        endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
+      }
+      return {
+        ...prev,
+        startTime: startStr,
+        endTime: endStr
+      };
+    });
   };
 
   const handleEndTimeChange = (endStr: string) => {
-    const startD = formContest.startTime ? new Date(formContest.startTime).getTime() : Date.now();
-    const endD = endStr ? new Date(endStr).getTime() : startD + 45 * 60 * 1000;
-    const diffMinutes = Math.max(1, Math.round((endD - startD) / (60 * 1000)));
     setFormContest(prev => ({
       ...prev,
-      endTime: endStr,
-      durationMinutes: diffMinutes
+      endTime: endStr
     }));
   };
 

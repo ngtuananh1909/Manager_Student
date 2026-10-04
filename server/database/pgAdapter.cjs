@@ -721,6 +721,7 @@ class PgAdapter {
       extraMinutes: Number(record.extraMinutes) || 0,
       reason: record.reason || '',
       reopened: !!record.reopened,
+      ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
       ...(record.ip ? { ip: record.ip } : {}),
       ...(record.lastActive ? { lastActive: record.lastActive } : {})
     };
@@ -771,6 +772,7 @@ class PgAdapter {
         status: currentStatus,
         extraMinutes: record.extraMinutes || 0,
         reason: record.reason || '',
+        joinedAt: record.joinedAt || null,
         ip: record.ip || '',
         lastActive: record.lastActive || (mySubs.length > 0 ? mySubs[mySubs.length - 1].submittedAt : null),
         submissionsCount: mySubs.length,
@@ -787,6 +789,7 @@ class PgAdapter {
     
     const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
     if (data.status) existing.status = data.status;
+    if (data.joinedAt && !existing.joinedAt) existing.joinedAt = data.joinedAt;
     if (data.reason !== undefined) existing.reason = data.reason;
     if (data.extraMinutes !== undefined) existing.extraMinutes = Number(data.extraMinutes) || 0;
     if (data.ip) existing.ip = data.ip;
@@ -812,7 +815,9 @@ class PgAdapter {
     if (!this.cache.contest_attendance[contestId]) this.cache.contest_attendance[contestId] = {};
     
     const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
+    existing.status = 'present';
     existing.reopened = true;
+    if (existing.joinedAt) existing.joinedAt = new Date().toISOString();
     this.cache.contest_attendance[contestId][userId] = existing;
     return existing;
   }

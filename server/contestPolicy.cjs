@@ -35,15 +35,33 @@ function assertIdentityEligible(contest, user) {
   }
 }
 
-function effectiveEndTime(contest, attendance) {
-  const end = new Date(contest.endTime).getTime();
+function effectiveEndTime(contest, attendance, now = Date.now()) {
   const extraMinutes = Math.max(0, Number(attendance?.extraMinutes) || 0);
-  return end + extraMinutes * 60 * 1000;
+  const durationMinutes = Number(contest?.durationMinutes) || 0;
+  const contestEnd = contest?.endTime ? new Date(contest.endTime).getTime() : NaN;
+  const contestStart = contest?.startTime ? new Date(contest.startTime).getTime() : NaN;
+
+  if (durationMinutes > 0) {
+    const studentStartTime = attendance?.joinedAt 
+      ? new Date(attendance.joinedAt).getTime()
+      : (Number.isFinite(contestStart) && now < contestStart ? contestStart : now);
+
+    const studentLimit = studentStartTime + (durationMinutes + extraMinutes) * 60 * 1000;
+    if (Number.isFinite(contestEnd) && contest?.manualEndOnly !== true) {
+      return Math.min(contestEnd + extraMinutes * 60 * 1000, studentLimit);
+    }
+    return studentLimit;
+  }
+
+  if (Number.isFinite(contestEnd)) {
+    return contestEnd + extraMinutes * 60 * 1000;
+  }
+  return now + (extraMinutes > 0 ? extraMinutes * 60 * 1000 : 3600 * 1000);
 }
 
 function assertTimingAllowed(contest, attendance, now) {
   const start = new Date(contest.startTime).getTime();
-  const end = effectiveEndTime(contest, attendance);
+  const end = effectiveEndTime(contest, attendance, now);
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
     throw new ContestPolicyError('INVALID_CONTEST_TIME', 'Thời gian kỳ thi không hợp lệ.', 500);
   }
@@ -52,8 +70,9 @@ function assertTimingAllowed(contest, attendance, now) {
   }
   const manuallyReopened = !!attendance?.reopened;
   const isTimeExpired = contest.manualEndOnly !== true && now > end;
-  if ((isTimeExpired || contest.status === 'ended') && !manuallyReopened) {
-    throw new ContestPolicyError('CONTEST_ENDED', 'Kỳ thi đã kết thúc.');
+  const isStudentExpired = !!attendance?.joinedAt && now > end;
+  if (((isTimeExpired || isStudentExpired) || contest.status === 'ended') && !manuallyReopened) {
+    throw new ContestPolicyError('CONTEST_ENDED', 'Kỳ thi đã kết thúc hoặc hết giờ làm bài.');
   }
   if (attendance?.status === 'suspended') {
     throw new ContestPolicyError('PARTICIPATION_SUSPENDED', 'Lượt thi đã bị đình chỉ.');
@@ -66,7 +85,7 @@ function assertJoinAllowed({ contest, user, suppliedPin = '', attendance = null,
   if (contest.pinCode && !pinsMatch(contest.pinCode, suppliedPin)) {
     throw new ContestPolicyError('INVALID_CONTEST_PIN', 'Mã PIN kỳ thi không đúng.');
   }
-  return { effectiveEndTime: effectiveEndTime(contest, attendance) };
+  return { effectiveEndTime: effectiveEndTime(contest, attendance, now) };
 }
 
 function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.now(), joined, problemId }) {
@@ -78,7 +97,7 @@ function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.
   if (!Array.isArray(contest.problemIds) || !contest.problemIds.includes(problemId)) {
     throw new ContestPolicyError('PROBLEM_NOT_IN_CONTEST', 'Bài tập không thuộc kỳ thi này.');
   }
-  return { effectiveEndTime: effectiveEndTime(contest, attendance) };
+  return { effectiveEndTime: effectiveEndTime(contest, attendance, now) };
 }
 
 module.exports = {

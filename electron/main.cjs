@@ -552,38 +552,40 @@ ipcMain.handle('screen:capture', async (event, options = {}) => {
     const height = options.height || 270;
     let frame = null;
 
-    // 1. Direct BrowserWindow capture (100% reliable on Linux Wayland/X11 and all OS)
-    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-    if (win && !win.isDestroyed()) {
-      try {
-        const image = await win.webContents.capturePage();
-        if (image && !image.isEmpty()) {
-          const resized = image.resize({ width, height });
-          frame = resized.toDataURL();
+    // 1. Try Full OS Desktop screen capture with timeout guard
+    try {
+      const capturePromise = desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width, height }
+      });
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1500));
+      const sources = await Promise.race([capturePromise, timeoutPromise]);
+      if (sources && sources.length > 0) {
+        const primary = sources.find(s => s.id.includes('screen:0') || s.name.toLowerCase().includes('entire') || s.name.toLowerCase().includes('screen 1') || s.name.toLowerCase().includes('màn hình')) || sources[0];
+        if (primary && primary.thumbnail && !primary.thumbnail.isEmpty()) {
+          frame = primary.thumbnail.toDataURL();
         }
-      } catch (e) {}
-    }
+      }
+    } catch (e) {}
 
-    // 2. Fallback to desktopCapturer for full OS desktop if available
+    // 2. Fallback to direct BrowserWindow capture
     if (!frame) {
-      try {
-        const sources = await desktopCapturer.getSources({
-          types: ['screen', 'window'],
-          thumbnailSize: { width, height }
-        });
-        if (sources && sources.length > 0) {
-          const valid = sources.find(s => s.thumbnail && !s.thumbnail.isEmpty());
-          if (valid && valid.thumbnail) {
-            frame = valid.thumbnail.toDataURL();
+      const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+      if (win && !win.isDestroyed()) {
+        try {
+          const image = await win.webContents.capturePage();
+          if (image && !image.isEmpty()) {
+            const resized = image.resize({ width, height });
+            frame = resized.toDataURL();
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
     }
 
     if (frame && frame.length > 200) {
       return { success: true, frame };
     }
-    return { success: false, error: 'Không thể chụp hình ảnh màn hình' };
+    return { success: false, error: 'Không thể tạo hình chụp màn hình.' };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -597,19 +599,35 @@ app.whenReady().then(() => {
   // Chỉ tự động khởi động máy chủ nếu máy tính này được chỉ định làm Máy Chủ (Host)
   const role = getSavedRole();
   const isHost = role === 'host' || process.argv.includes('--host');
+  const isDev = !app.isPackaged;
 
   if (isHost) {
-    try {
-      serverModule = require('../server/index.cjs');
-      serverModule.startServer(process.env.PORT || 4000);
-      isServerRunning = true;
-    } catch (err) {
-      console.error('Could not auto-start local server:', err);
+    if (isDev) {
+      const http = require('http');
+      const req = http.get(`http://127.0.0.1:${process.env.PORT || 4000}/api/settings`, (res) => {
+        isServerRunning = true;
+      });
+      req.on('error', () => {
+        try {
+          serverModule = require('../server/index.cjs');
+          serverModule.startServer(process.env.PORT || 4000);
+          isServerRunning = true;
+        } catch (err) {
+          console.error('Could not auto-start local server:', err);
+        }
+      });
+    } else {
+      try {
+        serverModule = require('../server/index.cjs');
+        serverModule.startServer(process.env.PORT || 4000);
+        isServerRunning = true;
+      } catch (err) {
+        console.error('Could not auto-start local server:', err);
+      }
     }
   }
 
   // Content-Security-Policy — defense-in-depth against XSS
-  const isDev = !app.isPackaged;
   const cspPolicy = [
     "default-src 'self'",
     isDev

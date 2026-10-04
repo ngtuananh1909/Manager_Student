@@ -1121,6 +1121,7 @@ class Database {
       extraMinutes: Number(record.extraMinutes) || 0,
       reason: record.reason || '',
       reopened: !!record.reopened,
+      ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
       ...(record.ip ? { ip: record.ip } : {}),
       ...(record.lastActive ? { lastActive: record.lastActive } : {})
     };
@@ -1171,6 +1172,7 @@ class Database {
         status: currentStatus,
         extraMinutes: record.extraMinutes || 0,
         reason: record.reason || '',
+        joinedAt: record.joinedAt || null,
         ip: record.ip || '',
         lastActive: record.lastActive || (mySubs.length > 0 ? mySubs[mySubs.length - 1].submittedAt : null),
         submissionsCount: mySubs.length,
@@ -1187,6 +1189,7 @@ class Database {
     
     const existing = this.data.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
     if (data.status) existing.status = data.status;
+    if (data.joinedAt && !existing.joinedAt) existing.joinedAt = data.joinedAt;
     if (data.reason !== undefined) existing.reason = data.reason;
     if (data.extraMinutes !== undefined) existing.extraMinutes = Number(data.extraMinutes) || 0;
     if (data.ip) existing.ip = data.ip;
@@ -1216,6 +1219,7 @@ class Database {
     const existing = this.data.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
     existing.status = 'present';
     existing.reopened = true;
+    if (existing.joinedAt) existing.joinedAt = new Date().toISOString();
     this.data.contest_attendance[contestId][userId] = existing;
 
     const vs = (this.data.virtual_sessions || []).find(v => v.contestId === contestId && v.userId === userId && v.status === 'completed');

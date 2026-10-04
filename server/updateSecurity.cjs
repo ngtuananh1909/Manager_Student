@@ -189,7 +189,10 @@ function isTrustedRendererUrl(value, { packaged, packagedEntryUrl } = {}) {
   if (packaged) {
     if (url.protocol !== 'file:' || !packagedEntryUrl) return false;
     try {
-      return url.href === new URL(packagedEntryUrl).href;
+      const entry = new URL(packagedEntryUrl);
+      const urlPath = decodeURIComponent(url.pathname).toLowerCase().replace(/\\/g, '/');
+      const entryPath = decodeURIComponent(entry.pathname).toLowerCase().replace(/\\/g, '/');
+      return urlPath === entryPath;
     } catch {
       return false;
     }

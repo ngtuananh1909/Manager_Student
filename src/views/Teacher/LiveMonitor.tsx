@@ -140,8 +140,8 @@ export const LiveMonitor: React.FC = () => {
   const [alertModal, setAlertModal] = useState<{ isOpen: boolean; targetStudentId?: string; targetStudentName?: string }>({ isOpen: false });
   const [alertMessage, setAlertMessage] = useState('');
   const [alertLevel, setAlertLevel] = useState<'info' | 'warning' | 'urgent'>('warning');
-  const [lockPromptStudent, setLockPromptStudent] = useState<StudentRow | null>(null);
-  const [customLockReason, setCustomLockReason] = useState('Nghi vấn chuyển tab / rời màn hình thi');
+  const [lockDialog, setLockDialog] = useState<{ isOpen: boolean; isBroadcast: boolean; studentId?: string; studentName?: string }>({ isOpen: false, isBroadcast: false });
+  const [lockReason, setLockReason] = useState('Nghi vấn chuyển tab / rời màn hình thi');
   const [onlineUsersMap, setOnlineUsersMap] = useState<Record<string, any>>({});
 
   // Load initial data
@@ -706,25 +706,57 @@ export const LiveMonitor: React.FC = () => {
   // Remote Lock & Alert handlers
   const handleLockStudent = (studentId: string, reason?: string) => {
     if (!socket) return;
-    socket.emit('teacher:lock_student', { studentId, reason: reason || 'Giáo viên tạm dừng bài làm để kiểm tra' });
+    const r = reason || 'Giáo viên tạm dừng bài làm để kiểm tra';
+    socket.emit('teacher:lock_student', { studentId, reason: r });
+    setLockStates(prev => ({
+      ...prev,
+      [studentId]: { isLocked: true, reason: r, lockedAt: Date.now() }
+    }));
   };
 
   const handleUnlockStudent = (studentId: string) => {
     if (!socket) return;
     socket.emit('teacher:unlock_student', { studentId });
+    setLockStates(prev => {
+      const next = { ...prev };
+      delete next[studentId];
+      return next;
+    });
   };
 
-  const handleBroadcastLock = () => {
+  const handleOpenLockDialog = (student?: { userId: string; fullName: string } | null, isBroadcast = false) => {
+    setLockDialog({
+      isOpen: true,
+      isBroadcast,
+      studentId: student?.userId,
+      studentName: student?.fullName || (isBroadcast ? 'Toàn bộ phòng thi' : 'Thí sinh')
+    });
+    setLockReason(isBroadcast ? 'Giáo viên tạm dừng bài thi của toàn phòng thi' : 'Nghi vấn chuyển tab / rời màn hình thi');
+  };
+
+  const handleConfirmLockDialog = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!socket) return;
-    const reason = window.prompt('Nhập lý do tạm khóa toàn bộ phòng thi:', 'Giáo viên tạm dừng bài thi của toàn phòng');
-    if (reason === null) return;
-    socket.emit('teacher:broadcast_lock', { reason });
+    const reason = lockReason.trim() || 'Giáo viên tạm dừng bài làm để kiểm tra';
+    if (lockDialog.isBroadcast) {
+      socket.emit('teacher:broadcast_lock', { reason });
+      setLockStates(prev => {
+        const next = { ...prev };
+        studentsList.forEach(s => {
+          next[s.userId] = { isLocked: true, reason, lockedAt: Date.now() };
+        });
+        return next;
+      });
+    } else if (lockDialog.studentId) {
+      handleLockStudent(lockDialog.studentId, reason);
+    }
+    setLockDialog({ isOpen: false, isBroadcast: false });
   };
 
   const handleBroadcastUnlock = () => {
     if (!socket) return;
-    if (!window.confirm('Bạn có chắc chắn muốn MỞ KHÓA BÀI THI cho tất cả thí sinh?')) return;
     socket.emit('teacher:broadcast_unlock');
+    setLockStates({});
   };
 
   const handleOpenAlertModal = (studentId?: string, studentName?: string) => {
@@ -1027,7 +1059,7 @@ export const LiveMonitor: React.FC = () => {
             <button
               type="button"
               className="btn btn-sm btn-outline"
-              onClick={handleBroadcastLock}
+              onClick={() => handleOpenLockDialog(null, true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
             >
               <Lock size={13} /> Khóa Toàn Phòng
@@ -1266,10 +1298,7 @@ export const LiveMonitor: React.FC = () => {
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
-                      onClick={() => {
-                        const reason = window.prompt(`Lý do tạm khóa bài làm của ${student.fullName}:`, 'Nghi vấn chuyển tab / rời màn hình thi');
-                        if (reason !== null) handleLockStudent(student.userId, reason);
-                      }}
+                      onClick={() => handleOpenLockDialog({ userId: student.userId, fullName: student.fullName }, false)}
                       style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                     >
                       <Lock size={13} /> Khóa Bài
@@ -1850,10 +1879,7 @@ export const LiveMonitor: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-sm btn-danger"
-                    onClick={() => {
-                      const reason = window.prompt(`Lý do khóa bài làm của ${inspectStudent.fullName}:`, 'Nghi vấn chuyển tab / rời màn hình');
-                      if (reason !== null) handleLockStudent(inspectStudent.userId, reason);
-                    }}
+                    onClick={() => handleOpenLockDialog({ userId: inspectStudent.userId, fullName: inspectStudent.fullName }, false)}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                   >
                     <Lock size={14} /> Tạm Khóa Bài Làm
@@ -2044,6 +2070,108 @@ export const LiveMonitor: React.FC = () => {
                 </button>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={!alertMessage.trim()}>
                   <Send size={14} style={{ marginRight: '4px' }} /> Gửi Ngay
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Remote Lock Modal */}
+      {lockDialog.isOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0,0,0,0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div
+            className="glass-card"
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              padding: '24px',
+              border: '1px solid rgba(239,68,68,0.4)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6), 0 0 30px rgba(239,68,68,0.2)',
+              animation: 'scale-up 0.2s ease-out'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Lock size={20} color="#f87171" />
+                <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700, color: '#f87171' }}>
+                  {lockDialog.isBroadcast ? 'Tạm Khóa Toàn Bộ Phòng Thi' : `Tạm Khóa Bài Làm: ${lockDialog.studentName}`}
+                </h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.45 }}>
+              Thí sinh sẽ bị chặn thao tác làm bài và nộp bài ngay lập tức. Màn hình của thí sinh sẽ hiện thông báo tạm dừng kèm lý do bên dưới:
+            </p>
+
+            <form onSubmit={handleConfirmLockDialog}>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+                  Gợi ý lý do khóa nhanh:
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {[
+                    'Nghi vấn chuyển tab / rời màn hình thi',
+                    'Giáo viên tạm dừng bài thi để kiểm tra thiết bị',
+                    'Vi phạm quy chế phòng thi',
+                    'Tạm dừng theo yêu cầu của giám thị'
+                  ].map((preset, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setLockReason(preset)}
+                      style={{
+                        fontSize: '0.74rem',
+                        padding: '4px 10px',
+                        borderRadius: '4px',
+                        background: lockReason === preset ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
+                        border: lockReason === preset ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.1)',
+                        color: lockReason === preset ? '#fca5a5' : 'var(--text-secondary)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Lý do chi tiết:
+                </label>
+                <textarea
+                  className="input-field"
+                  rows={3}
+                  value={lockReason}
+                  onChange={e => setLockReason(e.target.value)}
+                  placeholder="Nhập lý do tạm khóa bài làm..."
+                  style={{ width: '100%', fontSize: '0.86rem', resize: 'vertical' }}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-danger btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Lock size={14} /> Xác Nhận Khóa
                 </button>
               </div>
             </form>
