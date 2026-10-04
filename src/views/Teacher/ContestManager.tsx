@@ -236,11 +236,12 @@ export const ContestManager: React.FC = () => {
     }
   }, [serverUrl, socket]);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = async (forceRefresh = false) => {
     try {
+      const q = forceRefresh ? '?refresh=true' : '';
       const [resContests, resProblems, resClasses, resUsers] = await Promise.all([
-        apiFetch(`${serverUrl}/api/contests`),
-        apiFetch(`${serverUrl}/api/problems`),
+        apiFetch(`${serverUrl}/api/contests${q}`),
+        apiFetch(`${serverUrl}/api/problems${q}`),
         apiFetch(`${serverUrl}/api/classes`),
         apiFetch(`${serverUrl}/api/users`)
       ]);
@@ -1455,10 +1456,10 @@ export const ContestManager: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px' }}>
           <button 
             className="btn btn-outline"
-            onClick={() => { setLoading(true); fetchInitialData(); }}
+            onClick={() => { setLoading(true); fetchInitialData(true); }}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
-            title="Làm mới danh sách kỳ thi từ máy chủ"
+            title="Làm mới danh sách kỳ thi trực tiếp từ cơ sở dữ liệu"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm Mới
           </button>

@@ -8,6 +8,17 @@
  * - 'json' (Fallback an toàn): Chạy qua file schooljudge_data.json truyền thống (server/db.cjs).
  */
 
+const fs = require('fs');
+const path = require('path');
+
+// Tự động nạp file .env nếu có (Node v20.12+)
+const envPath = path.resolve(__dirname, '..', '..', '.env');
+if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile(envPath);
+  } catch (e) {}
+}
+
 const isTestEnv = !!process.env.SCHOOLJUDGE_DATA_DIR;
 const mode = (process.env.SCHOOLJUDGE_DB_MODE || 'json').toLowerCase();
 

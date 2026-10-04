@@ -9,6 +9,7 @@ import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
+import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { 
   Play, 
   Send, 
@@ -89,6 +90,89 @@ export const ProblemDetail: React.FC<Props> = ({
   const saveDraftTimerRef = useRef<any>(null);
   const [codeSaveStatus, setCodeSaveStatus] = useState<string>('Đã lưu nháp');
   const [splitPercent, setSplitPercent] = useState<number | null>(null);
+
+  // Remote Lock & Teacher Alert states
+  const [isExamLocked, setIsExamLocked] = useState(false);
+  const [examLockReason, setExamLockReason] = useState<string | undefined>(undefined);
+  const [examLockedAt, setExamLockedAt] = useState<number | undefined>(undefined);
+  const [teacherAlert, setTeacherAlert] = useState<{ message: string; level: string; from: string; timestamp: number } | null>(null);
+
+  // Check lock status on mount to prevent bypass on F5/reload
+  useEffect(() => {
+    let mounted = true;
+    apiFetch(`${serverUrl}/api/student/exam-lock-status`)
+      .then(res => res.json())
+      .then(data => {
+        if (!mounted) return;
+        if (data && data.isLocked) {
+          setIsExamLocked(true);
+          setExamLockReason(data.reason);
+          setExamLockedAt(data.lockedAt);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [serverUrl]);
+
+  // Listen to remote lock and alert events via Socket.IO
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleLockState = (data: any) => {
+      if (data && data.isLocked) {
+        setIsExamLocked(true);
+        setExamLockReason(data.reason || 'Giáo viên tạm khóa bài làm.');
+        setExamLockedAt(data.lockedAt || Date.now());
+      } else {
+        setIsExamLocked(false);
+        setExamLockReason(undefined);
+        setExamLockedAt(undefined);
+      }
+    };
+
+    const handleAlert = (data: any) => {
+      if (!data || !data.message) return;
+      setTeacherAlert(data);
+      // Play a short pleasant synth chime with Web Audio API
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+          osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+          gain.gain.setValueAtTime(0.25, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.45);
+        }
+      } catch (e) {}
+    };
+
+    socket.on('student:lock_state', handleLockState);
+    socket.on('student:received_alert', handleAlert);
+
+    return () => {
+      socket.off('student:lock_state', handleLockState);
+      socket.off('student:received_alert', handleAlert);
+    };
+  }, [socket]);
+
+  // Sync live code activity to global StudentBroadcaster
+  useEffect(() => {
+    (window as any).__studentCodeActivity = {
+      code: codeRef.current || code,
+      problemTitle: problem.title,
+      problemCode: problem.code
+    };
+    return () => {
+      (window as any).__studentCodeActivity = null;
+    };
+  }, [problem, code]);
 
   // Editor instance and container ref for smooth zero-recreate resizing
   const editorRef = useRef<any>(null);
@@ -392,7 +476,43 @@ export const ProblemDetail: React.FC<Props> = ({
   const samples = problem.samples || [];
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-app)' }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-app)', position: 'relative' }}>
+      {/* Remote Exam Lock Overlay */}
+      <ExamLockOverlay 
+        isLocked={isExamLocked} 
+        reason={examLockReason} 
+        lockedAt={examLockedAt} 
+      />
+
+      {/* Teacher Remote Alert Banner */}
+      {teacherAlert && (
+        <div style={{
+          background: teacherAlert.level === 'urgent' ? 'linear-gradient(90deg, #ef4444 0%, #b91c1c 100%)' : 'linear-gradient(90deg, #f59e0b 0%, #d97706 100%)',
+          color: '#fff',
+          padding: '8px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '0.88rem',
+          fontWeight: 600,
+          zIndex: 30,
+          boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+          animation: 'slideDown 0.2s ease-out'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={18} />
+            <span><strong>[{teacherAlert.from}]:</strong> {teacherAlert.message}</span>
+          </div>
+          <button 
+            type="button" 
+            onClick={() => setTeacherAlert(null)}
+            style={{ background: 'rgba(0,0,0,0.2)', border: 'none', color: '#fff', cursor: 'pointer', padding: '3px 10px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 700 }}
+          >
+            Đã hiểu ✕
+          </button>
+        </div>
+      )}
+
       {/* 1. TOP HEADER & CONTEST NAVIGATION BAR (Sticky Top, 42px) */}
       <div style={{ 
         height: '42px',
@@ -1029,7 +1149,8 @@ export const ProblemDetail: React.FC<Props> = ({
                 wordBasedSuggestions: 'allDocuments',
                 tabCompletion: 'on',
                 snippetSuggestions: 'top',
-                acceptSuggestionOnEnter: 'on'
+                acceptSuggestionOnEnter: 'on',
+                readOnly: isExamLocked || isSubmitting
               }}
             />
           </div>
@@ -1419,7 +1540,7 @@ export const ProblemDetail: React.FC<Props> = ({
         type="button"
         className="btn btn-secondary btn-sm"
         onClick={handleRunCustom}
-        disabled={isRunningCustom || isSubmitting}
+        disabled={isRunningCustom || isSubmitting || isExamLocked}
         title="Run Code (Ctrl + Enter)"
         style={{
           padding: '6px 14px',
@@ -1439,7 +1560,7 @@ export const ProblemDetail: React.FC<Props> = ({
         type="button"
         className="btn btn-primary btn-sm"
         onClick={handleSubmitCode}
-        disabled={isSubmitting || isRunningCustom}
+        disabled={isSubmitting || isRunningCustom || isExamLocked}
         title="Submit code"
         style={{
           padding: '6px 16px',

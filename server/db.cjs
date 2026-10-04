@@ -112,6 +112,11 @@ class Database {
     return crypto.createHash('sha256').update(password).digest('hex');
   }
 
+  async reloadCache() {
+    this.data = this.load();
+    return this.data;
+  }
+
   // Get testcases from memory cache or individual testcase file on disk
   getProblemTestCases(problemId) {
     if (!problemId) return [];

@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ProblemDetail } from './ProblemDetail';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
+import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { 
   Trophy, 
   Wifi, 
@@ -76,10 +77,45 @@ export const ContestsView: React.FC = () => {
   const [tabViolations, setTabViolations] = useState(0);
   const [showViolationModal, setShowViolationModal] = useState(false);
 
+  // Remote Exam Lock state
+  const [isExamLocked, setIsExamLocked] = useState(false);
+  const [examLockReason, setExamLockReason] = useState<string | undefined>(undefined);
+  const [examLockedAt, setExamLockedAt] = useState<number | undefined>(undefined);
+
+  // Check lock status on mount to prevent bypass on F5
+  useEffect(() => {
+    let mounted = true;
+    apiFetch(`${serverUrl}/api/student/exam-lock-status`)
+      .then(res => res.json())
+      .then(data => {
+        if (!mounted) return;
+        if (data && data.isLocked) {
+          setIsExamLocked(true);
+          setExamLockReason(data.reason);
+          setExamLockedAt(data.lockedAt);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [serverUrl]);
+
   useEffect(() => {
     fetchContests();
 
     if (socket) {
+      const handleLock = (data: any) => {
+        if (data && data.isLocked) {
+          setIsExamLocked(true);
+          setExamLockReason(data.reason || 'Giáo viên tạm khóa bài làm.');
+          setExamLockedAt(data.lockedAt || Date.now());
+        } else {
+          setIsExamLocked(false);
+          setExamLockReason(undefined);
+          setExamLockedAt(undefined);
+        }
+      };
+
+      socket.on('student:lock_state', handleLock);
       socket.on('contest:updated', (updated: Contest) => {
         setContests(prev => prev.map(c => c.id === updated.id ? updated : c));
         if (activeContest && activeContest.id === updated.id) {
@@ -218,6 +254,7 @@ export const ContestsView: React.FC = () => {
     restoreContest();
     return () => { cancelled = true; };
   }, [contestId, problemId, serverUrl]);
+
 
   // Anti-cheat detection: listen to tab switch & window blur
   useEffect(() => {
@@ -557,7 +594,8 @@ export const ContestsView: React.FC = () => {
   if (activeContest) {
     const isOffline = activeContest.mode === 'offline';
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        <ExamLockOverlay isLocked={isExamLocked} reason={examLockReason} lockedAt={examLockedAt} />
         {/* ── REDESIGNED LINEAR ARENA CONTROL BAR (42px) ── */}
         <div className="arena-control-bar">
           <div className="arena-control-left">
@@ -811,7 +849,8 @@ export const ContestsView: React.FC = () => {
   });
 
   return (
-    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
+    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', position: 'relative' }}>
+      <ExamLockOverlay isLocked={isExamLocked} reason={examLockReason} lockedAt={examLockedAt} />
       {/* ── HEADER & SEGMENTED TABS ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
         <div>

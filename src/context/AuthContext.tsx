@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Role } from '../types';
 import { useNetwork } from './NetworkContext';
-import { apiFetch, AUTH_CHANGED_EVENT, clearAccessToken, getAccessToken, setAccessToken } from '../lib/api';
+import { apiFetch, AUTH_CHANGED_EVENT, clearAccessToken, getAccessToken, setAccessToken, isElectron } from '../lib/api';
 
 interface AuthResult {
   success: boolean;
@@ -32,7 +32,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { serverUrl, socket } = useNetwork();
   const [user, setUser] = useState<User | null>(() => {
     try {
-      const saved = localStorage.getItem('schooljudge_user');
+      const saved = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('schooljudge_user') : null) ||
+                    (isElectron() && typeof localStorage !== 'undefined' ? localStorage.getItem('schooljudge_user') : null);
       if (saved && getAccessToken()) {
         const parsed = JSON.parse(saved);
         if (parsed?.id && parsed?.username) return parsed;
@@ -77,13 +78,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const resolvedUser = body.user || (body.id ? body : null);
             if (resolvedUser) {
               setUser(resolvedUser);
-              try { localStorage.setItem('schooljudge_user', JSON.stringify(resolvedUser)); } catch {}
+              try { sessionStorage.setItem('schooljudge_user', JSON.stringify(resolvedUser)); } catch {}
+              if (isElectron()) {
+                try { localStorage.setItem('schooljudge_user', JSON.stringify(resolvedUser)); } catch {}
+              }
             }
           }
         } else if (res.status === 401 || res.status === 403) {
           // Token is explicitly expired/revoked by server
           clearAccessToken();
-          try { localStorage.removeItem('schooljudge_user'); } catch {}
+          try { sessionStorage.removeItem('schooljudge_user'); } catch {}
+          if (isElectron()) {
+            try { localStorage.removeItem('schooljudge_user'); } catch {}
+          }
           if (!cancelled) setUser(null);
         } else if (!cancelled && res.status === 404) {
           // Legacy server fallback
@@ -140,7 +147,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (body.accessToken && body.user) {
       setAccessToken(body.accessToken);
       setUser(body.user);
-      try { localStorage.setItem('schooljudge_user', JSON.stringify(body.user)); } catch {}
+      try { sessionStorage.setItem('schooljudge_user', JSON.stringify(body.user)); } catch {}
+      if (isElectron()) {
+        try { localStorage.setItem('schooljudge_user', JSON.stringify(body.user)); } catch {}
+      }
       return true;
     }
     // Format 2: Direct user object with accessToken { accessToken: string, ...userFields }
@@ -160,7 +170,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         mustChangePassword: !!body.mustChangePassword
       };
       setUser(userObj);
-      try { localStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      try { sessionStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      if (isElectron()) {
+        try { localStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      }
       return true;
     }
     // Format 3: Legacy server response: body IS the user object directly { id, username, role, ... }
@@ -181,7 +194,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         mustChangePassword: !!body.mustChangePassword
       };
       setUser(userObj);
-      try { localStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      try { sessionStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      if (isElectron()) {
+        try { localStorage.setItem('schooljudge_user', JSON.stringify(userObj)); } catch {}
+      }
       return true;
     }
     return false;
@@ -242,7 +258,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Local logout still completes if the server is unavailable.
     } finally {
       clearAccessToken();
-      try { localStorage.removeItem('schooljudge_user'); } catch {}
+      try { sessionStorage.removeItem('schooljudge_user'); } catch {}
+      try { sessionStorage.removeItem('schooljudge_device_role'); } catch {}
+      if (isElectron()) {
+        try { localStorage.removeItem('schooljudge_user'); } catch {}
+      }
       setUser(null);
     }
   };

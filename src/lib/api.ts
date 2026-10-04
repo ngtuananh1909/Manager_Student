@@ -1,27 +1,32 @@
 const ACCESS_TOKEN_KEY = 'schooljudge_access_token';
 const AUTH_CHANGED_EVENT = 'schooljudge-auth-changed';
 
-function primaryStorage(): Storage | null {
-  return typeof localStorage === 'undefined' ? null : localStorage;
-}
-
-function fallbackStorage(): Storage | null {
-  return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+export function isElectron(): boolean {
+  return typeof window !== 'undefined' && !!(window as any).electronAPI;
 }
 
 export function getAccessToken(): string | null {
-  return primaryStorage()?.getItem(ACCESS_TOKEN_KEY) || fallbackStorage()?.getItem(ACCESS_TOKEN_KEY) || null;
+  const sessionToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(ACCESS_TOKEN_KEY) : null;
+  if (sessionToken) return sessionToken;
+  if (isElectron() && typeof localStorage !== 'undefined') {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+  }
+  return null;
 }
 
 export function setAccessToken(token: string): void {
-  try { primaryStorage()?.setItem(ACCESS_TOKEN_KEY, token); } catch {}
-  try { fallbackStorage()?.setItem(ACCESS_TOKEN_KEY, token); } catch {}
+  try { sessionStorage?.setItem(ACCESS_TOKEN_KEY, token); } catch {}
+  if (isElectron() && typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(ACCESS_TOKEN_KEY, token); } catch {}
+  }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
 export function clearAccessToken(): void {
-  try { primaryStorage()?.removeItem(ACCESS_TOKEN_KEY); } catch {}
-  try { fallbackStorage()?.removeItem(ACCESS_TOKEN_KEY); } catch {}
+  try { sessionStorage?.removeItem(ACCESS_TOKEN_KEY); } catch {}
+  if (isElectron() && typeof localStorage !== 'undefined') {
+    try { localStorage.removeItem(ACCESS_TOKEN_KEY); } catch {}
+  }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
