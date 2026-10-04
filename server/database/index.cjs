@@ -9,7 +9,7 @@
  */
 
 const isTestEnv = !!process.env.SCHOOLJUDGE_DATA_DIR;
-const mode = (process.env.SCHOOLJUDGE_DB_MODE || (isTestEnv ? 'json' : 'postgres')).toLowerCase();
+const mode = (process.env.SCHOOLJUDGE_DB_MODE || 'json').toLowerCase();
 
 if (mode === 'json') {
   console.log('📦 [Database Mode]: Đang chạy ở chế độ Fallback JSON (schooljudge_data.json)');
