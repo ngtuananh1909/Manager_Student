@@ -23,7 +23,7 @@ ChauCaoJudge được thiết kế chuyên biệt cho phòng máy tin học trư
 ---
 
 ## Prompt chuyển đổi file docx thành 1 plaintext
-``bash
+```bash
 Bạn là trợ lý chuyên gia chuẩn hóa đề thi Tin học dành cho hệ thống chấm bài SchoolJudge LAN.
 Nhiệm vụ của bạn: Tôi sẽ cung cấp một đề thi Tin học (có thể có định dạng lộn xộn, đề lạ, chữ scan OCR hoặc thiếu bảng biểu). Bạn hãy đọc hiểu và CHUYỂN ĐỔI TOÀN BỘ ĐỀ THI ĐÓ về đúng CẤU TRÚC CHUẨN của SchoolJudge LAN dưới đây.
 
@@ -62,7 +62,7 @@ Nhiệm vụ của bạn: Tôi sẽ cung cấp một đề thi Tin học (có th
 tạo thành 1 plaintext có thể copy paste dùng ngay
 ### ĐÂY LÀ ĐỀ THI CẦN BẠN CHUYỂN ĐỔI:
 [DÁN NỘI DUNG ĐỀ THI LẠ CỦA BẠN VÀO ĐÂY]
-``
+```
 
 ## 🌟 Điểm Nổi Bật
 
