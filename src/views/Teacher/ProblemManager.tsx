@@ -83,6 +83,13 @@ export const ProblemManager: React.FC = () => {
   const [importingSample, setImportingSample] = useState(false);
   const [sampleImportMsg, setSampleImportMsg] = useState('');
 
+  // Reform Auto-fill State
+  const [isReforming, setIsReforming] = useState(false);
+  const [reformSuccess, setReformSuccess] = useState<string | null>(null);
+  const [showPasteModal, setShowPasteModal] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const reformFileInputRef = useRef<HTMLInputElement | null>(null);
+
   // Folder Import State
   const [importModalProb, setImportModalProb] = useState<Problem | null>(null);
   const [importAppendMode, setImportAppendMode] = useState<boolean>(false);
@@ -174,6 +181,111 @@ export const ProblemManager: React.FC = () => {
       setShowPdfPreview(true);
     };
     reader.readAsDataURL(file);
+  };
+
+  const applyReformData = (p: any, fileName?: string, base64?: string) => {
+    setCurrentProb(prev => ({
+      ...prev,
+      code: p.code || prev.code,
+      title: p.title || prev.title,
+      points: p.points !== undefined ? p.points : prev.points,
+      difficulty: p.difficulty || prev.difficulty,
+      timeLimit: p.timeLimit || prev.timeLimit,
+      memoryLimit: p.memoryLimit || prev.memoryLimit,
+      description: p.description || prev.description,
+      sampleCode: p.sampleCode || prev.sampleCode,
+      pdfFileName: fileName || prev.pdfFileName
+    }));
+
+    if (fileName && base64) {
+      setPendingPdf({ name: fileName, base64 });
+      setRemovePdf(false);
+      setShowPdfPreview(true);
+    }
+
+    if (Array.isArray(p.samples) && p.samples.length > 0) {
+      const sampleTests: TestCase[] = p.samples.map((s: any, idx: number) => ({
+        id: `sample-${Date.now()}-${idx + 1}`,
+        name: `Ví dụ ${idx + 1}`,
+        input: s.input,
+        expectedOutput: s.output,
+        score: Math.round((p.points || 100) / p.samples.length),
+        isSample: true
+      }));
+      setFormTestCases(sampleTests);
+    }
+
+    setReformSuccess(`✓ Đã tự động điền thông tin bài [${p.code || 'BÀI'}] "${p.title || ''}". Bạn có thể chỉnh sửa lại các ô nếu cần.`);
+    setTimeout(() => setReformSuccess(null), 6000);
+  };
+
+  const handleReformFile = async (file: File) => {
+    if (!file) return;
+    setIsReforming(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const base64 = reader.result as string;
+          const res = await apiFetch(`${serverUrl}/api/reform/parse-problem`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fileName: file.name,
+              fileData: base64
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.problem) {
+              applyReformData(data.problem, file.name, base64);
+            } else {
+              alert('Không thể nhận diện cấu trúc bài tập từ file.');
+            }
+          } else {
+            const err = await res.json().catch(() => ({}));
+            alert('Lỗi bóc tách đề: ' + (err.error || 'Không xác định'));
+          }
+        } catch (err: any) {
+          alert('Lỗi gửi yêu cầu bóc tách: ' + err.message);
+        } finally {
+          setIsReforming(false);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (e: any) {
+      alert('Lỗi đọc file: ' + e.message);
+      setIsReforming(false);
+    }
+  };
+
+  const handleReformText = async (text: string) => {
+    if (!text || !text.trim()) return;
+    setIsReforming(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/reform/parse-problem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rawText: text })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.problem) {
+          applyReformData(data.problem);
+          setShowPasteModal(false);
+          setPasteText('');
+        } else {
+          alert('Không thể nhận diện cấu trúc bài tập từ văn bản dán.');
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert('Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
+      }
+    } catch (e: any) {
+      alert('Lỗi gửi dữ liệu: ' + e.message);
+    } finally {
+      setIsReforming(false);
+    }
   };
 
   const openSampleModal = async () => {
@@ -860,6 +972,90 @@ export const ProblemManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleSave}>
+              {/* REFORM AUTO-FILL TOOLBAR */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(99, 102, 241, 0.08))',
+                border: '1px solid rgba(99, 102, 241, 0.3)',
+                borderRadius: 'var(--radius-md)',
+                padding: '12px 16px',
+                marginBottom: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--primary-light)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={16} color="var(--primary-light)" />
+                    TỰ ĐỘNG ĐIỀN TỪ ĐỀ THI (REFORM TỪ WORD / PDF / TEXT)
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    Tải file đề hoặc dán văn bản để máy tự động điền Mã bài, Tên bài, Điểm, Đề bài và Test ví dụ vào form bên dưới.
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input 
+                    type="file" 
+                    ref={reformFileInputRef} 
+                    accept=".pdf,.docx,.doc,.txt,.md" 
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleReformFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => reformFileInputRef.current?.click()}
+                    disabled={isReforming}
+                    style={{ 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '6px', 
+                      fontSize: '0.78rem', 
+                      borderColor: 'var(--primary-light)', 
+                      color: 'var(--primary-light)',
+                      background: 'rgba(99, 102, 241, 0.1)'
+                    }}
+                  >
+                    <Upload size={13} />
+                    {isReforming ? 'Đang bóc tách...' : 'Chọn file (.pdf / .docx)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setShowPasteModal(true)}
+                    disabled={isReforming}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
+                  >
+                    <FileText size={13} />
+                    Dán văn bản
+                  </button>
+                </div>
+              </div>
+
+              {reformSuccess && (
+                <div style={{
+                  background: 'rgba(34, 197, 94, 0.15)',
+                  border: '1px solid rgba(34, 197, 94, 0.4)',
+                  color: '#86efac',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '9px 14px',
+                  marginBottom: '16px',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}>
+                  <Check size={16} />
+                  {reformSuccess}
+                </div>
+              )}
+
               {/* PHẦN 1: THÔNG TIN BÀI TOÁN */}
               <div style={{ marginBottom: '22px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 2.5fr', gap: '14px', marginBottom: '12px' }}>
@@ -2045,6 +2241,60 @@ export const ProblemManager: React.FC = () => {
                 fileName={statementModal.fileName}
                 title={statementModal.title}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Paste Problem Text Reform Modal */}
+      {showPasteModal && (
+        <div className="modal-overlay" onClick={() => setShowPasteModal(false)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '680px', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <FileText size={18} color="var(--primary-light)" />
+                <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Dán Văn Bản Đề Bài Để Bóc Tách</h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowPasteModal(false)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+              Sao chép nội dung bài toán (từ Word hoặc PDF) rồi dán vào khung bên dưới. Hệ thống sẽ tự động nhận diện tên bài, mã bài, điểm, giới hạn và test ví dụ.
+            </p>
+
+            <textarea
+              className="input-field"
+              rows={12}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.82rem', marginBottom: '16px' }}
+              placeholder={`Ví dụ:\nBài 1. Chuyến du lịch của Sasha (5,0 điểm)\nSasha đang lên kế hoạch...\nYêu cầu: Hãy giúp Sasha...\nDữ liệu vào: Đọc từ tệp GAS.INP...\nDữ liệu ra: Ghi ra tệp GAS.OUT...\nVí dụ:\nGAS.INP GAS.OUT\n4 2 4`}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button 
+                type="button" 
+                className="btn btn-outline btn-sm" 
+                onClick={() => setShowPasteModal(false)}
+              >
+                Hủy
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-primary btn-sm" 
+                disabled={!pasteText.trim() || isReforming}
+                onClick={() => handleReformText(pasteText)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <Sparkles size={14} />
+                {isReforming ? 'Đang bóc tách...' : 'Bóc Tách & Điền Vào Form'}
+              </button>
             </div>
           </div>
         </div>
