@@ -72,6 +72,7 @@ export const ContestManager: React.FC = () => {
     durationMinutes: 45,
     startTime: new Date().toISOString().slice(0, 16),
     endTime: new Date(Date.now() + 45 * 60 * 1000).toISOString().slice(0, 16),
+    manualEndOnly: true,
     status: 'running',
     gradingMode: 'direct',
     freezeScoreboardMinutes: 15,
@@ -236,11 +237,12 @@ export const ContestManager: React.FC = () => {
     }
   }, [serverUrl, socket]);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = async (forceRefresh = false) => {
     try {
+      const q = forceRefresh ? '?refresh=true' : '';
       const [resContests, resProblems, resClasses, resUsers] = await Promise.all([
-        apiFetch(`${serverUrl}/api/contests`),
-        apiFetch(`${serverUrl}/api/problems`),
+        apiFetch(`${serverUrl}/api/contests${q}`),
+        apiFetch(`${serverUrl}/api/problems${q}`),
         apiFetch(`${serverUrl}/api/classes`),
         apiFetch(`${serverUrl}/api/users`)
       ]);
@@ -342,7 +344,8 @@ export const ContestManager: React.FC = () => {
 
   const handleOpenCreateModal = (forceFresh = false) => {
     const now = new Date();
-    const end = new Date(now.getTime() + 60 * 60 * 1000);
+    const duration = 45;
+    const end = new Date(now.getTime() + duration * 60 * 1000);
     const formatDT = (d: Date) => {
       const pad = (n: number) => n < 10 ? '0' + n : n;
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -393,6 +396,7 @@ export const ContestManager: React.FC = () => {
       durationMinutes: 45,
       startTime: formatDT(now),
       endTime: formatDT(end),
+      manualEndOnly: true,
       status: 'running',
       gradingMode: 'direct',
       freezeScoreboardMinutes: 15,
@@ -453,6 +457,7 @@ export const ContestManager: React.FC = () => {
       hideTestDetailsForStudents: c.hideTestDetailsForStudents ?? true,
       requireFreopen: c.requireFreopen ?? false,
       allowReopen: c.allowReopen ?? true,
+      manualEndOnly: c.manualEndOnly !== false,
       ipWhitelist: c.ipWhitelist || '',
       memoryLimit: c.memoryLimit || 256,
       category: c.category || 'regular',
@@ -488,6 +493,52 @@ export const ContestManager: React.FC = () => {
     setExpandedProblemCodes(new Set(mappedProblems.map(p => p.code)));
     setProblemPickerTab('selected');
     setIsModalOpen(true);
+  };
+
+  // Synchronization of durationMinutes, startTime, and endTime
+  const handleDurationChange = (newVal: number) => {
+    const dur = Math.max(1, Number(newVal) || 1);
+    setFormContest(prev => {
+      const startD = prev.startTime ? new Date(prev.startTime) : new Date();
+      const currentEndD = prev.endTime ? new Date(prev.endTime) : null;
+      let endStr = prev.endTime;
+      if (!currentEndD || isNaN(currentEndD.getTime()) || currentEndD.getTime() <= startD.getTime()) {
+        const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
+        const pad = (n: number) => n < 10 ? '0' + n : n;
+        endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
+      }
+      return {
+        ...prev,
+        durationMinutes: dur,
+        endTime: endStr
+      };
+    });
+  };
+
+  const handleStartTimeChange = (startStr: string) => {
+    const startD = startStr ? new Date(startStr) : new Date();
+    setFormContest(prev => {
+      const dur = Math.max(1, Number(prev.durationMinutes) || 45);
+      const currentEndD = prev.endTime ? new Date(prev.endTime) : null;
+      let endStr = prev.endTime;
+      if (!currentEndD || isNaN(currentEndD.getTime()) || currentEndD.getTime() <= startD.getTime()) {
+        const newEnd = new Date(startD.getTime() + dur * 60 * 1000);
+        const pad = (n: number) => n < 10 ? '0' + n : n;
+        endStr = `${newEnd.getFullYear()}-${pad(newEnd.getMonth() + 1)}-${pad(newEnd.getDate())}T${pad(newEnd.getHours())}:${pad(newEnd.getMinutes())}`;
+      }
+      return {
+        ...prev,
+        startTime: startStr,
+        endTime: endStr
+      };
+    });
+  };
+
+  const handleEndTimeChange = (endStr: string) => {
+    setFormContest(prev => ({
+      ...prev,
+      endTime: endStr
+    }));
   };
 
   // Contest PDF / Statement Handlers
@@ -838,7 +889,12 @@ export const ContestManager: React.FC = () => {
   const updateProblemConfig = (probCode: string, field: 'points' | 'timeLimit' | 'memoryLimit' | 'title' | 'ioMode' | 'inputFile' | 'outputFile', value: any) => {
     setImportedFolderProblems(prev => prev.map(p => {
       if (p.code.toLowerCase() === probCode.toLowerCase()) {
-        return { ...p, [field]: value };
+        const updated = { ...p, [field]: value };
+        if (field === 'ioMode' && value === 'freopen') {
+          if (!updated.inputFile) updated.inputFile = `${p.code.toLowerCase()}.inp`;
+          if (!updated.outputFile) updated.outputFile = `${p.code.toLowerCase()}.out`;
+        }
+        return updated;
       }
       return p;
     }));
@@ -941,7 +997,6 @@ export const ContestManager: React.FC = () => {
       }
       const isFreopen = p.ioMode === 'freopen' || formContest.requireFreopen;
       if (isFreopen) {
-        // Tự động gán mặc định nếu người dùng chưa gõ đè (khớp với giá trị hiển thị trên UI)
         p.inputFile = (p.inputFile && p.inputFile.trim()) || `${p.code.toLowerCase()}.inp`;
         p.outputFile = (p.outputFile && p.outputFile.trim()) || `${p.code.toLowerCase()}.out`;
       }
@@ -984,7 +1039,7 @@ export const ContestManager: React.FC = () => {
           testCases: p.testCases
         })),
         startTime: parseDateSafe(formContest.startTime, Date.now()),
-        endTime: parseDateSafe(formContest.endTime, Date.now() + 60 * 60 * 1000)
+        endTime: parseDateSafe(formContest.endTime, Date.now() + (Number(formContest.durationMinutes) || 45) * 60 * 1000)
       };
 
       const res = await apiFetch(url, {
@@ -1409,10 +1464,10 @@ export const ContestManager: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px' }}>
           <button 
             className="btn btn-outline"
-            onClick={() => { setLoading(true); fetchInitialData(); }}
+            onClick={() => { setLoading(true); fetchInitialData(true); }}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
-            title="Làm mới danh sách kỳ thi từ máy chủ"
+            title="Làm mới danh sách kỳ thi trực tiếp từ cơ sở dữ liệu"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm Mới
           </button>
@@ -2628,9 +2683,9 @@ export const ContestManager: React.FC = () => {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                       <input
                                         type="number"
-                                        step={32}
+                                        step={1}
                                         min={16}
-                                        max={2048}
+                                        max={5120}
                                         className="input-field"
                                         value={prob.memoryLimit ?? 256}
                                         onChange={(e) => updateProblemConfig(prob.code, 'memoryLimit', Number(e.target.value))}
@@ -3066,12 +3121,7 @@ export const ContestManager: React.FC = () => {
                     max={360}
                     className="input-field"
                     value={formContest.durationMinutes || 45}
-                    onChange={e => {
-                      const newDur = Math.max(1, Number(e.target.value) || 45);
-                      const startMs = formContest.startTime ? new Date(formContest.startTime).getTime() : Date.now();
-                      const autoEnd = !isNaN(startMs) ? new Date(startMs + newDur * 60 * 1000).toISOString().slice(0, 16) : formContest.endTime;
-                      setFormContest({ ...formContest, durationMinutes: newDur, endTime: autoEnd });
-                    }}
+                    onChange={e => handleDurationChange(Number(e.target.value))}
                     required
                   />
                 </div>
@@ -3084,13 +3134,7 @@ export const ContestManager: React.FC = () => {
                     type="datetime-local"
                     className="input-field"
                     value={formContest.startTime || ''}
-                    onChange={e => {
-                      const newStart = e.target.value;
-                      const dur = Number(formContest.durationMinutes) || 45;
-                      const startMs = new Date(newStart).getTime();
-                      const autoEnd = !isNaN(startMs) ? new Date(startMs + dur * 60 * 1000).toISOString().slice(0, 16) : formContest.endTime;
-                      setFormContest({ ...formContest, startTime: newStart, endTime: autoEnd });
-                    }}
+                    onChange={e => handleStartTimeChange(e.target.value)}
                     required
                   />
                 </div>
@@ -3103,7 +3147,7 @@ export const ContestManager: React.FC = () => {
                     type="datetime-local"
                     className="input-field"
                     value={formContest.endTime || ''}
-                    onChange={e => setFormContest({ ...formContest, endTime: e.target.value })}
+                    onChange={e => handleEndTimeChange(e.target.value)}
                     required
                   />
                 </div>
@@ -3271,6 +3315,32 @@ export const ContestManager: React.FC = () => {
                     </div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '6px' }}>
                       Áp dụng cho cả thi trực tiếp và thi ảo: Khi thoát ra (bấm Quay lại, đóng màn hình, F5), nếu chọn "Có" thì học sinh có thể quay lại phòng thi làm tiếp trong thời gian cho phép.
+                    </div>
+
+                    <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed var(--border-subtle)' }}>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>
+                        Cơ chế kết thúc kỳ thi:
+                      </div>
+                      <div style={{ display: 'flex', gap: '20px', fontSize: '0.82rem', flexWrap: 'wrap' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                          <input
+                            type="radio"
+                            name="manualEndOnly"
+                            checked={formContest.manualEndOnly !== false}
+                            onChange={() => setFormContest({ ...formContest, manualEndOnly: true })}
+                          />
+                          <span>● <strong>Chỉ kết thúc khi giáo viên bấm nút "Dừng"</strong> (Khuyên dùng - Giáo viên chủ động thu bài, học sinh không bị ngắt nộp bài đột ngột)</span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                          <input
+                            type="radio"
+                            name="manualEndOnly"
+                            checked={formContest.manualEndOnly === false}
+                            onChange={() => setFormContest({ ...formContest, manualEndOnly: false })}
+                          />
+                          <span>○ <strong>Tự động kết thúc đúng thời gian đóng (endTime)</strong></span>
+                        </label>
+                      </div>
                     </div>
                   </div>
                 </div>

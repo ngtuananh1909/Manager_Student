@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { NetworkProvider, useNetwork } from './context/NetworkContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DesktopShell } from './components/DesktopShell';
@@ -16,6 +17,9 @@ const ContestsView = lazy(() => import('./views/Student/ContestsView').then(m =>
 const SubmissionsHistory = lazy(() => import('./views/Student/SubmissionsHistory').then(m => ({ default: m.SubmissionsHistory })));
 const LeaderboardView = lazy(() => import('./views/Student/LeaderboardView').then(m => ({ default: m.LeaderboardView })));
 const BadgesView = lazy(() => import('./views/Student/BadgesView').then(m => ({ default: m.BadgesView })));
+const RoadmapView = lazy(() => import('./views/Student/RoadmapView').then(m => ({ default: m.RoadmapView })));
+const CustomContestSandbox = lazy(() => import('./views/Student/CustomContestSandbox').then(m => ({ default: m.CustomContestSandbox })));
+const ArenaTournamentView = lazy(() => import('./views/Student/ArenaTournamentView').then(m => ({ default: m.ArenaTournamentView })));
 
 const ProblemManager = lazy(() => import('./views/Teacher/ProblemManager').then(m => ({ default: m.ProblemManager })));
 const ContestManager = lazy(() => import('./views/Teacher/ContestManager').then(m => ({ default: m.ContestManager })));
@@ -26,6 +30,7 @@ const ClassManager = lazy(() => import('./views/Teacher/ClassManager').then(m =>
 const StatisticsView = lazy(() => import('./views/Teacher/StatisticsView').then(m => ({ default: m.StatisticsView })));
 const JudgeSettings = lazy(() => import('./views/Teacher/JudgeSettings').then(m => ({ default: m.JudgeSettings })));
 const AchievementsManager = lazy(() => import('./views/Teacher/AchievementsManager').then(m => ({ default: m.AchievementsManager })));
+const RoadmapManager = lazy(() => import('./views/Teacher/RoadmapManager').then(m => ({ default: m.RoadmapManager })));
 
 const ViewLoadingFallback = () => (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: '16px', color: 'var(--text-secondary)' }}>
@@ -39,11 +44,18 @@ const ViewLoadingFallback = () => (
 
 const MainApp: React.FC = () => {
   const { user, role, isFirstRun, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [deviceRole, setDeviceRole] = useState<'host' | 'student' | null>(() => {
     return (localStorage.getItem('schooljudge_device_role') as any) || null;
   });
-  const [activeTab, setActiveTab] = useState<string>(role === 'host' ? 'contests-manage' : 'contests');
-  const [selectedProblem, setSelectedProblem] = useState<Problem | null>(null);
+  const [selectedProblem, setSelectedProblem] = useState<Problem | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('schooljudge_selected_problem');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return null;
+  });
 
   useEffect(() => {
     if ((window as any).electronAPI?.getAppRole) {
@@ -67,23 +79,16 @@ const MainApp: React.FC = () => {
     };
   }, []);
 
-  // Set appropriate default tab when user logs in or role changes
-  useEffect(() => {
-    if (role === 'host') {
-      setActiveTab('contests-manage');
-    } else {
-      setActiveTab('contests');
-    }
-  }, [role, user?.id]);
-
   const handleSelectProblem = (problem: Problem) => {
     setSelectedProblem(problem);
-    setActiveTab('problem-detail');
+    try { sessionStorage.setItem('schooljudge_selected_problem', JSON.stringify(problem)); } catch {}
+    navigate('/problem-detail');
   };
 
   const handleBackToProblems = () => {
     setSelectedProblem(null);
-    setActiveTab('contests');
+    try { sessionStorage.removeItem('schooljudge_selected_problem'); } catch {}
+    navigate('/roadmap');
   };
 
   // 0. Device Role Selection (Server vs Client) for internal LAN labs
@@ -105,48 +110,102 @@ const MainApp: React.FC = () => {
     return <LoginView />;
   }
 
-  // 3. Authenticated App Layout (Role is determined automatically)
+  // 3. Authenticated App Layout with HashRouter
   return (
-    <DesktopShell activeTab={activeTab} setActiveTab={setActiveTab}>
+    <DesktopShell>
       <Suspense fallback={<ViewLoadingFallback />}>
-        {/* Student Views (User Role) - Primary area is Contests & Exams */}
-        {role === 'user' && (
-          <div key={activeTab} className="view-animated-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-            {(activeTab === 'contests' || activeTab === 'problems') && (
-              <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Phòng Thi">
-                <ContestsView />
-              </ErrorBoundary>
+        <div key={location.pathname} className="view-animated-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+          <Routes>
+            {/* Student Views (User Role) */}
+            {role === 'user' && (
+              <>
+                <Route path="/" element={<Navigate to="/contests" replace />} />
+                <Route path="/contests" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Phòng Thi">
+                    <ContestsView />
+                  </ErrorBoundary>
+                } />
+                <Route path="/contests/:contestId" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Phòng Thi">
+                    <ContestsView />
+                  </ErrorBoundary>
+                } />
+                <Route path="/contests/:contestId/problem/:problemId" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Phòng Thi">
+                    <ContestsView />
+                  </ErrorBoundary>
+                } />
+                <Route path="/problems" element={<Navigate to="/contests" replace />} />
+                <Route path="/roadmap" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Lộ Trình">
+                    <RoadmapView onSelectProblem={handleSelectProblem} />
+                  </ErrorBoundary>
+                } />
+                <Route path="/arena" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Đấu Trường 1v1">
+                    <ArenaTournamentView />
+                  </ErrorBoundary>
+                } />
+                <Route path="/sandbox" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Đấu Trường Tự Luyện">
+                    <CustomContestSandbox />
+                  </ErrorBoundary>
+                } />
+                <Route path="/leaderboard" element={<LeaderboardView />} />
+                <Route path="/submissions" element={<SubmissionsHistory />} />
+                <Route path="/badges" element={<BadgesView />} />
+                {selectedProblem && (
+                  <Route path="/problem-detail" element={
+                    <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi mở đề bài">
+                      <ProblemDetail problem={selectedProblem} onBack={handleBackToProblems} />
+                    </ErrorBoundary>
+                  } />
+                )}
+                <Route path="*" element={<Navigate to="/contests" replace />} />
+              </>
             )}
-            {activeTab === 'problem-detail' && selectedProblem && (
-              <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi mở đề bài">
-                <ProblemDetail problem={selectedProblem} onBack={handleBackToProblems} />
-              </ErrorBoundary>
-            )}
-            {activeTab === 'leaderboard' && <LeaderboardView />}
-            {activeTab === 'submissions' && <SubmissionsHistory />}
-            {activeTab === 'badges' && <BadgesView />}
-          </div>
-        )}
 
-        {/* Teacher / Host Views (Host Role) */}
-        {role === 'host' && (
-          <div key={activeTab} className="view-animated-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-            {activeTab === 'problems-manage' && <ProblemManager />}
-            {activeTab === 'contests-manage' && (
-              <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Quản Lý Kỳ Thi">
-                <ContestManager />
-              </ErrorBoundary>
+            {/* Teacher / Host Views */}
+            {role === 'host' && (
+              <>
+                <Route path="/" element={<Navigate to="/teacher/contests" replace />} />
+                <Route path="/teacher/contests" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Quản Lý Kỳ Thi">
+                    <ContestManager />
+                  </ErrorBoundary>
+                } />
+                <Route path="/teacher/problems" element={<ProblemManager />} />
+                <Route path="/teacher/roadmap" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Quản Lý Lộ Trình">
+                    <RoadmapManager />
+                  </ErrorBoundary>
+                } />
+                <Route path="/teacher/students" element={<StudentManager />} />
+                <Route path="/teacher/live-monitor" element={<LiveMonitor />} />
+                <Route path="/teacher/leaderboard" element={<LeaderboardView />} />
+                <Route path="/teacher/anti-cheat" element={<PlagiarismView />} />
+                <Route path="/teacher/classes" element={<ClassManager />} />
+                <Route path="/teacher/statistics" element={<StatisticsView />} />
+                <Route path="/teacher/achievements" element={<AchievementsManager />} />
+                <Route path="/teacher/settings" element={<JudgeSettings />} />
+
+                {/* Legacy / Direct tab aliases */}
+                <Route path="/contests-manage" element={<Navigate to="/teacher/contests" replace />} />
+                <Route path="/problems-manage" element={<Navigate to="/teacher/problems" replace />} />
+                <Route path="/roadmap-manage" element={<Navigate to="/teacher/roadmap" replace />} />
+                <Route path="/students" element={<Navigate to="/teacher/students" replace />} />
+                <Route path="/live-monitor" element={<Navigate to="/teacher/live-monitor" replace />} />
+                <Route path="/anti-cheat" element={<Navigate to="/teacher/anti-cheat" replace />} />
+                <Route path="/classes" element={<Navigate to="/teacher/classes" replace />} />
+                <Route path="/statistics" element={<Navigate to="/teacher/statistics" replace />} />
+                <Route path="/achievements-manage" element={<Navigate to="/teacher/achievements" replace />} />
+                <Route path="/settings" element={<Navigate to="/teacher/settings" replace />} />
+
+                <Route path="*" element={<Navigate to="/teacher/contests" replace />} />
+              </>
             )}
-            {activeTab === 'students' && <StudentManager />}
-            {activeTab === 'live-monitor' && <LiveMonitor />}
-            {activeTab === 'leaderboard' && <LeaderboardView />}
-            {activeTab === 'anti-cheat' && <PlagiarismView />}
-            {activeTab === 'classes' && <ClassManager />}
-            {activeTab === 'statistics' && <StatisticsView />}
-            {activeTab === 'achievements-manage' && <AchievementsManager />}
-            {activeTab === 'settings' && <JudgeSettings />}
-          </div>
-        )}
+          </Routes>
+        </div>
       </Suspense>
     </DesktopShell>
   );
@@ -157,9 +216,11 @@ export const App: React.FC = () => {
     <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong ứng dụng">
       <NetworkProvider>
         <AuthProvider>
-          <MainApp />
-          {/* Auto-Update: Runs everywhere including before login & startup */}
-          <UpdateNotification />
+          <HashRouter>
+            <MainApp />
+            {/* Auto-Update: Runs everywhere including before login & startup */}
+            <UpdateNotification />
+          </HashRouter>
         </AuthProvider>
       </NetworkProvider>
     </ErrorBoundary>

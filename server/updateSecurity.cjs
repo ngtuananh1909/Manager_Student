@@ -70,7 +70,7 @@ function validateManifestShape(manifest) {
   if (
     typeof manifest.fileName !== 'string' ||
     path.basename(manifest.fileName) !== manifest.fileName ||
-    !/^[a-zA-Z0-9._ -]+\.(exe|deb|AppImage|tar\.gz)$/i.test(manifest.fileName)
+    !/^[a-zA-Z0-9._ -]+\.(exe|AppImage|pacman|deb|rpm|tar\.gz|pkg\.tar\.zst)$/i.test(manifest.fileName)
   ) {
     fail('INVALID_UPDATE_FILENAME', 'Tên file cập nhật không hợp lệ.');
   }
@@ -189,7 +189,10 @@ function isTrustedRendererUrl(value, { packaged, packagedEntryUrl } = {}) {
   if (packaged) {
     if (url.protocol !== 'file:' || !packagedEntryUrl) return false;
     try {
-      return url.href === new URL(packagedEntryUrl).href;
+      const entry = new URL(packagedEntryUrl);
+      const urlPath = decodeURIComponent(url.pathname).toLowerCase().replace(/\\/g, '/');
+      const entryPath = decodeURIComponent(entry.pathname).toLowerCase().replace(/\\/g, '/');
+      return urlPath === entryPath;
     } catch {
       return false;
     }

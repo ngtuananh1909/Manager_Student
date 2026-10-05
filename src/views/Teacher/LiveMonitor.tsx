@@ -33,7 +33,16 @@ import {
   Sparkles,
   Wifi,
   WifiOff,
-  Eye
+  Eye,
+  Tv,
+  LayoutGrid,
+  Smartphone,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  MessageSquare,
+  Maximize2,
+  Radio
 } from 'lucide-react';
 
 interface LiveProgress {
@@ -102,7 +111,7 @@ export const LiveMonitor: React.FC = () => {
 
   // Filter & Search states
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'in_progress' | 'left' | 'judging' | 'submitted' | 'completed' | 'warning'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'in_progress' | 'left' | 'judging' | 'submitted' | 'completed' | 'warning' | 'locked'>('all');
   const [problemFilter, setProblemFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'name' | 'score_desc' | 'score_asc' | 'judging' | 'recent' | 'warnings'>('judging');
 
@@ -122,12 +131,26 @@ export const LiveMonitor: React.FC = () => {
   const [batchFilter, setBatchFilter] = useState<'queued' | 'all'>('queued');
   const [showBatchSummary, setShowBatchSummary] = useState(false);
 
+  // Live Monitor CCTV & Remote Control states
+  const [viewMode, setViewMode] = useState<'cctv' | 'cards' | 'table'>('cctv');
+  const [screenFrames, setScreenFrames] = useState<Record<string, { frame: string; timestamp: number }>>({});
+  const [lockStates, setLockStates] = useState<Record<string, { isLocked: boolean; reason?: string; lockedAt?: number }>>({});
+  const [studentPings, setStudentPings] = useState<Array<{ studentId: string; username: string; fullName: string; message: string; timestamp: number }>>([]);
+  const [inspectStudent, setInspectStudent] = useState<StudentRow | null>(null);
+  const [alertModal, setAlertModal] = useState<{ isOpen: boolean; targetStudentId?: string; targetStudentName?: string }>({ isOpen: false });
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertLevel, setAlertLevel] = useState<'info' | 'warning' | 'urgent'>('warning');
+  const [lockDialog, setLockDialog] = useState<{ isOpen: boolean; isBroadcast: boolean; studentId?: string; studentName?: string }>({ isOpen: false, isBroadcast: false });
+  const [lockReason, setLockReason] = useState('Nghi vấn chuyển tab / rời màn hình thi');
+  const [onlineUsersMap, setOnlineUsersMap] = useState<Record<string, any>>({});
+
   // Load initial data
   useEffect(() => {
     fetchContests();
     fetchProblems();
     fetchSubmissions();
     fetchSettings();
+    fetchOnlineUsers();
   }, [serverUrl]);
 
   // When contest selection changes, fetch attendance & virtual sessions
@@ -214,7 +237,62 @@ export const LiveMonitor: React.FC = () => {
       }
     });
 
+    // Join Live Monitor room to trigger student frame capture
+    socket.emit('monitor:join');
+
+    socket.on('monitor:frame_received', (data: { userId: string; frame: string; timestamp: number }) => {
+      setScreenFrames(prev => ({
+        ...prev,
+        [data.userId]: { frame: data.frame, timestamp: data.timestamp }
+      }));
+    });
+
+    socket.on('monitor:initial_frames', (frames: any[]) => {
+      setScreenFrames(prev => {
+        const next = { ...prev };
+        if (Array.isArray(frames)) {
+          for (const f of frames) {
+            if (f && f.userId) next[f.userId] = f;
+          }
+        }
+        return next;
+      });
+    });
+
+    socket.on('monitor:all_lock_states', (locks: Record<string, any>) => {
+      setLockStates(locks || {});
+    });
+
+    socket.on('monitor:lock_updated', (data: { studentId: string; isLocked: boolean; reason?: string; lockedAt?: number }) => {
+      setLockStates(prev => {
+        if (data.isLocked) {
+          return { ...prev, [data.studentId]: data };
+        }
+        const next = { ...prev };
+        delete next[data.studentId];
+        return next;
+      });
+    });
+
+    socket.on('student:ping_received', (ping: { studentId: string; username: string; fullName: string; message: string; timestamp: number }) => {
+      setStudentPings(prev => [ping, ...prev.slice(0, 19)]);
+    });
+
+    socket.on('users:online_update', (onlineList: any[]) => {
+      const map: Record<string, any> = {};
+      if (Array.isArray(onlineList)) {
+        for (const u of onlineList) {
+          if (u && u.userId) map[u.userId] = u;
+        }
+      }
+      setOnlineUsersMap(map);
+      if (selectedContestId && selectedContestId !== 'all') {
+        fetchContestAttendance(selectedContestId);
+      }
+    });
+
     return () => {
+      socket.emit('monitor:leave');
       socket.off('submission:created');
       socket.off('submission:update');
       socket.off('submission:progress');
@@ -224,8 +302,30 @@ export const LiveMonitor: React.FC = () => {
       socket.off('contest:attendance_changed');
       socket.off('virtual_session:updated');
       socket.off('batch:grade:progress');
+      socket.off('monitor:frame_received');
+      socket.off('monitor:initial_frames');
+      socket.off('monitor:all_lock_states');
+      socket.off('monitor:lock_updated');
+      socket.off('student:ping_received');
+      socket.off('users:online_update');
     };
   }, [socket, selectedContestId]);
+
+  const fetchOnlineUsers = async () => {
+    try {
+      const res = await apiFetch(`${serverUrl}/api/users/online`);
+      if (res.ok) {
+        const list = await res.json();
+        const map: Record<string, any> = {};
+        if (Array.isArray(list)) {
+          for (const u of list) {
+            if (u && u.userId) map[u.userId] = u;
+          }
+        }
+        setOnlineUsersMap(map);
+      }
+    } catch (e) {}
+  };
 
   const fetchContests = async () => {
     try {
@@ -374,14 +474,16 @@ export const LiveMonitor: React.FC = () => {
     // 1. From attendance list
     for (const att of attendanceList) {
       if (!att.userId) continue;
+      const isOnline = !!onlineUsersMap[att.userId] || !!att.isOnline;
+      const userIp = onlineUsersMap[att.userId]?.ip || att.ip || '';
       studentMap.set(att.userId, {
         userId: att.userId,
         userName: att.username || att.userId,
         fullName: att.fullName || att.name || att.username || att.userId,
         className: att.className || att.class || '',
-        isOnline: !!att.isOnline,
-        ip: att.ip || '',
-        status: att.status === 'suspended' ? 'COMPLETED' : (att.isOnline ? 'IN_PROGRESS' : 'LEFT'),
+        isOnline,
+        ip: userIp,
+        status: att.status === 'suspended' ? 'COMPLETED' : (isOnline ? 'IN_PROGRESS' : 'LEFT'),
         warningsCount: Number(att.tabViolations || att.warningsCount || 0),
         lastActivityTime: att.lastActiveAt || att.updatedAt
       });
@@ -390,6 +492,7 @@ export const LiveMonitor: React.FC = () => {
     // 2. From virtual sessions
     for (const vs of virtualSessions) {
       if (!vs.userId) continue;
+      const isOnline = !!onlineUsersMap[vs.userId] || vs.status === 'running';
       const existing = studentMap.get(vs.userId);
       const vsStatusMap: Record<string, 'IN_PROGRESS' | 'LEFT' | 'COMPLETED' | 'NOT_STARTED'> = {
         running: 'IN_PROGRESS',
@@ -405,14 +508,15 @@ export const LiveMonitor: React.FC = () => {
           userName: vs.userName || vs.userId,
           fullName: vs.userName || vs.userId,
           className: '',
-          isOnline: vs.status === 'running',
-          ip: '',
+          isOnline,
+          ip: onlineUsersMap[vs.userId]?.ip || '',
           status: vStatus,
           warningsCount: 0,
           lastActivityTime: vs.lastActiveAt || vs.createdAt
         });
       } else {
         existing.status = vStatus;
+        if (isOnline) existing.isOnline = true;
         if (vs.lastActiveAt) existing.lastActivityTime = vs.lastActiveAt;
       }
     }
@@ -420,26 +524,45 @@ export const LiveMonitor: React.FC = () => {
     // 3. From contest submissions (Rule 45: Deduplicate by userId)
     for (const sub of contestSubmissions) {
       if (!sub.userId) continue;
+      const isOnline = !!onlineUsersMap[sub.userId];
       if (!studentMap.has(sub.userId)) {
         studentMap.set(sub.userId, {
           userId: sub.userId,
           userName: sub.userName || sub.userId,
           fullName: sub.userFullName || sub.userName || sub.userId,
           className: sub.className || '',
-          isOnline: false,
-          ip: sub.ip || '',
-          status: 'IN_PROGRESS',
+          isOnline,
+          ip: onlineUsersMap[sub.userId]?.ip || sub.ip || '',
+          status: isOnline ? 'IN_PROGRESS' : 'LEFT',
           warningsCount: 0,
           lastActivityTime: sub.createdAt || sub.submittedAt
         });
       } else {
         const s = studentMap.get(sub.userId)!;
+        if (isOnline) s.isOnline = true;
         if (!s.className && sub.className) s.className = sub.className;
         if (!s.fullName && (sub.userFullName || sub.userName)) s.fullName = sub.userFullName || sub.userName;
         const subTime = sub.createdAt || sub.submittedAt;
         if (subTime && (!s.lastActivityTime || new Date(subTime).getTime() > new Date(s.lastActivityTime).getTime())) {
           s.lastActivityTime = subTime;
         }
+      }
+    }
+
+    // 4. Also include any currently online students
+    for (const [userId, onlineInfo] of Object.entries(onlineUsersMap)) {
+      if (onlineInfo.role !== 'host' && !studentMap.has(userId)) {
+        studentMap.set(userId, {
+          userId,
+          userName: onlineInfo.username || userId,
+          fullName: onlineInfo.fullName || onlineInfo.username || userId,
+          className: '',
+          isOnline: true,
+          ip: onlineInfo.ip || '',
+          status: 'IN_PROGRESS',
+          warningsCount: 0,
+          lastActivityTime: new Date().toISOString()
+        });
       }
     }
 
@@ -507,7 +630,7 @@ export const LiveMonitor: React.FC = () => {
     }
 
     return result;
-  }, [activeContestProblems, contestSubmissions, attendanceList, virtualSessions, liveProgressMap]);
+  }, [activeContestProblems, contestSubmissions, attendanceList, virtualSessions, liveProgressMap, onlineUsersMap, activeContest]);
 
   // ── FILTERED & SORTED STUDENTS ──
   const filteredStudents = useMemo(() => {
@@ -529,6 +652,7 @@ export const LiveMonitor: React.FC = () => {
       if (statusFilter === 'judging' && !student.currentJudgingProblem) return false;
       if (statusFilter === 'submitted' && student.submittedCount === 0) return false;
       if (statusFilter === 'warning' && student.warningsCount === 0) return false;
+      if (statusFilter === 'locked' && !lockStates[student.userId]?.isLocked) return false;
 
       // 3. Problem Filter
       if (problemFilter !== 'all') {
@@ -554,7 +678,7 @@ export const LiveMonitor: React.FC = () => {
       }
       return 0;
     });
-  }, [studentsList, searchQuery, statusFilter, problemFilter, sortBy]);
+  }, [studentsList, searchQuery, statusFilter, problemFilter, sortBy, lockStates]);
 
   // ── DASHBOARD COUNTERS (TẦNG 1) ──
   const dashboardStats = useMemo(() => {
@@ -564,6 +688,8 @@ export const LiveMonitor: React.FC = () => {
     const inProgressCount = studentsList.filter(s => s.status === 'IN_PROGRESS').length;
     const judgingCount = studentsList.filter(s => !!s.currentJudgingProblem).length;
     const submittedCount = studentsList.filter(s => s.submittedCount > 0).length;
+    const lockedCount = Object.keys(lockStates).length;
+    const warningCount = studentsList.filter(s => s.warningsCount > 0).length;
 
     return {
       totalStudents,
@@ -571,9 +697,88 @@ export const LiveMonitor: React.FC = () => {
       offlineCount,
       inProgressCount,
       judgingCount,
-      submittedCount
+      submittedCount,
+      lockedCount,
+      warningCount
     };
-  }, [studentsList]);
+  }, [studentsList, lockStates]);
+
+  // Remote Lock & Alert handlers
+  const handleLockStudent = (studentId: string, reason?: string) => {
+    if (!socket) return;
+    const r = reason || 'Giáo viên tạm dừng bài làm để kiểm tra';
+    socket.emit('teacher:lock_student', { studentId, reason: r });
+    setLockStates(prev => ({
+      ...prev,
+      [studentId]: { isLocked: true, reason: r, lockedAt: Date.now() }
+    }));
+  };
+
+  const handleUnlockStudent = (studentId: string) => {
+    if (!socket) return;
+    socket.emit('teacher:unlock_student', { studentId });
+    setLockStates(prev => {
+      const next = { ...prev };
+      delete next[studentId];
+      return next;
+    });
+  };
+
+  const handleOpenLockDialog = (student?: { userId: string; fullName: string } | null, isBroadcast = false) => {
+    setLockDialog({
+      isOpen: true,
+      isBroadcast,
+      studentId: student?.userId,
+      studentName: student?.fullName || (isBroadcast ? 'Toàn bộ phòng thi' : 'Thí sinh')
+    });
+    setLockReason(isBroadcast ? 'Giáo viên tạm dừng bài thi của toàn phòng thi' : 'Nghi vấn chuyển tab / rời màn hình thi');
+  };
+
+  const handleConfirmLockDialog = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!socket) return;
+    const reason = lockReason.trim() || 'Giáo viên tạm dừng bài làm để kiểm tra';
+    if (lockDialog.isBroadcast) {
+      socket.emit('teacher:broadcast_lock', { reason });
+      setLockStates(prev => {
+        const next = { ...prev };
+        studentsList.forEach(s => {
+          next[s.userId] = { isLocked: true, reason, lockedAt: Date.now() };
+        });
+        return next;
+      });
+    } else if (lockDialog.studentId) {
+      handleLockStudent(lockDialog.studentId, reason);
+    }
+    setLockDialog({ isOpen: false, isBroadcast: false });
+  };
+
+  const handleBroadcastUnlock = () => {
+    if (!socket) return;
+    socket.emit('teacher:broadcast_unlock');
+    setLockStates({});
+  };
+
+  const handleOpenAlertModal = (studentId?: string, studentName?: string) => {
+    setAlertModal({
+      isOpen: true,
+      targetStudentId: studentId,
+      targetStudentName: studentName || 'Toàn bộ phòng thi'
+    });
+    setAlertMessage('');
+  };
+
+  const handleSendAlertSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!socket || !alertMessage.trim()) return;
+    socket.emit('teacher:send_alert', {
+      studentId: alertModal.targetStudentId,
+      message: alertMessage.trim(),
+      level: alertLevel
+    });
+    setAlertModal({ isOpen: false });
+    alert('✓ Đã gửi thông báo thành công!');
+  };
 
   // Toggle helpers
   const toggleStudentExpand = (userId: string) => {
@@ -757,6 +962,117 @@ export const LiveMonitor: React.FC = () => {
               {dashboardStats.submittedCount}
             </div>
           </div>
+
+          <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.3)', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.72rem', color: '#f87171', fontWeight: 600 }}>🔒 BỊ KHÓA</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#ef4444', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+              {dashboardStats.lockedCount}
+            </div>
+          </div>
+
+          <div style={{ background: 'rgba(245, 158, 11, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.3)', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--accent-amber)', fontWeight: 600 }}>⚠️ VI PHẠM</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+              {dashboardStats.warningCount}
+            </div>
+          </div>
+        </div>
+
+        {/* Real-time Student Unlock Request Notification Banner */}
+        {studentPings.length > 0 && (
+          <div style={{ marginTop: '14px', background: 'linear-gradient(90deg, rgba(239,68,68,0.15) 0%, rgba(245,158,11,0.15) 100%)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: '8px', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <ShieldAlert size={20} color="#f87171" />
+              <div>
+                <span style={{ fontWeight: 700, color: '#fca5a5', fontSize: '0.88rem' }}>
+                  {studentPings[0].fullName} ({studentPings[0].username}):
+                </span>{' '}
+                <span style={{ color: 'var(--text-main)', fontSize: '0.86rem' }}>
+                  "{studentPings[0].message}"
+                </span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  handleUnlockStudent(studentPings[0].studentId);
+                  setStudentPings(prev => prev.slice(1));
+                }}
+                style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.78rem', padding: '4px 12px' }}
+              >
+                <Unlock size={13} style={{ marginRight: '4px' }} /> Mở Khóa Ngay
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setStudentPings(prev => prev.slice(1))}
+                style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+              >
+                Bỏ qua
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Global Control & View Mode Switcher Toolbar */}
+        <div style={{ marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', background: 'rgba(255,255,255,0.02)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          {/* Left: View Mode Tabs */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.3)', padding: '4px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <button
+              type="button"
+              className={`linear-tab-btn ${viewMode === 'cctv' ? 'active' : ''}`}
+              onClick={() => setViewMode('cctv')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
+            >
+              <Tv size={15} /> <span>Ma Trận CCTV</span>
+            </button>
+            <button
+              type="button"
+              className={`linear-tab-btn ${viewMode === 'cards' ? 'active' : ''}`}
+              onClick={() => setViewMode('cards')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
+            >
+              <Smartphone size={15} /> <span>Thẻ Di Động</span>
+            </button>
+            <button
+              type="button"
+              className={`linear-tab-btn ${viewMode === 'table' ? 'active' : ''}`}
+              onClick={() => setViewMode('table')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
+            >
+              <ListChecks size={15} /> <span>Bảng Chi Tiết</span>
+            </button>
+          </div>
+
+          {/* Right: Broadcast Operations */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => handleOpenAlertModal()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#60a5fa', borderColor: 'rgba(96,165,250,0.4)' }}
+            >
+              <Send size={13} /> Nhắn Toàn Phòng
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => handleOpenLockDialog(null, true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
+            >
+              <Lock size={13} /> Khóa Toàn Phòng
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={handleBroadcastUnlock}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }}
+            >
+              <Unlock size={13} /> Mở Toàn Phòng
+            </button>
+          </div>
         </div>
       </div>
 
@@ -794,6 +1110,7 @@ export const LiveMonitor: React.FC = () => {
               <option value="submitted">📤 Đã nộp bài</option>
               <option value="completed">✓ Ended</option>
               <option value="warning">⚠ Có cảnh báo rời tab</option>
+              <option value="locked">🔒 Đang bị khóa ({dashboardStats.lockedCount})</option>
             </select>
           </div>
 
@@ -860,7 +1177,219 @@ export const LiveMonitor: React.FC = () => {
             Hãy thử thay đổi từ khóa tìm kiếm hoặc điều chỉnh lại bộ lọc trạng thái phía trên.
           </p>
         </div>
+      ) : viewMode === 'cctv' ? (
+        <div className="cctv-grid">
+          {filteredStudents.map(student => {
+            const isLocked = !!lockStates[student.userId]?.isLocked;
+            const frameData = screenFrames[student.userId];
+            const hasWarning = student.warningsCount > 0;
+
+            return (
+              <div 
+                key={student.userId} 
+                className={`cctv-card ${isLocked ? 'is-locked' : ''} ${hasWarning ? 'has-warning' : ''}`}
+              >
+                {/* Card Header */}
+                <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                    <div 
+                      style={{ 
+                        width: '8px', 
+                        height: '8px', 
+                        borderRadius: '50%', 
+                        background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)',
+                        boxShadow: student.isOnline ? '0 0 8px var(--verdict-ac)' : 'none',
+                        flexShrink: 0
+                      }} 
+                    />
+                    <div style={{ overflow: 'hidden' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                        {student.fullName}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                        {student.className || 'Học sinh'} • {student.ip || '127.0.0.1'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {isLocked && (
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(239,68,68,0.2)', color: '#f87171', fontWeight: 700 }}>
+                        🔒 ĐÃ KHÓA
+                      </span>
+                    )}
+                    {hasWarning && !isLocked && (
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', fontWeight: 700 }}>
+                        ⚠️ {student.warningsCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Screen Thumbnail View */}
+                <div 
+                  className="cctv-thumb-container"
+                  onClick={() => setInspectStudent(student)}
+                  style={{ cursor: 'pointer' }}
+                  title="Bấm để phóng to và theo dõi chi tiết"
+                >
+                  {frameData?.frame && frameData.frame.length > 100 ? (
+                    <img 
+                      src={frameData.frame} 
+                      alt={`Màn hình ${student.fullName}`} 
+                      className="cctv-thumb-img" 
+                      onError={(e) => {
+                        (e.currentTarget as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: 'var(--text-muted)' }}>
+                      <Tv size={36} opacity={0.4} />
+                      <span style={{ fontSize: '0.75rem', opacity: 0.7 }}>Chờ tín hiệu màn hình...</span>
+                    </div>
+                  )}
+
+                  {/* Overlay Status Badge */}
+                  <div style={{ position: 'absolute', bottom: '8px', left: '8px', display: 'flex', gap: '6px' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: 'rgba(0,0,0,0.75)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+                      {student.totalScore}/{student.maxPossibleScore}đ
+                    </span>
+                    {student.currentJudgingProblem && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: 'rgba(245,158,11,0.85)', color: '#fff' }}>
+                        Đang chấm...
+                      </span>
+                    )}
+                  </div>
+
+                  <button 
+                    type="button" 
+                    className="btn btn-sm"
+                    style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.65)', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', fontSize: '0.72rem', backdropFilter: 'blur(4px)' }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setInspectStudent(student);
+                    }}
+                  >
+                    <Maximize2 size={12} />
+                  </button>
+                </div>
+
+                {/* Action Footer */}
+                <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.01)', borderTop: '1px solid var(--border-subtle)', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => handleOpenAlertModal(student.userId, student.fullName)}
+                    style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                  >
+                    <MessageSquare size={13} /> Nhắc nhở
+                  </button>
+
+                  {isLocked ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => handleUnlockStudent(student.userId)}
+                      style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                    >
+                      <Unlock size={13} /> Mở Khóa
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => handleOpenLockDialog({ userId: student.userId, fullName: student.fullName }, false)}
+                      style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                    >
+                      <Lock size={13} /> Khóa Bài
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : viewMode === 'cards' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {filteredStudents.map(student => {
+            const isLocked = !!lockStates[student.userId]?.isLocked;
+            const frameData = screenFrames[student.userId];
+            return (
+              <div key={student.userId} className="glass-panel" style={{ padding: '12px 14px', borderRadius: '10px', border: `1px solid ${isLocked ? 'rgba(239,68,68,0.5)' : 'var(--border-subtle)'}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
+                    <strong style={{ fontSize: '0.92rem' }}>{student.fullName}</strong>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>({student.className})</span>
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
+                    {student.totalScore}/{student.maxPossibleScore}đ
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <div 
+                    style={{ width: '100px', height: '56px', background: '#000', borderRadius: '6px', overflow: 'hidden', flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    onClick={() => setInspectStudent(student)}
+                  >
+                    {frameData?.frame ? (
+                      <img src={frameData.frame} alt="Thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <Tv size={20} opacity={0.4} />
+                    )}
+                  </div>
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      Đã giải: {student.solvedCount}/{student.totalProblems} bài • Cảnh báo: <span style={{ color: student.warningsCount > 0 ? '#f87171' : 'inherit', fontWeight: 700 }}>{student.warningsCount}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => setInspectStudent(student)}
+                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                      >
+                        <Eye size={12} /> Xem To
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => handleOpenAlertModal(student.userId, student.fullName)}
+                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                      >
+                        <MessageSquare size={12} /> Nhắc
+                      </button>
+                      {isLocked ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => handleUnlockStudent(student.userId)}
+                          style={{ fontSize: '0.72rem', padding: '3px 8px', background: 'var(--verdict-ac)', color: '#fff' }}
+                        >
+                          <Unlock size={12} /> Mở
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => {
+                            const reason = window.prompt(`Lý do khóa bài của ${student.fullName}:`, 'Nghi vấn chuyển tab');
+                            if (reason !== null) handleLockStudent(student.userId, reason);
+                          }}
+                          style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                        >
+                          <Lock size={12} /> Khóa
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
+        /* Table View */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {filteredStudents.map(student => {
             const isExpanded = expandedStudentIds.has(student.userId);
@@ -1310,6 +1839,342 @@ export const LiveMonitor: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: SOI CHI TIẾT MÀN HÌNH & HỌC SINH (INSPECTOR) ── */}
+      {inspectStudent && (
+        <div className="modal-overlay" onClick={() => setInspectStudent(null)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '960px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '20px', borderRadius: '16px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: inspectStudent.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
+                <div>
+                  <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 800 }}>
+                    {inspectStudent.fullName}
+                  </h3>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    Lớp: <strong>{inspectStudent.className || 'Chưa xếp lớp'}</strong> • Tài khoản: @{inspectStudent.userName} • IP: {inspectStudent.ip || '127.0.0.1'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {lockStates[inspectStudent.userId]?.isLocked ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => handleUnlockStudent(inspectStudent.userId)}
+                    style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <Unlock size={14} /> Mở Khóa Cho Làm Tiếp
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => handleOpenLockDialog({ userId: inspectStudent.userId, fullName: inspectStudent.fullName }, false)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <Lock size={14} /> Tạm Khóa Bài Làm
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline"
+                  onClick={() => handleOpenAlertModal(inspectStudent.userId, inspectStudent.fullName)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <MessageSquare size={14} /> Gửi Cảnh Báo
+                </button>
+
+                <button className="btn btn-outline btn-sm" onClick={() => setInspectStudent(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* High-res Screen Frame Stream */}
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div 
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  aspectRatio: '16 / 9',
+                  background: '#04060c',
+                  borderRadius: '10px',
+                  overflow: 'hidden',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {screenFrames[inspectStudent.userId]?.frame && screenFrames[inspectStudent.userId].frame.length > 100 ? (
+                  <img 
+                    src={screenFrames[inspectStudent.userId].frame} 
+                    alt={`Màn hình ${inspectStudent.fullName}`} 
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
+                    onError={(e) => {
+                      (e.currentTarget as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    <Tv size={56} opacity={0.3} style={{ marginBottom: '8px' }} />
+                    <div style={{ fontSize: '0.9rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
+                    <div style={{ fontSize: '0.78rem', opacity: 0.6, marginTop: '4px' }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
+                  </div>
+                )}
+
+                {/* Live stream badge */}
+                <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.7)', padding: '4px 10px', borderRadius: '20px', backdropFilter: 'blur(4px)', fontSize: '0.72rem', fontWeight: 700, color: '#fff' }}>
+                  <div className="live-indicator-dot" /> LIVE STREAM
+                </div>
+              </div>
+
+              {/* Status and logs */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>ĐIỂM HIỆN TẠI</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
+                    {inspectStudent.totalScore}/{inspectStudent.maxPossibleScore}đ
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>CẢNH BÁO RỜI TAB</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: inspectStudent.warningsCount > 0 ? '#f87171' : 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                    {inspectStudent.warningsCount} lần
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TIẾN ĐỘ BÀI</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--verdict-ac)', fontFamily: 'var(--font-mono)' }}>
+                    {inspectStudent.solvedCount}/{inspectStudent.totalProblems} bài đạt
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TRẠNG THÁI KHÓA</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: lockStates[inspectStudent.userId]?.isLocked ? '#f87171' : 'var(--accent-emerald)', marginTop: '2px' }}>
+                    {lockStates[inspectStudent.userId]?.isLocked ? '🔒 ĐANG BỊ KHÓA' : '🟢 BÌNH THƯỜNG'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: GỬI THÔNG BÁO / CẢNH BÁO TỪ XA ── */}
+      {alertModal.isOpen && (
+        <div className="modal-overlay" onClick={() => setAlertModal({ isOpen: false })}>
+          <div 
+            className="glass-panel"
+            style={{ width: '100%', maxWidth: '480px', padding: '24px', borderRadius: '16px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Send size={18} color="var(--primary)" />
+                <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700 }}>
+                  Gửi Thông Báo Tới: {alertModal.targetStudentName}
+                </h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setAlertModal({ isOpen: false })}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendAlertSubmit}>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  Mức độ cảnh báo:
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${alertLevel === 'info' ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setAlertLevel('info')}
+                    style={{ flex: 1, fontSize: '0.78rem' }}
+                  >
+                    Nhắc nhở nhẹ
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${alertLevel === 'warning' ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setAlertLevel('warning')}
+                    style={{ flex: 1, fontSize: '0.78rem', borderColor: alertLevel === 'warning' ? undefined : '#f59e0b', color: alertLevel === 'warning' ? undefined : '#f59e0b' }}
+                  >
+                    Cảnh báo vi phạm
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${alertLevel === 'urgent' ? 'btn-danger' : 'btn-outline'}`}
+                    onClick={() => setAlertLevel('urgent')}
+                    style={{ flex: 1, fontSize: '0.78rem' }}
+                  >
+                    Khẩn cấp
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Presets */}
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Gợi ý nội dung nhanh:
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {[
+                    '⚠️ Nhắc nhở: Không được chuyển tab hoặc mở cửa sổ ngoài!',
+                    '⏱️ Thời gian làm bài còn 15 phút, các em kiểm tra kỹ bài nộp.',
+                    '🤫 Đề nghị các em giữ trật tự trong phòng thi!',
+                    '🔍 Giám thị đang theo dõi màn hình bài làm của em.'
+                  ].map((preset, pIdx) => (
+                    <button
+                      key={pIdx}
+                      type="button"
+                      onClick={() => setAlertMessage(preset)}
+                      style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                    >
+                      {preset.slice(0, 32)}...
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '16px' }}>
+                <textarea
+                  className="input-field"
+                  rows={3}
+                  value={alertMessage}
+                  onChange={e => setAlertMessage(e.target.value)}
+                  placeholder="Nhập nội dung thông điệp gửi tới thí sinh..."
+                  style={{ width: '100%', fontSize: '0.86rem', resize: 'vertical' }}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setAlertModal({ isOpen: false })}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!alertMessage.trim()}>
+                  <Send size={14} style={{ marginRight: '4px' }} /> Gửi Ngay
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Remote Lock Modal */}
+      {lockDialog.isOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0,0,0,0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div
+            className="glass-card"
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              padding: '24px',
+              border: '1px solid rgba(239,68,68,0.4)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6), 0 0 30px rgba(239,68,68,0.2)',
+              animation: 'scale-up 0.2s ease-out'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Lock size={20} color="#f87171" />
+                <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700, color: '#f87171' }}>
+                  {lockDialog.isBroadcast ? 'Tạm Khóa Toàn Bộ Phòng Thi' : `Tạm Khóa Bài Làm: ${lockDialog.studentName}`}
+                </h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.45 }}>
+              Thí sinh sẽ bị chặn thao tác làm bài và nộp bài ngay lập tức. Màn hình của thí sinh sẽ hiện thông báo tạm dừng kèm lý do bên dưới:
+            </p>
+
+            <form onSubmit={handleConfirmLockDialog}>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+                  Gợi ý lý do khóa nhanh:
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {[
+                    'Nghi vấn chuyển tab / rời màn hình thi',
+                    'Giáo viên tạm dừng bài thi để kiểm tra thiết bị',
+                    'Vi phạm quy chế phòng thi',
+                    'Tạm dừng theo yêu cầu của giám thị'
+                  ].map((preset, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setLockReason(preset)}
+                      style={{
+                        fontSize: '0.74rem',
+                        padding: '4px 10px',
+                        borderRadius: '4px',
+                        background: lockReason === preset ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
+                        border: lockReason === preset ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.1)',
+                        color: lockReason === preset ? '#fca5a5' : 'var(--text-secondary)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Lý do chi tiết:
+                </label>
+                <textarea
+                  className="input-field"
+                  rows={3}
+                  value={lockReason}
+                  onChange={e => setLockReason(e.target.value)}
+                  placeholder="Nhập lý do tạm khóa bài làm..."
+                  style={{ width: '100%', fontSize: '0.86rem', resize: 'vertical' }}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn btn-danger btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Lock size={14} /> Xác Nhận Khóa
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

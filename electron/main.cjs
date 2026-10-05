@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer } = require('electron');
 
 // Bỏ qua hạn chế AppArmor sandbox trên Ubuntu 22.04 / 24.04
 if (process.platform === 'linux') {
@@ -270,7 +270,6 @@ function installUpdate(installerPath) {
     setTimeout(() => app.quit(), 500);
     return;
   }
-
   if (process.platform === 'linux') {
     const pid = process.pid;
     const scriptPath = path.join(app.getPath('temp'), 'chaucaojudge-updater.sh');
@@ -352,7 +351,7 @@ exit 0
     return;
   }
 
-  throw new Error(`Cài đặt tự động chưa hỗ trợ hệ điều hành ${process.platform}.`);
+  throw new Error('Cài đặt tự động chỉ hỗ trợ Windows và Linux.');
 }
 
 
@@ -549,12 +548,11 @@ ipcMain.handle('update:publish-file', async (event) => {
   if (rejection) return rejection;
   if (getSavedRole() !== 'host') return { success: false, error: 'Chỉ máy Host được phát hành cập nhật.' };
   try {
-    // Cho phép chọn file .exe (Windows), .deb (Ubuntu), .AppImage hoặc .tar.gz
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Chọn file cài đặt ChauCaoJudge (exe, deb, AppImage, tar.gz) để phát hành',
+      title: 'Chọn file cài đặt ChauCaoJudge (exe, deb, AppImage, pacman, tar.gz) để phát hành',
       filters: [
-        { name: 'ChauCaoJudge Package / Installer', extensions: ['exe', 'deb', 'AppImage', 'tar.gz', 'gz'] },
-        { name: 'Mọi tệp', extensions: ['*'] }
+        { name: 'ChauCaoJudge Packages', extensions: ['exe', 'deb', 'AppImage', 'tar.gz', 'pacman', 'pkg.tar.zst', 'rpm'] },
+        { name: 'Tất cả các file', extensions: ['*'] }
       ],
       properties: ['openFile']
     });
@@ -566,10 +564,10 @@ ipcMain.handle('update:publish-file', async (event) => {
     const installerSource = result.filePaths[0];
     const fileName = path.basename(installerSource);
 
-    // Tự trích version từ tên file (ví dụ: ChauCaoJudge_Setup_1.3.5.exe hoặc ChauCaoJudge_1.3.5_amd64.deb → 1.3.5)
+    // Tự trích version từ tên file (ví dụ: ChauCaoJudge_Setup_1.4.2.exe hoặc ChauCaoJudge-1.4.2.AppImage → 1.4.2)
     const versionMatch = fileName.match(/(\d+\.\d+\.\d+)/);
     if (!versionMatch) {
-      return { success: false, error: 'Không tìm thấy phiên bản trong tên file. Tên file phải có dạng: ChauCaoJudge_Setup_x.x.x.exe hoặc ChauCaoJudge_x.x.x_amd64.deb' };
+      return { success: false, error: 'Không tìm thấy phiên bản dạng x.y.z trong tên file (ví dụ: ChauCaoJudge-1.4.2.AppImage hoặc ChauCaoJudge_Setup_1.4.2.exe hoặc ChauCaoJudge_1.4.2_amd64.deb).' };
     }
     const version = versionMatch[1];
 
@@ -624,6 +622,54 @@ ipcMain.handle('update:publish-file', async (event) => {
   }
 });
 
+// Screen Monitoring - Zero-permission Desktop OS & Window capture (Wayland, X11, Win, Mac)
+ipcMain.handle('screen:capture', async (event, options = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const width = options.width || 480;
+    const height = options.height || 270;
+    let frame = null;
+
+    // 1. Try Full OS Desktop screen capture with timeout guard
+    try {
+      const capturePromise = desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width, height }
+      });
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1500));
+      const sources = await Promise.race([capturePromise, timeoutPromise]);
+      if (sources && sources.length > 0) {
+        const primary = sources.find(s => s.id.includes('screen:0') || s.name.toLowerCase().includes('entire') || s.name.toLowerCase().includes('screen 1') || s.name.toLowerCase().includes('màn hình')) || sources[0];
+        if (primary && primary.thumbnail && !primary.thumbnail.isEmpty()) {
+          frame = primary.thumbnail.toDataURL();
+        }
+      }
+    } catch (e) {}
+
+    // 2. Fallback to direct BrowserWindow capture
+    if (!frame) {
+      const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+      if (win && !win.isDestroyed()) {
+        try {
+          const image = await win.webContents.capturePage();
+          if (image && !image.isEmpty()) {
+            const resized = image.resize({ width, height });
+            frame = resized.toDataURL();
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (frame && frame.length > 200) {
+      return { success: true, frame };
+    }
+    return { success: false, error: 'Không thể tạo hình chụp màn hình.' };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
 // ========================================
 // APP LIFECYCLE
 // ========================================
@@ -632,19 +678,35 @@ app.whenReady().then(() => {
   // Chỉ tự động khởi động máy chủ nếu máy tính này được chỉ định làm Máy Chủ (Host)
   const role = getSavedRole();
   const isHost = role === 'host' || process.argv.includes('--host');
+  const isDev = !app.isPackaged;
 
   if (isHost) {
-    try {
-      serverModule = require('../server/index.cjs');
-      serverModule.startServer(process.env.PORT || 4000);
-      isServerRunning = true;
-    } catch (err) {
-      console.error('Could not auto-start local server:', err);
+    if (isDev) {
+      const http = require('http');
+      const req = http.get(`http://127.0.0.1:${process.env.PORT || 4000}/api/settings`, (res) => {
+        isServerRunning = true;
+      });
+      req.on('error', () => {
+        try {
+          serverModule = require('../server/index.cjs');
+          serverModule.startServer(process.env.PORT || 4000);
+          isServerRunning = true;
+        } catch (err) {
+          console.error('Could not auto-start local server:', err);
+        }
+      });
+    } else {
+      try {
+        serverModule = require('../server/index.cjs');
+        serverModule.startServer(process.env.PORT || 4000);
+        isServerRunning = true;
+      } catch (err) {
+        console.error('Could not auto-start local server:', err);
+      }
     }
   }
 
   // Content-Security-Policy — defense-in-depth against XSS
-  const isDev = !app.isPackaged;
   const cspPolicy = [
     "default-src 'self'",
     isDev

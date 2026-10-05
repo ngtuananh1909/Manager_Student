@@ -44,6 +44,9 @@ export interface Problem {
   outputFile?: string;
   testCases?: TestCase[]; // Kept on server, never sent to student
   testCount?: number;     // Total count of tests (shown to student)
+  solution?: string;      // Hướng dẫn / Lời giải thuật toán (Markdown, code mẫu)
+  solutionVisible?: boolean; // Cho phép học sinh xem lời giải
+  hasSolution?: boolean;  // Đánh dấu bài này có lời giải hay không
 }
 
 export interface DiffLine {
@@ -168,12 +171,15 @@ export interface Contest {
   startTime: string;          // ISO string
   endTime: string;            // ISO string
   durationMinutes: number;    // Thời lượng làm bài (phút)
+  effectiveEndTime?: string;  // Thời điểm kết thúc tính riêng cho thí sinh (ISO string)
+  joinedAt?: string;          // Thời điểm bắt đầu vào phòng thi của thí sinh (ISO string)
   status: 'upcoming' | 'running' | 'ended';
   gradingMode: 'direct' | 'batch_after_deadline'; // Chấm trực tiếp hay chấm sau khi hết giờ
   freezeScoreboardMinutes: number; // Đóng băng BXH trước khi hết giờ (phút)
   pinCode?: string;           // Mã PIN phòng thi
   requiresPin?: boolean;      // Server-safe signal; the PIN value is never returned to students
   allowReopen?: boolean;      // Cho phép thí sinh vào lại kỳ thi sau khi rời màn hình (mặc định: true)
+  manualEndOnly?: boolean;    // Chỉ kết thúc kỳ thi khi giáo viên bấm nút Dừng (mặc định: true)
   ioMode?: 'stdin' | 'freopen'; // Phương thức I/O ('stdin' | 'freopen')
   antiCheat: {
     preventTabSwitch: boolean;
@@ -369,3 +375,67 @@ export interface BatchGradeProgress {
   finished?: boolean;
   errorList?: Array<{ submissionId: string; userName: string; problemCode?: string; error: string; status?: Verdict }>;
 }
+
+export interface RoadmapExercise {
+  code: string;
+  title: string;
+  difficulty: string;
+  points: number;
+  isPassed: boolean;
+  userScore?: number;
+}
+
+export interface RoadmapTopic {
+  id: string;
+  title: string;
+  description: string;
+  level: string;
+  icon?: string;
+  order: number;
+  problemCodes: string[];
+  exercises?: RoadmapExercise[];
+  total?: number;
+  completed?: number;
+  progressPercent?: number;
+}
+
+export interface CustomTestCase {
+  id: string;
+  name: string;
+  input: string;
+  expectedOutput: string;
+  score?: number;
+}
+
+export interface StudentCustomContest {
+  id: string;
+  userId: string;
+  title: string;
+  description?: string;
+  timeLimit?: number; // ms
+  memoryLimit?: number; // MB
+  testCases: CustomTestCase[];
+  createdAt: string;
+  lastCode?: string;
+  lastRunResult?: {
+    status: Verdict;
+    score: number;
+    passedTests: number;
+    totalTests: number;
+    executionTime: number;
+    memoryUsed: number;
+    compileError?: string;
+    details?: Array<{
+      testIndex: number;
+      name?: string;
+      status: Verdict;
+      time: number;
+      memory: number;
+      userOutput?: string;
+      expectedOutput?: string;
+      diff?: DiffLine[];
+    }>;
+  };
+}
+
+

@@ -28,5 +28,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('update:download-progress', listener);
   },
   openUpdatesFolder: () => ipcRenderer.invoke('update:open-folder'),
-  publishUpdateFile: () => ipcRenderer.invoke('update:publish-file')
+  publishUpdateFile: () => ipcRenderer.invoke('update:publish-file'),
+
+  // Screen Monitoring API (Zero-permission background capture)
+  captureScreenThumbnail: (options) => ipcRenderer.invoke('screen:capture', options)
 });

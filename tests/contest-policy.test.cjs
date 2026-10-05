@@ -68,6 +68,50 @@ test('extra time extends the server-authoritative submission deadline', () => {
   }), 'CONTEST_ENDED');
 });
 
+test('durationMinutes enforces individual student countdown in a wide contest window', () => {
+  // Contest window is open for 24 hours, but duration is 45 minutes
+  const wideContest = contest({
+    startTime: '2026-10-01T00:00:00.000Z',
+    endTime: '2026-10-02T00:00:00.000Z',
+    durationMinutes: 45
+  });
+
+  // Student joins at now (02:00:00)
+  const joinResult = assertJoinAllowed({ contest: wideContest, user, suppliedPin: '2468', now });
+  // Effective end time should be exactly 45 minutes from now (02:45:00)
+  assert.equal(joinResult.effectiveEndTime, Date.parse('2026-10-01T02:45:00.000Z'));
+
+  // Student attempts to submit at 02:40:00 (within 45 minutes)
+  assert.doesNotThrow(() => assertSubmissionAllowed({
+    contest: wideContest,
+    user,
+    attendance: { status: 'present', joinedAt: '2026-10-01T02:00:00.000Z', extraMinutes: 0 },
+    now: Date.parse('2026-10-01T02:40:00.000Z'),
+    joined: true,
+    problemId: 'prob-1'
+  }));
+
+  // Student attempts to submit at 02:46:00 (after 45 minutes expired) -> blocked
+  expectPolicyCode(() => assertSubmissionAllowed({
+    contest: wideContest,
+    user,
+    attendance: { status: 'present', joinedAt: '2026-10-01T02:00:00.000Z', extraMinutes: 0 },
+    now: Date.parse('2026-10-01T02:46:00.000Z'),
+    joined: true,
+    problemId: 'prob-1'
+  }), 'CONTEST_ENDED');
+
+  // Teacher adds 10 minutes extra time -> submission at 02:46:00 is now allowed (deadline 02:55:00)
+  assert.doesNotThrow(() => assertSubmissionAllowed({
+    contest: wideContest,
+    user,
+    attendance: { status: 'present', joinedAt: '2026-10-01T02:00:00.000Z', extraMinutes: 10 },
+    now: Date.parse('2026-10-01T02:46:00.000Z'),
+    joined: true,
+    problemId: 'prob-1'
+  }));
+});
+
 test('contest submissions require a joined session and a problem in the contest', () => {
   expectPolicyCode(() => assertSubmissionAllowed({
     contest: contest(), user, now, joined: false, problemId: 'prob-1'
@@ -188,6 +232,13 @@ test('virtual session lifecycle: leaving screen sets LEFT, only finish sets COMP
   const leftSession2 = db.leaveVirtualSession(session2.id);
   assert.equal(leftSession2.status, 'left');
   assert.equal(leftSession2.allowReopen, false);
+
+  // Cleanup test artifacts from database
+  try {
+    db.data.contests = (db.data.contests || []).filter(c => c.id !== contest.id && c.id !== contestNoReopen.id);
+    db.data.virtual_sessions = (db.data.virtual_sessions || []).filter(s => s.id !== session.id && s.id !== session2.id);
+    db.save();
+  } catch (e) {}
 });
 
 test('scoring modes: LIVE_BEST, OLYMPIC_LATEST, and PRETEST acceptance tests', () => {

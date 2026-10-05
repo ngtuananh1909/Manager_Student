@@ -9,6 +9,7 @@ release/
 
 # Temp files and judge runners
 .temp_runner/
+toolchain/
 *.tmp
 *.exe
 *.o
@@ -29,3 +30,14 @@ Thumbs.db
 T11_Test_Olympic_chuyen_lan_1/
 *.csv
 current_tunnel_url.txt
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local storage (testcases & statements)
+storage/testcases/*
+!storage/testcases/.gitkeep
+storage/statements/*
+!storage/statements/.gitkeep
