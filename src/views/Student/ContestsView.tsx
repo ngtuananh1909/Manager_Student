@@ -198,8 +198,10 @@ export const ContestsView: React.FC = () => {
         });
 
         if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
-            const promptPin = window.prompt('Nhập mã PIN để vào lại phòng thi:');
+          const err = await res.json().catch(() => ({}));
+          // Chỉ hỏi mã PIN khi lỗi thực sự là INVALID_CONTEST_PIN (tránh vòng lặp prompt hủy liên tục khi contest đã kết thúc)
+          if (err.code === 'INVALID_CONTEST_PIN') {
+            const promptPin = window.prompt('Nhập mã PIN để vào phòng thi:');
             if (promptPin !== null) {
               const retryRes = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
                 method: 'POST',
@@ -224,8 +226,13 @@ export const ContestsView: React.FC = () => {
                   }
                 }
                 return;
+              } else {
+                const retryErr = await retryRes.json().catch(() => ({}));
+                alert(retryErr.error || 'Mã PIN không đúng.');
               }
             }
+          } else {
+            console.warn('Contest join blocked:', err.error || res.status);
           }
           if (!cancelled) navigate('/contests');
           return;
@@ -670,7 +677,11 @@ export const ContestsView: React.FC = () => {
                   🔵 VỪA CHẤM VỪA NỘP
                 </span>
               )}
-              {activeVirtualSession ? (
+              {activeContest.status === 'ended' && !activeVirtualSession ? (
+                <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                  ĐÃ KẾT THÚC (XEM LẠI ĐỀ)
+                </span>
+              ) : activeVirtualSession ? (
                 <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#c7d2fe', border: '1px solid rgba(129, 140, 248, 0.4)' }}>
                   <Sparkles size={11} /> VIRTUAL CONTEST
                 </span>
@@ -687,7 +698,7 @@ export const ContestsView: React.FC = () => {
             <div className="arena-countdown-chip" title="Thời gian làm bài còn lại">
               <Timer size={14} style={{ color: 'var(--accent-amber)' }} />
               <span className="countdown-digits" style={{ color: remainingSeconds !== null && remainingSeconds < 300 ? 'var(--accent-rose)' : 'var(--accent-amber)' }}>
-                {remainingSeconds !== null ? formatTimer(remainingSeconds) : '--:--'}
+                {activeContest.status === 'ended' && !activeVirtualSession ? 'ĐÃ HẾT GIỜ' : (remainingSeconds !== null ? formatTimer(remainingSeconds) : '--:--')}
               </span>
             </div>
 

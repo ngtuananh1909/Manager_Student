@@ -22,6 +22,7 @@ export const StudentBroadcaster: React.FC = () => {
   const streamRef = useRef<MediaStream | null>(null);
 
   const isElectronApp = typeof window !== 'undefined' && !!(window as any).electronAPI?.captureScreenThumbnail;
+  const isWindowsElectron = isElectronApp && (window as any).electronAPI?.getPlatform?.() === 'win32';
 
   // Check initial lock status on mount or page refresh
   useEffect(() => {
@@ -150,6 +151,7 @@ export const StudentBroadcaster: React.FC = () => {
     canvas.height = 270;
 
     let activeCapturing = true;
+    let isCapturingInProgress = false;
 
     const handleCaptureState = (data: any) => {
       if (data && data.active !== undefined) {
@@ -161,25 +163,26 @@ export const StudentBroadcaster: React.FC = () => {
     socket.on('monitor:capture_state', handleCaptureState);
 
     const captureAndEmit = async () => {
-      if (!activeCapturing) return;
+      if (!activeCapturing || isCapturingInProgress) return;
+      isCapturingInProgress = true;
 
       try {
-        // 1. Electron Desktop OS Screen capture
-        if ((window as any).electronAPI?.captureScreenThumbnail) {
-          const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
-          if (res && res.success && res.frame) {
-            socket.emit('student:screen_frame', { frame: res.frame });
-            return;
-          }
-        }
-
-        // 2. Real Web Screen Stream (WebRTC DisplayMedia)
+        // 1. ƯU TIÊN 1: Real Web Screen Stream (WebRTC DisplayMedia Toàn Bộ Màn Hình Hệ Điều Hành)
         if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(videoRef.current, 0, 0, 480, 270);
             const frame = canvas.toDataURL('image/jpeg', 0.6);
             socket.emit('student:screen_frame', { frame });
+            return;
+          }
+        }
+
+        // 2. ƯU TIÊN 2: Electron Desktop OS Screen capture (Windows Full Screen hoặc fallback Window capture)
+        if ((window as any).electronAPI?.captureScreenThumbnail) {
+          const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
+          if (res && res.success && res.frame) {
+            socket.emit('student:screen_frame', { frame: res.frame });
             return;
           }
         }
@@ -318,12 +321,18 @@ export const StudentBroadcaster: React.FC = () => {
 
         const frame = canvas.toDataURL('image/jpeg', 0.6);
         socket.emit('student:screen_frame', { frame });
-      } catch {}
+      } catch {} finally {
+        isCapturingInProgress = false;
+      }
     };
 
     // Initial capture immediately
     captureAndEmit();
-    const interval = setInterval(captureAndEmit, 2500);
+    const interval = setInterval(() => {
+      // Pause screen capture when browser/app window is in background
+      if (typeof document !== 'undefined' && document.hidden) return;
+      captureAndEmit();
+    }, 2500);
 
     return () => {
       clearInterval(interval);
@@ -343,8 +352,8 @@ export const StudentBroadcaster: React.FC = () => {
       {/* Hidden Video element for Web DisplayMedia stream capture */}
       <video ref={videoRef} autoPlay playsInline muted style={{ display: 'none' }} />
 
-      {/* Web Screen Share Prompt Banner */}
-      {isCapturingActive && !isSharingScreen && !isElectronApp && (
+      {/* Web / Linux Screen Share Prompt Banner */}
+      {isCapturingActive && !isSharingScreen && !isWindowsElectron && (
         <div 
           style={{
             position: 'fixed',
@@ -352,6 +361,8 @@ export const StudentBroadcaster: React.FC = () => {
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 99998,
+            maxWidth: 'calc(100vw - 24px)',
+            boxSizing: 'border-box',
             background: 'rgba(15, 23, 42, 0.95)',
             backdropFilter: 'blur(12px)',
             border: '1px solid rgba(245, 158, 11, 0.5)',
@@ -359,6 +370,8 @@ export const StudentBroadcaster: React.FC = () => {
             padding: '8px 18px',
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
             gap: '12px',
             boxShadow: '0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(245, 158, 11, 0.2)',
             animation: 'slide-down 0.3s ease-out'
@@ -391,7 +404,7 @@ export const StudentBroadcaster: React.FC = () => {
       )}
 
       {/* Screen Sharing Active Indicator Pill for Student */}
-      {isSharingScreen && !isElectronApp && (
+      {isSharingScreen && (
         <div
           style={{
             position: 'fixed',
@@ -413,7 +426,7 @@ export const StudentBroadcaster: React.FC = () => {
           }}
         >
           <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-          Đang truyền hình ảnh cho giám thị
+          Đang truyền toàn bộ màn hình cho giám thị
           <button
             type="button"
             onClick={handleStopScreenShare}

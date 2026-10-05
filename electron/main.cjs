@@ -552,23 +552,27 @@ ipcMain.handle('screen:capture', async (event, options = {}) => {
     const height = options.height || 270;
     let frame = null;
 
-    // 1. Try Full OS Desktop screen capture with timeout guard
-    try {
-      const capturePromise = desktopCapturer.getSources({
-        types: ['screen'],
-        thumbnailSize: { width, height }
-      });
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1500));
-      const sources = await Promise.race([capturePromise, timeoutPromise]);
-      if (sources && sources.length > 0) {
-        const primary = sources.find(s => s.id.includes('screen:0') || s.name.toLowerCase().includes('entire') || s.name.toLowerCase().includes('screen 1') || s.name.toLowerCase().includes('màn hình')) || sources[0];
-        if (primary && primary.thumbnail && !primary.thumbnail.isEmpty()) {
-          frame = primary.thumbnail.toDataURL();
+    // 1. On Windows, attempt Full OS Desktop capture without user prompts
+    // On Linux (especially Wayland) and macOS, desktopCapturer invokes system portal dialogs/permission prompts,
+    // so we skip desktopCapturer on non-Windows to prevent infinite prompt spam.
+    if (process.platform === 'win32') {
+      try {
+        const capturePromise = desktopCapturer.getSources({
+          types: ['screen'],
+          thumbnailSize: { width, height }
+        });
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1000));
+        const sources = await Promise.race([capturePromise, timeoutPromise]);
+        if (sources && sources.length > 0) {
+          const primary = sources.find(s => s.id.includes('screen:0') || s.name.toLowerCase().includes('entire') || s.name.toLowerCase().includes('screen 1') || s.name.toLowerCase().includes('màn hình')) || sources[0];
+          if (primary && primary.thumbnail && !primary.thumbnail.isEmpty()) {
+            frame = primary.thumbnail.toDataURL();
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
 
-    // 2. Fallback to direct BrowserWindow capture
+    // 2. Direct BrowserWindow capture (Silent, zero-permission, ultra-fast on Linux/Mac/Win fallback)
     if (!frame) {
       const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
       if (win && !win.isDestroyed()) {
@@ -653,6 +657,21 @@ app.whenReady().then(() => {
       }
     });
   });
+
+  // Handle WebRTC DisplayMedia Screen Sharing requests in Electron
+  if (session.defaultSession && typeof session.defaultSession.setDisplayMediaRequestHandler === 'function') {
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+      desktopCapturer.getSources({ types: ['screen'] })
+        .then((sources) => {
+          if (sources && sources.length > 0) {
+            callback({ video: sources[0] });
+          } else {
+            callback({});
+          }
+        })
+        .catch(() => callback({}));
+    });
+  }
 
   createWindow();
 
