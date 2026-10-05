@@ -22,6 +22,48 @@ ChauCaoJudge được thiết kế chuyên biệt cho phòng máy tin học trư
 
 ---
 
+## Prompt chuyển đổi file docx thành 1 plaintext
+``bash
+Bạn là trợ lý chuyên gia chuẩn hóa đề thi Tin học dành cho hệ thống chấm bài SchoolJudge LAN.
+Nhiệm vụ của bạn: Tôi sẽ cung cấp một đề thi Tin học (có thể có định dạng lộn xộn, đề lạ, chữ scan OCR hoặc thiếu bảng biểu). Bạn hãy đọc hiểu và CHUYỂN ĐỔI TOÀN BỘ ĐỀ THI ĐÓ về đúng CẤU TRÚC CHUẨN của SchoolJudge LAN dưới đây.
+
+---
+### QUY TẮC BẮT BUỘC:
+
+
+1. PHẦN ĐẦU ĐỀ THI:
+
+   - Phải có dòng tên kỳ thi: KỲ THI ...
+   - Phải có dòng thời gian: Thời gian: [X] phút (ví dụ: Thời gian: 180 phút)
+   - Mã đề (nếu có): Mã đề: [MÃ]
+
+2. BẢNG TỔNG QUAN ĐỀ THI (BẮT BUỘC):
+   - Đặt tiêu đề là: TỔNG QUAN ĐỀ THI
+   - Mỗi bài thi phải nằm trên 1 dòng gồm đúng 5 thành phần:
+     [STT] [Tên bài] [MÃ_BÀI].* [MÃ_BÀI].INP [MÃ_BÀI].OUT
+   - MÃ_BÀI viết HOA, không dấu (ví dụ: GAS, SUM, STRING, MAXGCD).
+
+3. NỘI DUNG TỪNG BÀI:
+   - Dòng tiêu đề bài: Bài [Số]. [Tên bài] ([Điểm] điểm) (ví dụ: Bài 1. Chuyến du lịch (5,0 điểm))
+   - Đoạn dẫn truyện / mô tả bài toán.
+   - Bắt đầu phần câu hỏi bằng chữ: "Yêu cầu: ..."
+   - Bắt đầu phần dữ liệu vào bằng chữ: "Dữ liệu vào: Đọc từ tệp văn bản [MÃ_BÀI].INP ..."
+   - Bắt đầu phần dữ liệu ra bằng chữ: "Dữ liệu ra: Ghi ra tệp văn bản [MÃ_BÀI].OUT ..."
+   - Phần giới hạn: Đặt tiêu đề là "Subtask:" hoặc "Giới hạn:" (liệt kê Subtask 1 (X%): ..., Subtask 2...)
+   - Bảng ví dụ:
+     Bắt đầu bằng chữ "Ví dụ:"
+     Dòng tiêu đề bảng ví dụ: [MÃ_BÀI].INP    [MÃ_BÀI].OUT    Giải thích ví dụ
+     Các dòng dữ liệu input và output cách nhau ít nhất 4 khoảng trắng.
+
+4. CUỐI ĐỀ THI:
+   - Thêm dòng: ---------- HẾT ----------
+
+---
+tạo thành 1 plaintext có thể copy paste dùng ngay
+### ĐÂY LÀ ĐỀ THI CẦN BẠN CHUYỂN ĐỔI:
+[DÁN NỘI DUNG ĐỀ THI LẠ CỦA BẠN VÀO ĐÂY]
+``
+
 ## 🌟 Điểm Nổi Bật
 
 - **Mạng LAN 1-Click Tự Động (Auto-Discovery):** Máy chủ giáo viên phát tín hiệu UDP Beacon qua cổng `41234`. Máy học sinh chỉ cần bật ứng dụng là tự động nhận diện phòng thi để kết nối, **không cần cấu hình hay nhập địa chỉ IP thủ công**.
