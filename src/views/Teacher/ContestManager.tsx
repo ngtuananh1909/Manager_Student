@@ -1324,21 +1324,36 @@ export const ContestManager: React.FC = () => {
   };
 
   // Test Case Manager Modal for any problem
-  const openTcManager = (prob: Problem) => {
+  const openTcManager = async (prob: Problem) => {
     setTcModalProblem(prob);
-    setTcList(prob.testCases ? [...prob.testCases] : []);
     setIsAddingTcToModal(false);
     setTcSaveSuccess(false);
+    let tcs = prob.testCases ? [...prob.testCases] : [];
+    if (tcs.length === 0 || tcs[0]?.input === undefined) {
+      try {
+        const res = await apiFetch(`${serverUrl}/api/problems/${prob.id}/testcases`);
+        if (res.ok) {
+          const fetched = await res.json();
+          if (Array.isArray(fetched) && fetched.length > 0) tcs = fetched;
+        }
+      } catch (e) {}
+    }
+    setTcList(tcs);
   };
 
   const handleSaveTcList = async () => {
     if (!tcModalProblem) return;
+    if (tcList.length === 0 && (tcModalProblem.testCount || 0) > 0) {
+      if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ test case của bài này?')) {
+        return;
+      }
+    }
     setSavingTcList(true);
     try {
       const res = await apiFetch(`${serverUrl}/api/problems/${tcModalProblem.id}/testcases`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ testCases: tcList })
+        body: JSON.stringify({ testCases: tcList, clearTestCases: tcList.length === 0 })
       });
       if (res.ok) {
         setTcSaveSuccess(true);
@@ -1587,7 +1602,13 @@ export const ContestManager: React.FC = () => {
                 const isEnded = c.status === 'ended';
 
                 return (
-                  <tr key={c.id} className="data-table-row">
+                  <tr 
+                    key={c.id} 
+                    className="data-table-row interactive"
+                    onClick={() => setQuickManageContest(c)}
+                    style={{ cursor: 'pointer' }}
+                    title="Nhấn để xem danh sách bài tập & testcase của kỳ thi"
+                  >
                     <td>
                       {isRunning && (
                         <span className="badge badge-ac" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -1702,7 +1723,7 @@ export const ContestManager: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td style={{ textAlign: 'right' }} onClick={e => e.stopPropagation()}>
                       <div style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
                         {isRunning ? (
                           <button

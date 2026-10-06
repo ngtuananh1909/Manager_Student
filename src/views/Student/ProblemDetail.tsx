@@ -47,6 +47,7 @@ interface Props {
   remainingSeconds?: number | null;
   contestDocUrl?: string;
   contestDocFileName?: string;
+  contestStatementHtml?: string;
   isVirtualSession?: boolean;
   onFinishVirtualSession?: () => void;
   onFinishExam?: () => void;
@@ -65,6 +66,7 @@ export const ProblemDetail: React.FC<Props> = ({
   remainingSeconds,
   contestDocUrl,
   contestDocFileName,
+  contestStatementHtml,
   isVirtualSession = false,
   onFinishVirtualSession,
   onFinishExam,
@@ -184,6 +186,14 @@ export const ProblemDetail: React.FC<Props> = ({
     editorRef.current = editor;
     if (monaco) {
       registerCppSuggestions(monaco);
+    }
+    const model = editor.getModel();
+    if (model) {
+      model.updateOptions({
+        tabSize: 4,
+        insertSpaces: true,
+        indentSize: 4
+      });
     }
   };
 
@@ -886,6 +896,16 @@ export const ProblemDetail: React.FC<Props> = ({
                 }}>
                   {problem.statement}
                 </div>
+              ) : contestStatementHtml ? (
+                <div 
+                  className="problem-statement-html"
+                  style={{
+                    fontSize: '0.92rem',
+                    lineHeight: 1.7,
+                    color: '#e2e8f0'
+                  }}
+                  dangerouslySetInnerHTML={{ __html: contestStatementHtml }}
+                />
               ) : (
                 <div style={{ 
                   fontSize: '0.92rem', 
@@ -1156,6 +1176,11 @@ export const ProblemDetail: React.FC<Props> = ({
                 roundedSelection: true,
                 automaticLayout: true,
                 tabSize: 4,
+                insertSpaces: true,
+                detectIndentation: false,
+                autoIndent: 'full',
+                formatOnType: true,
+                formatOnPaste: true,
                 quickSuggestions: { other: true, comments: false, strings: true },
                 suggestOnTriggerCharacters: true,
                 wordBasedSuggestions: 'allDocuments',

@@ -306,11 +306,18 @@ export const ProblemManager: React.FC = () => {
 
       const validSamples = formSamples.filter(s => (s.input && s.input.trim()) || (s.output && s.output.trim()));
 
-      const payload = {
+      const payload: any = {
         ...currentProb,
-        samples: validSamples,
-        testCases: formTestCases
+        samples: validSamples
       };
+
+      if (formTestCases && formTestCases.length > 0) {
+        payload.testCases = formTestCases;
+      } else if (!isUpdate) {
+        payload.testCases = [];
+      } else {
+        delete payload.testCases;
+      }
 
       const res = await apiFetch(url, {
         method,
@@ -778,7 +785,7 @@ export const ProblemManager: React.FC = () => {
                       onClick={() => openTestCaseManager(prob)}
                       title="Mở bảng quản lý test case"
                     >
-                      <Layers size={11} /> {prob.testCases?.length || 0} tests
+                      <Layers size={11} /> {((prob.testCount !== undefined ? prob.testCount : prob.testCases?.length) || 0)} tests
                     </button>
                   </td>
                   <td style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.82rem' }}>
@@ -806,7 +813,10 @@ export const ProblemManager: React.FC = () => {
                           if (tcs.length === 0 || tcs[0]?.input === undefined) {
                             try {
                               const res = await apiFetch(`${serverUrl}/api/problems/${prob.id}/testcases`);
-                              if (res.ok) tcs = await res.json();
+                              if (res.ok) {
+                                const fetched = await res.json();
+                                if (Array.isArray(fetched) && fetched.length > 0) tcs = fetched;
+                              }
                             } catch (e) {}
                           }
                           setCurrentProb(prob);

@@ -111,6 +111,25 @@ export function registerCppSuggestions(monaco: any) {
 
         // ─── Main Functions & Templates ──────────────────────────
         {
+          label: 'cpp',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            '#include <bits/stdc++.h>',
+            'using namespace std;',
+            '',
+            'int main() {',
+            '    ios_base::sync_with_stdio(false);',
+            '    cin.tie(NULL);',
+            '    ',
+            '    ${0}',
+            '    return 0;',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Full competitive programming C++ template with fast I/O',
+          range
+        },
+        {
           label: 'main',
           kind: CompletionItemKind.Snippet,
           insertText: [
@@ -133,6 +152,7 @@ export function registerCppSuggestions(monaco: any) {
             'ios_base::sync_with_stdio(false);',
             'cin.tie(NULL);'
           ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
           detail: 'Fast C++ I/O acceleration',
           range
         },
@@ -145,6 +165,82 @@ export function registerCppSuggestions(monaco: any) {
           ].join('\n'),
           insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
           detail: 'freopen file redirection for competitive programming',
+          range
+        },
+        {
+          label: 'prime',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            'bool isPrime(long long ${1:n}) {',
+            '    if (${1:n} < 2) return false;',
+            '    for (long long ${2:i} = 2; ${2:i} * ${2:i} <= ${1:n}; ++${2:i}) {',
+            '        if (${1:n} % ${2:i} == 0) return false;',
+            '    }',
+            '    return true;',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Kiểm tra số nguyên tố O(sqrt(N))',
+          range
+        },
+        {
+          label: 'sieve',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            'vector<bool> is_prime(${1:N} + 1, true);',
+            'is_prime[0] = is_prime[1] = false;',
+            'for (int ${2:i} = 2; ${2:i} * ${2:i} <= ${1:N}; ++${2:i}) {',
+            '    if (is_prime[${2:i}]) {',
+            '        for (int ${3:j} = ${2:i} * ${2:i}; ${3:j} <= ${1:N}; ${3:j} += ${2:i})',
+            '            is_prime[${3:j}] = false;',
+            '    }',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Sàng số nguyên tố Eratosthenes',
+          range
+        },
+        {
+          label: 'gcd',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            'long long gcd(long long ${1:a}, long long ${2:b}) {',
+            '    return ${2:b} == 0 ? ${1:a} : gcd(${2:b}, ${1:a} % ${2:b});',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Ước chung lớn nhất (GCD)',
+          range
+        },
+        {
+          label: 'lcm',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            'long long lcm(long long ${1:a}, long long ${2:b}) {',
+            '    return (${1:a} / gcd(${1:a}, ${2:b})) * ${2:b};',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Bội chung nhỏ nhất (LCM)',
+          range
+        },
+        {
+          label: 'power',
+          kind: CompletionItemKind.Snippet,
+          insertText: [
+            'long long binpow(long long ${1:a}, long long ${2:b}, long long ${3:m} = 1e9 + 7) {',
+            '    long long res = 1;',
+            '    ${1:a} %= ${3:m};',
+            '    while (${2:b} > 0) {',
+            '        if (${2:b} & 1) res = (res * ${1:a}) % ${3:m};',
+            '        ${1:a} = (${1:a} * ${1:a}) % ${3:m};',
+            '        ${2:b} >>= 1;',
+            '    }',
+            '    return res;',
+            '}'
+          ].join('\n'),
+          insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,
+          detail: 'Lũy thừa nhị phân (Binary Exponentiation)',
           range
         },
 

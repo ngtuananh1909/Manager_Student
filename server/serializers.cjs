@@ -37,10 +37,19 @@ function sanitizeProblemForHost(problem) {
   if (!problem) return null;
   const safe = { ...problem };
   delete safe._pdfDiskPath;
-  safe.testCount = problem.testCount ?? (Array.isArray(problem.testCases) ? problem.testCases.length : 0);
+  const rawTcs = Array.isArray(problem.testCases) ? problem.testCases : [];
+  safe.testCount = problem.testCount !== undefined ? problem.testCount : rawTcs.length;
   safe.hasSolution = !!(problem.solution && problem.solution.trim());
   safe.solutionVisible = !!problem.solutionVisible;
-  safe.testCases = [];
+  // Retain lightweight metadata (id, name, score, isSample, isTrap) for host UI
+  // without sending large input/output contents over network
+  safe.testCases = rawTcs.map((tc, idx) => ({
+    id: tc.id || `tc-${idx + 1}`,
+    name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+    score: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : 10),
+    isSample: !!tc.isSample,
+    isTrap: !!tc.isTrap
+  }));
   return safe;
 }
 

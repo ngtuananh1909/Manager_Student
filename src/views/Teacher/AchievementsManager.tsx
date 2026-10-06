@@ -53,6 +53,14 @@ export const AchievementsManager: React.FC = () => {
   const [isRewardModalOpen, setIsRewardModalOpen] = useState(false);
   const [savingReward, setSavingReward] = useState(false);
 
+  // Direct Award modal states
+  const [students, setStudents] = useState<any[]>([]);
+  const [awardingAch, setAwardingAch] = useState<Achievement | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [studentSearch, setStudentSearch] = useState<string>('');
+  const [awardingLoading, setAwardingLoading] = useState(false);
+  const [awardSuccessMsg, setAwardSuccessMsg] = useState<string | null>(null);
+
   useEffect(() => {
     fetchAllData();
 
@@ -71,14 +79,19 @@ export const AchievementsManager: React.FC = () => {
   const fetchAllData = async () => {
     try {
       setLoading(true);
-      const [achRes, rewRes, redRes] = await Promise.all([
+      const [achRes, rewRes, redRes, usersRes] = await Promise.all([
         apiFetch(`${serverUrl}/api/achievements`),
         apiFetch(`${serverUrl}/api/rewards`),
-        apiFetch(`${serverUrl}/api/rewards/redemptions`)
+        apiFetch(`${serverUrl}/api/rewards/redemptions`),
+        apiFetch(`${serverUrl}/api/users`)
       ]);
       if (achRes.ok) setAchievements(await achRes.json());
       if (rewRes.ok) setRewards(await rewRes.json());
       if (redRes.ok) setRedemptions(await redRes.json());
+      if (usersRes.ok) {
+        const allUsers = await usersRes.json();
+        setStudents(allUsers.filter((u: any) => u.role !== 'teacher' && u.role !== 'admin'));
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -174,6 +187,46 @@ export const AchievementsManager: React.FC = () => {
       }
     } catch (e: any) {
       alert(e.message);
+    }
+  };
+
+  const handleOpenAwardModal = (ach: Achievement) => {
+    setAwardingAch(ach);
+    setSelectedStudentId('');
+    setStudentSearch('');
+    setAwardSuccessMsg(null);
+  };
+
+  const handleConfirmAward = async () => {
+    if (!awardingAch || !selectedStudentId) {
+      alert('Vui lòng chọn học sinh nhận danh hiệu');
+      return;
+    }
+    try {
+      setAwardingLoading(true);
+      const res = await apiFetch(`${serverUrl}/api/achievements/award`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: selectedStudentId,
+          achievementId: awardingAch.id
+        })
+      });
+      if (res.ok) {
+        const studentObj = students.find(s => s.id === selectedStudentId);
+        setAwardSuccessMsg(`Đã trao thành công danh hiệu "${awardingAch.name}" cho học sinh ${studentObj?.name || selectedStudentId}!`);
+        setTimeout(() => {
+          setAwardingAch(null);
+          setAwardSuccessMsg(null);
+        }, 1500);
+      } else {
+        const err = await res.json();
+        alert(`Lỗi: ${err.error || 'Không thể trao danh hiệu'}`);
+      }
+    } catch (e: any) {
+      alert(e.message || 'Lỗi kết nối khi trao danh hiệu');
+    } finally {
+      setAwardingLoading(false);
     }
   };
 
@@ -503,6 +556,14 @@ export const AchievementsManager: React.FC = () => {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            style={{ color: 'var(--accent-amber)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                            onClick={() => handleOpenAwardModal(ach)}
+                            title="Trao danh hiệu trực tiếp cho học sinh"
+                          >
+                            <Sparkles size={13} /> Trao
+                          </button>
                           <button
                             className="btn btn-outline btn-sm"
                             onClick={() => handleOpenEditAch(ach)}
@@ -974,6 +1035,144 @@ export const AchievementsManager: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DIRECT AWARD ACHIEVEMENT TO STUDENT */}
+      {awardingAch && (
+        <div className="modal-backdrop" onClick={() => !awardingLoading && setAwardingAch(null)}>
+          <div className="glass-card modal-content" style={{ maxWidth: '520px', width: '100%', padding: '24px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Sparkles size={20} color="var(--accent-amber)" /> Trao Danh Hiệu Cho Học Sinh
+              </h3>
+              <button className="btn btn-outline btn-sm" disabled={awardingLoading} onClick={() => setAwardingAch(null)}>
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Achievement Preview Box */}
+            <div style={{ 
+              padding: '14px 16px', 
+              borderRadius: '10px', 
+              background: 'rgba(251, 191, 36, 0.08)', 
+              border: '1px solid rgba(251, 191, 36, 0.25)', 
+              marginBottom: '18px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px'
+            }}>
+              <span style={{ fontSize: '2rem' }}>{awardingAch.icon || '🏆'}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <strong style={{ fontSize: '0.98rem', color: 'var(--text-main)' }}>{awardingAch.name}</strong>
+                  <span className="code-pill" style={{ fontSize: '0.74rem' }}>{awardingAch.code}</span>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  {awardingAch.description || 'Danh hiệu vinh danh học sinh xuất sắc'}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--accent-amber)', fontWeight: 700, marginTop: '4px' }}>
+                  Cộng: +{awardingAch.points} điểm thưởng
+                </div>
+              </div>
+            </div>
+
+            {awardSuccessMsg ? (
+              <div style={{ 
+                padding: '16px', 
+                borderRadius: '8px', 
+                background: 'rgba(34, 197, 94, 0.15)', 
+                color: 'var(--accent-emerald)', 
+                textAlign: 'center',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px'
+              }}>
+                <CheckCircle2 size={18} /> {awardSuccessMsg}
+              </div>
+            ) : (
+              <div>
+                <div style={{ marginBottom: '12px' }}>
+                  <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
+                    Tìm kiếm & Chọn học sinh:
+                  </label>
+                  <div style={{ position: 'relative', marginBottom: '8px' }}>
+                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                    <input
+                      type="text"
+                      className="input-field"
+                      style={{ paddingLeft: '32px', width: '100%', fontSize: '0.84rem' }}
+                      placeholder="Tìm theo tên học sinh hoặc tài khoản..."
+                      value={studentSearch}
+                      onChange={e => setStudentSearch(e.target.value)}
+                    />
+                  </div>
+                  
+                  <div style={{ 
+                    maxHeight: '180px', 
+                    overflowY: 'auto', 
+                    borderRadius: '8px', 
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-app)'
+                  }}>
+                    {students
+                      .filter(s => !studentSearch || (s.name || '').toLowerCase().includes(studentSearch.toLowerCase()) || (s.username || '').toLowerCase().includes(studentSearch.toLowerCase()))
+                      .map(s => {
+                        const isSelected = selectedStudentId === s.id;
+                        return (
+                          <div
+                            key={s.id}
+                            onClick={() => setSelectedStudentId(s.id)}
+                            style={{
+                              padding: '8px 12px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              cursor: 'pointer',
+                              background: isSelected ? 'rgba(56, 189, 248, 0.15)' : 'transparent',
+                              borderBottom: '1px solid rgba(255,255,255,0.05)',
+                              transition: 'background 0.15s ease'
+                            }}
+                          >
+                            <div>
+                              <strong style={{ fontSize: '0.86rem', color: isSelected ? 'var(--accent-cyan)' : 'var(--text-main)' }}>
+                                {s.name || s.username}
+                              </strong>
+                              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginLeft: '8px' }}>
+                                (@{s.username}) {s.className ? `— Lớp ${s.className}` : ''}
+                              </span>
+                            </div>
+                            {isSelected && <Check size={16} color="var(--accent-cyan)" />}
+                          </div>
+                        );
+                      })}
+                    {students.length === 0 && (
+                      <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                        Không có dữ liệu học sinh
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+                  <button type="button" className="btn btn-outline" disabled={awardingLoading} onClick={() => setAwardingAch(null)}>
+                    Hủy
+                  </button>
+                  <button 
+                    type="button" 
+                    className="btn btn-primary" 
+                    disabled={!selectedStudentId || awardingLoading}
+                    onClick={handleConfirmAward}
+                    style={{ background: 'var(--accent-amber)', color: '#000', fontWeight: 700 }}
+                  >
+                    {awardingLoading ? 'Đang trao...' : 'Xác Nhận Trao Danh Hiệu'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

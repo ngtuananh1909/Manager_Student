@@ -40,6 +40,34 @@ export const RoadmapManager: React.FC = () => {
   const [problemSearch, setProblemSearch] = useState('');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
 
+  // Problem Preview Modal
+  const [previewProblem, setPreviewProblem] = useState<Problem | null>(null);
+
+  const handlePreviewProblem = (codeOrId: string) => {
+    const clean = String(codeOrId || '').trim().toLowerCase();
+    const p = problems.find(prob => prob.code?.toLowerCase() === clean || prob.id === codeOrId);
+    if (p) {
+      setPreviewProblem(p);
+    } else {
+      alert(`Bài tập [${codeOrId}] chưa có dữ liệu chi tiết.`);
+    }
+  };
+
+  const handleInsertTemplate = (type: 'theory' | 'example' | 'tips') => {
+    let tpl = '';
+    if (type === 'theory') {
+      tpl = `### 1. Kiến thức trọng tâm & Lý thuyết\n- Khái niệm cơ bản:\n- Công thức / Thuật toán:\n\n### 2. Độ phức tạp tính toán\n- Thời gian (Time complexity): O(...)\n- Bộ nhớ (Space complexity): O(...)\n`;
+    } else if (type === 'example') {
+      tpl = `### 3. Ví dụ minh họa & Cấu trúc mẫu\n- Đầu vào (Input):\n- Đầu ra (Output):\n- Giải thích các bước thực hiện:\n`;
+    } else if (type === 'tips') {
+      tpl = `### 4. Lưu ý & Bẫy thường gặp\n- Lưu ý tràn số (sử dụng long long khi số lớn > 2*10^9)\n- Chú ý mảng 0-indexed hay 1-indexed\n- Xử lý trường hợp biên (N = 0, N = 1, số âm)\n`;
+    }
+    setCurrentTopic(prev => ({
+      ...prev,
+      guide: (prev.guide ? prev.guide + '\n\n' : '') + tpl
+    }));
+  };
+
   useEffect(() => {
     fetchData();
   }, [serverUrl]);
@@ -68,6 +96,7 @@ export const RoadmapManager: React.FC = () => {
     setCurrentTopic({
       title: '',
       description: '',
+      guide: '',
       level: 'Cơ bản',
       order: topics.length + 1,
       problemCodes: []
@@ -275,13 +304,34 @@ export const RoadmapManager: React.FC = () => {
                     </span>
                   </td>
                   <td style={{ padding: '14px 18px' }}>
-                    <button 
-                      className="btn btn-outline btn-sm"
-                      style={{ padding: '3px 8px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => handleOpenAssign(t)}
-                    >
-                      <Layers size={13} color="var(--accent-cyan)" /> {t.problemCodes?.length || 0} bài tập
-                    </button>
+                    <div>
+                      <button 
+                        className="btn btn-outline btn-sm"
+                        style={{ padding: '3px 8px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}
+                        onClick={() => handleOpenAssign(t)}
+                        title="Quản lý gán bài tập cho chủ đề"
+                      >
+                        <Layers size={13} color="var(--accent-cyan)" /> {t.problemCodes?.length || 0} bài tập
+                      </button>
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                        {(t.problemCodes || []).slice(0, 4).map(code => (
+                          <span 
+                            key={code} 
+                            className="code-pill interactive" 
+                            style={{ cursor: 'pointer', fontSize: '0.72rem', background: 'rgba(56, 189, 248, 0.1)', color: 'var(--accent-cyan)' }}
+                            onClick={() => handlePreviewProblem(code)}
+                            title="Bấm để xem chi tiết bài tập này"
+                          >
+                            {code}
+                          </span>
+                        ))}
+                        {(t.problemCodes || []).length > 4 && (
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', alignSelf: 'center' }}>
+                            +{(t.problemCodes || []).length - 4}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                     <div style={{ display: 'inline-flex', gap: '6px' }}>
@@ -315,12 +365,12 @@ export const RoadmapManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setIsEditModalOpen(false)}>
           <div 
             className="glass-panel" 
-            style={{ width: '100%', maxWidth: '560px', padding: '24px' }}
+            style={{ width: '100%', maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 800 }}>
-                {currentTopic.id ? 'Chỉnh Sửa Chủ Đề' : 'Tạo Chủ Đề Mới'}
+              <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Compass size={20} color="var(--accent-cyan)" /> {currentTopic.id ? 'Chỉnh Sửa Chủ Đề Lộ Trình' : 'Tạo Chủ Đề Lộ Trình Mới'}
               </h3>
               <button className="btn btn-outline btn-sm" onClick={() => setIsEditModalOpen(false)}>
                 <X size={15} />
@@ -374,14 +424,59 @@ export const RoadmapManager: React.FC = () => {
 
                 <div>
                   <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    MÔ TẢ NGẮN / HƯỚNG DẪN HỌC TẬP
+                    MÔ TẢ NGẮN (TÓM TẮT HIỂN THỊ Ở DANH SÁCH)
                   </label>
                   <textarea 
                     className="input-field" 
-                    rows={3}
-                    placeholder="Tóm tắt nội dung kiến thức của chủ đề này..." 
+                    rows={2}
+                    placeholder="Tóm tắt ngắn gọn mục tiêu của chủ đề này..." 
                     value={currentTopic.description || ''}
                     onChange={(e) => setCurrentTopic({ ...currentTopic, description: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                      📖 NỘI DUNG BÀI GIẢNG & HƯỚNG DẪN HỌC TẬP CHI TIẾT (FORMAT ĐẦY ĐỦ)
+                    </label>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button 
+                        type="button" 
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: '0.72rem', padding: '2px 7px' }}
+                        onClick={() => handleInsertTemplate('theory')}
+                        title="Chèn mẫu kiến thức lý thuyết"
+                      >
+                        + Mẫu Lý Thuyết
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: '0.72rem', padding: '2px 7px' }}
+                        onClick={() => handleInsertTemplate('example')}
+                        title="Chèn mẫu ví dụ minh họa"
+                      >
+                        + Mẫu Ví Dụ
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: '0.72rem', padding: '2px 7px' }}
+                        onClick={() => handleInsertTemplate('tips')}
+                        title="Chèn mẫu lưu ý & bẫy thường gặp"
+                      >
+                        + Mẫu Lưu Ý
+                      </button>
+                    </div>
+                  </div>
+                  <textarea 
+                    className="input-field" 
+                    rows={7}
+                    style={{ fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: '0.85rem', lineHeight: 1.6 }}
+                    placeholder="Nhập kiến thức lý thuyết, các hàm cần nhớ, cấu trúc thuật toán, bẫy thường gặp... (Hỗ trợ Markdown)" 
+                    value={currentTopic.guide || ''}
+                    onChange={(e) => setCurrentTopic({ ...currentTopic, guide: e.target.value })}
                   />
                 </div>
 
@@ -395,6 +490,47 @@ export const RoadmapManager: React.FC = () => {
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Problem Preview Modal */}
+      {previewProblem && (
+        <div className="modal-overlay" onClick={() => setPreviewProblem(null)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '640px', maxHeight: '80vh', overflowY: 'auto', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="code-pill" style={{ fontSize: '0.9rem', color: 'var(--accent-cyan)', fontWeight: 800 }}>
+                  {previewProblem.code}
+                </span>
+                <h3 style={{ margin: 0, fontSize: '1.15rem' }}>{previewProblem.title}</h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setPreviewProblem(null)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+              <span className="badge badge-neutral">Giới hạn: {previewProblem.timeLimit || 1000}ms / {previewProblem.memoryLimit || 256}MB</span>
+              <span className="badge badge-neutral">Điểm: {previewProblem.points || 100}đ</span>
+              <span className="badge badge-neutral">Độ khó: {previewProblem.difficulty || 'Trung bình'}</span>
+            </div>
+
+            {previewProblem.description && (
+              <div style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.6, whiteSpace: 'pre-wrap', background: 'var(--bg-app)', padding: '12px 14px', borderRadius: 'var(--radius-sm)' }}>
+                {previewProblem.description}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
+              <button className="btn btn-primary btn-sm" onClick={() => setPreviewProblem(null)}>
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -17,7 +17,11 @@ function pinsMatch(expected, supplied) {
 
 function assertIdentityEligible(contest, user) {
   if (!contest) throw new ContestPolicyError('CONTEST_NOT_FOUND', 'Kỳ thi không tồn tại.', 404);
-  if (!user || user.role !== 'user') throw new ContestPolicyError('STUDENT_REQUIRED', 'Chỉ tài khoản học sinh được tham gia kỳ thi.');
+  if (!user) throw new ContestPolicyError('STUDENT_REQUIRED', 'Vui lòng đăng nhập.');
+  if (user.role === 'host' || user.role === 'admin') {
+    return;
+  }
+  if (user.role !== 'user') throw new ContestPolicyError('STUDENT_REQUIRED', 'Chỉ tài khoản học sinh được tham gia kỳ thi.');
   if (user.isLocked) throw new ContestPolicyError('ACCOUNT_LOCKED', 'Tài khoản đang bị khóa.');
 
   if (Array.isArray(contest.candidateIds) && contest.candidateIds.length > 0) {
@@ -81,19 +85,23 @@ function assertTimingAllowed(contest, attendance, now) {
 
 function assertJoinAllowed({ contest, user, suppliedPin = '', attendance = null, now = Date.now() }) {
   assertIdentityEligible(contest, user);
-  assertTimingAllowed(contest, attendance, now);
-  if (contest.pinCode && !pinsMatch(contest.pinCode, suppliedPin)) {
-    throw new ContestPolicyError('INVALID_CONTEST_PIN', 'Mã PIN kỳ thi không đúng.');
+  if (user?.role !== 'host' && user?.role !== 'admin') {
+    assertTimingAllowed(contest, attendance, now);
+    if (contest.pinCode && !pinsMatch(contest.pinCode, suppliedPin)) {
+      throw new ContestPolicyError('INVALID_CONTEST_PIN', 'Mã PIN kỳ thi không đúng.');
+    }
   }
   return { effectiveEndTime: effectiveEndTime(contest, attendance, now) };
 }
 
 function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.now(), joined, problemId }) {
   assertIdentityEligible(contest, user);
-  if (!joined) {
+  if (!joined && user?.role !== 'host' && user?.role !== 'admin') {
     throw new ContestPolicyError('CONTEST_JOIN_REQUIRED', 'Bạn phải vào phòng thi trước khi nộp bài.');
   }
-  assertTimingAllowed(contest, attendance, now);
+  if (user?.role !== 'host' && user?.role !== 'admin') {
+    assertTimingAllowed(contest, attendance, now);
+  }
   if (!Array.isArray(contest.problemIds) || !contest.problemIds.includes(problemId)) {
     throw new ContestPolicyError('PROBLEM_NOT_IN_CONTEST', 'Bài tập không thuộc kỳ thi này.');
   }

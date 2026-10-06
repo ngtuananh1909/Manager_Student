@@ -389,6 +389,7 @@ export interface RoadmapTopic {
   id: string;
   title: string;
   description: string;
+  guide?: string;
   level: string;
   icon?: string;
   order: number;

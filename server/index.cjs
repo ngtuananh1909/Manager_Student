@@ -488,8 +488,9 @@ function emitProblemUpdate(problem) {
 }
 
 function emitContestEvent(eventName, contest) {
-  io.to('role:host').emit(eventName, sanitizeContestForHost(contest));
-  io.to('role:user').emit(eventName, sanitizeContestForStudent(contest));
+  const rawProblems = (contest.problemIds || []).map(pId => db.getProblem(pId)).filter(Boolean);
+  io.to('role:host').emit(eventName, sanitizeContestForHost(contest, rawProblems));
+  io.to('role:user').emit(eventName, sanitizeContestForStudent(contest, rawProblems));
 }
 
 // PROBLEMS
@@ -1627,7 +1628,10 @@ app.get('/api/contests', async (req, res) => {
   let contests = db.getContests().map(contest => withDynamicContestStatus(contest));
 
   if (req.user.role === 'host') {
-    return res.json(contests.map(contest => sanitizeContestForHost(contest)));
+    return res.json(contests.map(contest => {
+      const rawProblems = (contest.problemIds || []).map(pId => db.getProblem(pId)).filter(Boolean);
+      return sanitizeContestForHost(contest, rawProblems);
+    }));
   }
 
   contests = contests.filter(contest => {
@@ -1637,7 +1641,8 @@ app.get('/api/contests', async (req, res) => {
     return !Array.isArray(contest.classIds) || contest.classIds.length === 0 || contest.classIds.includes(req.user.classId);
   });
   res.json(contests.map(contest => {
-    const sanitized = sanitizeContestForStudent(contest);
+    const rawProblems = (contest.problemIds || []).map(pId => db.getProblem(pId)).filter(Boolean);
+    const sanitized = sanitizeContestForStudent(contest, rawProblems);
     if (!sanitized) return null;
     const att = req.user ? db.getContestAttendanceRecord(contest.id, req.user.id) : null;
     const effEnd = effectiveEndTime(contest, att, Date.now());
@@ -1672,7 +1677,7 @@ app.get('/api/contests/:id', (req, res) => {
   const att = req.user ? db.getContestAttendanceRecord(contest.id, req.user.id) : null;
   const effEnd = effectiveEndTime(dynamicContest, att, Date.now());
   res.json({
-    ...sanitizeContestForStudent(dynamicContest),
+    ...sanitizeContestForStudent(dynamicContest, rawProblems),
     joinedAt: att?.joinedAt || undefined,
     effectiveEndTime: new Date(effEnd).toISOString()
   });
@@ -1740,16 +1745,17 @@ function processContestImportedProblems(importedProblems, existingProblemIds = [
       ? imp.samples
       : (existing && Array.isArray(existing.samples) ? existing.samples : []);
 
-    const ioMode = imp.ioMode || (req.body?.requireFreopen ? 'freopen' : 'stdin');
+    const hasRealTestContent = testCases.some(tc => (tc.input && tc.input.trim()) || (tc.expectedOutput && tc.expectedOutput.trim()));
+
+    const ioMode = imp.ioMode || 'stdin';
     const defaultInpFile = `${cleanCode.toLowerCase()}.inp`;
     const defaultOutFile = `${cleanCode.toLowerCase()}.out`;
     const inputFile = imp.inputFile || (ioMode === 'freopen' ? defaultInpFile : undefined);
     const outputFile = imp.outputFile || (ioMode === 'freopen' ? defaultOutFile : undefined);
 
     if (existing) {
-      db.updateProblem(existing.id, {
+      const updatePayload = {
         title: cleanTitle,
-        testCases: testCases.length > 0 ? testCases : existing.testCases,
         samples: samples,
         points: probPoints,
         timeLimit: Number(imp.timeLimit) || existing.timeLimit || 1000,
@@ -1757,7 +1763,12 @@ function processContestImportedProblems(importedProblems, existingProblemIds = [
         ioMode,
         inputFile,
         outputFile
-      });
+      };
+      // Chỉ cập nhật testCases khi có nội dung test thực tế từ upload/import
+      if (hasRealTestContent) {
+        updatePayload.testCases = testCases;
+      }
+      db.updateProblem(existing.id, updatePayload);
       if (!problemIds.includes(existing.id)) {
         problemIds.push(existing.id);
       }
@@ -2573,6 +2584,29 @@ app.delete('/api/achievements/:id', requireHost, (req, res) => {
     const success = db.deleteAchievement(req.params.id);
     if (!success) return res.status(404).json({ error: 'Thành tựu không tồn tại' });
     res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Award achievement to student manually (Host/Admin only)
+app.post('/api/achievements/award', requireHost, (req, res) => {
+  try {
+    const { studentId, achievementId } = req.body;
+    if (!studentId || !achievementId) {
+      return res.status(400).json({ error: 'Thiếu studentId hoặc achievementId' });
+    }
+    const award = db.awardAchievement(studentId, achievementId);
+    if (!award) {
+      return res.status(404).json({ error: 'Không tìm thấy danh hiệu hoặc danh hiệu chưa kích hoạt' });
+    }
+    if (io) {
+      io.to(`user:${studentId}`).emit('achievement:unlocked', {
+        achievementId,
+        awardedAt: award.awardedAt
+      });
+    }
+    res.json({ success: true, award });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

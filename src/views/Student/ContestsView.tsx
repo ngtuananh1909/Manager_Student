@@ -122,7 +122,13 @@ export const ContestsView: React.FC = () => {
           if (activeContest.status !== 'ended' && updated.status === 'ended') {
             alert('📢 Giám thị đã kết thúc kỳ thi! Cổng nộp bài hiện đã đóng.');
           }
-          setActiveContest(updated);
+          const preservedProblems = (updated.problems && updated.problems.length > 0)
+            ? updated.problems
+            : (activeContest.problems && activeContest.problems.length > 0 ? activeContest.problems : activeContestProblems);
+          setActiveContest({ ...updated, problems: preservedProblems });
+          if (preservedProblems && preservedProblems.length > 0) {
+            setActiveContestProblems(preservedProblems);
+          }
         }
       });
 
@@ -170,17 +176,24 @@ export const ContestsView: React.FC = () => {
       return;
     }
 
-    // If activeContest is already loaded for this contestId, just sync activeProblem
+    // If activeContest is already loaded for this contestId and has problems, sync state
     if (activeContest && activeContest.id === contestId) {
-      if (problemId) {
-        if (!activeProblem || activeProblem.id !== problemId) {
-          const matched = (activeContest.problems || []).find(p => p.id === problemId);
-          if (matched) setActiveProblem(matched);
+      const existingProbs = (activeContest.problems && activeContest.problems.length > 0)
+        ? activeContest.problems
+        : activeContestProblems;
+      if (existingProbs.length > 0) {
+        if (activeContestProblems.length === 0) {
+          setActiveContestProblems(existingProbs);
         }
-      } else if (activeProblem) {
-        setActiveProblem(null);
+        if (problemId) {
+          if (!activeProblem || activeProblem.id !== problemId) {
+            const matched = existingProbs.find(p => p.id === problemId);
+            if (matched) setActiveProblem(matched);
+          }
+        }
+        return;
       }
-      return;
+      // If activeContest has 0 problems loaded, do not return early; continue to fetch full contest data
     }
 
     // Need to load contest from server
@@ -191,14 +204,18 @@ export const ContestsView: React.FC = () => {
         let savedPin = '';
         try { savedPin = sessionStorage.getItem(`contest_pin_${contestId}`) || ''; } catch {}
 
-        const res = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
+        let res = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pinCode: savedPin })
         });
 
         if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
+          // Fallback to GET /api/contests/:contestId if join endpoint fails
+          const fallbackRes = await apiFetch(`${cleanBase}/api/contests/${contestId}`);
+          if (fallbackRes.ok) {
+            res = fallbackRes;
+          } else if (res.status === 401 || res.status === 403) {
             const promptPin = window.prompt('Nhập mã PIN để vào lại phòng thi:');
             if (promptPin !== null) {
               const retryRes = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
@@ -211,10 +228,16 @@ export const ContestsView: React.FC = () => {
                 const fullContest: Contest = await retryRes.json();
                 if (!cancelled) {
                   setActiveContest(fullContest);
-                  setActiveContestProblems(fullContest.problems || []);
-                  if (problemId) {
-                    const matched = (fullContest.problems || []).find(p => p.id === problemId);
-                    if (matched) setActiveProblem(matched);
+                  const probs = fullContest.problems || [];
+                  setActiveContestProblems(probs);
+                  const target = problemId 
+                    ? probs.find(p => p.id === problemId) 
+                    : (probs.length > 0 ? probs[0] : null);
+                  if (target) {
+                    setActiveProblem(target);
+                    if (!problemId) {
+                      navigate(`/contests/${fullContest.id}/problem/${target.id}`, { replace: true });
+                    }
                   }
                   if (user) {
                     try {
@@ -227,17 +250,25 @@ export const ContestsView: React.FC = () => {
               }
             }
           }
-          if (!cancelled) navigate('/contests');
-          return;
+          if (!res.ok) {
+            if (!cancelled) navigate('/contests');
+            return;
+          }
         }
 
         const fullContest: Contest = await res.json();
         if (!cancelled) {
           setActiveContest(fullContest);
-          setActiveContestProblems(fullContest.problems || []);
-          if (problemId) {
-            const matched = (fullContest.problems || []).find(p => p.id === problemId);
-            if (matched) setActiveProblem(matched);
+          const probs = fullContest.problems || [];
+          setActiveContestProblems(probs);
+          const target = problemId 
+            ? probs.find(p => p.id === problemId) 
+            : (probs.length > 0 ? probs[0] : null);
+          if (target) {
+            setActiveProblem(target);
+            if (!problemId) {
+              navigate(`/contests/${fullContest.id}/problem/${target.id}`, { replace: true });
+            }
           }
           if (user) {
             try {
@@ -488,12 +519,18 @@ export const ContestsView: React.FC = () => {
       if (pinCode) {
         try { sessionStorage.setItem(`contest_pin_${c.id}`, pinCode); } catch {}
       }
+      const problems = fullContest.problems || [];
+      const firstProblem = problems.length > 0 ? problems[0] : null;
       setActiveContest(fullContest);
-      setActiveContestProblems(fullContest.problems || []);
-      setActiveProblem(null);
+      setActiveContestProblems(problems);
+      setActiveProblem(firstProblem);
       setActiveVirtualSession(null);
       setTabViolations(0);
-      navigate(`/contests/${c.id}`);
+      if (firstProblem) {
+        navigate(`/contests/${c.id}/problem/${firstProblem.id}`);
+      } else {
+        navigate(`/contests/${c.id}`);
+      }
 
       // Record start timestamp and active exam session in localStorage
       if (user) {
@@ -549,9 +586,11 @@ export const ContestsView: React.FC = () => {
       const session: VirtualSession = payload;
       const fullContest: Contest = payload.contest;
 
+      const problems = fullContest.problems || [];
+      const firstProblem = problems.length > 0 ? problems[0] : null;
       setActiveContest(fullContest);
-      setActiveContestProblems(fullContest.problems || []);
-      setActiveProblem(null);
+      setActiveContestProblems(problems);
+      setActiveProblem(firstProblem);
       setActiveVirtualSession(session);
       setVirtualModalContest(null);
       setTabViolations(0);
@@ -564,11 +603,15 @@ export const ContestsView: React.FC = () => {
         localStorage.setItem(`schooljudge_active_exam_${user.id}`, JSON.stringify({
           contestId: fullContest.id,
           virtualSessionId: session.id,
-          activeProblemId: null,
+          activeProblemId: firstProblem?.id || null,
           enteredAt: Date.now()
         }));
       }
-      navigate(`/contests/${fullContest.id}`);
+      if (firstProblem) {
+        navigate(`/contests/${fullContest.id}/problem/${firstProblem.id}`);
+      } else {
+        navigate(`/contests/${fullContest.id}`);
+      }
     } catch (e: any) {
       alert('Lỗi khởi động thi ảo: ' + e.message);
     } finally {
@@ -586,19 +629,25 @@ export const ContestsView: React.FC = () => {
         return;
       }
       const updatedVs: VirtualSession = await res.json();
+      const problems = c.problems || [];
+      const firstProblem = problems.length > 0 ? problems[0] : null;
       setActiveContest(c);
-      setActiveContestProblems(c.problems || []);
-      setActiveProblem(null);
+      setActiveContestProblems(problems);
+      setActiveProblem(firstProblem);
       setActiveVirtualSession(updatedVs);
       if (user) {
         localStorage.setItem(`schooljudge_active_exam_${user.id}`, JSON.stringify({
           contestId: c.id,
           virtualSessionId: updatedVs.id,
-          activeProblemId: null,
+          activeProblemId: firstProblem?.id || null,
           enteredAt: Date.now()
         }));
       }
-      navigate(`/contests/${c.id}`);
+      if (firstProblem) {
+        navigate(`/contests/${c.id}/problem/${firstProblem.id}`);
+      } else {
+        navigate(`/contests/${c.id}`);
+      }
     } catch (e: any) {
       alert('Lỗi vào lại kỳ thi: ' + e.message);
     }
@@ -693,6 +742,7 @@ export const ContestsView: React.FC = () => {
           remainingSeconds={remainingSeconds}
           contestDocUrl={activeContest.pdfUrl}
           contestDocFileName={activeContest.pdfFileName}
+          contestStatementHtml={activeContest.statementHtml}
           isVirtualSession={!!activeVirtualSession}
           onFinishVirtualSession={handleFinishVirtualSession}
           onFinishExam={handleFinishExam}
@@ -830,103 +880,114 @@ export const ContestsView: React.FC = () => {
         </div>
 
         {/* ── LINEAR MASTER-DETAIL PROBLEM TABLE ── */}
-        <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            DANH SÁCH BÀI TẬP ({activeContestProblems.length} bài)
-          </div>
-          {activeContest.gradingMode === 'batch_after_deadline' && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)' }}>
-              Chấm sau khi hết giờ thi
-            </span>
-          )}
-        </div>
+        {(() => {
+          const effectiveProblems = (activeContestProblems && activeContestProblems.length > 0)
+            ? activeContestProblems
+            : (activeContest.problems || []);
 
-        <div className="arena-problem-table-container">
-          <table className="desktop-data-table">
-            <thead>
-              <tr>
-                <th style={{ width: '48px', textAlign: 'center' }}>#</th>
-                <th style={{ width: '110px' }}>Mã Bài</th>
-                <th>Tên Đề Bài</th>
-                <th style={{ width: '160px' }}>Giới Hạn</th>
-                <th style={{ width: '120px' }}>Điểm Tối Đa</th>
-                <th style={{ width: '150px' }}>Kết Quả</th>
-                <th style={{ width: '130px', textAlign: 'right' }}>Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activeContestProblems.map((prob, idx) => {
-                const problemSubs = contestSubmissions.filter(s => s.problemId === prob.id);
-                const bestSub = problemSubs.reduce((best, cur) => cur.score > (best?.score || 0) ? cur : best, null as Submission | null);
+          return (
+            <>
+              <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  DANH SÁCH BÀI TẬP ({effectiveProblems.length} bài)
+                </div>
+                {activeContest.gradingMode === 'batch_after_deadline' && (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)' }}>
+                    Chấm sau khi hết giờ thi
+                  </span>
+                )}
+              </div>
 
-                return (
-                  <tr 
-                    key={prob.id} 
-                    className="data-table-row interactive"
-                    onClick={() => {
-                      setActiveProblem(prob);
-                      navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
-                    }}
-                  >
-                    <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>{idx + 1}</td>
-                    <td>
-                      <span className="code-pill">{prob.code}</span>
-                    </td>
-                    <td>
-                      <div className="table-problem-title">
-                        <span>{prob.title}</span>
-                        {prob.pdfUrl && (
-                          <span className="pdf-tag"><FileText size={10} /> Problem</span>
-                        )}
-                        {(prob.ioMode === 'freopen' || activeContest.requireFreopen) ? (
-                          <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
-                            FREOPEN ({prob.inputFile || `${prob.code.toLowerCase()}.inp`} / {prob.outputFile || `${prob.code.toLowerCase()}.out`})
-                          </span>
-                        ) : (
-                          <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                            STDIN / STDOUT
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}>
-                      {prob.timeLimit}s • {prob.memoryLimit}MB
-                    </td>
-                    <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                      {prob.points} điểm
-                    </td>
-                    <td>
-                      {bestSub ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <VerdictBadge status={bestSub.status} size="sm" />
-                          <span style={{ fontSize: '0.82rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                            {bestSub.score}đ
-                          </span>
-                        </div>
-                      ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Not Submitted</span>
-                      )}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button 
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveProblem(prob);
-                          navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
-                        }}
-                        style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                      >
-                        Làm Bài <ChevronRight size={13} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+              <div className="arena-problem-table-container">
+                <table className="desktop-data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '48px', textAlign: 'center' }}>#</th>
+                      <th style={{ width: '110px' }}>Mã Bài</th>
+                      <th>Tên Đề Bài</th>
+                      <th style={{ width: '160px' }}>Giới Hạn</th>
+                      <th style={{ width: '120px' }}>Điểm Tối Đa</th>
+                      <th style={{ width: '150px' }}>Kết Quả</th>
+                      <th style={{ width: '130px', textAlign: 'right' }}>Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {effectiveProblems.map((prob, idx) => {
+                      const problemSubs = contestSubmissions.filter(s => s.problemId === prob.id);
+                      const bestSub = problemSubs.reduce((best, cur) => cur.score > (best?.score || 0) ? cur : best, null as Submission | null);
+
+                      return (
+                        <tr 
+                          key={prob.id} 
+                          className="data-table-row interactive"
+                          onClick={() => {
+                            setActiveProblem(prob);
+                            navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                          }}
+                        >
+                          <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>{idx + 1}</td>
+                          <td>
+                            <span className="code-pill">{prob.code}</span>
+                          </td>
+                          <td>
+                            <div className="table-problem-title">
+                              <span>{prob.title}</span>
+                              {prob.pdfUrl && (
+                                <span className="pdf-tag"><FileText size={10} /> Problem</span>
+                              )}
+                              {(prob.ioMode === 'freopen' || activeContest.requireFreopen) ? (
+                                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                                  FREOPEN ({prob.inputFile || `${prob.code.toLowerCase()}.inp`} / {prob.outputFile || `${prob.code.toLowerCase()}.out`})
+                                </span>
+                              ) : (
+                                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                                  STDIN / STDOUT
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}>
+                            {prob.timeLimit}s • {prob.memoryLimit}MB
+                          </td>
+                          <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                            {prob.points} điểm
+                          </td>
+                          <td>
+                            {bestSub ? (
+                              <span style={{ 
+                                fontWeight: 700, 
+                                color: bestSub.score === prob.points ? 'var(--verdict-ac)' : 'var(--verdict-wa)',
+                                fontSize: '0.84rem'
+                              }}>
+                                {bestSub.score} / {prob.points}đ
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Not Submitted</span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button 
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveProblem(prob);
+                                navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                              }}
+                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                            >
+                              Làm Bài <ChevronRight size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          );
+        })()}
 
         {/* ── MODAL: XEM ĐỀ THI TỔNG HỢP PDF BÊN TRONG PHÒNG THI ─────── */}
         {viewingContestPdf && activeContest && activeContest.pdfUrl && (

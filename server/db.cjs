@@ -407,9 +407,35 @@ class Database {
     const idx = this.data.problems.findIndex(p => p.id === id);
     if (idx !== -1) {
       if (updates.testCases !== undefined) {
-        this.setProblemTestCases(id, updates.testCases);
-        updates.testCount = updates.testCases.length;
-        delete updates.testCases;
+        const existingTcs = this.getProblemTestCases(id);
+        const incoming = Array.isArray(updates.testCases) ? updates.testCases : [];
+        
+        // Safeguard against accidental testcase wipe:
+        if (incoming.length === 0 && existingTcs.length > 0 && updates.clearTestCases !== true) {
+          // Client sent empty array unintentionally (e.g. form didn't fetch testcases) -> keep existing tests!
+          delete updates.testCases;
+        } else if (incoming.length > 0) {
+          // If incoming testcases are metadata-only (empty input/output) but existing testcases have real content,
+          // merge and preserve existing input & output data
+          const mergedTcs = incoming.map((tc, i) => {
+            const oldTc = existingTcs.find(o => o.id === tc.id) || existingTcs[i];
+            const hasInput = tc.input !== undefined && tc.input !== '';
+            const hasOutput = tc.expectedOutput !== undefined && tc.expectedOutput !== '';
+            return {
+              ...tc,
+              input: hasInput ? tc.input : (oldTc ? (oldTc.input || '') : ''),
+              expectedOutput: hasOutput ? tc.expectedOutput : (oldTc ? (oldTc.expectedOutput || '') : ''),
+              score: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : (oldTc ? oldTc.score || 10 : 10))
+            };
+          });
+          this.setProblemTestCases(id, mergedTcs);
+          updates.testCount = mergedTcs.length;
+          delete updates.testCases;
+        } else {
+          this.setProblemTestCases(id, []);
+          updates.testCount = 0;
+          delete updates.testCases;
+        }
       }
 
       this.data.problems[idx] = { 
@@ -1284,7 +1310,7 @@ class Database {
   }
 
   getAchievement(id) {
-    return (this.data.achievements || []).find(a => a.id === id);
+    return (this.data.achievements || []).find(a => a.id === id || a.code === id);
   }
 
   createAchievement(data) {

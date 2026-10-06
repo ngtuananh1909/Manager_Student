@@ -113,7 +113,12 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
   }, [topics, levelFilter, searchQuery]);
 
   const handleStartExercise = (exercise: RoadmapExercise) => {
-    const fullProb = problems.find(p => p.code === exercise.code);
+    const targetCode = (exercise.code || '').trim().toLowerCase();
+    const fullProb = problems.find(p => 
+      (p.code || '').trim().toLowerCase() === targetCode ||
+      p.id === exercise.code ||
+      p.id === (exercise as any).id
+    );
     if (fullProb && onSelectProblem) {
       onSelectProblem(fullProb);
     } else {
@@ -322,6 +327,29 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 {/* Topic Exercise Body */}
                 {isExpanded && (
                   <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-app)' }}>
+                    {topic.guide && (
+                      <div style={{ 
+                        marginBottom: '16px', 
+                        padding: '14px 18px', 
+                        borderRadius: '10px', 
+                        background: 'rgba(56, 189, 248, 0.06)', 
+                        border: '1px solid rgba(56, 189, 248, 0.22)' 
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 700, fontSize: '0.88rem' }}>
+                          <BookOpen size={16} /> Hướng Dẫn & Lý Thuyết Trọng Tâm
+                        </div>
+                        <div style={{ 
+                          fontSize: '0.86rem', 
+                          color: 'var(--text-secondary)', 
+                          lineHeight: 1.6, 
+                          whiteSpace: 'pre-wrap', 
+                          fontFamily: 'inherit' 
+                        }}>
+                          {topic.guide}
+                        </div>
+                      </div>
+                    )}
+
                     {!topic.exercises || topic.exercises.length === 0 ? (
                       <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
                         Chủ đề này chưa được giáo viên gán bài tập nào. Hãy quay lại sau nhé!
@@ -333,13 +361,24 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                             <div 
                               key={ex.code || exIdx}
                               className="glass-card"
+                              onClick={() => handleStartExercise(ex)}
                               style={{ 
                                 padding: '14px 16px', 
                                 borderLeft: ex.isPassed ? '4px solid var(--accent-emerald)' : '4px solid var(--border-medium)',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 justifyContent: 'space-between',
-                                gap: '12px'
+                                gap: '12px',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease',
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.borderColor = 'var(--accent-cyan)';
+                                e.currentTarget.style.transform = 'translateY(-2px)';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.borderColor = '';
+                                e.currentTarget.style.transform = 'translateY(0)';
                               }}
                             >
                               <div>
@@ -388,7 +427,10 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                                     color: ex.isPassed ? 'var(--accent-emerald)' : '#fff',
                                     borderColor: ex.isPassed ? 'var(--accent-emerald)' : 'transparent'
                                   }}
-                                  onClick={() => handleStartExercise(ex)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleStartExercise(ex);
+                                  }}
                                 >
                                   {ex.isPassed ? 'Làm Lại' : 'Làm Bài'} <ArrowRight size={12} />
                                 </button>

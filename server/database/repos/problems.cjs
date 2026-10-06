@@ -289,7 +289,26 @@ async function updateProblem(id, updates = {}) {
 
   // Nếu cập nhật danh sách testcase
   if (Array.isArray(updates.testCases)) {
-    await setProblemTestCases(current.id, updates.testCases);
+    const existingTcs = await getProblemTestCases(current.id);
+    const incoming = updates.testCases;
+    if (incoming.length === 0 && existingTcs.length > 0 && updates.clearTestCases !== true) {
+      // Bỏ qua update rỗng vô ý
+    } else if (incoming.length > 0) {
+      const mergedTcs = incoming.map((tc, i) => {
+        const oldTc = existingTcs.find(o => o.id === tc.id) || existingTcs[i];
+        const hasInput = tc.input !== undefined && tc.input !== '';
+        const hasOutput = tc.expectedOutput !== undefined && tc.expectedOutput !== '';
+        return {
+          ...tc,
+          input: hasInput ? tc.input : (oldTc ? (oldTc.input || '') : ''),
+          expectedOutput: hasOutput ? tc.expectedOutput : (oldTc ? (oldTc.expectedOutput || '') : ''),
+          score: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : (oldTc ? oldTc.score || 10 : 10))
+        };
+      });
+      await setProblemTestCases(current.id, mergedTcs);
+    } else {
+      await setProblemTestCases(current.id, []);
+    }
   }
 
   return await getProblem(current.id);
