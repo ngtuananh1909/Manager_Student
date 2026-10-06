@@ -46,8 +46,15 @@ function effectiveEndTime(contest, attendance, now = Date.now()) {
   const contestStart = contest?.startTime ? new Date(contest.startTime).getTime() : NaN;
 
   if (durationMinutes > 0) {
-    const studentStartTime = attendance?.joinedAt 
-      ? new Date(attendance.joinedAt).getTime()
+    let studentJoinedTime = attendance?.joinedAt ? new Date(attendance.joinedAt).getTime() : 0;
+    // Nếu kỳ thi có mốc startTime mới hơn mốc joinedAt cũ của học sinh (giáo viên mở lại/bắt đầu lại ca thi)
+    // thì mốc joinedAt cũ không còn hiệu lực, tính thời gian theo phiên mới.
+    if (Number.isFinite(contestStart) && studentJoinedTime > 0 && studentJoinedTime < contestStart) {
+      studentJoinedTime = 0;
+    }
+
+    const studentStartTime = studentJoinedTime > 0 
+      ? studentJoinedTime 
       : (Number.isFinite(contestStart) && now < contestStart ? contestStart : now);
 
     const studentLimit = studentStartTime + (durationMinutes + extraMinutes) * 60 * 1000;
@@ -110,7 +117,9 @@ function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.
 
 module.exports = {
   ContestPolicyError,
+  assertIdentityEligible,
   assertJoinAllowed,
   assertSubmissionAllowed,
-  effectiveEndTime
+  effectiveEndTime,
+  pinsMatch
 };

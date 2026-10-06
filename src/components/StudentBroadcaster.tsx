@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useNetwork } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
-import { Lock, AlertTriangle, Send, CheckCircle2, Video, VideoOff } from 'lucide-react';
+import { Lock, AlertTriangle, Send, CheckCircle2, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
 export const StudentBroadcaster: React.FC = () => {
@@ -18,10 +18,30 @@ export const StudentBroadcaster: React.FC = () => {
   // Web Screen Sharing states
   const [isCapturingActive, setIsCapturingActive] = useState(false);
   const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const [isSharePillMinimized, setIsSharePillMinimized] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('student_screen_pill_minimized') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSharePill = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setIsSharePillMinimized(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('student_screen_pill_minimized', String(next));
+      } catch {}
+      return next;
+    });
+  };
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const isElectronApp = typeof window !== 'undefined' && !!(window as any).electronAPI?.captureScreenThumbnail;
+  const isWindowsElectron = isElectronApp && (window as any).electronAPI?.getPlatform?.() === 'win32';
 
   // Check initial lock status on mount or page refresh
   useEffect(() => {
@@ -71,6 +91,9 @@ export const StudentBroadcaster: React.FC = () => {
   };
 
   const handleStopScreenShare = () => {
+    if (!window.confirm('Bạn có chắc chắn muốn dừng chia sẻ màn hình không?\nGiám thị có thể nhắc nhở hoặc khóa bài thi nếu phát hiện ngắt chia sẻ.')) {
+      return;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
       streamRef.current = null;
@@ -150,6 +173,7 @@ export const StudentBroadcaster: React.FC = () => {
     canvas.height = 270;
 
     let activeCapturing = true;
+    let isCapturingInProgress = false;
 
     const handleCaptureState = (data: any) => {
       if (data && data.active !== undefined) {
@@ -161,25 +185,26 @@ export const StudentBroadcaster: React.FC = () => {
     socket.on('monitor:capture_state', handleCaptureState);
 
     const captureAndEmit = async () => {
-      if (!activeCapturing) return;
+      if (!activeCapturing || isCapturingInProgress) return;
+      isCapturingInProgress = true;
 
       try {
-        // 1. Electron Desktop OS Screen capture
-        if ((window as any).electronAPI?.captureScreenThumbnail) {
-          const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
-          if (res && res.success && res.frame) {
-            socket.emit('student:screen_frame', { frame: res.frame });
-            return;
-          }
-        }
-
-        // 2. Real Web Screen Stream (WebRTC DisplayMedia)
+        // 1. ƯU TIÊN 1: Real Web Screen Stream (WebRTC DisplayMedia Toàn Bộ Màn Hình Hệ Điều Hành)
         if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(videoRef.current, 0, 0, 480, 270);
             const frame = canvas.toDataURL('image/jpeg', 0.6);
             socket.emit('student:screen_frame', { frame });
+            return;
+          }
+        }
+
+        // 2. ƯU TIÊN 2: Electron Desktop OS Screen capture (Windows Full Screen hoặc fallback Window capture)
+        if ((window as any).electronAPI?.captureScreenThumbnail) {
+          const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
+          if (res && res.success && res.frame) {
+            socket.emit('student:screen_frame', { frame: res.frame });
             return;
           }
         }
@@ -318,12 +343,18 @@ export const StudentBroadcaster: React.FC = () => {
 
         const frame = canvas.toDataURL('image/jpeg', 0.6);
         socket.emit('student:screen_frame', { frame });
-      } catch {}
+      } catch {} finally {
+        isCapturingInProgress = false;
+      }
     };
 
     // Initial capture immediately
     captureAndEmit();
-    const interval = setInterval(captureAndEmit, 2500);
+    const interval = setInterval(() => {
+      // Pause screen capture when browser/app window is in background
+      if (typeof document !== 'undefined' && document.hidden) return;
+      captureAndEmit();
+    }, 2500);
 
     return () => {
       clearInterval(interval);
@@ -343,8 +374,8 @@ export const StudentBroadcaster: React.FC = () => {
       {/* Hidden Video element for Web DisplayMedia stream capture */}
       <video ref={videoRef} autoPlay playsInline muted style={{ display: 'none' }} />
 
-      {/* Web Screen Share Prompt Banner */}
-      {isCapturingActive && !isSharingScreen && !isElectronApp && (
+      {/* Web / Linux Screen Share Prompt Banner */}
+      {isCapturingActive && !isSharingScreen && !isWindowsElectron && (
         <div 
           style={{
             position: 'fixed',
@@ -352,6 +383,8 @@ export const StudentBroadcaster: React.FC = () => {
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 99998,
+            maxWidth: 'calc(100vw - 24px)',
+            boxSizing: 'border-box',
             background: 'rgba(15, 23, 42, 0.95)',
             backdropFilter: 'blur(12px)',
             border: '1px solid rgba(245, 158, 11, 0.5)',
@@ -359,6 +392,8 @@ export const StudentBroadcaster: React.FC = () => {
             padding: '8px 18px',
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
             gap: '12px',
             boxShadow: '0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(245, 158, 11, 0.2)',
             animation: 'slide-down 0.3s ease-out'
@@ -391,47 +426,154 @@ export const StudentBroadcaster: React.FC = () => {
       )}
 
       {/* Screen Sharing Active Indicator Pill for Student */}
-      {isSharingScreen && !isElectronApp && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '16px',
-            right: '16px',
-            zIndex: 99998,
-            background: 'rgba(16, 185, 129, 0.15)',
-            border: '1px solid rgba(16, 185, 129, 0.4)',
-            backdropFilter: 'blur(10px)',
-            color: '#34d399',
-            borderRadius: '20px',
-            padding: '6px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            boxShadow: '0 4px 15px rgba(0,0,0,0.3)'
-          }}
-        >
-          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-          Đang truyền hình ảnh cho giám thị
-          <button
-            type="button"
-            onClick={handleStopScreenShare}
-            title="Dừng chia sẻ màn hình"
+      {isSharingScreen && (
+        isSharePillMinimized ? (
+          <div
+            onClick={toggleSharePill}
+            title="Đang chia sẻ màn hình với giám thị. Nhấp để mở rộng."
             style={{
-              background: 'none',
-              border: 'none',
-              color: '#94a3b8',
+              position: 'fixed',
+              bottom: '8px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 99998,
+              background: 'rgba(15, 23, 42, 0.92)',
+              border: '1px solid rgba(16, 185, 129, 0.45)',
+              backdropFilter: 'blur(10px)',
+              color: '#34d399',
+              borderRadius: '20px',
+              padding: '3px 10px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              boxShadow: '0 4px 14px rgba(0,0,0,0.4), 0 0 8px rgba(16, 185, 129, 0.15)',
               cursor: 'pointer',
-              marginLeft: '4px',
-              padding: 0,
-              display: 'flex',
-              alignItems: 'center'
+              userSelect: 'none',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.2s ease'
             }}
           >
-            <VideoOff size={13} />
-          </button>
-        </div>
+            <span
+              className="animate-pulse"
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: '#10b981',
+                display: 'inline-block',
+                flexShrink: 0
+              }}
+            />
+            <span>Đang chia sẻ MH</span>
+            <span
+              style={{
+                color: '#94a3b8',
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '2px',
+                marginLeft: '2px'
+              }}
+            >
+              <Maximize2 size={11} />
+            </span>
+          </div>
+        ) : (
+          <div
+            style={{
+              position: 'fixed',
+              bottom: '8px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 99998,
+              background: 'rgba(15, 23, 42, 0.92)',
+              border: '1px solid rgba(16, 185, 129, 0.45)',
+              backdropFilter: 'blur(10px)',
+              color: '#34d399',
+              borderRadius: '20px',
+              padding: '4px 12px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              boxShadow: '0 4px 16px rgba(0,0,0,0.45), 0 0 10px rgba(16, 185, 129, 0.15)',
+              userSelect: 'none',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <span
+              className="animate-pulse"
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: '#10b981',
+                display: 'inline-block',
+                flexShrink: 0
+              }}
+            />
+            <span>Đang truyền toàn bộ màn hình cho giám thị</span>
+
+            {/* Nút thu nhỏ */}
+            <button
+              type="button"
+              onClick={toggleSharePill}
+              title="Thu nhỏ thanh thông báo để tránh ấn nhầm"
+              style={{
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: 'none',
+                color: '#94a3b8',
+                cursor: 'pointer',
+                marginLeft: '4px',
+                padding: '2px 8px',
+                borderRadius: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '0.7rem',
+                fontWeight: 500,
+                transition: 'all 0.15s'
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.color = '#fff';
+                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.16)';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.color = '#94a3b8';
+                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
+              }}
+            >
+              <Minimize2 size={11} />
+              <span>Thu nhỏ</span>
+            </button>
+
+            {/* Nút dừng chia sẻ */}
+            <button
+              type="button"
+              onClick={handleStopScreenShare}
+              title="Dừng chia sẻ màn hình"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#94a3b8',
+                cursor: 'pointer',
+                marginLeft: '2px',
+                padding: '2px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                borderRadius: '4px',
+                transition: 'color 0.15s'
+              }}
+              onMouseEnter={e => (e.currentTarget.style.color = '#ef4444')}
+              onMouseLeave={e => (e.currentTarget.style.color = '#94a3b8')}
+            >
+              <VideoOff size={13} />
+            </button>
+          </div>
+        )
       )}
 
       {/* Remote Alert Banner */}

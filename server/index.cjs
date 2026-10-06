@@ -16,7 +16,7 @@ const cors = require('cors');
 const { Server } = require('socket.io');
 const db = require('./database/index.cjs');
 const { AuthError, createAuthService, hashPassword, safeUser } = require('./auth.cjs');
-const { ContestPolicyError, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime } = require('./contestPolicy.cjs');
+const { ContestPolicyError, assertIdentityEligible, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime, pinsMatch } = require('./contestPolicy.cjs');
 const { compareVersions, verifyUpdateArtifact } = require('./updateSecurity.cjs');
 const {
   sanitizeContestForHost,
@@ -32,6 +32,7 @@ const antiCheat = require('./antiCheat.cjs');
 const duckdns = require('./duckdns.cjs');
 const mammoth = require('mammoth');
 const arena = require('./arena.cjs');
+const reformParser = require('./reformParser.cjs');
 
 // Read version from package.json dynamically
 const APP_VERSION = (() => {
@@ -665,6 +666,44 @@ app.post('/api/parse-document', requireHost, async (req, res) => {
     return res.json({ type: 'other', fileName });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi parse document: ' + err.message });
+  }
+});
+
+// REFORM API: Parse a single problem statement (auto-fill in ProblemManager)
+app.post('/api/reform/parse-problem', requireHost, async (req, res) => {
+  try {
+    const { fileName, fileData, rawText } = req.body;
+    let buffer = null;
+    if (fileData) {
+      const b64 = fileData.includes(';base64,') ? fileData.split(';base64,')[1] : fileData;
+      buffer = Buffer.from(b64, 'base64');
+    }
+    const problem = await reformParser.parseSingleProblem({ buffer, fileName, rawText });
+    if (!problem) {
+      return res.status(400).json({ error: 'Không thể nhận diện cấu trúc bài tập từ dữ liệu cung cấp.' });
+    }
+    res.json({ success: true, problem });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi parse bài tập: ' + err.message });
+  }
+});
+
+// REFORM API: Parse an entire exam / contest (auto-fill in ContestManager)
+app.post('/api/reform/parse-contest', requireHost, async (req, res) => {
+  try {
+    const { fileName, fileData, rawText } = req.body;
+    let buffer = null;
+    if (fileData) {
+      const b64 = fileData.includes(';base64,') ? fileData.split(';base64,')[1] : fileData;
+      buffer = Buffer.from(b64, 'base64');
+    }
+    const result = await reformParser.parseExam({ buffer, fileName, rawText });
+    if (!result || !result.problems || result.problems.length === 0) {
+      return res.status(400).json({ error: 'Không tìm thấy bài tập nào trong đề thi cung cấp.' });
+    }
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: 'Lỗi parse đề thi: ' + err.message });
   }
 });
 
@@ -1685,10 +1724,32 @@ app.get('/api/contests/:id', (req, res) => {
 
 app.post('/api/contests/:id/join', (req, res) => {
   const contest = db.getContest(req.params.id);
+  if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
   const attendance = db.getContestAttendanceRecord(req.params.id, req.user.id);
+  const dynamicContest = withDynamicContestStatus(contest);
+  const isEnded = dynamicContest.status === 'ended';
+
   try {
+    // 1. Cho phép học sinh xem lại đề thi & các bài đã nộp khi contest đã kết thúc (Review / Practice Mode)
+    if (isEnded) {
+      assertIdentityEligible(dynamicContest, req.user);
+      if (contest.pinCode && !pinsMatch(contest.pinCode, req.body?.pinCode)) {
+        throw new ContestPolicyError('INVALID_CONTEST_PIN', 'Mã PIN kỳ thi không đúng.');
+      }
+      auth.markContestJoined(getBearerToken(req), contest.id);
+      const problems = (contest.problemIds || []).map(problemId => db.getProblem(problemId)).filter(Boolean);
+      return res.json({
+        ...sanitizeContestForStudent(dynamicContest, problems),
+        isEnded: true,
+        isReviewMode: true,
+        joinedAt: attendance?.joinedAt || new Date().toISOString(),
+        effectiveEndTime: dynamicContest.endTime || new Date().toISOString()
+      });
+    }
+
+    // 2. Với contest đang diễn ra: Kiểm tra điều kiện tham gia
     const policy = assertJoinAllowed({
-      contest,
+      contest: dynamicContest,
       user: req.user,
       suppliedPin: req.body?.pinCode,
       attendance,
@@ -1697,7 +1758,14 @@ app.post('/api/contests/:id/join', (req, res) => {
     if (!auth.markContestJoined(getBearerToken(req), contest.id)) {
       return res.status(401).json({ code: 'AUTH_REQUIRED', error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
     }
-    const joinedAt = attendance?.joinedAt || new Date().toISOString();
+
+    // Làm mới joinedAt nếu phiên tham gia cũ nằm trước mốc bắt đầu/mở lại kỳ thi
+    let joinedAt = attendance?.joinedAt;
+    const contestStart = contest.startTime ? new Date(contest.startTime).getTime() : 0;
+    if (!joinedAt || (contestStart && new Date(joinedAt).getTime() < contestStart)) {
+      joinedAt = new Date().toISOString();
+    }
+
     db.updateContestAttendance(contest.id, req.user.id, {
       status: 'present',
       joinedAt: joinedAt,
@@ -1706,7 +1774,7 @@ app.post('/api/contests/:id/join', (req, res) => {
     });
     const problems = (contest.problemIds || []).map(problemId => db.getProblem(problemId)).filter(Boolean);
     res.json({
-      ...sanitizeContestForStudent(withDynamicContestStatus(contest), problems),
+      ...sanitizeContestForStudent(dynamicContest, problems),
       joinedAt,
       effectiveEndTime: new Date(policy.effectiveEndTime).toISOString()
     });

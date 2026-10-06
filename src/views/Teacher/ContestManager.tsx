@@ -96,6 +96,13 @@ export const ContestManager: React.FC = () => {
   const [showContestPdfPreview, setShowContestPdfPreview] = useState<boolean>(false);
   const contestPdfInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Contest Reform Auto-Fill State
+  const [isReformingContest, setIsReformingContest] = useState(false);
+  const [reformContestSuccess, setReformContestSuccess] = useState<string | null>(null);
+  const [showContestPasteModal, setShowContestPasteModal] = useState(false);
+  const [contestPasteText, setContestPasteText] = useState('');
+  const reformContestFileInputRef = useRef<HTMLInputElement | null>(null);
+
   // Folder-based Test Cases Import State
   const [importedFolderProblems, setImportedFolderProblems] = useState<{
     code: string;
@@ -568,6 +575,136 @@ export const ContestManager: React.FC = () => {
       reader.readAsDataURL(file);
     } catch (err: any) {
       alert('Đã xảy ra lỗi khi đọc file đề: ' + (err?.message || 'Lỗi không xác định'));
+    }
+  };
+
+  const applyReformContestData = (data: any, fileName?: string, base64?: string) => {
+    if (!data || !data.contest) return;
+
+    // 1. Fill contest basic info
+    setFormContest(prev => ({
+      ...prev,
+      title: data.contest.title || prev.title,
+      durationMinutes: data.contest.durationMinutes || prev.durationMinutes,
+      totalScore: data.contest.totalScore || prev.totalScore,
+      requireFreopen: true,
+      ioMode: 'freopen'
+    }));
+
+    if (fileName && base64) {
+      setPendingContestPdf({ name: fileName, base64 });
+      setRemoveContestPdf(false);
+      setShowContestPdfPreview(true);
+    }
+
+    // 2. Fill problems into importedFolderProblems
+    if (Array.isArray(data.problems) && data.problems.length > 0) {
+      const mappedProblems = data.problems.map((p: any) => {
+        const testCases = (Array.isArray(p.samples) && p.samples.length > 0)
+          ? p.samples.map((s: any, idx: number) => ({
+              name: `test${String(idx + 1).padStart(2, '0')}`,
+              input: s.input || '',
+              expectedOutput: s.output || '',
+              points: Math.round((p.points || 5) / p.samples.length)
+            }))
+          : [
+              {
+                name: 'test01',
+                input: '1',
+                expectedOutput: '1',
+                points: p.points || 5
+              }
+            ];
+
+        return {
+          code: p.code,
+          title: p.title,
+          points: p.points || 5,
+          timeLimit: (p.timeLimit || 1000) / 1000,
+          memoryLimit: p.memoryLimit || 256,
+          ioMode: 'freopen' as const,
+          inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
+          outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
+          samples: p.samples || [],
+          testCases,
+          status: 'valid' as const
+        };
+      });
+
+      setImportedFolderProblems(mappedProblems);
+      setExpandedProblemCodes(new Set(mappedProblems.map((p: any) => p.code)));
+    }
+
+    setReformContestSuccess(`✓ Đã tự động bóc tách thành công ${data.problems?.length || 0} bài tập cho kỳ thi. Bạn có thể kiểm tra và chỉnh sửa lại từng bài bên dưới.`);
+    setTimeout(() => setReformContestSuccess(null), 8000);
+  };
+
+  const handleReformContestFile = async (file: File) => {
+    if (!file) return;
+    setIsReformingContest(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const base64 = reader.result as string;
+          const res = await apiFetch(`${serverUrl}/api/reform/parse-contest`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fileName: file.name,
+              fileData: base64
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.contest && Array.isArray(data.problems)) {
+              applyReformContestData(data, file.name, base64);
+            } else {
+              alert('Không thể nhận diện cấu trúc đề thi từ file.');
+            }
+          } else {
+            const err = await res.json().catch(() => ({}));
+            alert('Lỗi bóc tách đề thi: ' + (err.error || 'Không xác định'));
+          }
+        } catch (err: any) {
+          alert('Lỗi gửi yêu cầu: ' + err.message);
+        } finally {
+          setIsReformingContest(false);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (e: any) {
+      alert('Lỗi đọc file: ' + e.message);
+      setIsReformingContest(false);
+    }
+  };
+
+  const handleReformContestText = async (text: string) => {
+    if (!text || !text.trim()) return;
+    setIsReformingContest(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/reform/parse-contest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rawText: text })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.contest && Array.isArray(data.problems)) {
+          applyReformContestData(data);
+          setShowContestPasteModal(false);
+          setContestPasteText('');
+        } else {
+          alert('Không thể nhận diện cấu trúc đề thi từ văn bản dán.');
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert('Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
+      }
+    } catch (e: any) {
+      alert('Lỗi gửi dữ liệu: ' + e.message);
+    } finally {
+      setIsReformingContest(false);
     }
   };
 
@@ -1854,6 +1991,89 @@ export const ContestManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveContest} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px', paddingRight: '6px' }}>
+              {/* REFORM CONTEST TOOLBAR */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(6, 182, 212, 0.08))',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
+                borderRadius: 'var(--radius-md)',
+                padding: '14px 18px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={16} color="var(--accent-emerald)" />
+                    TRÍCH XUẤT ĐỀ THI TỰ ĐỘNG (REFORM TỪ ĐỀ WORD / PDF)
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    Nạp file đề tổng hợp (180 phút, nhiều bài) để hệ thống tự điền Tên kỳ thi, Thời gian, và tự tạo danh sách bài tập kèm test ví dụ.
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input 
+                    type="file" 
+                    ref={reformContestFileInputRef} 
+                    accept=".pdf,.docx,.doc,.txt,.md" 
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleReformContestFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => reformContestFileInputRef.current?.click()}
+                    disabled={isReformingContest}
+                    style={{ 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '6px', 
+                      fontSize: '0.8rem', 
+                      borderColor: 'var(--accent-emerald)', 
+                      color: 'var(--accent-emerald)',
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      fontWeight: 600
+                    }}
+                  >
+                    <Upload size={14} />
+                    {isReformingContest ? 'Đang bóc tách đề...' : 'Chọn file Đề (.pdf / .docx)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setShowContestPasteModal(true)}
+                    disabled={isReformingContest}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
+                  >
+                    <FileText size={14} />
+                    Dán văn bản đề
+                  </button>
+                </div>
+              </div>
+
+              {reformContestSuccess && (
+                <div style={{
+                  background: 'rgba(34, 197, 94, 0.15)',
+                  border: '1px solid rgba(34, 197, 94, 0.4)',
+                  color: '#86efac',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 16px',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}>
+                  <Check size={16} />
+                  {reformContestSuccess}
+                </div>
+              )}
+
               {/* 1. Basic Info */}
               <div>
                 <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
@@ -4293,6 +4513,66 @@ export const ContestManager: React.FC = () => {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Paste Contest Text Reform Modal */}
+      {showContestPasteModal && (
+        <div className="modal-overlay" onClick={() => setShowContestPasteModal(false)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '720px', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <FileText size={18} color="var(--accent-emerald)" />
+                <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Dán Văn Bản Toàn Bộ Đề Thi Để Bóc Tách</h3>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowContestPasteModal(false)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+              Sao chép toàn bộ nội dung đề thi (gồm Header, bảng Tổng quan và các bài toán 1, 2, 3...) rồi dán vào khung bên dưới. Hệ thống sẽ tự động bóc tách thành Kỳ thi và danh sách các bài tập tương ứng.
+            </p>
+
+            <textarea
+              className="input-field"
+              rows={14}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.82rem', marginBottom: '16px' }}
+              placeholder={`Ví dụ:\nSỞ GIÁO DỤC VÀ ĐÀO TẠO\nKỲ THI CHỌN HỌC SINH GIỎI...\nThời gian: 180 phút\n\nTỔNG QUAN ĐỀ THI\n1 Chuyến du lịch của Sasha GAS.* GAS.INP GAS.OUT\n...\nBài 1. Chuyến du lịch của Sasha (5,0 điểm)\n...`}
+              value={contestPasteText}
+              onChange={(e) => setContestPasteText(e.target.value)}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button 
+                type="button" 
+                className="btn btn-outline btn-sm" 
+                onClick={() => setShowContestPasteModal(false)}
+              >
+                Hủy
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-primary btn-sm" 
+                disabled={!contestPasteText.trim() || isReformingContest}
+                onClick={() => handleReformContestText(contestPasteText)}
+                style={{ 
+                  display: 'inline-flex', 
+                  alignItems: 'center', 
+                  gap: '6px',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  border: 'none'
+                }}
+              >
+                <Sparkles size={14} />
+                {isReformingContest ? 'Đang bóc tách đề...' : 'Bóc Tách & Nạp Vào Kỳ Thi'}
+              </button>
             </div>
           </div>
         </div>

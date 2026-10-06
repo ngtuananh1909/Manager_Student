@@ -569,7 +569,7 @@ export const LiveMonitor: React.FC = () => {
     // Compute problems & score per student
     const result: StudentRow[] = [];
     const targetProbs = activeContestProblems;
-    const maxContestScore = targetProbs.reduce((sum, p) => sum + (p.points || 100), 0) || 100;
+    const maxContestScore = Math.round(targetProbs.reduce((sum, p) => sum + (Number(p.points) || 100), 0) * 10) / 10 || 100;
 
     for (const [userId, base] of studentMap.entries()) {
       const studentSubs = contestSubmissions.filter(s => s.userId === userId);
@@ -589,7 +589,7 @@ export const LiveMonitor: React.FC = () => {
         const latestSub = probSubs.length > 0 ? probSubs[0] : null;
 
         if (probSubs.length > 0) submittedCount++;
-        if (finalSub && (finalSub.status === 'AC' || problemResult.finalScore >= (prob.points || 100))) {
+        if (finalSub && (finalSub.status === 'AC' || problemResult.finalScore >= (Number(prob.points) || 100))) {
           solvedCount++;
         }
         totalEarnedScore += problemResult.finalScore;
@@ -606,7 +606,7 @@ export const LiveMonitor: React.FC = () => {
           problemId: prob.id,
           code: prob.code,
           title: prob.title,
-          points: prob.points || 100,
+          points: Number(prob.points) || 100,
           bestSubmission: bestSub,
           latestSubmission: latestSub,
           finalSubmission: finalSub,
@@ -1250,12 +1250,43 @@ export const LiveMonitor: React.FC = () => {
                   )}
 
                   {/* Overlay Status Badge */}
-                  <div style={{ position: 'absolute', bottom: '8px', left: '8px', display: 'flex', gap: '6px' }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: 'rgba(0,0,0,0.75)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+                  <div style={{ 
+                    position: 'absolute', 
+                    bottom: '8px', 
+                    left: '8px', 
+                    right: '8px', 
+                    display: 'flex', 
+                    gap: '6px', 
+                    alignItems: 'center', 
+                    pointerEvents: 'none',
+                    overflow: 'hidden'
+                  }}>
+                    <span style={{ 
+                      fontSize: '0.72rem', 
+                      fontWeight: 700, 
+                      padding: '2px 8px', 
+                      borderRadius: '4px', 
+                      background: 'rgba(0,0,0,0.8)', 
+                      color: '#fff', 
+                      backdropFilter: 'blur(4px)',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
+                    }}>
                       {student.totalScore}/{student.maxPossibleScore}đ
                     </span>
                     {student.currentJudgingProblem && (
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: 'rgba(245,158,11,0.85)', color: '#fff' }}>
+                      <span style={{ 
+                        fontSize: '0.72rem', 
+                        fontWeight: 700, 
+                        padding: '2px 8px', 
+                        borderRadius: '4px', 
+                        background: 'rgba(245,158,11,0.9)', 
+                        color: '#fff',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        flexShrink: 1
+                      }}>
                         Đang chấm...
                       </span>
                     )}
