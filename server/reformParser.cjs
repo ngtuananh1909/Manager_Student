@@ -1,7 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { PDFParse } = require('pdf-parse');
+let PDFParse;
+try {
+  const pdfModule = require('pdf-parse');
+  PDFParse = pdfModule.PDFParse || pdfModule;
+} catch (e) {
+  PDFParse = null;
+}
 let mammoth;
 try {
   mammoth = require('mammoth');
@@ -37,12 +43,14 @@ async function extractRawText(options = {}) {
     }
 
     // Pure JS PDFParse
-    try {
-      const parser = new PDFParse(new Uint8Array(fileBuf));
-      const res = await parser.getText();
-      return res.text || '';
-    } catch (e) {
-      console.warn('PDFParse error:', e.message);
+    if (PDFParse) {
+      try {
+        const parser = new PDFParse(new Uint8Array(fileBuf));
+        const res = await parser.getText();
+        return res.text || '';
+      } catch (e) {
+        console.warn('PDFParse error:', e.message);
+      }
     }
   }
 

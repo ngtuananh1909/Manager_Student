@@ -146,28 +146,47 @@ function createAuthService(repository, options = {}) {
   async function registerStudent(input) {
     const username = normalizeUsername(input?.username);
     const fullName = String(input?.fullName || '').trim();
-    const joinCode = String(input?.joinCode || '').trim().toUpperCase();
+    const classInput = String(input?.className || input?.joinCode || input?.classId || '').trim();
     if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
       throw new AuthError('INVALID_USERNAME', 'Tên đăng nhập phải có 3-32 ký tự hợp lệ.');
     }
     if (!fullName || fullName.length > 100) {
       throw new AuthError('INVALID_FULL_NAME', 'Họ tên không hợp lệ.');
     }
-    if (repository.getUser(username)) {
+    const existingUser = await repository.getUser(username);
+    if (existingUser) {
       throw new AuthError('USERNAME_EXISTS', 'Tên đăng nhập đã tồn tại.', 409);
     }
-    const targetClass = (repository.getClasses() || []).find(
-      item => String(item.joinCode || '').trim().toUpperCase() === joinCode
-    );
-    if (!targetClass) {
-      throw new AuthError('INVALID_JOIN_CODE', 'Mã tham gia lớp không hợp lệ.', 403);
+    if (!classInput) {
+      throw new AuthError('INVALID_CLASS', 'Vui lòng nhập tên lớp của bạn (Ví dụ: 11C7, 10A1...).');
     }
+
+    const rawClasses = typeof repository.getClasses === 'function' ? await repository.getClasses() : [];
+    const classes = Array.isArray(rawClasses) ? rawClasses : [];
+    let targetClass = classes.find(item => 
+      item.id === classInput ||
+      String(item.name || '').trim().toLowerCase() === classInput.toLowerCase() ||
+      (item.joinCode && String(item.joinCode).trim().toUpperCase() === classInput.toUpperCase())
+    );
+
+    if (!targetClass) {
+      // Tự động tạo lớp mới nếu chưa có trong hệ thống (vd: học sinh nhập 11C7)
+      const gradeMatch = classInput.match(/^(\d+)/);
+      const grade = gradeMatch ? parseInt(gradeMatch[1], 10) : undefined;
+      targetClass = await repository.createClass({
+        name: classInput,
+        grade,
+        teacher: 'Giáo viên phụ trách'
+      });
+    }
+
     const passwordHash = await hashPassword(input.password);
-    const user = repository.createUser({
+    const user = await repository.createUser({
       username,
       fullName,
       role: 'user',
       classId: targetClass.id,
+      classes: [targetClass.id],
       passwordHash,
       mustChangePassword: false
     });

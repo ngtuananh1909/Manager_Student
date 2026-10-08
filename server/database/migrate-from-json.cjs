@@ -9,6 +9,12 @@ function getDataDir() {
   if (process.env.SCHOOLJUDGE_DATA_DIR) {
     return path.resolve(process.env.SCHOOLJUDGE_DATA_DIR);
   }
+  if (process.env.APPDATA) {
+    const appDataPath = path.join(process.env.APPDATA, 'chaucaojudge', 'data');
+    if (fs.existsSync(appDataPath)) return appDataPath;
+    const oldAppDataPath = path.join(process.env.APPDATA, 'quan-ly-code', 'data');
+    if (fs.existsSync(oldAppDataPath)) return oldAppDataPath;
+  }
   return process.cwd();
 }
 
@@ -64,6 +70,26 @@ async function migrate() {
   };
 
   await transaction(async (client) => {
+    // Dọn dẹp dữ liệu cũ để nạp mới toàn bộ từ file nguồn một cách nhất quán
+    await client.query(`
+      TRUNCATE TABLE 
+        submission_details,
+        submissions,
+        contest_attendance,
+        virtual_sessions,
+        contest_targets,
+        contest_problems,
+        contests,
+        test_cases,
+        student_enrollments,
+        student_achievements,
+        reward_redemptions,
+        users,
+        classes,
+        problems
+      CASCADE;
+    `);
+
     // 1. Settings
     if (data.settings) {
       for (const [k, v] of Object.entries(data.settings)) {

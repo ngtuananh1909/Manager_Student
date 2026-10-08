@@ -120,10 +120,16 @@ export const StudentManager: React.FC = () => {
       if (resUsers.ok) setUsers(await resUsers.json());
       if (resClasses.ok) {
         const clsData = await resClasses.json();
-        setClasses(clsData);
-        if (clsData.length > 0) {
-          setSingleForm(prev => ({ ...prev, classId: clsData[0].id }));
-          setBatchClassId(clsData[0].id);
+        const sorted = Array.isArray(clsData) ? [...clsData].sort((a, b) => {
+          const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+          const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+          if (numA !== numB) return numA - numB;
+          return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+        }) : [];
+        setClasses(sorted);
+        if (sorted.length > 0) {
+          setSingleForm(prev => ({ ...prev, classId: sorted[0].id }));
+          setBatchClassId(sorted[0].id);
         }
       }
       if (resContests.ok) {

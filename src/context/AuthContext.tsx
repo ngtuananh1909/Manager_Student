@@ -22,7 +22,7 @@ interface AuthContextType {
     className?: string;
   }) => Promise<AuthResult>;
   login: (username: string, password: string) => Promise<AuthResult>;
-  register: (data: { username: string; password: string; fullName: string; joinCode: string }) => Promise<AuthResult>;
+  register: (data: { username: string; password: string; fullName: string; className?: string; joinCode?: string }) => Promise<AuthResult>;
   logout: () => Promise<void>;
 }
 

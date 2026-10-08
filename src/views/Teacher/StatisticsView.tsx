@@ -686,10 +686,13 @@ export const StatisticsView: React.FC = () => {
                         <table>
                           <thead>
                             <tr>
-                              <th style="width: 10%;">STT</th>
-                              <th style="width: 50%;">HỌ VÀ TÊN</th>
-                              <th style="width: 20%;">LỚP</th>
-                              <th style="width: 20%;">ĐIỂM</th>
+                              <th style="width: 6%;">STT</th>
+                              <th style="width: 28%;">HỌ VÀ TÊN</th>
+                              <th style="width: 14%;">LỚP</th>
+                              ${(officialReportModal.problems || []).map((p: any) => `
+                                <th style="text-align: center;">${p.code || p.title}<br/><span style="font-size: 8.5pt; font-weight: normal;">(${p.points || 100}đ)</span></th>
+                              `).join('')}
+                              <th style="width: 14%; text-align: center;">TỔNG ĐIỂM</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -698,7 +701,10 @@ export const StatisticsView: React.FC = () => {
                                 <td class="center">${r.stt}</td>
                                 <td><strong>${r.fullName}</strong></td>
                                 <td class="center">${r.className}</td>
-                                <td class="center" style="font-weight: bold;">${r.score}</td>
+                                ${(officialReportModal.problems || []).map((p: any) => `
+                                  <td class="center">${r.problemScores?.[p.id] !== undefined ? r.problemScores[p.id] : 0}</td>
+                                `).join('')}
+                                <td class="center" style="font-weight: bold; color: #047857;">${r.score}</td>
                               </tr>
                             `).join('')}
                           </tbody>
@@ -752,28 +758,39 @@ export const StatisticsView: React.FC = () => {
                   Chưa có thí sinh chính thức nào tham gia hoặc nộp bài trong kỳ thi này.
                 </div>
               ) : (
-                <div>
+                <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.92rem' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', color: '#1e293b' }}>
-                        <th style={{ padding: '10px 14px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
-                        <th style={{ padding: '10px 14px', width: '48%', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
-                        <th style={{ padding: '10px 14px', width: '20%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
-                        <th style={{ padding: '10px 14px', width: '20%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>ĐIỂM</th>
+                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
+                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
+                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
+                        {(officialReportModal.problems || []).map((p: any) => (
+                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '0.82rem' }}>
+                            <div>{p.code || p.title}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>({p.points || 100}đ)</div>
+                          </th>
+                        ))}
+                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#047857' }}>TỔNG ĐIỂM</th>
                       </tr>
                     </thead>
                     <tbody>
                       {officialReportModal.rows.map((row: any) => (
                         <tr key={row.stt} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
+                          <td style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
                             {row.stt}
                           </td>
                           <td style={{ padding: '9px 12px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
                             {row.fullName}
                           </td>
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
+                          <td style={{ padding: '9px 10px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
                             {row.className}
                           </td>
+                          {(officialReportModal.problems || []).map((p: any) => (
+                            <td key={p.id} style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#1e293b', fontWeight: 600 }}>
+                              {row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0}
+                            </td>
+                          ))}
                           <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
                             {row.score}
                           </td>

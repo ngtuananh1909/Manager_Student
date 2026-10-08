@@ -57,6 +57,10 @@ export const ClassManager: React.FC = () => {
   const [pasteText, setPasteText] = useState('');
   const [pasteClassId, setPasteClassId] = useState('');
 
+  // Modal: Promote School Year (Đôn Khối / Chuyển Năm Học Mới)
+  const [showPromoteModal, setShowPromoteModal] = useState(false);
+  const [isPromoting, setIsPromoting] = useState(false);
+
   const [notification, setNotification] = useState<string>('');
 
   useEffect(() => {
@@ -70,7 +74,13 @@ export const ClassManager: React.FC = () => {
         apiFetch(`${serverUrl}/api/users`)
       ]);
       if (clsRes.ok) {
-        const cList = await clsRes.json();
+        const rawList = await clsRes.json();
+        const cList = Array.isArray(rawList) ? [...rawList].sort((a, b) => {
+          const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+          const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+          if (numA !== numB) return numA - numB;
+          return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+        }) : [];
         setClasses(cList);
         if (cList.length > 0 && !singleStudent.classId) {
           setSingleStudent(prev => ({ ...prev, classId: cList[0].id }));
@@ -260,6 +270,29 @@ export const ClassManager: React.FC = () => {
     }
   };
 
+  // Promote School Year (Đôn khối học sinh sang năm học mới)
+  const handlePromoteSchoolYear = async () => {
+    setIsPromoting(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/classes/promote-school-year`, {
+        method: 'POST'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setShowPromoteModal(false);
+        fetchData();
+        showNotify(`Đã chuyển năm học mới thành công! Đã thăng ${data.promotedCount || 0} lớp, tốt nghiệp ${data.graduatedCount || 0} lớp.`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Lỗi khi chuyển năm học');
+      }
+    } catch (e: any) {
+      alert('Lỗi: ' + e.message);
+    } finally {
+      setIsPromoting(false);
+    }
+  };
+
   // Reset Student Password
   const handleResetPassword = async (user: User) => {
     if (!confirm(`Tạo mật khẩu tạm thời mới cho học sinh "${user.fullName} (@${user.username})"?`)) return;
@@ -367,6 +400,15 @@ export const ClassManager: React.FC = () => {
           >
             <UserPlus size={16} /> Thêm 1 Học Sinh
           </button>
+
+          <button 
+            className="btn btn-outline"
+            onClick={() => setShowPromoteModal(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }}
+            title="Tự động đôn khối lên lớp sang năm học mới (10➔11, 11➔12, 12 tốt nghiệp)"
+          >
+            <RotateCcw size={16} /> Đôn Khối Sang Năm Mới
+          </button>
         </div>
       </div>
 
@@ -403,7 +445,7 @@ export const ClassManager: React.FC = () => {
           <input
             type="text"
             className="input-field"
-            placeholder="Tên lớp học (ví dụ: 10A1, 11 Tin Học, Đội Tuyển...)"
+            placeholder="Tên lớp học (ví dụ: 10A1, 11C7, 12 Tin Học, Đội Tuyển...)"
             value={newClassName}
             onChange={(e) => setNewClassName(e.target.value)}
             style={{ flex: 2, minWidth: '220px' }}
@@ -425,9 +467,15 @@ export const ClassManager: React.FC = () => {
 
       {/* Classes Overview Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px', marginBottom: '32px' }}>
-        {classes.map((cls) => {
+        {[...classes].sort((a, b) => {
+          const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+          const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+          if (numA !== numB) return numA - numB;
+          return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+        }).map((cls) => {
           const studentsInClass = users.filter(u => u.classId === cls.id && u.role === 'user');
           const isSelected = selectedClassId === cls.id;
+          const detectedGrade = cls.grade ?? parseInt(cls.name.match(/^(\d+)/)?.[1] || '0', 10);
 
           return (
             <div 
@@ -442,7 +490,21 @@ export const ClassManager: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <h3 style={{ fontSize: '1.1rem', margin: 0 }}>{cls.name}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <h3 style={{ fontSize: '1.1rem', margin: 0 }}>{cls.name}</h3>
+                  {detectedGrade > 0 && (
+                    <span style={{ 
+                      fontSize: '0.72rem', 
+                      background: 'rgba(56, 189, 248, 0.15)', 
+                      color: 'var(--accent-cyan)', 
+                      padding: '2px 6px', 
+                      borderRadius: '4px',
+                      fontWeight: 700
+                    }}>
+                      Khối {detectedGrade}
+                    </span>
+                  )}
+                </div>
                 <div style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -808,6 +870,84 @@ export const ClassManager: React.FC = () => {
                   Nạp Vào Lớp Học
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Chuyển Sang Năm Học Mới (Đôn Khối Lên Lớp) */}
+      {showPromoteModal && (
+        <div className="modal-overlay" onClick={() => !isPromoting && setShowPromoteModal(false)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '640px', padding: '26px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <RotateCcw size={20} color="var(--accent-amber)" />
+                <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Chuyển Sang Năm Học Mới (Đôn Khối Tự Động)</h3>
+              </div>
+              <button 
+                className="btn btn-outline btn-sm" 
+                onClick={() => setShowPromoteModal(false)}
+                disabled={isPromoting}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '20px' }}>
+              <p style={{ margin: '0 0 12px 0' }}>
+                Tính năng này giúp giáo viên <strong>không phải tạo lại hoặc sắp xếp lớp thủ công ("làm chay") qua mỗi năm</strong>:
+              </p>
+
+              <div style={{ background: 'var(--bg-surface)', padding: '14px 16px', borderRadius: '8px', border: '1px solid var(--border-medium)', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
+                  <span style={{ color: 'var(--accent-emerald)', fontWeight: 700 }}>➔ Lên Khối Mới:</span>
+                  <span>Lớp <strong>10A1, 10C7...</strong> tự động thăng thành <strong>11A1, 11C7...</strong>; lớp <strong>11...</strong> tự động thăng thành <strong>12...</strong></span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
+                  <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>➔ Học Sinh Giữ Nguyên:</span>
+                  <span>Toàn bộ học sinh trong lớp tự động được chuyển lên lớp mới, <strong>giữ nguyên điểm số, lịch sử thi và tài khoản</strong>.</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <span style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>➔ Lớp 12 Tốt Nghiệp:</span>
+                  <span>Khối 12 sẽ được lưu trữ dưới dạng <strong>[Cựu HS]</strong> để lưu giữ kỷ niệm và bảng điểm, không bị xóa mất dữ liệu.</span>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Sau khi đôn khối, bạn chỉ cần tạo các lớp Khối 10 (hoặc Khối 6) mới để đón các em học sinh khóa mới nhập học!
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button 
+                type="button" 
+                className="btn btn-outline" 
+                onClick={() => setShowPromoteModal(false)}
+                disabled={isPromoting}
+              >
+                Hủy Bỏ
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-primary" 
+                onClick={handlePromoteSchoolYear}
+                disabled={isPromoting}
+                style={{ 
+                  background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', 
+                  border: 'none', 
+                  fontWeight: 700, 
+                  display: 'inline-flex', 
+                  alignItems: 'center', 
+                  gap: '6px' 
+                }}
+              >
+                <RotateCcw size={15} />
+                {isPromoting ? 'Đang Thực Hiện Đôn Khối...' : 'Xác Nhận Đôn Khối Năm Học'}
+              </button>
             </div>
           </div>
         </div>

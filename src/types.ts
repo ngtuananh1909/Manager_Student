@@ -99,10 +99,19 @@ export interface Submission {
   virtualSessionId?: string;
 }
 
+export interface ContestReportProblem {
+  id: string;
+  code: string;
+  title: string;
+  points?: number;
+}
+
 export interface ContestReportRow {
   stt: number;
+  userId?: string;
   fullName: string;
   className: string;
+  problemScores?: Record<string, number>;
   score: number;
   problemsSolved?: number;
   totalSubmissions?: number;
@@ -116,6 +125,7 @@ export interface ContestReport {
   endTime: string;
   totalScore: number;
   participantCount: number;
+  problems?: ContestReportProblem[];
   rows: ContestReportRow[];
 }
 

@@ -34,7 +34,8 @@ import {
   Download,
   Eye,
   RefreshCw,
-  LogOut
+  LogOut,
+  Users
 } from 'lucide-react';
 
 export const ContestsView: React.FC = () => {
@@ -48,6 +49,12 @@ export const ContestsView: React.FC = () => {
   const [viewingContestPdf, setViewingContestPdf] = useState(false);
   const [enteringContestId, setEnteringContestId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<'all' | 'running' | 'ended'>('all');
+
+  // Quick Join Class State
+  const [showJoinClassModal, setShowJoinClassModal] = useState(false);
+  const [joinClassName, setJoinClassName] = useState('');
+  const [isJoiningClass, setIsJoiningClass] = useState(false);
+  const [joinClassError, setJoinClassError] = useState('');
 
   // Active Contest Arena
   const [activeContest, setActiveContest] = useState<Contest | null>(null);
@@ -257,6 +264,9 @@ export const ContestsView: React.FC = () => {
               }
             } else {
               console.warn('Contest join blocked:', err.error || res.status);
+              if (err.error) {
+                alert(`⚠️ ${err.error}`);
+              }
             }
             if (!res.ok) {
               if (!cancelled) navigate('/contests');
@@ -570,6 +580,34 @@ export const ContestsView: React.FC = () => {
       alert('Không thể kết nối đến máy chủ phòng thi: ' + (e.message || 'Lỗi mạng LAN'));
     } finally {
       setEnteringContestId(null);
+    }
+  };
+
+  const handleJoinClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinClassName.trim()) return;
+    setIsJoiningClass(true);
+    setJoinClassError('');
+    try {
+      const cleanBase = (serverUrl || '').replace(/\/+$/, '');
+      const res = await apiFetch(`${cleanBase}/api/classes/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ className: joinClassName.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setJoinClassError(data.error || 'Không thể tham gia lớp');
+      } else {
+        alert(`Đã tham gia lớp ${data.class?.name || joinClassName.trim()} thành công!`);
+        setShowJoinClassModal(false);
+        setJoinClassName('');
+        fetchContests();
+      }
+    } catch (err: any) {
+      setJoinClassError(err?.message || 'Lỗi kết nối máy chủ');
+    } finally {
+      setIsJoiningClass(false);
     }
   };
 
@@ -1103,6 +1141,16 @@ export const ContestsView: React.FC = () => {
           <button 
             type="button"
             className="btn btn-outline btn-sm" 
+            onClick={() => { setShowJoinClassModal(true); setJoinClassError(''); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            title="Nhập tên lớp của bạn (vd: 11C7) để nhận đề thi phân loại theo lớp"
+          >
+            <Users size={13} /> Nhập Lớp Thi
+          </button>
+
+          <button 
+            type="button"
+            className="btn btn-outline btn-sm" 
             onClick={fetchContests}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -1531,6 +1579,76 @@ export const ContestsView: React.FC = () => {
                 Đóng
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Join Class Modal */}
+      {showJoinClassModal && (
+        <div className="modal-overlay" style={{ zIndex: 9999 }}>
+          <div className="glass-panel" style={{ maxWidth: '420px', width: '100%', padding: '24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={20} style={{ color: 'var(--accent-cyan)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Tham Gia Lớp Thi</h3>
+              </div>
+              <button 
+                type="button"
+                className="btn-icon" 
+                onClick={() => setShowJoinClassModal(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: 1.5 }}>
+              Nhập tên lớp của bạn (ví dụ: <strong>11C7</strong>, <strong>10A1</strong>...). Sau khi tham gia, các kỳ thi phân loại dành cho lớp này sẽ tự động xuất hiện.
+            </p>
+
+            {joinClassError && (
+              <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '6px', color: 'var(--accent-rose)', fontSize: '0.8rem', marginBottom: '14px' }}>
+                {joinClassError}
+              </div>
+            )}
+
+            <form onSubmit={handleJoinClass}>
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                  TÊN LỚP HỌC
+                </label>
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="VD: 11C7, 10A2..."
+                  value={joinClassName}
+                  onChange={e => setJoinClassName(e.target.value)}
+                  maxLength={30}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowJoinClassModal(false)}
+                  disabled={isJoiningClass}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={isJoiningClass || !joinClassName.trim()}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {isJoiningClass ? <RefreshCw size={14} className="animate-spin" /> : <Users size={14} />}
+                  Xác Nhận Tham Gia
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

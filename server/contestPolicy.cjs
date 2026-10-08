@@ -24,17 +24,59 @@ function assertIdentityEligible(contest, user) {
   if (user.role !== 'user') throw new ContestPolicyError('STUDENT_REQUIRED', 'Chỉ tài khoản học sinh được tham gia kỳ thi.');
   if (user.isLocked) throw new ContestPolicyError('ACCOUNT_LOCKED', 'Tài khoản đang bị khóa.');
 
-  if (Array.isArray(contest.candidateIds) && contest.candidateIds.length > 0) {
-    if (!contest.candidateIds.includes(user.id)) {
-      throw new ContestPolicyError('NOT_A_CANDIDATE', 'Bạn không có tên trong danh sách thí sinh.');
+  const scopeType = String(contest.scopeType || 'ALL').toUpperCase();
+
+  // 1. Chỉ định theo danh sách thí sinh cụ thể
+  const targetStudents = (Array.isArray(contest.targetStudents) && contest.targetStudents.length > 0)
+    ? contest.targetStudents
+    : (Array.isArray(contest.candidateIds) ? contest.candidateIds : []);
+  if (scopeType === 'STUDENT' || (scopeType !== 'GRADE' && scopeType !== 'CLASS' && targetStudents.length > 0)) {
+    if (targetStudents.length > 0 && !targetStudents.includes(user.id)) {
+      throw new ContestPolicyError('NOT_A_CANDIDATE', 'Bạn không có tên trong danh sách thí sinh được tham gia kỳ thi này.');
     }
-  } else if (Array.isArray(contest.classIds) && contest.classIds.length > 0) {
+    if (scopeType === 'STUDENT') return;
+  }
+
+  // 2. Chỉ định theo lớp học cụ thể (vd: 11C7)
+  const targetClasses = (Array.isArray(contest.targetClasses) && contest.targetClasses.length > 0)
+    ? contest.targetClasses
+    : (Array.isArray(contest.classIds) ? contest.classIds : []);
+  if (scopeType === 'CLASS' || (scopeType === 'ALL' && targetClasses.length > 0)) {
+    if (targetClasses.length > 0) {
+      const userClasses = Array.isArray(user.classes) && user.classes.length > 0
+        ? user.classes
+        : (user.classId ? [user.classId] : []);
+      
+      const hasMatchingClass = userClasses.some(clsIdentifier => {
+        const strId = String(clsIdentifier || '').trim().toLowerCase();
+        return targetClasses.some(tc => {
+          const strTc = String(tc || '').trim().toLowerCase();
+          return strId === strTc;
+        });
+      });
+
+      if (!hasMatchingClass) {
+        throw new ContestPolicyError('CLASS_NOT_ELIGIBLE', 'Kỳ thi này chỉ dành cho lớp được chỉ định. Lớp của bạn không thuộc danh sách được tham gia.');
+      }
+    }
+    if (scopeType === 'CLASS') return;
+  }
+
+  // 3. Chỉ định theo khối (vd: Khối 11)
+  const targetGrades = Array.isArray(contest.targetGrades) ? contest.targetGrades.map(Number).filter(n => !isNaN(n)) : [];
+  if (scopeType === 'GRADE' && targetGrades.length > 0) {
     const userClasses = Array.isArray(user.classes) && user.classes.length > 0
       ? user.classes
       : (user.classId ? [user.classId] : []);
-    const hasMatchingClass = userClasses.some(clsId => contest.classIds.includes(clsId));
-    if (!hasMatchingClass) {
-      throw new ContestPolicyError('CLASS_NOT_ELIGIBLE', 'Lớp của bạn không được tham gia kỳ thi này.');
+    
+    const userGrades = userClasses.map(cls => {
+      const match = String(cls).match(/\d+/);
+      return match ? parseInt(match[0], 10) : NaN;
+    }).filter(n => !isNaN(n));
+
+    const matchesGrade = userGrades.some(g => targetGrades.includes(g));
+    if (!matchesGrade && userGrades.length > 0) {
+      throw new ContestPolicyError('GRADE_NOT_ELIGIBLE', 'Kỳ thi này chỉ dành cho khối được chỉ định. Bạn không thuộc khối này.');
     }
   }
 }

@@ -256,7 +256,16 @@ export const ContestManager: React.FC = () => {
 
       if (resContests.ok) setContests(await resContests.json());
       if (resProblems.ok) setProblems(await resProblems.json());
-      if (resClasses.ok) setClasses(await resClasses.json());
+      if (resClasses.ok) {
+        const cData = await resClasses.json();
+        const sorted = Array.isArray(cData) ? [...cData].sort((a, b) => {
+          const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+          const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+          if (numA !== numB) return numA - numB;
+          return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+        }) : [];
+        setClasses(sorted);
+      }
       if (resUsers.ok) setUsers(await resUsers.json());
     } catch (e) {
       console.error(e);
@@ -1536,13 +1545,18 @@ export const ContestManager: React.FC = () => {
   const handleOpenLeaderboard = async (c: Contest) => {
     setLeaderboardContest(c);
     setLoadingScores(true);
+    setContestScores([]);
     try {
       const res = await apiFetch(`${serverUrl}/api/contests/${c.id}/leaderboard`);
       if (res.ok) {
-        setContestScores(await res.json());
+        const data = await res.json();
+        setContestScores(Array.isArray(data) ? data : []);
+      } else {
+        setContestScores([]);
       }
     } catch (e) {
-      console.error(e);
+      console.error('Lỗi khi tải bảng xếp hạng:', e);
+      setContestScores([]);
     } finally {
       setLoadingScores(false);
     }
@@ -4261,75 +4275,126 @@ export const ContestManager: React.FC = () => {
       )}
 
       {/* ── MODAL: BẢNG ĐIỂM KỲ THI ──────────────────────────── */}
-      {leaderboardContest && (
-        <div className="modal-overlay" onClick={() => setLeaderboardContest(null)}>
-          <div 
-            className="glass-panel" 
-            style={{ width: '100%', maxWidth: '850px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Trophy size={20} style={{ color: 'var(--accent-amber)' }} />
-                  <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Bảng Điểm Kỳ Thi: {leaderboardContest.title}</h3>
+      {leaderboardContest && (() => {
+        const contestProblemsForModal = (leaderboardContest.problemIds || []).map(pid => {
+          const p = problems.find(item => item.id === pid);
+          return {
+            id: pid,
+            code: p?.code || pid,
+            title: p?.title || p?.code || pid,
+            points: p?.points || 100
+          };
+        });
+
+        return (
+          <div className="modal-overlay" onClick={() => setLeaderboardContest(null)}>
+            <div 
+              className="glass-panel" 
+              style={{ width: '100%', maxWidth: '960px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Trophy size={20} style={{ color: 'var(--accent-amber)' }} />
+                    <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Bảng Điểm Kỳ Thi: {leaderboardContest.title}</h3>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    Chế độ: <strong>{leaderboardContest.mode === 'offline' ? 'Offline (Mạng LAN)' : 'Online (Internet)'}</strong> • Thời lượng: {leaderboardContest.durationMinutes} phút • Gồm {contestProblemsForModal.length} bài thi
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Chế độ: <strong>{leaderboardContest.mode === 'offline' ? 'Offline (Mạng LAN)' : 'Online (Internet)'}</strong> • Thời lượng: {leaderboardContest.durationMinutes} phút
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-leaderboard-csv`, `BXH_${leaderboardContest.title}.csv`).catch(err => alert(err.message))}
+                    className="btn btn-secondary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
+                    title="Xuất bảng xếp hạng chi tiết điểm từng bài thi ra Excel / CSV"
+                  >
+                    <FileSpreadsheet size={14} color="var(--accent-emerald)" /> Xuất Excel (Điểm thành phần)
+                  </button>
+
+                  <button className="btn btn-outline btn-sm" onClick={() => setLeaderboardContest(null)}>
+                    <X size={15} />
+                  </button>
                 </div>
               </div>
 
-              <button className="btn btn-outline btn-sm" onClick={() => setLeaderboardContest(null)}>
-                <X size={15} />
-              </button>
-            </div>
-
-            <div style={{ flex: 1, overflowY: 'auto' }}>
-              {loadingScores ? (
-                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang tính toán bảng điểm...</div>
-              ) : contestScores.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-                  Chưa có thí sinh nào nộp bài trong kỳ thi này.
-                </div>
-              ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                      <th style={{ padding: '10px 14px' }}>HẠNG</th>
-                      <th style={{ padding: '10px 14px' }}>THÍ SINH</th>
-                      <th style={{ padding: '10px 14px' }}>TỔNG ĐIỂM</th>
-                      <th style={{ padding: '10px 14px' }}>SỐ BÀI GIẢI ĐƯỢC</th>
-                      <th style={{ padding: '10px 14px' }}>LẦN NỘP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {contestScores.map((entry, idx) => (
-                      <tr key={entry.userId} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                        <td style={{ padding: '12px 14px', fontWeight: 800 }}>
-                          {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
-                        </td>
-                        <td style={{ padding: '12px 14px', fontWeight: 600 }}>
-                          {entry.userName}
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block' }}>@{entry.username}</span>
-                        </td>
-                        <td style={{ padding: '12px 14px', fontWeight: 800, color: 'var(--accent-emerald)', fontSize: '0.95rem' }}>
-                          {entry.totalScore}
-                        </td>
-                        <td style={{ padding: '12px 14px', fontFamily: 'var(--font-mono)' }}>
-                          {entry.problemsSolved} bài
-                        </td>
-                        <td style={{ padding: '12px 14px', color: 'var(--text-muted)' }}>
-                          {entry.totalSubmissions}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              <div style={{ flex: 1, overflowY: 'auto' }}>
+                {loadingScores ? (
+                  <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang tính toán bảng điểm...</div>
+                ) : (!Array.isArray(contestScores) || contestScores.length === 0) ? (
+                  <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                    Chưa có thí sinh nào nộp bài trong kỳ thi này.
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
+                      <thead>
+                        <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                          <th style={{ padding: '10px 12px', width: '50px' }}>HẠNG</th>
+                          <th style={{ padding: '10px 12px' }}>THÍ SINH</th>
+                          {contestProblemsForModal.map(p => (
+                            <th key={p.id} style={{ padding: '10px 10px', textAlign: 'center', minWidth: '70px', fontSize: '0.8rem' }}>
+                              <div>{p.code}</div>
+                              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'normal' }}>({p.points}đ)</span>
+                            </th>
+                          ))}
+                          <th style={{ padding: '10px 12px', textAlign: 'center' }}>TỔNG ĐIỂM</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'center' }}>SỐ BÀI GIẢI ĐƯỢC</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'center' }}>LẦN NỘP</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {contestScores.map((entry: any, idx: number) => (
+                          <tr key={entry.userId} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                            <td style={{ padding: '12px 12px', fontWeight: 800 }}>
+                              {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
+                            </td>
+                            <td style={{ padding: '12px 12px', fontWeight: 600 }}>
+                              {entry.userName}
+                              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block' }}>@{entry.username}</span>
+                            </td>
+                            {contestProblemsForModal.map(p => {
+                              const pObj = entry.problemScores?.[p.id] || entry.solvedProblems?.[p.id];
+                              const pScore = typeof pObj === 'object' ? (pObj?.score ?? 0) : (Number(pObj) || 0);
+                              const isAc = pObj?.status === 'AC' || (pScore >= p.points && pScore > 0);
+                              return (
+                                <td 
+                                  key={p.id} 
+                                  style={{ 
+                                    padding: '12px 10px', 
+                                    textAlign: 'center', 
+                                    fontFamily: 'var(--font-mono)', 
+                                    fontWeight: 700, 
+                                    color: isAc ? 'var(--accent-emerald)' : (pScore > 0 ? 'var(--accent-amber)' : 'var(--text-muted)') 
+                                  }}
+                                >
+                                  {pScore}
+                                </td>
+                              );
+                            })}
+                            <td style={{ padding: '12px 12px', fontWeight: 800, color: 'var(--accent-emerald)', fontSize: '0.95rem', textAlign: 'center' }}>
+                              {entry.totalScore}
+                            </td>
+                            <td style={{ padding: '12px 12px', fontFamily: 'var(--font-mono)', textAlign: 'center' }}>
+                              {entry.problemsSolved ?? 0} bài
+                            </td>
+                            <td style={{ padding: '12px 12px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                              {entry.totalSubmissions ?? 0}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {/* ── MODAL: TẠO BẢNG ĐIỂM CHÍNH THỨC (BÁO CÁO CHỈ REAL PARTICIPANTS) ─ */}
       {officialReportModal && (
         <div className="modal-overlay" onClick={() => setOfficialReportModal(null)}>
@@ -4402,10 +4467,13 @@ export const ContestManager: React.FC = () => {
                         <table>
                           <thead>
                             <tr>
-                              <th style="width: 10%;">STT</th>
-                              <th style="width: 50%;">HỌ VÀ TÊN</th>
-                              <th style="width: 20%;">LỚP</th>
-                              <th style="width: 20%;">ĐIỂM</th>
+                              <th style="width: 6%;">STT</th>
+                              <th style="width: 28%;">HỌ VÀ TÊN</th>
+                              <th style="width: 14%;">LỚP</th>
+                              ${(officialReportModal.problems || []).map((p: any) => `
+                                <th style="text-align: center;">${p.code || p.title}<br/><span style="font-size: 8.5pt; font-weight: normal;">(${p.points || 100}đ)</span></th>
+                              `).join('')}
+                              <th style="width: 14%; text-align: center;">TỔNG ĐIỂM</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -4414,7 +4482,10 @@ export const ContestManager: React.FC = () => {
                                 <td class="center">${r.stt}</td>
                                 <td><strong>${r.fullName}</strong></td>
                                 <td class="center">${r.className}</td>
-                                <td class="center" style="font-weight: bold;">${r.score}</td>
+                                ${(officialReportModal.problems || []).map((p: any) => `
+                                  <td class="center">${r.problemScores?.[p.id] !== undefined ? r.problemScores[p.id] : 0}</td>
+                                `).join('')}
+                                <td class="center" style="font-weight: bold; color: #047857;">${r.score}</td>
                               </tr>
                             `).join('')}
                           </tbody>
@@ -4468,28 +4539,39 @@ export const ContestManager: React.FC = () => {
                   Chưa có thí sinh chính thức nào tham gia hoặc nộp bài trong kỳ thi này.
                 </div>
               ) : (
-                <div>
+                <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.92rem' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', color: '#1e293b' }}>
-                        <th style={{ padding: '10px 14px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
-                        <th style={{ padding: '10px 14px', width: '48%', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
-                        <th style={{ padding: '10px 14px', width: '20%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
-                        <th style={{ padding: '10px 14px', width: '20%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>ĐIỂM</th>
+                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
+                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
+                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
+                        {(officialReportModal.problems || []).map((p: any) => (
+                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '0.82rem' }}>
+                            <div>{p.code || p.title}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>({p.points || 100}đ)</div>
+                          </th>
+                        ))}
+                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#047857' }}>TỔNG ĐIỂM</th>
                       </tr>
                     </thead>
                     <tbody>
                       {officialReportModal.rows.map((row: any) => (
                         <tr key={row.stt} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
+                          <td style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
                             {row.stt}
                           </td>
                           <td style={{ padding: '9px 12px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
                             {row.fullName}
                           </td>
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
+                          <td style={{ padding: '9px 10px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
                             {row.className}
                           </td>
+                          {(officialReportModal.problems || []).map((p: any) => (
+                            <td key={p.id} style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#1e293b', fontWeight: 600 }}>
+                              {row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0}
+                            </td>
+                          ))}
                           <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
                             {row.score}
                           </td>

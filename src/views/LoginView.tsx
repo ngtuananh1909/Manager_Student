@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
+import { apiFetch } from '../lib/api';
 import { 
   Code2, 
   User, 
@@ -12,7 +13,8 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Terminal,
-  ShieldCheck
+  ShieldCheck,
+  Users
 } from 'lucide-react';
 import { LANDiscoveryModal } from '../components/LANDiscoveryModal';
 import { resetDeviceRole } from './DeviceRoleSetup';
@@ -24,11 +26,23 @@ export const LoginView: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [className, setClassName] = useState('');
+  const [availableClasses, setAvailableClasses] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showNetworkModal, setShowNetworkModal] = useState(false);
+
+  useEffect(() => {
+    if (serverUrl) {
+      apiFetch(`${serverUrl}/api/classes`)
+        .then(r => r.ok ? r.json() : [])
+        .then(data => {
+          if (Array.isArray(data)) setAvailableClasses(data);
+        })
+        .catch(() => {});
+    }
+  }, [serverUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +52,13 @@ export const LoginView: React.FC = () => {
     setErrorMsg('');
 
     const res = mode === 'register'
-      ? await register({ username, password, fullName, joinCode })
+      ? await register({ 
+          username, 
+          password, 
+          fullName, 
+          className: className.trim(), 
+          joinCode: className.trim() 
+        })
       : await login(username, password);
     setIsSubmitting(false);
 
@@ -241,16 +261,30 @@ export const LoginView: React.FC = () => {
           {mode === 'register' && (
             <div>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                MÃ THAM GIA LỚP
+                LỚP HỌC (Ví dụ: 11C7, 10A1...)
               </label>
-              <input
-                type="text"
-                className="input-field"
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                maxLength={20}
-                required
-              />
+              <div style={{ position: 'relative' }}>
+                <Users size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  list="school-class-datalist"
+                  className="input-field"
+                  placeholder="Nhập hoặc chọn tên lớp (vd: 11C7, 10A1...)"
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  style={{ paddingLeft: '38px' }}
+                  maxLength={30}
+                  required
+                />
+                <datalist id="school-class-datalist">
+                  {availableClasses.map(c => (
+                    <option key={c.id} value={c.name} />
+                  ))}
+                </datalist>
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.4 }}>
+                💡 Nhập đúng tên lớp của bạn để được phân loại tham gia các kỳ thi dành cho lớp mình.
+              </div>
             </div>
           )}
 

@@ -12,6 +12,7 @@ const submissionsRepo = require('./repos/submissions.cjs');
 const leaderboardRepo = require('./repos/leaderboard.cjs');
 const settingsRepo = require('./repos/settings.cjs');
 const achievementsRepo = require('./repos/achievements.cjs');
+const { resolveProblemSubmission, SCORING_MODES } = require('../scoring.cjs');
 
 function newId(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -388,7 +389,14 @@ class PgAdapter {
   // Classes
   // --------------------------------------------------------------------------
   getClasses() {
-    return this.cache.classes;
+    return classesRepo.sortClassesNaturally(this.cache.classes || []);
+  }
+
+  async promoteSchoolYear() {
+    const res = await classesRepo.promoteSchoolYear();
+    const freshClasses = await classesRepo.getClasses();
+    this.cache.classes = freshClasses;
+    return res;
   }
 
   createClass(cls) {
@@ -636,6 +644,109 @@ class PgAdapter {
 
   getContestLeaderboard(contestId, isVirtual = false, options = {}) {
     return leaderboardRepo.getContestLeaderboard(contestId, isVirtual, options);
+  }
+
+  // Official Report: Strictly participationType === 'REAL' (excludes virtual!)
+  getOfficialContestReport(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+
+    const classMap = {};
+    (this.getClasses() || []).forEach(c => { classMap[c.id] = c.name; });
+
+    const contestProblems = (contest.problemIds || []).map(pId => {
+      const prob = this.getProblem(pId);
+      return {
+        id: pId,
+        code: prob?.code || pId,
+        title: prob?.title || prob?.code || pId,
+        points: Number(prob?.points) || 100
+      };
+    });
+
+    const scoringMode = contest.scoringMode || 'LIVE_BEST';
+
+    // Submissions cho contest này, chỉ tính chính thức (REAL)
+    const allSubs = this.getSubmissions() || [];
+    const contestSubs = allSubs.filter(s => {
+      if (s.contestId !== contestId) return false;
+      if (s.isVirtual || s.participationType === 'VIRTUAL') return false;
+      return true;
+    });
+
+    // Gom bài nộp theo user và problem
+    const userProblemSubs = {};
+    const userSubmitCount = {};
+    for (const sub of contestSubs) {
+      const uId = sub.userId;
+      const pId = sub.problemId;
+      if (!uId || !pId) continue;
+      userSubmitCount[uId] = (userSubmitCount[uId] || 0) + 1;
+      if (!userProblemSubs[uId]) userProblemSubs[uId] = {};
+      if (!userProblemSubs[uId][pId]) userProblemSubs[uId][pId] = [];
+      userProblemSubs[uId][pId].push(sub);
+    }
+
+    const allUsers = this.getUsers().filter(u => u.role === 'user');
+    const userMap = {};
+    for (const u of allUsers) {
+      userMap[u.id] = u;
+    }
+
+    // Lấy danh sách thí sinh có bài nộp
+    const participantIds = Object.keys(userProblemSubs);
+
+    const rows = participantIds.map(uId => {
+      const u = userMap[uId] || { id: uId, fullName: uId, classId: '' };
+      const probMap = userProblemSubs[uId] || {};
+      const problemScores = {};
+      let totalScore = 0;
+      let solvedCount = 0;
+
+      contestProblems.forEach(p => {
+        const pSubs = probMap[p.id] || [];
+        const res = resolveProblemSubmission(pSubs, scoringMode);
+        const score = res ? Number(res.finalScore) || 0 : 0;
+        problemScores[p.id] = score;
+        totalScore += score;
+        if (score >= (p.points || 100)) solvedCount++;
+      });
+
+      const uClasses = Array.isArray(u.classes) && u.classes.length > 0 ? u.classes : (u.classId ? [u.classId] : []);
+      const className = uClasses.map(cId => classMap[cId] || cId).join(', ') || 'Tự do';
+
+      return {
+        userId: uId,
+        fullName: u.fullName || u.username || uId,
+        className,
+        score: Math.round(totalScore * 100) / 100,
+        problemScores,
+        problemsSolved: solvedCount,
+        totalSubmissions: userSubmitCount[uId] || 0,
+        participationType: 'REAL'
+      };
+    });
+
+    rows.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.problemsSolved !== a.problemsSolved) return b.problemsSolved - a.problemsSolved;
+      return (a.fullName || '').localeCompare(b.fullName || '');
+    });
+
+    rows.forEach((r, idx) => {
+      r.stt = idx + 1;
+    });
+
+    return {
+      contestId: contest.id,
+      contestTitle: contest.title,
+      startTime: contest.startTime,
+      endTime: contest.endTime,
+      totalScore: contest.totalScore || 100,
+      participantCount: rows.length,
+      problems: contestProblems,
+      rows
+    };
   }
 
   // --------------------------------------------------------------------------

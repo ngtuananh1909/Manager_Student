@@ -1519,8 +1519,14 @@ app.post('/api/custom-run', async (req, res) => {
 });
 
 // LEADERBOARD
-app.get('/api/leaderboard', (req, res) => {
-  res.json(db.getLeaderboard());
+app.get('/api/leaderboard', async (req, res) => {
+  try {
+    const lb = await db.getLeaderboard();
+    res.json(Array.isArray(lb) ? lb : []);
+  } catch (err) {
+    console.error('Error fetching leaderboard:', err);
+    res.status(500).json({ error: 'Lỗi tải bảng xếp hạng' });
+  }
 });
 
 // BATCH GRADE ALL (Teacher: grade all submissions that haven't been judged or re-grade)
@@ -1674,10 +1680,25 @@ app.get('/api/contests', async (req, res) => {
   }
 
   contests = contests.filter(contest => {
-    if (Array.isArray(contest.candidateIds) && contest.candidateIds.length > 0) {
-      return contest.candidateIds.includes(req.user.id);
+    if (typeof db.isStudentEligible === 'function') {
+      return db.isStudentEligible(req.user, contest);
     }
-    return !Array.isArray(contest.classIds) || contest.classIds.length === 0 || contest.classIds.includes(req.user.classId);
+    const targetStudents = (Array.isArray(contest.targetStudents) && contest.targetStudents.length > 0)
+      ? contest.targetStudents
+      : (Array.isArray(contest.candidateIds) ? contest.candidateIds : []);
+    if (targetStudents.length > 0) {
+      return targetStudents.includes(req.user.id);
+    }
+    const targetClasses = (Array.isArray(contest.targetClasses) && contest.targetClasses.length > 0)
+      ? contest.targetClasses
+      : (Array.isArray(contest.classIds) ? contest.classIds : []);
+    if (targetClasses.length > 0) {
+      const userClasses = Array.isArray(req.user.classes) && req.user.classes.length > 0
+        ? req.user.classes
+        : (req.user.classId ? [req.user.classId] : []);
+      return userClasses.some(cId => targetClasses.some(tc => String(tc).toLowerCase() === String(cId).toLowerCase()));
+    }
+    return true;
   });
   res.json(contests.map(contest => {
     const rawProblems = (contest.problemIds || []).map(pId => db.getProblem(pId)).filter(Boolean);
@@ -1974,19 +1995,24 @@ app.post('/api/contests/:id/toggle-status', requireHost, (req, res) => {
   res.json(dynamicContest);
 });
 
-app.get('/api/contests/:id/leaderboard', (req, res) => {
-  const isVirtual = req.query.virtual === 'true';
-  const contest = db.getContest(req.params.id);
-  if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
-  let submittedBefore;
-  const dynamicContest = withDynamicContestStatus(contest);
-  const freezeMinutes = Math.max(0, Number(contest.freezeScoreboardMinutes) || 0);
-  if (req.user.role !== 'host' && !isVirtual && dynamicContest.status === 'running' && freezeMinutes > 0) {
-    const freezeAt = new Date(contest.endTime).getTime() - freezeMinutes * 60 * 1000;
-    if (Date.now() >= freezeAt) submittedBefore = freezeAt;
+app.get('/api/contests/:id/leaderboard', async (req, res) => {
+  try {
+    const isVirtual = req.query.virtual === 'true';
+    const contest = await db.getContest(req.params.id);
+    if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
+    let submittedBefore;
+    const dynamicContest = withDynamicContestStatus(contest);
+    const freezeMinutes = Math.max(0, Number(contest.freezeScoreboardMinutes) || 0);
+    if (req.user && req.user.role !== 'host' && !isVirtual && dynamicContest.status === 'running' && freezeMinutes > 0) {
+      const freezeAt = new Date(contest.endTime).getTime() - freezeMinutes * 60 * 1000;
+      if (Date.now() >= freezeAt) submittedBefore = freezeAt;
+    }
+    const leaderboard = await db.getContestLeaderboard(req.params.id, isVirtual, { submittedBefore });
+    res.json(Array.isArray(leaderboard) ? leaderboard : []);
+  } catch (err) {
+    console.error('Error fetching contest leaderboard:', err);
+    res.status(500).json({ error: 'Lỗi tải bảng xếp hạng kỳ thi' });
   }
-  const leaderboard = db.getContestLeaderboard(req.params.id, isVirtual, { submittedBefore });
-  res.json(leaderboard);
 });
 
 // ─── VIRTUAL PARTICIPATION (THI ẢO) ─────────────────────────────────────────
@@ -2186,12 +2212,59 @@ app.post('/api/contests/:id/suspend', requireHost, (req, res) => {
 });
 
 // CLASSES & USERS
-app.get('/api/classes', requireHost, (req, res) => {
-  res.json(db.getClasses());
+app.get('/api/classes', async (req, res) => {
+  try {
+    const raw = typeof db.getClasses === 'function' ? await db.getClasses() : [];
+    res.json(Array.isArray(raw) ? raw : []);
+  } catch (err) {
+    res.json([]);
+  }
 });
 
-app.post('/api/classes', requireHost, (req, res) => {
-  const cls = db.createClass(req.body);
+app.post('/api/classes/join', async (req, res) => {
+  if (!req.user || req.user.role !== 'user') {
+    return res.status(401).json({ error: 'Chỉ học sinh mới có thể tham gia lớp học' });
+  }
+  const classNameInput = String(req.body?.className || req.body?.name || req.body?.joinCode || '').trim();
+  if (!classNameInput) {
+    return res.status(400).json({ error: 'Vui lòng nhập tên lớp của bạn (Ví dụ: 11C7, 10A1...)' });
+  }
+
+  const rawClasses = typeof db.getClasses === 'function' ? await db.getClasses() : [];
+  const classes = Array.isArray(rawClasses) ? rawClasses : [];
+  let targetClass = classes.find(c => 
+    c.id === classNameInput || 
+    c.name.toLowerCase() === classNameInput.toLowerCase() ||
+    (c.joinCode && c.joinCode.toUpperCase() === classNameInput.toUpperCase())
+  );
+  if (!targetClass) {
+    const gradeMatch = classNameInput.match(/^(\d+)/);
+    const grade = gradeMatch ? parseInt(gradeMatch[1], 10) : undefined;
+    targetClass = typeof db.createClass === 'function' 
+      ? await db.createClass({ name: classNameInput, grade, teacher: 'Giáo viên phụ trách' })
+      : { id: classNameInput, name: classNameInput };
+  }
+
+  const currentClasses = Array.isArray(req.user.classes) && req.user.classes.length > 0 
+    ? [...req.user.classes] 
+    : (req.user.classId ? [req.user.classId] : []);
+  if (!currentClasses.includes(targetClass.id)) {
+    currentClasses.push(targetClass.id);
+  }
+
+  if (typeof db.updateUser === 'function') {
+    await db.updateUser(req.user.id, {
+      classId: targetClass.id,
+      classes: currentClasses
+    });
+  }
+
+  const updatedUser = typeof db.getUser === 'function' ? await db.getUser(req.user.id) : req.user;
+  res.json({ success: true, message: `Đã tham gia lớp ${targetClass.name}`, class: targetClass, user: safeUser(updatedUser) });
+});
+
+app.post('/api/classes', requireHost, async (req, res) => {
+  const cls = typeof db.createClass === 'function' ? await db.createClass(req.body) : req.body;
   res.json(cls);
 });
 
@@ -2321,55 +2394,142 @@ app.get('/api/anticheat/scan/:problemId', requireHost, (req, res) => {
   res.json(results);
 });
 
-// EXPORT REPORT (CSV)
-app.get('/api/export/csv', requireHost, (req, res) => {
-  const leaderboard = db.getLeaderboard();
-  const problems = db.getProblems();
+// EXPORT REPORT (CSV) - Điểm tổng quan toàn hệ thống kèm điểm thành phần từng bài
+app.get('/api/export/csv', requireHost, async (req, res) => {
+  try {
+    const leaderboard = await db.getLeaderboard();
+    const problems = await db.getProblems();
 
-  let csv = 'Hạng,Họ và Tên,Tên Đăng Nhập,Điểm Tổng,Số Bài AC';
-  for (const p of problems) {
-    csv += `,${p.code} (${p.title})`;
-  }
-  csv += '\n';
-
-  leaderboard.forEach((user, idx) => {
-    let row = `${idx + 1},"${user.userName}","${user.username}",${user.totalScore},${user.problemsSolved}`;
+    let csv = 'Hạng,Họ và Tên,Tên Đăng Nhập,Điểm Tổng,Số Bài AC';
     for (const p of problems) {
-      const score = user.solvedProblems[p.id]?.score || 0;
-      row += `,${score}`;
+      csv += `,"${p.code || p.title} (${p.points || 100}đ)"`;
     }
-    csv += row + '\n';
-  });
+    csv += '\n';
 
-  res.header('Content-Type', 'text/csv; charset=utf-8');
-  res.attachment('Bao_Cao_Diem_SchoolJudge.csv');
-  res.send('\uFEFF' + csv);
+    (Array.isArray(leaderboard) ? leaderboard : []).forEach((user, idx) => {
+      let row = `${idx + 1},"${user.userName}","${user.username}",${user.totalScore},${user.problemsSolved ?? user.solved ?? 0}`;
+      for (const p of problems) {
+        const pObj = user.solvedProblems?.[p.id];
+        const score = typeof pObj === 'object' ? (pObj?.score ?? 0) : (Number(pObj) || 0);
+        row += `,${score}`;
+      }
+      csv += row + '\n';
+    });
+
+    res.header('Content-Type', 'text/csv; charset=utf-8');
+    res.attachment('Bao_Cao_Diem_SchoolJudge.csv');
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    console.error('Error exporting CSV:', err);
+    res.status(500).send('Lỗi khi xuất file báo cáo điểm');
+  }
 });
 
 // OFFICIAL CONTEST REPORT & EXPORT (Strictly REAL participants only)
-app.get('/api/contests/:id/official-report', requireHost, (req, res) => {
-  const report = db.getOfficialContestReport(req.params.id);
-  if (!report) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
-  res.json(report);
+app.get('/api/contests/:id/official-report', requireHost, async (req, res) => {
+  try {
+    const report = await db.getOfficialContestReport(req.params.id);
+    if (!report) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
+    res.json(report);
+  } catch (err) {
+    console.error('Error in official-report:', err);
+    res.status(500).json({ error: 'Lỗi khi tạo báo cáo kỳ thi' });
+  }
 });
 
-app.get('/api/contests/:id/export-official-csv', requireHost, (req, res) => {
-  const report = db.getOfficialContestReport(req.params.id);
-  if (!report) return res.status(404).send('Không tìm thấy kỳ thi');
+app.get('/api/contests/:id/export-official-csv', requireHost, async (req, res) => {
+  try {
+    const report = await db.getOfficialContestReport(req.params.id);
+    if (!report) return res.status(404).send('Không tìm thấy kỳ thi');
 
-  // Format: STT, HỌ VÀ TÊN, LỚP, ĐIỂM
-  let csv = `BẢNG ĐIỂM KỲ THI: ${report.contestTitle}\n`;
-  csv += `Ngày lập: ${new Date().toLocaleDateString('vi-VN')}\n\n`;
-  csv += 'STT,HỌ VÀ TÊN,LỚP,ĐIỂM\n';
+    // Format: STT, HỌ VÀ TÊN, LỚP, [CÁC BÀI THI], TỔNG ĐIỂM
+    let csv = `BẢNG ĐIỂM KỲ THI: ${report.contestTitle}\n`;
+    csv += `Ngày lập: ${new Date().toLocaleDateString('vi-VN')}\n\n`;
 
-  report.rows.forEach(r => {
-    csv += `${r.stt},"${r.fullName}","${r.className}",${r.score}\n`;
-  });
+    const problems = report.problems || [];
+    let header = 'STT,HỌ VÀ TÊN,LỚP';
+    problems.forEach(p => {
+      header += `,"${p.code || p.title} (${p.points || 100}đ)"`;
+    });
+    header += ',TỔNG ĐIỂM\n';
+    csv += header;
 
-  const safeFileName = `Bang_Diem_${report.contestTitle.replace(/[^a-zA-Z0-9_\u00C0-\u1EF9]/g, '_')}.csv`;
-  res.header('Content-Type', 'text/csv; charset=utf-8');
-  res.attachment(safeFileName);
-  res.send('\uFEFF' + csv);
+    (report.rows || []).forEach(r => {
+      let row = `${r.stt},"${r.fullName}","${r.className}"`;
+      problems.forEach(p => {
+        const pScore = r.problemScores?.[p.id] ?? 0;
+        row += `,${pScore}`;
+      });
+      row += `,${r.score}\n`;
+      csv += row;
+    });
+
+    const safeFileName = `Bang_Diem_${report.contestTitle.replace(/[^a-zA-Z0-9_\u00C0-\u1EF9]/g, '_')}.csv`;
+    res.header('Content-Type', 'text/csv; charset=utf-8');
+    res.attachment(safeFileName);
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    console.error('Error in export-official-csv:', err);
+    res.status(500).send('Lỗi khi xuất bảng điểm CSV');
+  }
+});
+
+// EXPORT CONTEST LEADERBOARD CSV (Bảng xếp hạng kỳ thi chi tiết từng bài thi)
+app.get('/api/contests/:id/export-leaderboard-csv', requireHost, async (req, res) => {
+  try {
+    const contest = await db.getContest(req.params.id);
+    if (!contest) return res.status(404).send('Không tìm thấy kỳ thi');
+
+    const leaderboard = await db.getContestLeaderboard(req.params.id, false);
+    const contestProblems = (contest.problemIds || []).map(pId => {
+      const p = db.getProblem(pId);
+      return {
+        id: pId,
+        code: p?.code || pId,
+        title: p?.title || p?.code || pId,
+        points: Number(p?.points) || 100
+      };
+    });
+
+    let csv = `BẢNG XẾP HẠNG KỲ THI: ${contest.title}\n`;
+    csv += `Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}\n\n`;
+
+    let header = 'HẠNG,HỌ VÀ TÊN,TÊN ĐĂNG NHẬP';
+    contestProblems.forEach(p => {
+      header += `,"${p.code || p.title} (${p.points}đ)"`;
+    });
+    header += ',TỔNG ĐIỂM,SỐ BÀI ĐÃ GIẢI,LẦN NỘP\n';
+    csv += header;
+
+    (Array.isArray(leaderboard) ? leaderboard : []).forEach((u, idx) => {
+      let row = `${u.rank || idx + 1},"${u.userName}","${u.username}"`;
+      contestProblems.forEach(p => {
+        const pScore = u.problemScores?.[p.id]?.score ?? u.solvedProblems?.[p.id]?.score ?? 0;
+        row += `,${pScore}`;
+      });
+      row += `,${u.totalScore},${u.problemsSolved ?? 0},${u.totalSubmissions ?? 0}\n`;
+      csv += row;
+    });
+
+    const safeFileName = `BXH_${contest.title.replace(/[^a-zA-Z0-9_\u00C0-\u1EF9]/g, '_')}.csv`;
+    res.header('Content-Type', 'text/csv; charset=utf-8');
+    res.attachment(safeFileName);
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    console.error('Error exporting leaderboard CSV:', err);
+    res.status(500).send('Lỗi khi xuất bảng xếp hạng CSV');
+  }
+});
+
+// PROMOTE SCHOOL YEAR (Đôn khối học sinh sang năm học mới: 10->11, 11->12, 12 tốt nghiệp)
+app.post('/api/classes/promote-school-year', requireHost, async (req, res) => {
+  try {
+    const result = typeof db.promoteSchoolYear === 'function' ? await db.promoteSchoolYear() : { success: false, error: 'Chức năng chưa hỗ trợ' };
+    res.json(result);
+  } catch (err) {
+    console.error('Error in promote-school-year:', err);
+    res.status(500).json({ error: 'Lỗi khi chuyển năm học mới' });
+  }
 });
 
 // SERVE BUILT FRONTEND FOR DIRECT LAN WEB ACCESS (Port 4000)

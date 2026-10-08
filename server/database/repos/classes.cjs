@@ -7,8 +7,17 @@ function newId(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+function sortClassesNaturally(list) {
+  return [...list].sort((a, b) => {
+    const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+    const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+    if (numA !== numB) return numA - numB;
+    return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 /**
- * Lấy danh sách toàn bộ các lớp học kèm theo số lượng học sinh
+ * Lấy danh sách toàn bộ các lớp học kèm theo số lượng học sinh (Sắp xếp thông minh theo Khối và Tên)
  */
 async function getClasses() {
   const sql = `
@@ -18,10 +27,9 @@ async function getClasses() {
     FROM classes c
     LEFT JOIN student_enrollments se ON se.class_id = c.id
     GROUP BY c.id
-    ORDER BY c.created_at ASC
   `;
   const res = await query(sql);
-  return res.rows;
+  return sortClassesNaturally(res.rows);
 }
 
 /**
@@ -147,7 +155,35 @@ async function unenrollStudent(studentId, classId) {
   return true;
 }
 
+/**
+ * Chuyển năm học mới (Đôn khối tự động: 10->11, 11->12, 12 tốt nghiệp)
+ */
+async function promoteSchoolYear() {
+  const list = await getClasses();
+  let promotedCount = 0;
+  let graduatedCount = 0;
+
+  for (const cls of list) {
+    const rawGrade = cls.grade ?? parseInt(cls.name.match(/^(\d+)/)?.[1] || '0', 10);
+    if (!rawGrade) continue;
+
+    if (rawGrade >= 12) {
+      const newName = cls.name.startsWith('[Cựu HS]') ? cls.name : `[Cựu HS] ${cls.name}`;
+      await updateClass(cls.id, { name: newName, grade: null });
+      graduatedCount++;
+    } else {
+      const nextGrade = rawGrade + 1;
+      const newName = cls.name.replace(new RegExp(`^${rawGrade}`), String(nextGrade));
+      await updateClass(cls.id, { name: newName, grade: nextGrade });
+      promotedCount++;
+    }
+  }
+
+  return { success: true, promotedCount, graduatedCount };
+}
+
 module.exports = {
+  sortClassesNaturally,
   getClasses,
   getClass,
   createClass,
@@ -155,5 +191,6 @@ module.exports = {
   deleteClass,
   getStudentClasses,
   enrollStudent,
-  unenrollStudent
+  unenrollStudent,
+  promoteSchoolYear
 };

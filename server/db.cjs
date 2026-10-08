@@ -562,7 +562,36 @@ class Database {
   }
 
   // Classes
-  getClasses() { return this.data.classes; }
+  getClasses() {
+    return [...(this.data.classes || [])].sort((a, b) => {
+      const numA = parseInt(String(a.name || '').match(/^(\d+)/)?.[1] || (a.grade != null ? String(a.grade) : '999'), 10);
+      const numB = parseInt(String(b.name || '').match(/^(\d+)/)?.[1] || (b.grade != null ? String(b.grade) : '999'), 10);
+      if (numA !== numB) return numA - numB;
+      return (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }
+
+  promoteSchoolYear() {
+    let promotedCount = 0;
+    let graduatedCount = 0;
+    (this.data.classes || []).forEach(cls => {
+      const rawGrade = cls.grade ?? parseInt(cls.name.match(/^(\d+)/)?.[1] || '0', 10);
+      if (!rawGrade) return;
+      if (rawGrade >= 12) {
+        if (!cls.name.startsWith('[Cựu HS]')) cls.name = `[Cựu HS] ${cls.name}`;
+        cls.grade = null;
+        graduatedCount++;
+      } else {
+        const nextGrade = rawGrade + 1;
+        cls.name = cls.name.replace(new RegExp(`^${rawGrade}`), String(nextGrade));
+        cls.grade = nextGrade;
+        promotedCount++;
+      }
+    });
+    this.save();
+    return { success: true, promotedCount, graduatedCount };
+  }
+
   createClass(cls) {
     const name = cls.name.trim();
     const autoGrade = parseInt(name.match(/\d+/)?.[0] || '0', 10) || null;
@@ -1273,6 +1302,16 @@ class Database {
     const classMap = {};
     (this.data.classes || []).forEach(c => { classMap[c.id] = c.name; });
 
+    const contestProblems = (contest.problemIds || []).map(pId => {
+      const prob = this.getProblem(pId);
+      return {
+        id: pId,
+        code: prob?.code || pId,
+        title: prob?.title || prob?.code || pId,
+        points: Number(prob?.points) || 100
+      };
+    });
+
     // Official Leaderboard (isVirtual = false)
     const officialLeaderboard = this.getContestLeaderboard(contestId, false);
 
@@ -1280,18 +1319,26 @@ class Database {
     // Sort by Total Score DESC, then solved problems DESC, then student name ASC
     const participants = officialLeaderboard
       .filter(u => u.totalSubmissions > 0 || u.totalScore > 0)
-      .sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved || a.userName.localeCompare(b.userName));
+      .sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved || (a.userName || '').localeCompare(b.userName || ''));
 
-    // Map to simple 4-column structure: STT, HỌ VÀ TÊN, LỚP, ĐIỂM
-    const rows = participants.map((item, idx) => ({
-      stt: idx + 1,
-      fullName: item.userName,
-      className: classMap[item.classId] || item.classId || 'Tự do',
-      score: item.totalScore,
-      problemsSolved: item.problemsSolved,
-      totalSubmissions: item.totalSubmissions,
-      participationType: 'REAL'
-    }));
+    const rows = participants.map((item, idx) => {
+      const problemScores = {};
+      contestProblems.forEach(p => {
+        problemScores[p.id] = item.solvedProblems?.[p.id]?.score ?? 0;
+      });
+
+      return {
+        stt: idx + 1,
+        userId: item.userId,
+        fullName: item.userName,
+        className: classMap[item.classId] || item.classId || 'Tự do',
+        score: item.totalScore,
+        problemScores,
+        problemsSolved: item.problemsSolved,
+        totalSubmissions: item.totalSubmissions,
+        participationType: 'REAL'
+      };
+    });
 
     return {
       contestId: contest.id,
@@ -1300,6 +1347,7 @@ class Database {
       endTime: contest.endTime,
       totalScore: contest.totalScore || 100,
       participantCount: rows.length,
+      problems: contestProblems,
       rows
     };
   }
