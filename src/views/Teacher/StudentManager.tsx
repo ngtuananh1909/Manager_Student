@@ -1486,24 +1486,50 @@ export const StudentManager: React.FC = () => {
             ) : (
               <div>
                 {/* Stats summary */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
-                  <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tổng Số Kỳ Thi</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>{studentHistory.length}</div>
-                  </div>
-                  <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Điểm Trung Bình</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-amber)' }}>
-                      {(studentHistory.reduce((a, b) => a + (b.score || 0), 0) / studentHistory.length).toFixed(1)}đ
+                {(() => {
+                  const attendedExams = studentHistory.filter(rec => 
+                    rec.participated !== false && (
+                      rec.participated === true ||
+                      rec.status === 'present' || 
+                      rec.status === 'submitted' || 
+                      (rec.problemsSolved || 0) > 0 || 
+                      rec.score > 0
+                    )
+                  );
+
+                  const avgPercentage = attendedExams.length > 0
+                    ? attendedExams.reduce((sum, rec) => {
+                        const max = rec.maxScore || rec.totalScore || 100;
+                        const pct = rec.scorePercentage !== undefined 
+                          ? rec.scorePercentage 
+                          : (max > 0 ? (rec.score / max) * 100 : 0);
+                        return sum + pct;
+                      }, 0) / attendedExams.length
+                    : 0;
+
+                  return (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
+                      <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Kỳ Thi Đã Tham Gia</div>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                          {attendedExams.length} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>/ {studentHistory.length}</span>
+                        </div>
+                      </div>
+                      <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Trung Bình % Điểm (Đã Thi)</div>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-amber)' }}>
+                          {attendedExams.length > 0 ? `${avgPercentage.toFixed(1)}%` : '—'}
+                        </div>
+                      </div>
+                      <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Số Bài Giải Được (AC)</div>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
+                          {attendedExams.reduce((a, b) => a + (b.problemsSolved || 0), 0)} bài
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Số Bài Giải Được (AC)</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
-                      {studentHistory.reduce((a, b) => a + (b.problemsSolved || 0), 0)} bài
-                    </div>
-                  </div>
-                </div>
+                  );
+                })()}
 
                 {/* History table */}
                 <div style={{ border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
@@ -1512,43 +1538,68 @@ export const StudentManager: React.FC = () => {
                       <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-medium)', color: 'var(--text-muted)', fontSize: '0.76rem' }}>
                         <th style={{ padding: '10px 14px' }}>Thời Gian</th>
                         <th style={{ padding: '10px 14px' }}>Tên Kỳ Thi</th>
-                        <th style={{ padding: '10px 14px' }}>Điểm Đạt Được</th>
+                        <th style={{ padding: '10px 14px' }}>Điểm & Tỷ Lệ %</th>
                         <th style={{ padding: '10px 14px' }}>Thứ Hạng</th>
                         <th style={{ padding: '10px 14px' }}>Bài AC</th>
                         <th style={{ padding: '10px 14px' }}>Trạng Thái</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {studentHistory.map(rec => (
-                        <tr key={rec.contestId} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                          <td style={{ padding: '10px 14px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                            {new Date(rec.date).toLocaleDateString('vi-VN')}
-                          </td>
-                          <td style={{ padding: '10px 14px', fontWeight: 600 }}>{rec.contestTitle}</td>
-                          <td style={{ padding: '10px 14px', fontWeight: 700, color: 'var(--accent-amber)' }}>
-                            {rec.score}đ
-                          </td>
-                          <td style={{ padding: '10px 14px' }}>
-                            {rec.rank > 0 ? (
-                              <span className="badge" style={{ background: rec.rank === 1 ? 'rgba(234, 179, 8, 0.2)' : 'var(--bg-app)', color: rec.rank === 1 ? '#eab308' : 'inherit' }}>
-                                #{rec.rank}/{rec.totalParticipants}
-                              </span>
-                            ) : '-'}
-                          </td>
-                          <td style={{ padding: '10px 14px', color: 'var(--accent-emerald)', fontWeight: 600 }}>
-                            {rec.problemsSolved}/{rec.totalProblems}
-                          </td>
-                          <td style={{ padding: '10px 14px' }}>
-                            {rec.status === 'present' || rec.status === 'submitted' ? (
-                              <span style={{ color: 'var(--accent-emerald)', fontSize: '0.78rem' }}>Đã thi</span>
-                            ) : rec.status === 'suspended' ? (
-                              <span style={{ color: '#ef4444', fontSize: '0.78rem' }}>Đình chỉ</span>
-                            ) : (
-                              <span style={{ color: 'var(--accent-rose)', fontSize: '0.78rem' }}>Vắng thi</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      {studentHistory.map(rec => {
+                        const isAttended = rec.participated !== false && (
+                          rec.participated === true ||
+                          rec.status === 'present' || 
+                          rec.status === 'submitted' || 
+                          (rec.problemsSolved || 0) > 0 || 
+                          rec.score > 0
+                        );
+                        const max = rec.maxScore || rec.totalScore || 100;
+                        const pct = rec.scorePercentage !== undefined 
+                          ? rec.scorePercentage 
+                          : (max > 0 ? (rec.score / max) * 100 : 0);
+
+                        return (
+                          <tr key={rec.contestId} style={{ borderBottom: '1px solid var(--border-subtle)', opacity: isAttended ? 1 : 0.65 }}>
+                            <td style={{ padding: '10px 14px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                              {new Date(rec.date).toLocaleDateString('vi-VN')}
+                            </td>
+                            <td style={{ padding: '10px 14px', fontWeight: 600 }}>{rec.contestTitle}</td>
+                            <td style={{ padding: '10px 14px', fontWeight: 700, color: isAttended ? 'var(--accent-amber)' : 'var(--text-muted)' }}>
+                              {isAttended ? (
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                                  <span>{pct.toFixed(1)}%</span>
+                                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 400 }}>
+                                    ({rec.score}/{max}đ)
+                                  </span>
+                                </div>
+                              ) : (
+                                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                  — (Không dự thi)
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: '10px 14px' }}>
+                              {isAttended && rec.rank > 0 ? (
+                                <span className="badge" style={{ background: rec.rank === 1 ? 'rgba(234, 179, 8, 0.2)' : 'var(--bg-app)', color: rec.rank === 1 ? '#eab308' : 'inherit' }}>
+                                  #{rec.rank}/{rec.totalParticipants}
+                                </span>
+                              ) : '-'}
+                            </td>
+                            <td style={{ padding: '10px 14px', color: isAttended ? 'var(--accent-emerald)' : 'var(--text-muted)', fontWeight: 600 }}>
+                              {isAttended ? `${rec.problemsSolved}/${rec.totalProblems}` : '-'}
+                            </td>
+                            <td style={{ padding: '10px 14px' }}>
+                              {rec.status === 'present' || rec.status === 'submitted' ? (
+                                <span style={{ color: 'var(--accent-emerald)', fontSize: '0.78rem' }}>Đã thi</span>
+                              ) : rec.status === 'suspended' ? (
+                                <span style={{ color: '#ef4444', fontSize: '0.78rem' }}>Đình chỉ</span>
+                              ) : (
+                                <span style={{ color: 'var(--accent-rose)', fontSize: '0.78rem' }}>Vắng thi</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

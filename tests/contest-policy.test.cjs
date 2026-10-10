@@ -121,6 +121,37 @@ test('contest submissions require a joined session and a problem in the contest'
   }), 'PROBLEM_NOT_IN_CONTEST');
 });
 
+test('scheduled contest allows submissions once startTime has arrived even if status is upcoming', () => {
+  // Contest scheduled for 01:00:00, now is 02:00:00, status in DB was upcoming
+  const scheduledContest = contest({
+    status: 'upcoming',
+    startTime: '2026-10-01T01:00:00.000Z',
+    endTime: '2026-10-01T03:00:00.000Z'
+  });
+
+  assert.doesNotThrow(() => assertSubmissionAllowed({
+    contest: scheduledContest,
+    user,
+    attendance: { status: 'present', joinedAt: '2026-10-01T01:05:00.000Z' },
+    now,
+    joined: true,
+    problemId: 'prob-1'
+  }));
+
+  // Minor clock skew: now is 5 seconds before startTime
+  const slightlyAheadContest = contest({
+    startTime: '2026-10-01T02:00:05.000Z'
+  });
+  assert.doesNotThrow(() => assertSubmissionAllowed({
+    contest: slightlyAheadContest,
+    user,
+    attendance: { status: 'present', joinedAt: '2026-10-01T02:00:00.000Z' },
+    now,
+    joined: true,
+    problemId: 'prob-1'
+  }));
+});
+
 test('student serializers expose explicit samples but no hidden or privileged fields', () => {
   const problem = sanitizeProblemForStudent({
     id: 'prob-1',

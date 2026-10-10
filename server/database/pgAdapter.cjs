@@ -313,6 +313,12 @@ class PgAdapter {
       badges: [],
       isLocked: false,
       mustChangePassword: !!user.mustChangePassword,
+      contestRating: Number(user.contestRating) || 1200,
+      ratingHistory: Array.isArray(user.ratingHistory) ? user.ratingHistory : [],
+      points: Number(user.points) || 0,
+      arenaWins: Number(user.arenaWins) || 0,
+      arenaLosses: Number(user.arenaLosses) || 0,
+      arenaDraws: Number(user.arenaDraws) || 0,
       createdAt: new Date().toISOString()
     };
 
@@ -334,6 +340,12 @@ class PgAdapter {
       if (!user.classId && updates.classes.length > 0) user.classId = updates.classes[0];
     }
     if (updates.isLocked !== undefined) user.isLocked = !!updates.isLocked;
+    if (updates.contestRating !== undefined) user.contestRating = Number(updates.contestRating) || 1200;
+    if (updates.ratingHistory !== undefined) user.ratingHistory = Array.isArray(updates.ratingHistory) ? updates.ratingHistory : [];
+    if (updates.points !== undefined) user.points = Number(updates.points) || 0;
+    if (updates.arenaWins !== undefined) user.arenaWins = Number(updates.arenaWins) || 0;
+    if (updates.arenaLosses !== undefined) user.arenaLosses = Number(updates.arenaLosses) || 0;
+    if (updates.arenaDraws !== undefined) user.arenaDraws = Number(updates.arenaDraws) || 0;
 
     usersRepo.updateUser(user.id, updates).catch(err => {
       console.error('[PgAdapter] Lỗi cập nhật user vào PG:', err);
@@ -415,6 +427,17 @@ class PgAdapter {
       console.error('[PgAdapter] Lỗi tạo lớp vào PG:', err);
     });
     return newClass;
+  }
+
+  async deleteClass(id) {
+    const idx = (this.cache.classes || []).findIndex(c => c.id === id);
+    if (idx !== -1) {
+      this.cache.classes.splice(idx, 1);
+    }
+    await classesRepo.deleteClass(id).catch(err => {
+      console.error('[PgAdapter] Lỗi xóa lớp trong PG:', err);
+    });
+    return true;
   }
 
   // --------------------------------------------------------------------------
@@ -635,6 +658,53 @@ class PgAdapter {
     return merged;
   }
 
+  normalizeSubmissionScores() {
+    const problemsMap = (this.cache.problems || []).reduce((acc, p) => {
+      acc[p.id] = p;
+      return acc;
+    }, {});
+
+    let fixedCount = 0;
+    const finalStatuses = ['AC', 'WA', 'TLE', 'MLE', 'CE', 'RE', 'SKIPPED'];
+
+    for (const sub of (this.cache.submissions || [])) {
+      if (!sub.problemId || !finalStatuses.includes(sub.status)) continue;
+      const prob = problemsMap[sub.problemId];
+      if (!prob) continue;
+
+      const maxProbPoints = Number(prob.points) || 100;
+      const totalTests = sub.totalTests || (sub.details ? sub.details.length : 0);
+      if (totalTests === 0) continue;
+
+      let correctScore = 0;
+      if (sub.passedTests === totalTests) {
+        correctScore = maxProbPoints;
+      } else if (sub.passedTests === 0) {
+        correctScore = 0;
+      } else {
+        correctScore = Math.min(maxProbPoints, Math.round(((sub.passedTests / totalTests) * maxProbPoints) * 10) / 10);
+      }
+
+      if (sub.score !== correctScore) {
+        const updates = { score: correctScore };
+        if (Array.isArray(sub.details) && sub.details.length > 0) {
+          const eachWeight = Math.round((maxProbPoints / totalTests) * 100) / 100;
+          updates.details = sub.details.map(d => ({
+            ...d,
+            scoreEarned: d.status === 'AC' ? eachWeight : 0
+          }));
+        }
+        this.updateSubmission(sub.id, updates);
+        fixedCount++;
+      }
+    }
+
+    if (fixedCount > 0) {
+      console.log(`⚡ [PgAdapter] Đã chuẩn hóa lại điểm số cho ${fixedCount} bài nộp cũ về đúng thang điểm bài.`);
+    }
+    return { fixedCount, totalSubmissions: (this.cache.submissions || []).length };
+  }
+
   // --------------------------------------------------------------------------
   // Leaderboards
   // --------------------------------------------------------------------------
@@ -643,7 +713,144 @@ class PgAdapter {
   }
 
   getContestLeaderboard(contestId, isVirtual = false, options = {}) {
-    return leaderboardRepo.getContestLeaderboard(contestId, isVirtual, options);
+    const contest = this.getContest(contestId);
+    if (!contest) return [];
+
+    const classMap = {};
+    (this.getClasses() || []).forEach(c => { classMap[c.id] = c.name; });
+
+    const scopeType = (contest.scopeType || '').toUpperCase();
+    const hasSpecificScope = (
+      (scopeType === 'GRADE' && ((contest.targetGrades && contest.targetGrades.length > 0) || contest.targetGrade)) ||
+      (scopeType === 'CLASS' && ((contest.targetClasses && contest.targetClasses.length > 0) || (contest.classIds && contest.classIds.length > 0))) ||
+      (scopeType === 'STUDENT' && ((contest.targetStudents && contest.targetStudents.length > 0) || (contest.candidateIds && contest.candidateIds.length > 0))) ||
+      ((!scopeType || scopeType === 'ALL') && ((contest.classIds && contest.classIds.length > 0) || (contest.candidateIds && contest.candidateIds.length > 0)))
+    );
+
+    let eligibleUsers = (this.cache.users || []).filter(u => {
+      if (u.role !== 'user') return false;
+      if (isVirtual) return true;
+      const att = this.cache.contest_attendance?.[contestId]?.[u.id];
+      if (att) return true;
+      return this.isStudentEligible(u, contest);
+    });
+
+    const eligibleUserIds = new Set(eligibleUsers.map(u => u.id));
+
+    const userMap = {};
+    for (const u of eligibleUsers) {
+      const att = this.cache.contest_attendance?.[contestId]?.[u.id];
+      const uClasses = Array.isArray(u.classes) && u.classes.length > 0 ? u.classes : (u.classId ? [u.classId] : []);
+      const resolvedClassName = att?.className || uClasses.map(cId => classMap[cId] || cId).join(', ') || classMap[u.classId] || u.classId || '';
+
+      userMap[u.id] = {
+        userId: u.id,
+        userName: u.fullName,
+        username: u.username,
+        classId: u.classId || (uClasses[0] || ''),
+        className: resolvedClassName,
+        rating: u.contestRating || 1200,
+        points: u.points || 0,
+        totalScore: 0,
+        problemsSolved: 0,
+        totalSubmissions: 0,
+        solvedProblems: {},
+        badges: u.badges || []
+      };
+    }
+
+    const contestSubs = (this.cache.submissions || []).filter(s => {
+      const matchContest = s.contestId === contestId;
+      if (!matchContest) return false;
+
+      if (isVirtual) {
+        if (!s.isVirtual && !s.virtualSessionId && s.participationType !== 'VIRTUAL') return false;
+      } else {
+        if (s.isVirtual || s.virtualSessionId || s.participationType === 'VIRTUAL') return false;
+        if (!eligibleUserIds.has(s.userId)) return false;
+      }
+
+      if (options.submittedBefore) {
+        const submittedAt = new Date(s.submittedAt).getTime();
+        if (!Number.isFinite(submittedAt) || submittedAt > options.submittedBefore) return false;
+      }
+      return true;
+    });
+
+    const scoringMode = contest.scoringMode || 'LIVE_BEST';
+    const isPretest = scoringMode === 'PRETEST';
+
+    const userProblemSubs = {};
+    for (const sub of contestSubs) {
+      if (!userMap[sub.userId]) {
+        if (isVirtual) {
+          userMap[sub.userId] = {
+            userId: sub.userId,
+            userName: sub.userName,
+            username: sub.userName,
+            classId: '',
+            className: 'Thi ảo',
+            totalScore: 0,
+            problemsSolved: 0,
+            totalSubmissions: 0,
+            solvedProblems: {},
+            badges: [],
+            isPretest,
+            isOfficial: false
+          };
+        } else {
+          continue;
+        }
+      }
+      userMap[sub.userId].totalSubmissions++;
+      if (!userProblemSubs[sub.userId]) userProblemSubs[sub.userId] = {};
+      if (!userProblemSubs[sub.userId][sub.problemId]) userProblemSubs[sub.userId][sub.problemId] = [];
+      userProblemSubs[sub.userId][sub.problemId].push(sub);
+    }
+
+    for (const userId of Object.keys(userProblemSubs)) {
+      const probMap = userProblemSubs[userId];
+      for (const pId of Object.keys(probMap)) {
+        const pSubs = probMap[pId];
+        const res = resolveProblemSubmission(pSubs, scoringMode);
+        if (res && res.finalSubmission) {
+          userMap[userId].solvedProblems[pId] = {
+            score: res.finalScore,
+            status: res.finalSubmission.status,
+            time: res.finalSubmission.executionTime,
+            bestScore: res.bestScore,
+            latestScore: res.latestScore,
+            submissionId: res.finalSubmission.id
+          };
+        }
+      }
+    }
+
+    const leaderboard = Object.values(userMap).map(u => {
+      let total = 0;
+      let solved = 0;
+      for (const pId in u.solvedProblems) {
+        total += u.solvedProblems[pId].score;
+        if (u.solvedProblems[pId].status === 'AC') solved++;
+      }
+      return {
+        ...u,
+        totalScore: total,
+        officialScore: (!isPretest && !isVirtual) ? total : 0,
+        problemsSolved: solved,
+        isPretest,
+        isOfficial: !isPretest && !isVirtual,
+        scoringMode
+      };
+    });
+
+    const result = isVirtual 
+      ? leaderboard.filter(u => u.totalSubmissions > 0)
+      : hasSpecificScope 
+      ? leaderboard 
+      : leaderboard.filter(u => u.totalSubmissions > 0 || this.cache.contest_attendance?.[contestId]?.[u.userId]);
+
+    return result.sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved);
   }
 
   // Official Report: Strictly participationType === 'REAL' (excludes virtual!)
@@ -712,13 +919,14 @@ class PgAdapter {
         if (score >= (p.points || 100)) solvedCount++;
       });
 
-      const uClasses = Array.isArray(u.classes) && u.classes.length > 0 ? u.classes : (u.classId ? [u.classId] : []);
-      const className = uClasses.map(cId => classMap[cId] || cId).join(', ') || 'Tự do';
+      // Chỉ lấy lớp mà khi vào kỳ thi học sinh nhập, không hiện các lớp được tick sẵn (u.classes / u.classId)
+      const att = this.getContestAttendanceRecord(contestId, uId) || this.cache.contest_attendance?.[contestId]?.[uId];
+      const enteredClassName = (att?.enteredClassName || att?.className || '').trim();
 
       return {
         userId: uId,
         fullName: u.fullName || u.username || uId,
-        className,
+        className: enteredClassName || '-',
         score: Math.round(totalScore * 100) / 100,
         problemScores,
         problemsSolved: solvedCount,
@@ -832,6 +1040,8 @@ class PgAdapter {
       extraMinutes: Number(record.extraMinutes) || 0,
       reason: record.reason || '',
       reopened: !!record.reopened,
+      ...(record.className ? { className: record.className } : {}),
+      ...(record.enteredClassName ? { enteredClassName: record.enteredClassName } : {}),
       ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
       ...(record.ip ? { ip: record.ip } : {}),
       ...(record.lastActive ? { lastActive: record.lastActive } : {})
@@ -906,6 +1116,8 @@ class PgAdapter {
     if (data.ip) existing.ip = data.ip;
     if (data.lastActive) existing.lastActive = data.lastActive;
     if (data.reopened !== undefined) existing.reopened = !!data.reopened;
+    if (data.className !== undefined) existing.className = String(data.className).trim();
+    if (data.enteredClassName !== undefined) existing.enteredClassName = String(data.enteredClassName).trim();
 
     this.cache.contest_attendance[contestId][userId] = existing;
     return existing;
@@ -948,6 +1160,11 @@ class PgAdapter {
       if (isCandidate || attendance || userSubs.some(s => s.contestId === contest.id)) {
         const contestLeaderboard = this.getContestLeaderboard ? this.getContestLeaderboard(contest.id) : [];
         const myEntry = contestLeaderboard.find(e => e.userId === userId);
+        const score = myEntry ? myEntry.totalScore : 0;
+        const maxScore = Number(contest.totalScore) || 100;
+        const scorePercentage = Math.round((score / (maxScore || 100)) * 1000) / 10;
+
+        const isParticipated = !!(userSubs.length > 0 || (attendance && (attendance.status === 'present' || attendance.status === 'submitted' || attendance.joinedAt)));
 
         history.push({
           contestId: contest.id,
@@ -956,11 +1173,14 @@ class PgAdapter {
           duration: contest.durationMinutes,
           rank: myEntry ? myEntry.rank : null,
           totalParticipants: contestLeaderboard.length,
-          score: myEntry ? myEntry.totalScore : 0,
-          totalScore: contest.totalScore || 100,
+          score,
+          maxScore,
+          totalScore: maxScore,
+          scorePercentage,
           problemsSolved: myEntry ? myEntry.problemsSolved : 0,
           totalProblems: contest.problemIds?.length || 0,
           status: attendance?.status || (userSubs.length > 0 ? 'present' : 'absent_unexcused'),
+          participated: isParticipated,
           extraMinutes: attendance?.extraMinutes || 0,
           reason: attendance?.reason || ''
         });
@@ -970,10 +1190,258 @@ class PgAdapter {
   }
 
   // --------------------------------------------------------------------------
-  // Achievements & Gamification
+  // Codeforces Contest Rating Engine
   // --------------------------------------------------------------------------
-  checkAndAwardAchievements(userId) {
-    return achievementsRepo.checkAndAwardAchievements(userId);
+  calculateContestRatings(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return { success: false, error: 'Không tìm thấy kỳ thi' };
+
+    const leaderboard = this.getContestLeaderboard(contestId, false);
+    const participants = leaderboard.filter(p => p.totalSubmissions > 0);
+    if (participants.length < 2) {
+      return { success: false, error: 'Cần ít nhất 2 thí sinh có nộp bài để tính biến động Rating Codeforces' };
+    }
+
+    const n = participants.length;
+    const userRatings = {};
+    for (const p of participants) {
+      const u = this.getUser(p.userId);
+      userRatings[p.userId] = u?.contestRating || 1200;
+    }
+
+    const changes = [];
+    participants.forEach((p, actualRankIdx) => {
+      const actualRank = actualRankIdx + 1;
+      const myRating = userRatings[p.userId];
+      let expectedRank = 1;
+      for (const other of participants) {
+        if (other.userId === p.userId) continue;
+        const otherRating = userRatings[other.userId];
+        const prob = 1 / (1 + Math.pow(10, (otherRating - myRating) / 400));
+        expectedRank += prob;
+      }
+
+      // Delta: Chuẩn hóa theo số lượng thí sinh
+      const kFactor = Math.min(100, Math.max(30, Math.round(400 / Math.sqrt(n))));
+      let delta = Math.round(((expectedRank - actualRank) / (n - 1 || 1)) * kFactor);
+      delta = Math.max(-120, Math.min(250, delta));
+
+      const oldRating = myRating;
+      const newRating = Math.max(100, oldRating + delta);
+
+      const user = this.getUser(p.userId);
+      if (user) {
+        user.contestRating = newRating;
+        if (!Array.isArray(user.ratingHistory)) user.ratingHistory = [];
+        
+        user.ratingHistory = user.ratingHistory.filter(h => h.contestId !== contestId);
+        user.ratingHistory.push({
+          contestId,
+          contestTitle: contest.title,
+          rank: actualRank,
+          totalParticipants: n,
+          oldRating,
+          newRating,
+          delta,
+          date: Date.now()
+        });
+        this.updateUser(p.userId, {
+          contestRating: newRating,
+          ratingHistory: user.ratingHistory
+        });
+      }
+
+      changes.push({
+        userId: p.userId,
+        username: p.username,
+        fullName: p.userName,
+        rank: actualRank,
+        oldRating,
+        newRating,
+        delta
+      });
+    });
+
+    contest.ratingsCalculated = true;
+    contest.ratingsCalculatedAt = new Date().toISOString();
+    this.updateContest(contestId, {
+      ratingsCalculated: true,
+      ratingsCalculatedAt: contest.ratingsCalculatedAt
+    });
+
+    return { success: true, count: changes.length, changes };
+  }
+
+  // --------------------------------------------------------------------------
+  // Student Rating Leaderboard (Codeforces)
+  // --------------------------------------------------------------------------
+  getRatingLeaderboard(filterClassId = null) {
+    const users = (this.getUsers() || []).filter(u => u.role === 'user' || !u.role || u.role === 'student');
+    const classes = this.getClasses() || [];
+    const classMap = {};
+    classes.forEach(c => { classMap[c.id] = c.name; });
+
+    let list = users.map(u => {
+      const rating = typeof u.contestRating === 'number' ? u.contestRating : 1200;
+      const history = Array.isArray(u.ratingHistory) ? u.ratingHistory : [];
+      const contestsCount = history.length;
+      const lastEntry = history.length > 0 ? history[history.length - 1] : null;
+      const lastDelta = lastEntry ? (lastEntry.delta || 0) : 0;
+      const points = typeof u.points === 'number' ? u.points : 0;
+
+      const userClasses = Array.isArray(u.classes) && u.classes.length > 0
+        ? u.classes
+        : (u.classId ? [u.classId] : []);
+
+      const classNames = userClasses.map(cid => classMap[cid] || cid).filter(Boolean);
+      const primaryClassName = classNames[0] || (classMap[u.classId] || 'Chưa xếp lớp');
+
+      const maxRating = history.length > 0
+        ? Math.max(...history.map(h => typeof h.newRating === 'number' ? h.newRating : 1200), rating)
+        : rating;
+
+      return {
+        userId: u.id,
+        username: u.username,
+        fullName: u.fullName || u.username,
+        avatar: u.avatar || null,
+        classId: u.classId || (userClasses[0] || ''),
+        classes: userClasses,
+        className: primaryClassName,
+        classNames: classNames,
+        rating,
+        maxRating,
+        lastDelta,
+        contestsCount,
+        points,
+        streak: u.streak || 0
+      };
+    });
+
+    if (filterClassId && filterClassId !== 'ALL') {
+      list = list.filter(u => (u.classes && u.classes.includes(filterClassId)) || u.classId === filterClassId);
+    }
+
+    // Sort by rating desc, then points desc, then contestsCount desc, then username asc
+    list.sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.contestsCount !== a.contestsCount) return b.contestsCount - a.contestsCount;
+      return (a.fullName || a.username).localeCompare(b.fullName || b.username);
+    });
+
+    return list.map((item, index) => ({
+      ...item,
+      rank: index + 1
+    }));
+  }
+
+  // --------------------------------------------------------------------------
+  // Student Transcript / Report Card
+  // --------------------------------------------------------------------------
+  getStudentTranscript(userId) {
+    const user = this.getUser(userId);
+    if (!user) return null;
+
+    const userSubs = (this.cache.submissions || []).filter(s => s.userId === userId && !s.isVirtual);
+    const contests = this.getContests() || [];
+    const problems = this.getProblems({ includeTestCases: false }) || [];
+    const probMap = {};
+    problems.forEach(p => { probMap[p.id] = p; });
+
+    const transcriptContests = [];
+    let totalScoreSum = 0;
+
+    for (const contest of contests) {
+      const contestSubs = userSubs.filter(s => s.contestId === contest.id);
+      const isAttended = (this.cache.contest_attendance?.[contest.id]?.[userId]) || contestSubs.length > 0;
+      if (!isAttended && contestSubs.length === 0) continue;
+
+      const lb = this.getContestLeaderboard(contest.id, false);
+      const rankIdx = lb.findIndex(entry => entry.userId === userId);
+      const myEntry = rankIdx >= 0 ? lb[rankIdx] : null;
+
+      const problemScoreSum = Array.isArray(contest.problemIds) && contest.problemIds.length > 0
+        ? contest.problemIds.reduce((sum, pId) => sum + (Number(probMap[pId]?.points) || 100), 0)
+        : (Number(contest.totalScore) || 100);
+      const totalContestScore = Math.max(problemScoreSum, Number(contest.totalScore) || 100);
+      const myScore = myEntry ? myEntry.totalScore : 0;
+      const score10 = Number(Math.min(10.0, Math.max(0.0, (myScore / (totalContestScore || 100)) * 10)).toFixed(1));
+
+      totalScoreSum += score10;
+
+      const problemDetails = [];
+      if (Array.isArray(contest.problemIds)) {
+        for (const pId of contest.problemIds) {
+          const prob = probMap[pId];
+          const result = myEntry?.solvedProblems?.[pId];
+          problemDetails.push({
+            problemId: pId,
+            code: prob?.code || pId,
+            title: prob?.title || '',
+            score: result?.score || 0,
+            status: result?.status || 'NO_SUB',
+            bestScore: result?.bestScore || 0
+          });
+        }
+      }
+
+      const ratingChange = (user.ratingHistory || []).find(h => h.contestId === contest.id);
+
+      transcriptContests.push({
+        contestId: contest.id,
+        title: contest.title,
+        category: contest.category || 'regular',
+        startTime: contest.startTime,
+        endTime: contest.endTime,
+        totalScore: totalContestScore,
+        myScore,
+        score10,
+        rank: rankIdx >= 0 ? rankIdx + 1 : null,
+        totalParticipants: lb.length,
+        problemsSolved: myEntry?.problemsSolved || 0,
+        problemDetails,
+        ratingDelta: ratingChange ? ratingChange.delta : null,
+        newRating: ratingChange ? ratingChange.newRating : null
+      });
+    }
+
+    transcriptContests.sort((a, b) => new Date(a.startTime || 0).getTime() - new Date(b.startTime || 0).getTime());
+
+    const totalExams = transcriptContests.length;
+    const gpa10 = totalExams > 0 ? Number((totalScoreSum / totalExams).toFixed(2)) : 0;
+
+    let academicRank = 'Chưa xếp loại';
+    if (totalExams > 0) {
+      if (gpa10 >= 9.0) academicRank = 'Xuất sắc';
+      else if (gpa10 >= 8.0) academicRank = 'Giỏi';
+      else if (gpa10 >= 6.5) academicRank = 'Khá';
+      else if (gpa10 >= 5.0) academicRank = 'Trung bình';
+      else academicRank = 'Cần cố gắng';
+    }
+
+    return {
+      student: {
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName || user.username,
+        classId: user.classId,
+        contestRating: user.contestRating || 1200,
+        achievementPoints: user.points || 0,
+        arenaWins: user.arenaWins || 0,
+        arenaLosses: user.arenaLosses || 0,
+        arenaDraws: user.arenaDraws || 0,
+        ratingHistory: user.ratingHistory || []
+      },
+      summary: {
+        totalExams,
+        gpa10,
+        academicRank,
+        totalProblemsSolved: userSubs.filter(s => s.status === 'AC').length,
+        currentRating: user.contestRating || 1200
+      },
+      contests: transcriptContests
+    };
   }
 
   save() {

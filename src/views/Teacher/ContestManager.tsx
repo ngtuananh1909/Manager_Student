@@ -40,7 +40,9 @@ import {
   Printer,
   FileSpreadsheet,
   Save,
-  Code2
+  Code2,
+  Edit2,
+  RotateCcw
 } from 'lucide-react';
 
 export const ContestManager: React.FC = () => {
@@ -208,6 +210,8 @@ export const ContestManager: React.FC = () => {
   // Modal Official Report (Tạo Bảng Điểm - Chỉ REAL, 4 cột STT, HỌ VÀ TÊN, LỚP, ĐIỂM)
   const [officialReportModal, setOfficialReportModal] = useState<any | null>(null);
   const [loadingOfficialReport, setLoadingOfficialReport] = useState(false);
+  const [isEditingReport, setIsEditingReport] = useState(false);
+  const [savingReport, setSavingReport] = useState(false);
 
   useEffect(() => {
     fetchInitialData();
@@ -1564,6 +1568,7 @@ export const ContestManager: React.FC = () => {
 
   const handleOpenOfficialReport = async (c: Contest) => {
     setLoadingOfficialReport(true);
+    setIsEditingReport(false);
     try {
       const res = await apiFetch(`${serverUrl}/api/contests/${c.id}/official-report`);
       if (res.ok) {
@@ -1577,6 +1582,121 @@ export const ContestManager: React.FC = () => {
     } finally {
       setLoadingOfficialReport(false);
     }
+  };
+
+  const handleSaveEditedReport = async () => {
+    if (!officialReportModal) return;
+    setSavingReport(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/contests/${officialReportModal.contestId}/official-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(officialReportModal)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setOfficialReportModal(data.report || { ...officialReportModal, isCustom: true });
+        setIsEditingReport(false);
+        alert('Đã lưu bảng điểm chính thức thành công!');
+      } else {
+        alert('Lỗi: ' + (data.error || 'Không thể lưu bảng điểm'));
+      }
+    } catch (e: any) {
+      alert('Lỗi kết nối: ' + e.message);
+    } finally {
+      setSavingReport(false);
+    }
+  };
+
+  const handleResetReport = async () => {
+    if (!officialReportModal) return;
+    if (!confirm('Khôi phục bảng điểm về kết quả nộp bài thi thật ban đầu từ hệ thống? Mọi chỉnh sửa thủ công sẽ được đặt lại.')) return;
+    setSavingReport(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/contests/${officialReportModal.contestId}/official-report/reset`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setOfficialReportModal(data.report || data);
+        setIsEditingReport(false);
+        alert('Đã khôi phục lại bảng điểm gốc từ bài thi thật!');
+      } else {
+        alert('Lỗi: ' + (data.error || 'Không thể đặt lại'));
+      }
+    } catch (e: any) {
+      alert('Lỗi kết nối: ' + e.message);
+    } finally {
+      setSavingReport(false);
+    }
+  };
+
+  const handleDeleteReportRow = (stt: number) => {
+    if (!officialReportModal) return;
+    const nextRows = (officialReportModal.rows || [])
+      .filter((r: any) => r.stt !== stt)
+      .map((r: any, idx: number) => ({ ...r, stt: idx + 1 }));
+    setOfficialReportModal({
+      ...officialReportModal,
+      rows: nextRows,
+      participantCount: nextRows.length
+    });
+  };
+
+  const handleAddReportRow = () => {
+    if (!officialReportModal) return;
+    const nextStt = (officialReportModal.rows || []).length + 1;
+    const newRow = {
+      stt: nextStt,
+      userId: `custom-${Date.now()}`,
+      fullName: 'Học sinh chính thức mới',
+      className: '',
+      score: 0,
+      problemScores: {},
+      problemsSolved: 0,
+      totalSubmissions: 1,
+      participationType: 'REAL'
+    };
+    const nextRows = [...(officialReportModal.rows || []), newRow];
+    setOfficialReportModal({
+      ...officialReportModal,
+      rows: nextRows,
+      participantCount: nextRows.length
+    });
+  };
+
+  const handleUpdateReportRow = (stt: number, field: string, val: any) => {
+    if (!officialReportModal) return;
+    const nextRows = (officialReportModal.rows || []).map((r: any) => {
+      if (r.stt !== stt) return r;
+      return { ...r, [field]: val };
+    });
+    setOfficialReportModal({
+      ...officialReportModal,
+      rows: nextRows
+    });
+  };
+
+  const handleUpdateProblemScore = (stt: number, problemId: string, valStr: string) => {
+    if (!officialReportModal) return;
+    const num = Math.max(0, Number(valStr) || 0);
+    const nextRows = (officialReportModal.rows || []).map((r: any) => {
+      if (r.stt !== stt) return r;
+      const nextProblemScores = { ...(r.problemScores || {}), [problemId]: num };
+      let total = 0;
+      (officialReportModal.problems || []).forEach((p: any) => {
+        total += nextProblemScores[p.id] !== undefined ? nextProblemScores[p.id] : 0;
+      });
+      return {
+        ...r,
+        problemScores: nextProblemScores,
+        score: total
+      };
+    });
+    setOfficialReportModal({
+      ...officialReportModal,
+      rows: nextRows
+    });
   };
 
   // Filtered contests
@@ -3307,48 +3427,7 @@ export const ContestManager: React.FC = () => {
                 )}
               </div>
 
-              {/* 5. Class Selection */}
-              <div>
-                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>
-                  LỚP HỌC ĐƯỢC THAM GIA
-                </label>
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={(formContest.classIds || []).length === 0}
-                      onChange={e => {
-                        if (e.target.checked) setFormContest({ ...formContest, classIds: [] });
-                      }}
-                    />
-                    <strong>Tất cả các lớp</strong>
-                  </label>
-
-                  {classes.map(cls => {
-                    const checked = (formContest.classIds || []).includes(cls.id);
-                    return (
-                      <label key={cls.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={e => {
-                            let next = [...(formContest.classIds || [])];
-                            if (e.target.checked) {
-                              next.push(cls.id);
-                            } else {
-                              next = next.filter(id => id !== cls.id);
-                            }
-                            setFormContest({ ...formContest, classIds: next });
-                          }}
-                        />
-                        <span>{cls.name}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 6. Score & Timing Settings */}
+              {/* 5. Score & Timing Settings */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
                 <div>
                   <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
@@ -3408,9 +3487,9 @@ export const ContestManager: React.FC = () => {
                 </div>
               </div>
 
-              {/* 7. Grading & Anti-Cheat Settings */}
+              {/* 6. Grading & Anti-Cheat Settings */}
               <div style={{ background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-md)', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>HÌNH THỨC CHẤM, PHÂN LOẠI & RAM KỲ THI</div>
+                <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>HÌNH THỨC CHẤM & PHÂN LOẠI KỲ THI</div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
@@ -3434,47 +3513,6 @@ export const ContestManager: React.FC = () => {
 
                   <div>
                     <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Cấu hình RAM kỳ thi (Tối đa 5120 MB / 5 GB):
-                    </label>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        min={16}
-                        max={5120}
-                        className="input-field"
-                        style={{ width: '110px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
-                        value={formContest.memoryLimit || 256}
-                        onChange={e => setFormContest({ ...formContest, memoryLimit: Math.min(5120, Math.max(16, Number(e.target.value) || 256)) })}
-                      />
-                      <select
-                        className="input-field"
-                        style={{ flex: 1, fontSize: '0.82rem' }}
-                        value={[128, 256, 512, 1024, 2048, 3072, 4096, 5120].includes(Number(formContest.memoryLimit)) ? Number(formContest.memoryLimit) : 'custom'}
-                        onChange={e => {
-                          if (e.target.value !== 'custom') {
-                            setFormContest({ ...formContest, memoryLimit: Number(e.target.value) });
-                          }
-                        }}
-                      >
-                        <option value={128}>128 MB</option>
-                        <option value={256}>256 MB (Chuẩn mặc định)</option>
-                        <option value={512}>512 MB</option>
-                        <option value={1024}>1024 MB (1 GB)</option>
-                        <option value={2048}>2048 MB (2 GB)</option>
-                        <option value={3072}>3072 MB (3 GB)</option>
-                        <option value={4096}>4096 MB (4 GB)</option>
-                        <option value={5120}>5120 MB (5 GB)</option>
-                        {![128, 256, 512, 1024, 2048, 3072, 4096, 5120].includes(Number(formContest.memoryLimit)) && (
-                          <option value="custom">Tùy chỉnh ({formContest.memoryLimit} MB)</option>
-                        )}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       Thời điểm công bố kết quả (Feedback):
                     </label>
                     <select
@@ -3486,20 +3524,20 @@ export const ContestManager: React.FC = () => {
                       <option value="batch_after_deadline">Ẩn điểm khi đang thi (Chỉ chấm & công bố sau khi hết giờ)</option>
                     </select>
                   </div>
+                </div>
 
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Đóng băng Bảng điểm (phút cuối):
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      className="input-field"
-                      value={formContest.freezeScoreboardMinutes || 0}
-                      onChange={e => setFormContest({ ...formContest, freezeScoreboardMinutes: Number(e.target.value) })}
-                    />
-                  </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    Đóng băng Bảng điểm (phút cuối):
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    className="input-field"
+                    value={formContest.freezeScoreboardMinutes || 0}
+                    onChange={e => setFormContest({ ...formContest, freezeScoreboardMinutes: Number(e.target.value) })}
+                  />
                 </div>
 
                 {/* File I/O (freopen) & IP Whitelist settings */}
@@ -4511,7 +4549,57 @@ export const ContestManager: React.FC = () => {
                   <Printer size={14} /> In / Xuất PDF
                 </button>
 
-                <button className="btn btn-outline btn-sm" onClick={() => setOfficialReportModal(null)}>
+                {!isEditingReport ? (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setIsEditingReport(true)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem' }}
+                    title="Chỉnh sửa họ tên, lớp, điểm hoặc lọc danh sách học sinh chính thức"
+                  >
+                    <Edit2 size={13} /> Sửa bảng điểm
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={handleSaveEditedReport}
+                      disabled={savingReport}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem' }}
+                      title="Lưu lại bảng điểm đã chỉnh sửa vào hệ thống"
+                    >
+                      <Save size={13} /> {savingReport ? 'Đang lưu...' : 'Lưu bảng điểm'}
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleAddReportRow}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem' }}
+                      title="Thêm một thí sinh chính thức vào bảng điểm"
+                    >
+                      <Plus size={13} /> Thêm thí sinh
+                    </button>
+                    <button
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setIsEditingReport(false)}
+                      style={{ fontSize: '0.78rem' }}
+                    >
+                      Xong
+                    </button>
+                  </>
+                )}
+
+                {officialReportModal.isCustom && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={handleResetReport}
+                    disabled={savingReport}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', color: '#ef4444' }}
+                    title="Khôi phục lại dữ liệu nộp bài thi thật ban đầu"
+                  >
+                    <RotateCcw size={13} /> Khôi phục gốc
+                  </button>
+                )}
+
+                <button className="btn btn-outline btn-sm" onClick={() => { setOfficialReportModal(null); setIsEditingReport(false); }}>
                   <X size={15} />
                 </button>
               </div>
@@ -4529,14 +4617,31 @@ export const ContestManager: React.FC = () => {
                 <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#1d4ed8' }}>
                   {officialReportModal.contestTitle}
                 </div>
-                <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '4px', fontStyle: 'italic' }}>
-                  Thời gian: {new Date().toLocaleDateString('vi-VN')} • Xếp loại điểm chính thức
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '0.8rem', color: '#64748b', marginTop: '4px', fontStyle: 'italic' }}>
+                  <span>Thời gian: {new Date().toLocaleDateString('vi-VN')} • Xếp loại điểm chính thức</span>
+                  {officialReportModal.isCustom && (
+                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', fontWeight: 700, fontSize: '0.72rem', border: '1px solid #fde68a' }}>
+                      Bản chỉnh sửa giáo viên
+                    </span>
+                  )}
+                  {isEditingReport && (
+                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#dbeafe', color: '#1d4ed8', fontWeight: 700, fontSize: '0.72rem', border: '1px solid #bfdbfe' }}>
+                      Đang ở chế độ chỉnh sửa
+                    </span>
+                  )}
                 </div>
               </div>
 
               {(!officialReportModal.rows || officialReportModal.rows.length === 0) ? (
                 <div style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '0.9rem' }}>
                   Chưa có thí sinh chính thức nào tham gia hoặc nộp bài trong kỳ thi này.
+                  {isEditingReport && (
+                    <div style={{ marginTop: '12px' }}>
+                      <button className="btn btn-primary btn-sm" onClick={handleAddReportRow}>
+                        <Plus size={14} /> Thêm thí sinh đầu tiên
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
@@ -4553,32 +4658,97 @@ export const ContestManager: React.FC = () => {
                           </th>
                         ))}
                         <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#047857' }}>TỔNG ĐIỂM</th>
+                        {isEditingReport && (
+                          <th style={{ padding: '10px 8px', width: '8%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#dc2626' }}>XÓA</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
                       {officialReportModal.rows.map((row: any) => (
-                        <tr key={row.stt} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <tr key={row.stt} style={{ borderBottom: '1px solid #e2e8f0', background: isEditingReport ? '#fdfdfe' : 'transparent' }}>
                           <td style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
                             {row.stt}
                           </td>
-                          <td style={{ padding: '9px 12px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
-                            {row.fullName}
+                          <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
+                            {isEditingReport ? (
+                              <input
+                                type="text"
+                                value={row.fullName}
+                                onChange={e => handleUpdateReportRow(row.stt, 'fullName', e.target.value)}
+                                style={{ width: '100%', padding: '4px 6px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', background: '#fff' }}
+                              />
+                            ) : (
+                              row.fullName
+                            )}
                           </td>
-                          <td style={{ padding: '9px 10px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
-                            {row.className}
+                          <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
+                            {isEditingReport ? (
+                              <input
+                                type="text"
+                                value={row.className}
+                                onChange={e => handleUpdateReportRow(row.stt, 'className', e.target.value)}
+                                style={{ width: '100%', padding: '4px 6px', border: '1px solid #94a3b8', borderRadius: '4px', textAlign: 'center', fontSize: '0.88rem', color: '#0f172a', background: '#fff' }}
+                              />
+                            ) : (
+                              row.className
+                            )}
                           </td>
                           {(officialReportModal.problems || []).map((p: any) => (
-                            <td key={p.id} style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#1e293b', fontWeight: 600 }}>
-                              {row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0}
+                            <td key={p.id} style={{ padding: '6px 6px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#1e293b', fontWeight: 600 }}>
+                              {isEditingReport ? (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0}
+                                  onChange={e => handleUpdateProblemScore(row.stt, p.id, e.target.value)}
+                                  style={{ width: '60px', padding: '4px 4px', border: '1px solid #94a3b8', borderRadius: '4px', textAlign: 'center', fontSize: '0.88rem', fontWeight: 600, color: '#0f172a', background: '#fff' }}
+                                />
+                              ) : (
+                                row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0
+                              )}
                             </td>
                           ))}
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
-                            {row.score}
+                          <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
+                            {isEditingReport ? (
+                              <input
+                                type="number"
+                                min={0}
+                                value={row.score}
+                                onChange={e => handleUpdateReportRow(row.stt, 'score', Number(e.target.value) || 0)}
+                                style={{ width: '70px', padding: '4px 4px', border: '1px solid #059669', borderRadius: '4px', textAlign: 'center', fontSize: '0.92rem', fontWeight: 800, color: '#047857', background: '#ecfdf5' }}
+                              />
+                            ) : (
+                              row.score
+                            )}
                           </td>
+                          {isEditingReport && (
+                            <td style={{ padding: '6px 4px', textAlign: 'center', border: '1px solid #cbd5e1' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => handleDeleteReportRow(row.stt)}
+                                style={{ padding: '4px 7px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer' }}
+                                title="Xóa thí sinh này khỏi bảng điểm chính thức"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
                   </table>
+
+                  {isEditingReport && (
+                    <div style={{ marginTop: '14px', display: 'flex', gap: '8px' }}>
+                      <button className="btn btn-secondary btn-sm" onClick={handleAddReportRow}>
+                        <Plus size={13} /> Thêm thí sinh vào bảng điểm
+                      </button>
+                      <button className="btn btn-primary btn-sm" onClick={handleSaveEditedReport} disabled={savingReport}>
+                        <Save size={13} /> Lưu bảng điểm chính thức
+                      </button>
+                    </div>
+                  )}
 
                   <div style={{ marginTop: '36px', display: 'flex', justifyContent: 'flex-end' }}>
                     <div style={{ textAlign: 'center', fontSize: '0.88rem', color: '#334155', minWidth: '220px' }}>

@@ -20,8 +20,11 @@ import {
   ChevronRight,
   Compass,
   FlaskConical,
-  Swords
+  Swords,
+  GraduationCap,
+  Download
 } from 'lucide-react';
+import { isElectron } from '../lib/api';
 
 interface Props {
   activeTab?: string;
@@ -47,12 +50,14 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   // Student Navigation Tabs
   const studentNav: NavItem[] = [
     { id: 'contests', path: '/contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
-    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '2' },
-    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '3' },
-    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '4' },
-    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '5' },
-    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '6' },
-    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '7' },
+    { id: 'problems', path: '/problems', label: 'Kho Bài Tập & Luyện Tập', icon: <Code2 size={18} />, shortcut: '2' },
+    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '3' },
+    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '4' },
+    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '5' },
+    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '6' },
+    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '7' },
+    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '8' },
+    { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} />, shortcut: '9' },
   ];
 
   // Teacher Navigation Tabs
@@ -62,7 +67,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     { id: 'problems-manage', path: '/teacher/problems', label: 'Ngân Hàng Đề & Test', icon: <Layers size={18} />, shortcut: '3' },
     { id: 'roadmap-manage', path: '/teacher/roadmap', label: 'Lộ Trình Học Tập', icon: <Compass size={18} />, shortcut: '4' },
     { id: 'live-monitor', path: '/teacher/live-monitor', label: 'Giám Sát Phòng Thi Live', icon: <Activity size={18} />, shortcut: '5' },
-    { id: 'leaderboard', path: '/teacher/leaderboard', label: 'Bảng Điểm Kỳ Thi', icon: <BarChart3 size={18} />, shortcut: '6' },
+    { id: 'leaderboard', path: '/teacher/leaderboard', label: 'Bảng Xếp Hạng & Rating', icon: <BarChart3 size={18} />, shortcut: '6' },
     { id: 'anti-cheat', path: '/teacher/anti-cheat', label: 'Cảnh Báo Gian Lận', icon: <ShieldAlert size={18} />, shortcut: '7' },
     { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
     { id: 'achievements-manage', path: '/teacher/achievements', label: 'Danh Hiệu & Đổi Quà', icon: <Sparkles size={18} /> },
@@ -177,7 +182,32 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             <h1 className="view-header-title">{activeTitle}</h1>
           </div>
 
-          <div className="view-header-actions">
+          <div className="view-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {!isElectron() && (
+              <a
+                href="/api/update/download"
+                download
+                className="btn btn-primary btn-sm"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  textDecoration: 'none',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  padding: '5px 12px',
+                  background: 'linear-gradient(135deg, #2563eb, #0284c7)',
+                  color: '#ffffff',
+                  borderRadius: '6px',
+                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.3)'
+                }}
+                title="Tải ứng dụng ChauCaoJudge Desktop cho máy tính (.exe)"
+              >
+                <Download size={14} />
+                <span>Tải App Desktop</span>
+              </a>
+            )}
+
             {/* Keyboard shortcut hint */}
             <div className="shortcut-pill">
               <kbd>Ctrl</kbd> + <kbd>K</kbd> Tìm nhanh

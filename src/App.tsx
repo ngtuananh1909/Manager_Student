@@ -20,6 +20,8 @@ const BadgesView = lazy(() => import('./views/Student/BadgesView').then(m => ({ 
 const RoadmapView = lazy(() => import('./views/Student/RoadmapView').then(m => ({ default: m.RoadmapView })));
 const CustomContestSandbox = lazy(() => import('./views/Student/CustomContestSandbox').then(m => ({ default: m.CustomContestSandbox })));
 const ArenaTournamentView = lazy(() => import('./views/Student/ArenaTournamentView').then(m => ({ default: m.ArenaTournamentView })));
+const ProblemsView = lazy(() => import('./views/Student/ProblemsView').then(m => ({ default: m.ProblemsView })));
+const StudentTranscriptView = lazy(() => import('./views/Student/StudentTranscriptView').then(m => ({ default: m.StudentTranscriptView })));
 
 const ProblemManager = lazy(() => import('./views/Teacher/ProblemManager').then(m => ({ default: m.ProblemManager })));
 const ContestManager = lazy(() => import('./views/Teacher/ContestManager').then(m => ({ default: m.ContestManager })));
@@ -88,7 +90,7 @@ const MainApp: React.FC = () => {
   const handleBackToProblems = () => {
     setSelectedProblem(null);
     try { sessionStorage.removeItem('schooljudge_selected_problem'); } catch {}
-    navigate('/roadmap');
+    navigate('/problems');
   };
 
   // 0. Device Role Selection (Server vs Client) for internal LAN labs
@@ -135,7 +137,11 @@ const MainApp: React.FC = () => {
                     <ContestsView />
                   </ErrorBoundary>
                 } />
-                <Route path="/problems" element={<Navigate to="/contests" replace />} />
+                <Route path="/problems" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Kho Bài Tập">
+                    <ProblemsView onSelectProblem={handleSelectProblem} />
+                  </ErrorBoundary>
+                } />
                 <Route path="/roadmap" element={
                   <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Lộ Trình">
                     <RoadmapView onSelectProblem={handleSelectProblem} />
@@ -154,10 +160,23 @@ const MainApp: React.FC = () => {
                 <Route path="/leaderboard" element={<LeaderboardView />} />
                 <Route path="/submissions" element={<SubmissionsHistory />} />
                 <Route path="/badges" element={<BadgesView />} />
+                <Route path="/transcript" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi tải Học Bạ">
+                    <StudentTranscriptView />
+                  </ErrorBoundary>
+                } />
                 {selectedProblem && (
                   <Route path="/problem-detail" element={
                     <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi mở đề bài">
-                      <ProblemDetail problem={selectedProblem} onBack={handleBackToProblems} />
+                      <ProblemDetail 
+                        problem={selectedProblem} 
+                        onBack={handleBackToProblems}
+                        contestId={selectedProblem.contestId}
+                        contestTitle={selectedProblem.contestTitle}
+                        contestDocUrl={selectedProblem.contestDocUrl}
+                        contestDocFileName={selectedProblem.contestDocFileName}
+                        contestStatementHtml={selectedProblem.contestStatementHtml}
+                      />
                     </ErrorBoundary>
                   } />
                 )}
@@ -183,6 +202,11 @@ const MainApp: React.FC = () => {
                 <Route path="/teacher/students" element={<StudentManager />} />
                 <Route path="/teacher/live-monitor" element={<LiveMonitor />} />
                 <Route path="/teacher/leaderboard" element={<LeaderboardView />} />
+                <Route path="/teacher/transcript" element={
+                  <ErrorBoundary fallbackTitle="Đã xảy ra sự cố khi tải Học Bạ">
+                    <StudentTranscriptView />
+                  </ErrorBoundary>
+                } />
                 <Route path="/teacher/anti-cheat" element={<PlagiarismView />} />
                 <Route path="/teacher/classes" element={<ClassManager />} />
                 <Route path="/teacher/statistics" element={<StatisticsView />} />

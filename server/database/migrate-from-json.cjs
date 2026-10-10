@@ -124,12 +124,21 @@ async function migrate() {
     if (Array.isArray(data.users)) {
       for (const u of data.users) {
         await client.query(`
-          INSERT INTO users (id, username, password_hash, full_name, role, streak, is_locked, must_change_password)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          INSERT INTO users (
+            id, username, password_hash, full_name, role, streak, is_locked, must_change_password,
+            contest_rating, rating_history, points, arena_wins, arena_losses, arena_draws
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT (id) DO UPDATE SET 
             full_name = EXCLUDED.full_name,
             password_hash = EXCLUDED.password_hash,
-            role = EXCLUDED.role
+            role = EXCLUDED.role,
+            contest_rating = EXCLUDED.contest_rating,
+            rating_history = EXCLUDED.rating_history,
+            points = EXCLUDED.points,
+            arena_wins = EXCLUDED.arena_wins,
+            arena_losses = EXCLUDED.arena_losses,
+            arena_draws = EXCLUDED.arena_draws
         `, [
           u.id,
           u.username.toLowerCase(),
@@ -138,7 +147,13 @@ async function migrate() {
           u.role || 'user',
           Number(u.streak) || 1,
           !!u.isLocked,
-          !!u.mustChangePassword
+          !!u.mustChangePassword,
+          Number(u.contestRating) || 1200,
+          JSON.stringify(Array.isArray(u.ratingHistory) ? u.ratingHistory : []),
+          Number(u.points) || 0,
+          Number(u.arenaWins) || 0,
+          Number(u.arenaLosses) || 0,
+          Number(u.arenaDraws) || 0
         ]);
         stats.users++;
 
@@ -253,10 +268,15 @@ async function migrate() {
             category, start_time, end_time, duration_minutes, status, grading_mode,
             freeze_scoreboard_minutes, pin_code, hide_test_details_for_students,
             require_freopen, allow_reopen, io_mode, scoring_mode, ip_whitelist,
-            anti_cheat, pdf_url, pdf_file_name, statement_html
+            anti_cheat, pdf_url, pdf_file_name, statement_html,
+            ratings_calculated, ratings_calculated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
-          ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, status = EXCLUDED.status
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+          ON CONFLICT (id) DO UPDATE SET 
+            title = EXCLUDED.title, 
+            status = EXCLUDED.status,
+            ratings_calculated = EXCLUDED.ratings_calculated,
+            ratings_calculated_at = EXCLUDED.ratings_calculated_at
         `, [
           c.id, c.title || '', c.description || '', c.mode || 'offline', c.scopeType || 'ALL',
           Number(c.totalScore) || 100, Number(c.memoryLimit) || 256, c.category || 'regular',
@@ -264,7 +284,8 @@ async function migrate() {
           Number(c.durationMinutes) || 45, c.status || 'running', c.gradingMode || 'direct',
           Number(c.freezeScoreboardMinutes) || 15, c.pinCode || '', c.hideTestDetailsForStudents !== false,
           !!c.requireFreopen, c.allowReopen !== false, c.ioMode || 'stdin', c.scoringMode || 'LIVE_BEST',
-          c.ipWhitelist || '', JSON.stringify(c.antiCheat || {}), c.pdfUrl || '', c.pdfFileName || '', c.statementHtml || ''
+          c.ipWhitelist || '', JSON.stringify(c.antiCheat || {}), c.pdfUrl || '', c.pdfFileName || '', c.statementHtml || '',
+          !!c.ratingsCalculated, c.ratingsCalculatedAt ? new Date(c.ratingsCalculatedAt) : null
         ]);
         stats.contests++;
 

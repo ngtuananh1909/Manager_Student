@@ -12,10 +12,11 @@ import {
   AlertCircle, 
   RefreshCw,
   SlidersHorizontal,
-  Terminal,
   ShieldCheck,
-  Users
+  Users,
+  Download
 } from 'lucide-react';
+import { isElectron } from '../lib/api';
 import { LANDiscoveryModal } from '../components/LANDiscoveryModal';
 import { resetDeviceRole } from './DeviceRoleSetup';
 
@@ -362,6 +363,45 @@ export const LoginView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Banner Tải App Desktop khi người dùng truy cập từ Web */}
+        {!isElectron() && (
+          <div style={{
+            marginTop: '16px',
+            padding: '14px 16px',
+            background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.12))',
+            border: '1px solid rgba(59, 130, 246, 0.35)',
+            borderRadius: 'var(--radius-md)',
+            textAlign: 'center'
+          }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '8px' }}>
+              💻 Bạn đang truy cập trên trình duyệt Web?
+            </div>
+            <a
+              href={`${serverUrl || ''}/api/update/download`}
+              download
+              className="btn btn-primary"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                width: '100%',
+                textDecoration: 'none',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                padding: '9px 16px',
+                background: 'linear-gradient(135deg, #2563eb, #0284c7)',
+                color: '#ffffff',
+                boxShadow: '0 2px 10px rgba(37, 99, 235, 0.35)'
+              }}
+              title="Tải ứng dụng cài đặt ChauCaoJudge Desktop cho máy tính Windows (.exe)"
+            >
+              <Download size={15} />
+              Tải Cài Đặt ChauCaoJudge Desktop (.exe)
+            </a>
+          </div>
+        )}
       </div>
 
       <LANDiscoveryModal isOpen={showNetworkModal} onClose={() => setShowNetworkModal(false)} />

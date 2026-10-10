@@ -44,3 +44,7 @@ storage/statements/*
 
 # Sample test files and reform test data
 test/
+
+# Temporary artifacts
+output/
+docx_dump.txt

@@ -118,7 +118,11 @@ function assertTimingAllowed(contest, attendance, now) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
     throw new ContestPolicyError('INVALID_CONTEST_TIME', 'Thời gian kỳ thi không hợp lệ.', 500);
   }
-  if (now < start || contest.status === 'upcoming') {
+  const CLOCK_TOLERANCE_MS = 30 * 1000;
+  if (Number.isFinite(start) && (now + CLOCK_TOLERANCE_MS) < start) {
+    throw new ContestPolicyError('CONTEST_NOT_STARTED', 'Kỳ thi chưa bắt đầu.');
+  }
+  if (contest.status === 'upcoming' && (!Number.isFinite(start) || (now + CLOCK_TOLERANCE_MS) < start)) {
     throw new ContestPolicyError('CONTEST_NOT_STARTED', 'Kỳ thi chưa bắt đầu.');
   }
   const manuallyReopened = !!attendance?.reopened;

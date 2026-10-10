@@ -28,6 +28,12 @@ function sanitizeProblemForStudent(problem) {
     outputFile: problem.outputFile,
     hasSolution: !!(problem.solution && problem.solution.trim()),
     solutionVisible: !!problem.solutionVisible,
+    contestId: problem.contestId,
+    contestTitle: problem.contestTitle,
+    contestDocUrl: problem.contestDocUrl,
+    contestDocFileName: problem.contestDocFileName,
+    contestStatementHtml: problem.contestStatementHtml,
+    contests: problem.contests || [],
     samples,
     testCases: []
   };
@@ -74,12 +80,36 @@ function sanitizeContestForHost(contest, problems) {
   return safe;
 }
 
-function sanitizeSubmissionForStudent(submission) {
+function canStudentViewSubmissionDetails(submission, db) {
+  if (!submission) return false;
+  // Bài nộp tự do ngoài kỳ thi -> cho phép xem chi tiết
+  if (!submission.contestId) return true;
+  // Bài nộp trong kỳ thi -> kiểm tra xem kỳ thi đã kết thúc chưa
+  if (db && typeof db.getContest === 'function') {
+    const contest = db.getContest(submission.contestId);
+    if (!contest) return true;
+    if (contest.status === 'ended') return true;
+    if (contest.endTime && Date.now() > new Date(contest.endTime).getTime()) return true;
+  }
+  // Phiên thi ảo (virtual) -> kiểm tra phiên thi ảo đã kết thúc chưa
+  if (submission.isVirtual && submission.virtualSessionId && db && typeof db.getVirtualSession === 'function') {
+    const vs = db.getVirtualSession(submission.virtualSessionId);
+    if (vs && (vs.status === 'completed' || vs.status === 'timeout' || (vs.endTime && Date.now() > new Date(vs.endTime).getTime()))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeSubmissionForStudent(submission, options = {}) {
   if (!submission) return null;
+  const allowDetails = !!options.allowDetails;
+
   return {
     id: submission.id,
     userId: submission.userId,
     userName: submission.userName,
+    className: submission.className,
     problemId: submission.problemId,
     problemCode: submission.problemCode,
     code: submission.code,
@@ -92,9 +122,11 @@ function sanitizeSubmissionForStudent(submission) {
     submittedAt: submission.submittedAt,
     compileError: submission.compileError,
     contestId: submission.contestId,
+    contestTitle: submission.contestTitle || '',
     isVirtual: !!submission.isVirtual,
     participationType: submission.participationType,
     virtualSessionId: submission.virtualSessionId,
+    canViewDetails: allowDetails,
     details: (submission.details || []).map(detail => ({
       testIndex: detail.testIndex,
       name: detail.name,
@@ -102,12 +134,19 @@ function sanitizeSubmissionForStudent(submission) {
       time: detail.time,
       memory: detail.memory,
       scoreEarned: detail.scoreEarned,
-      message: detail.message
+      message: detail.message,
+      // Sau khi thi xong, cung cấp chi tiết input/output/expectedOutput/diff cho học sinh:
+      input: allowDetails ? (detail.input || '') : undefined,
+      userOutput: allowDetails ? (detail.userOutput || '') : undefined,
+      expectedOutput: allowDetails ? (detail.expectedOutput || '') : undefined,
+      diff: allowDetails ? (detail.diff || null) : undefined,
+      diffTruncated: allowDetails ? (detail.diffTruncated || false) : undefined
     }))
   };
 }
 
 module.exports = {
+  canStudentViewSubmissionDetails,
   sanitizeContestForHost,
   sanitizeContestForStudent,
   sanitizeProblemForHost,

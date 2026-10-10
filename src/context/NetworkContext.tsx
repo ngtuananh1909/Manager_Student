@@ -59,8 +59,8 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [internetUrl, setInternetUrlState] = useState<string>(() => {
     const saved = localStorage.getItem('schooljudge_internet_url');
-    if (saved && !saved.includes('truong-abc') && !saved.includes('duckdns')) return cleanUrl(saved);
-    return 'https://chaucaojudge.xyz';
+    if (saved && !saved.includes('truong-abc') && !saved.includes('chaucaojudge.xyz')) return cleanUrl(saved);
+    return '';
   });
 
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -73,7 +73,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [discoveredServers, setDiscoveredServers] = useState<DiscoveredServer[]>([]);
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
-  const serverUrl = cleanUrl(networkMode === 'lan' ? lanUrl : internetUrl);
+  const serverUrl = cleanUrl(networkMode === 'lan' || !internetUrl ? lanUrl : internetUrl);
 
   const setNetworkMode = (mode: NetworkMode) => {
     setNetworkModeState(mode);

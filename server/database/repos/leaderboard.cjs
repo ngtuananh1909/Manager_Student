@@ -1,6 +1,7 @@
 'use strict';
 
 const { query } = require('../pool.cjs');
+const { isStudentEligible } = require('./contests.cjs');
 
 /**
  * Lấy bảng xếp hạng tổng quan toàn trường (Global Leaderboard)
@@ -93,6 +94,14 @@ async function getContestLeaderboard(contestId, isVirtual = false, options = {})
     GROUP BY u.id
   `);
 
+  const eligibleUsers = [];
+  for (const u of usersRes.rows) {
+    if (isVirtual || await isStudentEligible(u, contest)) {
+      eligibleUsers.push(u);
+    }
+  }
+  const eligibleUserIds = new Set(eligibleUsers.map(u => u.id));
+
   // 3. Lấy tất cả submissions của contest này
   const subsSql = `
     SELECT 
@@ -109,7 +118,7 @@ async function getContestLeaderboard(contestId, isVirtual = false, options = {})
   const scoringMode = contest.scoring_mode || 'LIVE_BEST';
   const userMap = {};
 
-  for (const u of usersRes.rows) {
+  for (const u of eligibleUsers) {
     userMap[u.id] = {
       userId: u.id,
       userName: u.full_name,
@@ -126,6 +135,7 @@ async function getContestLeaderboard(contestId, isVirtual = false, options = {})
   }
 
   for (const sub of submissions) {
+    if (!isVirtual && !eligibleUserIds.has(sub.user_id)) continue;
     if (!userMap[sub.user_id]) continue;
     userMap[sub.user_id].totalSubmissions++;
     const pEntry = userMap[sub.user_id].problemScores[sub.problem_id];

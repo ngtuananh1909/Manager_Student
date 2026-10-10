@@ -23,7 +23,8 @@ import {
   Unlock,
   Zap,
   CheckCircle2,
-  Trophy
+  Trophy,
+  Eye
 } from 'lucide-react';
 
 interface SolutionModalData {
@@ -144,7 +145,10 @@ export const SubmissionsHistory: React.FC = () => {
   // Filtered submissions
   const filteredSubmissions = useMemo(() => {
     return submissions.filter(s => {
-      const matchSearch = !searchCode || s.problemCode.toLowerCase().includes(searchCode.toLowerCase());
+      const q = searchCode.toLowerCase().trim();
+      const matchSearch = !q || 
+        s.problemCode.toLowerCase().includes(q) || 
+        (s.contestTitle && s.contestTitle.toLowerCase().includes(q));
       const matchStatus = statusFilter === 'ALL' || s.status === statusFilter;
       return matchSearch && matchStatus;
     });
@@ -296,8 +300,30 @@ export const SubmissionsHistory: React.FC = () => {
                   style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background var(--transition-fast)' }}
                   className="table-row-hover"
                 >
-                  <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)' }}>
-                    {sub.problemCode}
+                  <td style={{ padding: '14px 18px' }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)', fontSize: '0.92rem' }}>
+                      {sub.problemCode}
+                    </div>
+                    {sub.contestTitle ? (
+                      <div style={{ 
+                        fontSize: '0.72rem', 
+                        color: 'var(--accent-amber)', 
+                        marginTop: '3px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'rgba(245, 158, 11, 0.1)',
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        fontWeight: 600
+                      }}>
+                        🏆 {sub.contestTitle}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        Luyện tập tự do
+                      </div>
+                    )}
                   </td>
                   <td style={{ padding: '14px 18px' }}>
                     <VerdictBadge status={sub.status} size="sm" />
@@ -358,8 +384,13 @@ export const SubmissionsHistory: React.FC = () => {
             {/* Modal Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Chi Tiết Bài Nộp: {selectedSub.problemCode}</h3>
+                  {selectedSub.contestTitle && (
+                    <span style={{ fontSize: '0.74rem', color: 'var(--accent-amber)', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.25)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
+                      🏆 {selectedSub.contestTitle}
+                    </span>
+                  )}
                   <VerdictBadge status={selectedSub.status} size="sm" />
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -446,69 +477,124 @@ export const SubmissionsHistory: React.FC = () => {
                     </div>
                   )}
 
+                  {selectedSub.canViewDetails ? (
+                    <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: '0.78rem', color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Unlock size={14} />
+                      <strong>Đã thi xong:</strong> Bạn được toàn quyền xem chi tiết từng testcase (Dữ liệu vào, Kết quả của bạn, Đáp án đúng & Diff).
+                    </div>
+                  ) : (
+                    <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '6px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', fontSize: '0.78rem', color: 'var(--accent-amber)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Lock size={14} />
+                      <strong>Kỳ thi đang diễn ra:</strong> Nội dung testcase được bảo mật trên máy chủ và sẽ tự động mở xem sau khi kết thúc kỳ thi.
+                    </div>
+                  )}
+
                   {selectedSub.details && selectedSub.details.length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {selectedSub.details.map((detail, idx) => (
-                        <div 
-                          key={idx}
-                          style={{
-                            background: 'var(--bg-app)',
-                            border: `1px solid ${detail.status === 'AC' ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.3)'}`,
-                            borderRadius: 'var(--radius-md)',
-                            padding: '12px 14px'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Test #{detail.testIndex}</span>
-                              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                {detail.time}ms • {detail.memory}KB
-                              </span>
+                      {selectedSub.details.map((detail, idx) => {
+                        const canViewTest = selectedSub.canViewDetails || detail.input !== undefined;
+                        const isExpanded = expandedWAIndices.has(idx);
+                        return (
+                          <div 
+                            key={idx}
+                            style={{
+                              background: 'var(--bg-app)',
+                              border: `1px solid ${detail.status === 'AC' ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.3)'}`,
+                              borderRadius: 'var(--radius-md)',
+                              padding: '12px 14px'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Test #{detail.testIndex}</span>
+                                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                                  {detail.time}ms • {detail.memory}KB
+                                </span>
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <VerdictBadge status={detail.status} size="sm" />
+
+                                {canViewTest && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedWAIndices(prev => {
+                                      const next = new Set(prev);
+                                      next.has(idx) ? next.delete(idx) : next.add(idx);
+                                      return next;
+                                    })}
+                                    style={{
+                                      background: isExpanded ? 'rgba(56,189,248,0.22)' : 'rgba(56,189,248,0.12)',
+                                      border: '1px solid rgba(56,189,248,0.45)',
+                                      borderRadius: '4px',
+                                      padding: '2px 8px',
+                                      cursor: 'pointer',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 600,
+                                      color: 'var(--accent-cyan)',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                  >
+                                    <Eye size={12} />
+                                    {isExpanded ? 'Ẩn chi tiết' : 'Xem chi tiết test'}
+                                    {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <VerdictBadge status={detail.status} size="sm" />
-
-                              {detail.status === 'WA' && (
-                                <button
-                                  onClick={() => setExpandedWAIndices(prev => {
-                                    const next = new Set(prev);
-                                    next.has(idx) ? next.delete(idx) : next.add(idx);
-                                    return next;
-                                  })}
-                                  style={{
-                                    background: expandedWAIndices.has(idx) ? 'rgba(245,158,11,0.22)' : 'rgba(245,158,11,0.12)',
-                                    border: '1px solid rgba(245,158,11,0.45)',
-                                    borderRadius: '4px',
-                                    padding: '2px 8px',
-                                    cursor: 'pointer',
-                                    fontSize: '0.72rem',
-                                    fontWeight: 600,
-                                    color: 'var(--accent-amber)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '4px'
-                                  }}
-                                >
-                                  <GitCompare size={12} />
-                                  {expandedWAIndices.has(idx) ? 'Ẩn Diff' : 'Xem Diff WA'}
-                                  {expandedWAIndices.has(idx) ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                                </button>
-                              )}
-                            </div>
+                            {/* Detailed input/output/diff viewer */}
+                            {canViewTest && isExpanded && (
+                              <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+                                {detail.input !== undefined && (
+                                  <div>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
+                                      📥 DỮ LIỆU VÀO (INPUT):
+                                    </div>
+                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                      {detail.input || '(Trống)'}
+                                    </pre>
+                                  </div>
+                                )}
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                                  <div>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                                      📤 KẾT QUẢ BÀI LÀM (OUTPUT):
+                                    </div>
+                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                      {detail.userOutput || '(Trống)'}
+                                    </pre>
+                                  </div>
+                                  <div>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
+                                      🎯 ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
+                                    </div>
+                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                      {detail.expectedOutput || '(Trống)'}
+                                    </pre>
+                                  </div>
+                                </div>
+                                {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
+                                  <div style={{ marginTop: '4px' }}>
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '4px' }}>
+                                      🔍 SO SÁNH KHÁC BIỆT (DIFF WA):
+                                    </div>
+                                    <DiffViewer
+                                      diff={detail.diff || []}
+                                      truncated={detail.diffTruncated}
+                                      userOutput={detail.userOutput}
+                                      expectedOutput={detail.expectedOutput}
+                                      showRawFallback={true}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-
-                          {detail.status === 'WA' && expandedWAIndices.has(idx) && (
-                            <DiffViewer
-                              diff={detail.diff || []}
-                              truncated={detail.diffTruncated}
-                              userOutput={detail.userOutput}
-                              expectedOutput={detail.expectedOutput}
-                              showRawFallback={true}
-                            />
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', fontSize: '0.88rem' }}>

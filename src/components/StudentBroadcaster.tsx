@@ -174,11 +174,50 @@ export const StudentBroadcaster: React.FC = () => {
 
     let activeCapturing = true;
     let isCapturingInProgress = false;
+    let targetInterval = 2000;
+    let isFocused = false;
+    let timerId: any = null;
+    let isDisposed = false;
+
+    const scheduleNextCapture = (customDelay?: number) => {
+      if (isDisposed) return;
+      if (timerId) clearTimeout(timerId);
+
+      const delay = typeof customDelay === 'number' ? customDelay : targetInterval;
+      timerId = setTimeout(async () => {
+        if (isDisposed) return;
+        const startTime = Date.now();
+        if (activeCapturing && (typeof document === 'undefined' || !document.hidden)) {
+          await captureAndEmit();
+        }
+        const elapsed = Date.now() - startTime;
+        const nextDelay = Math.max(10, targetInterval - elapsed);
+        scheduleNextCapture(nextDelay);
+      }, delay);
+    };
 
     const handleCaptureState = (data: any) => {
-      if (data && data.active !== undefined) {
+      if (!data) return;
+      if (data.active !== undefined) {
+        const wasActive = activeCapturing;
         activeCapturing = !!data.active;
         setIsCapturingActive(!!data.active);
+        if (activeCapturing && !wasActive) {
+          scheduleNextCapture(0);
+        }
+      }
+      isFocused = !!data.isFocused;
+      let newInterval = targetInterval;
+      if (typeof data.intervalMs === 'number' && data.intervalMs > 0) {
+        newInterval = Math.max(30, data.intervalMs);
+      } else if (typeof data.fps === 'number' && data.fps > 0) {
+        newInterval = Math.max(30, Math.round(1000 / data.fps));
+      }
+
+      if (newInterval !== targetInterval) {
+        targetInterval = newInterval;
+        // Chuyển sang tốc độ capture mới ngay lập tức
+        scheduleNextCapture(0);
       }
     };
 
@@ -189,13 +228,16 @@ export const StudentBroadcaster: React.FC = () => {
       isCapturingInProgress = true;
 
       try {
+        const currentFps = Math.max(1, Math.round(1000 / targetInterval));
+        const jpegQuality = isFocused ? 0.55 : 0.6;
+
         // 1. ƯU TIÊN 1: Real Web Screen Stream (WebRTC DisplayMedia Toàn Bộ Màn Hình Hệ Điều Hành)
         if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(videoRef.current, 0, 0, 480, 270);
-            const frame = canvas.toDataURL('image/jpeg', 0.6);
-            socket.emit('student:screen_frame', { frame });
+            const frame = canvas.toDataURL('image/jpeg', jpegQuality);
+            socket.emit('student:screen_frame', { frame, fps: currentFps, isFocused });
             return;
           }
         }
@@ -204,7 +246,7 @@ export const StudentBroadcaster: React.FC = () => {
         if ((window as any).electronAPI?.captureScreenThumbnail) {
           const res = await (window as any).electronAPI.captureScreenThumbnail({ width: 480, height: 270 });
           if (res && res.success && res.frame) {
-            socket.emit('student:screen_frame', { frame: res.frame });
+            socket.emit('student:screen_frame', { frame: res.frame, fps: currentFps, isFocused });
             return;
           }
         }
@@ -341,23 +383,19 @@ export const StudentBroadcaster: React.FC = () => {
           );
         }
 
-        const frame = canvas.toDataURL('image/jpeg', 0.6);
-        socket.emit('student:screen_frame', { frame });
+        const frame = canvas.toDataURL('image/jpeg', jpegQuality);
+        socket.emit('student:screen_frame', { frame, fps: currentFps, isFocused });
       } catch {} finally {
         isCapturingInProgress = false;
       }
     };
 
-    // Initial capture immediately
-    captureAndEmit();
-    const interval = setInterval(() => {
-      // Pause screen capture when browser/app window is in background
-      if (typeof document !== 'undefined' && document.hidden) return;
-      captureAndEmit();
-    }, 2500);
+    // Khởi động vòng lặp capture thích ứng động
+    scheduleNextCapture(0);
 
     return () => {
-      clearInterval(interval);
+      isDisposed = true;
+      if (timerId) clearTimeout(timerId);
       socket.off('monitor:capture_state', handleCaptureState);
     };
   }, [socket, user, location.pathname]);

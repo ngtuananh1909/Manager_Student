@@ -47,6 +47,12 @@ export interface Problem {
   solution?: string;      // Hướng dẫn / Lời giải thuật toán (Markdown, code mẫu)
   solutionVisible?: boolean; // Cho phép học sinh xem lời giải
   hasSolution?: boolean;  // Đánh dấu bài này có lời giải hay không
+  contestId?: string;     // ID kỳ thi bài tập thuộc về
+  contestTitle?: string;  // Tên kỳ thi bài tập thuộc về
+  contestDocUrl?: string; // Đường dẫn file đề thi đính kèm của kỳ thi
+  contestDocFileName?: string; // Tên file đề thi đính kèm
+  contestStatementHtml?: string; // HTML nội dung đề thi của kỳ thi
+  contests?: { id: string; title: string; pdfUrl?: string; pdfFileName?: string; statementHtml?: string }[];
 }
 
 export interface DiffLine {
@@ -94,6 +100,8 @@ export interface Submission {
   compileError?: string;
   details?: TestResultDetail[];
   contestId?: string;
+  contestTitle?: string;
+  canViewDetails?: boolean;
   isVirtual?: boolean;
   participationType?: 'REAL' | 'VIRTUAL';
   virtualSessionId?: string;
@@ -183,6 +191,7 @@ export interface Contest {
   durationMinutes: number;    // Thời lượng làm bài (phút)
   effectiveEndTime?: string;  // Thời điểm kết thúc tính riêng cho thí sinh (ISO string)
   joinedAt?: string;          // Thời điểm bắt đầu vào phòng thi của thí sinh (ISO string)
+  reopened?: boolean;          // Đã được giáo viên mở lại quyền thi
   status: 'upcoming' | 'running' | 'ended';
   gradingMode: 'direct' | 'batch_after_deadline'; // Chấm trực tiếp hay chấm sau khi hết giờ
   freezeScoreboardMinutes: number; // Đóng băng BXH trước khi hết giờ (phút)
@@ -309,11 +318,17 @@ export interface UserExamRecord {
   contestTitle: string;
   date: string;
   score: number;
+  maxScore?: number;
+  totalScore?: number;
+  scorePercentage?: number;
   rank: number;
   totalParticipants: number;
   problemsSolved: number;
   totalProblems: number;
   status: AttendanceStatus;
+  participated?: boolean;
+  extraMinutes?: number;
+  reason?: string;
 }
 
 export interface ClassGroup {
@@ -334,6 +349,28 @@ export interface LeaderboardEntry {
   totalSubmissions: number;
   solvedProblems: Record<string, { score: number; status: Verdict; time: number }>;
   badges: string[];
+  rating?: number;
+  points?: number;
+  ratingHistory?: any[];
+  className?: string;
+}
+
+export interface RatingLeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  fullName: string;
+  className: string;
+  classId: string;
+  classes?: string[];
+  classNames?: string[];
+  rating: number;
+  maxRating: number;
+  lastDelta: number;
+  contestsCount: number;
+  points: number;
+  streak?: number;
+  avatar?: string | null;
 }
 
 export interface DiagnosticsInfo {
@@ -408,6 +445,10 @@ export interface RoadmapTopic {
   total?: number;
   completed?: number;
   progressPercent?: number;
+  phase?: string;
+  difficulty?: string;
+  prerequisites?: string[];
+  estimatedMinutes?: number;
 }
 
 export interface CustomTestCase {

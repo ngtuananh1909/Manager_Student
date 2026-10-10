@@ -20,6 +20,12 @@ async function getUsers() {
     SELECT 
       u.id, u.username, u.password_hash AS "passwordHash", u.full_name AS "fullName",
       u.role, u.streak, u.is_locked AS "isLocked", u.must_change_password AS "mustChangePassword",
+      COALESCE(u.contest_rating, 1200) AS "contestRating",
+      COALESCE(u.rating_history, '[]'::jsonb) AS "ratingHistory",
+      COALESCE(u.points, 0) AS points,
+      COALESCE(u.arena_wins, 0) AS "arenaWins",
+      COALESCE(u.arena_losses, 0) AS "arenaLosses",
+      COALESCE(u.arena_draws, 0) AS "arenaDraws",
       u.created_at AS "createdAt",
       COALESCE(
         array_agg(se.class_id) FILTER (WHERE se.class_id IS NOT NULL),
@@ -33,6 +39,9 @@ async function getUsers() {
   const res = await query(sql);
   return res.rows.map(row => ({
     ...row,
+    contestRating: Number(row.contestRating) || 1200,
+    ratingHistory: Array.isArray(row.ratingHistory) ? row.ratingHistory : [],
+    points: Number(row.points) || 0,
     classId: row.classes[0] || 'cls-1'
   }));
 }
@@ -46,6 +55,12 @@ async function getUser(idOrUsername) {
     SELECT 
       u.id, u.username, u.password_hash AS "passwordHash", u.full_name AS "fullName",
       u.role, u.streak, u.is_locked AS "isLocked", u.must_change_password AS "mustChangePassword",
+      COALESCE(u.contest_rating, 1200) AS "contestRating",
+      COALESCE(u.rating_history, '[]'::jsonb) AS "ratingHistory",
+      COALESCE(u.points, 0) AS points,
+      COALESCE(u.arena_wins, 0) AS "arenaWins",
+      COALESCE(u.arena_losses, 0) AS "arenaLosses",
+      COALESCE(u.arena_draws, 0) AS "arenaDraws",
       u.created_at AS "createdAt",
       COALESCE(
         array_agg(se.class_id) FILTER (WHERE se.class_id IS NOT NULL),
@@ -59,6 +74,9 @@ async function getUser(idOrUsername) {
   const res = await query(sql, [idOrUsername]);
   if (res.rows.length === 0) return null;
   const user = res.rows[0];
+  user.contestRating = Number(user.contestRating) || 1200;
+  user.ratingHistory = Array.isArray(user.ratingHistory) ? user.ratingHistory : [];
+  user.points = Number(user.points) || 0;
   user.classId = user.classes[0] || 'cls-1';
   return user;
 }
@@ -93,15 +111,25 @@ async function createUser(user) {
       if (clsRes.rows.length > 0) classes = [clsRes.rows[0].id];
     }
 
+    const contestRating = Number(user.contestRating) || 1200;
+    const ratingHistory = JSON.stringify(Array.isArray(user.ratingHistory) ? user.ratingHistory : []);
+    const points = Number(user.points) || 0;
+    const arenaWins = Number(user.arenaWins) || 0;
+    const arenaLosses = Number(user.arenaLosses) || 0;
+    const arenaDraws = Number(user.arenaDraws) || 0;
+
     const insertUserSql = `
-      INSERT INTO users (id, username, password_hash, full_name, role, streak, is_locked, must_change_password)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      INSERT INTO users (id, username, password_hash, full_name, role, streak, is_locked, must_change_password, contest_rating, rating_history, points, arena_wins, arena_losses, arena_draws)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
       RETURNING id, username, password_hash AS "passwordHash", full_name AS "fullName",
                 role, streak, is_locked AS "isLocked", must_change_password AS "mustChangePassword",
+                contest_rating AS "contestRating", rating_history AS "ratingHistory", points,
+                arena_wins AS "arenaWins", arena_losses AS "arenaLosses", arena_draws AS "arenaDraws",
                 created_at AS "createdAt"
     `;
     const res = await client.query(insertUserSql, [
-      id, username, user.passwordHash, fullName, role, streak, isLocked, mustChangePassword
+      id, username, user.passwordHash, fullName, role, streak, isLocked, mustChangePassword,
+      contestRating, ratingHistory, points, arenaWins, arenaLosses, arenaDraws
     ]);
     const created = res.rows[0];
 
@@ -147,6 +175,30 @@ async function updateUser(id, updates = {}) {
     if (updates.mustChangePassword !== undefined) {
       fields.push(`must_change_password = $${idx++}`);
       values.push(!!updates.mustChangePassword);
+    }
+    if (updates.contestRating !== undefined) {
+      fields.push(`contest_rating = $${idx++}`);
+      values.push(Number(updates.contestRating) || 1200);
+    }
+    if (updates.ratingHistory !== undefined) {
+      fields.push(`rating_history = $${idx++}`);
+      values.push(JSON.stringify(Array.isArray(updates.ratingHistory) ? updates.ratingHistory : []));
+    }
+    if (updates.points !== undefined) {
+      fields.push(`points = $${idx++}`);
+      values.push(Number(updates.points) || 0);
+    }
+    if (updates.arenaWins !== undefined) {
+      fields.push(`arena_wins = $${idx++}`);
+      values.push(Number(updates.arenaWins) || 0);
+    }
+    if (updates.arenaLosses !== undefined) {
+      fields.push(`arena_losses = $${idx++}`);
+      values.push(Number(updates.arenaLosses) || 0);
+    }
+    if (updates.arenaDraws !== undefined) {
+      fields.push(`arena_draws = $${idx++}`);
+      values.push(Number(updates.arenaDraws) || 0);
     }
 
     if (fields.length > 0) {

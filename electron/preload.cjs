@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForUpdate: (serverUrl) => ipcRenderer.invoke('update:check', serverUrl),
   downloadUpdate: (serverUrl) => ipcRenderer.invoke('update:download', serverUrl),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  openInstaller: () => ipcRenderer.invoke('update:open-installer'),
+  checkJustUpdated: () => ipcRenderer.invoke('update:check-just-updated'),
   onUpdateProgress: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (event, data) => callback(data);

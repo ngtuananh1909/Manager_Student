@@ -63,7 +63,7 @@ class ArenaManager {
 
   getUserRating(user) {
     const fullUser = this.db.getUser(user.id);
-    return fullUser?.arenaRating || 1200;
+    return fullUser?.points || 0;
   }
 
   joinQueue(socket, user) {
@@ -197,8 +197,20 @@ class ArenaManager {
     }
 
     // Pick a random problem with testcases
-    const eligibleProblems = problems.filter(p => p.testCases && p.testCases.length > 0) || problems;
-    const selectedProblem = eligibleProblems[Math.floor(Math.random() * eligibleProblems.length)];
+    const fullProblems = problems.map(p => this.db.getProblem(p.id)).filter(Boolean);
+    const eligibleProblems = fullProblems.filter(p => p.testCases && p.testCases.length > 0);
+    const pool = eligibleProblems.length > 0 ? eligibleProblems : fullProblems;
+    const selectedProblem = pool[Math.floor(Math.random() * pool.length)];
+
+    if (!selectedProblem) {
+      if (this.io) {
+        this.io.to(`user:${player1.userId}`).emit('arena:error', 'Không thể khởi tạo bài tập cho trận đấu.');
+        if (!player2.isBot) {
+          this.io.to(`user:${player2.userId}`).emit('arena:error', 'Không thể khởi tạo bài tập cho trận đấu.');
+        }
+      }
+      return;
+    }
 
     // Locate the parent contest if this problem was imported as part of an exam/contest
     const contests = this.db.getContests() || [];
@@ -488,18 +500,18 @@ class ArenaManager {
     let p2Delta = 0;
 
     if (winnerId === p1.userId) {
-      p1Delta = 25;
-      p2Delta = -15;
-      this.updateDbRatings(p1.userId, 1, 0, 0, 25);
-      if (!p2.isBot) this.updateDbRatings(p2.userId, 0, 1, 0, -15);
+      p1Delta = 30; // +30 điểm thành tựu khi chiến thắng
+      p2Delta = 5;  // +5 điểm thành tựu khích lệ
+      this.updateDbRatings(p1.userId, 1, 0, 0, 30);
+      if (!p2.isBot) this.updateDbRatings(p2.userId, 0, 1, 0, 5);
     } else if (winnerId === p2.userId) {
-      p1Delta = -15;
-      p2Delta = 25;
-      if (!p1.isBot) this.updateDbRatings(p1.userId, 0, 1, 0, -15);
-      if (!p2.isBot) this.updateDbRatings(p2.userId, 1, 0, 0, 25);
+      p1Delta = 5;
+      p2Delta = 30;
+      if (!p1.isBot) this.updateDbRatings(p1.userId, 0, 1, 0, 5);
+      if (!p2.isBot) this.updateDbRatings(p2.userId, 1, 0, 0, 30);
     } else {
       // Draw
-      p1Delta = 10;
+      p1Delta = 10; // +10 điểm khi hòa
       p2Delta = 10;
       if (!p1.isBot) this.updateDbRatings(p1.userId, 0, 0, 1, 10);
       if (!p2.isBot) this.updateDbRatings(p2.userId, 0, 0, 1, 10);
@@ -535,19 +547,18 @@ class ArenaManager {
     if (cleanTimer.unref) cleanTimer.unref();
   }
 
-  updateDbRatings(userId, wins, losses, draws, eloDelta) {
+  updateDbRatings(userId, wins, losses, draws, pointsDelta) {
     try {
       const user = this.db.getUser(userId);
       if (!user) return;
 
-      user.arenaRating = Math.max(800, (user.arenaRating || 1200) + eloDelta);
       user.arenaWins = (user.arenaWins || 0) + wins;
       user.arenaLosses = (user.arenaLosses || 0) + losses;
       user.arenaDraws = (user.arenaDraws || 0) + draws;
-      user.points = (user.points || 0) + (wins > 0 ? 30 : draws > 0 ? 10 : 5);
+      user.points = (user.points || 0) + pointsDelta;
       this.db.save();
     } catch (e) {
-      console.error('Failed to update user arena rating:', e);
+      console.error('Failed to update user arena points:', e);
     }
   }
 
@@ -606,16 +617,16 @@ class ArenaManager {
         id: u.id,
         username: u.username,
         fullName: u.fullName || u.username,
-        rating: u.arenaRating || 1200,
+        points: u.points || 0,
+        rating: u.contestRating || 1200,
         wins: u.arenaWins || 0,
         losses: u.arenaLosses || 0,
         draws: u.arenaDraws || 0,
-        points: u.points || 0,
         winRate: (u.arenaWins || 0) + (u.arenaLosses || 0) > 0 
           ? Math.round(((u.arenaWins || 0) / ((u.arenaWins || 0) + (u.arenaLosses || 0))) * 100) 
           : 0
       }))
-      .sort((a, b) => b.rating - a.rating);
+      .sort((a, b) => (b.points - a.points) || (b.wins - a.wins) || (b.rating - a.rating));
   }
 
   getUserArenaProfile(userId) {
@@ -625,7 +636,8 @@ class ArenaManager {
       userId: user.id,
       username: user.username,
       fullName: user.fullName || user.username,
-      rating: user.arenaRating || 1200,
+      points: user.points || 0,
+      rating: user.contestRating || 1200,
       wins: user.arenaWins || 0,
       losses: user.arenaLosses || 0,
       draws: user.arenaDraws || 0,

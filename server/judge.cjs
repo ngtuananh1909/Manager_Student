@@ -198,9 +198,38 @@ class JudgeEngine {
     return { diff: normalized.slice(0, maxLines), truncated, totalDiffCount };
   }
 
+  checkCodeSecurity(code) {
+    if (!code || typeof code !== 'string') return null;
+
+    // 1. Chống gọi thư viện hệ điều hành Windows / Mạng can thiệp máy chủ giáo viên
+    if (/#\s*include\s*<windows\.h>/i.test(code)) {
+      return 'Chính sách an toàn: Không cho phép sử dụng thư viện <windows.h> trong bài thi.';
+    }
+    if (/#\s*include\s*<(winsock2?|sys\/socket|arpa\/inet)\.h>/i.test(code)) {
+      return 'Chính sách an toàn: Không cho phép sử dụng thư viện kết nối mạng trong bài thi.';
+    }
+
+    // 2. Chống thực thi command shell nguy hiểm (system("shutdown"), popen, WinExec...)
+    // Chỉ bắt khi gọi lệnh dạng hàm thực thi chuỗi ký tự, không bắt biến thông thường
+    if (/\b(system|_popen|popen)\s*\(\s*["']/i.test(code)) {
+      return 'Chính sách an toàn: Không cho phép thực thi lệnh hệ điều hành (system/popen) trong bài thi.';
+    }
+    if (/\b(WinExec|ShellExecute[AW]?|CreateProcess[AW]?)\s*\(/i.test(code)) {
+      return 'Chính sách an toàn: Không cho phép khởi tạo tiến trình hệ thống ngoài.';
+    }
+
+    return null;
+  }
+
   // ── Unified Compile Code (Docker or Native G++) ──────────────────────────
 
   async compileCode(subId, code) {
+    // 🛡️ BẢO MẬT: Kiểm tra chính sách an toàn tĩnh trước khi biên dịch (bảo vệ máy chủ giáo viên)
+    const secViolation = this.checkCodeSecurity(code);
+    if (secViolation) {
+      return { success: false, error: secViolation };
+    }
+
     const info = this._getCompilerInfo();
     if (info.mode === 'docker') {
       return this.compileCodeDocker(subId, code);
@@ -744,11 +773,24 @@ class JudgeEngine {
     let maxMem = 0;
     let overallStatus = 'AC';
     const maxProbPoints = problem.points !== undefined && problem.points !== null ? Number(problem.points) : 100;
-    const defaultTestScore = testCases.length > 0 ? (maxProbPoints / testCases.length) : 0;
+    
+    // Tính tổng điểm cấu hình của tất cả test cases để chuẩn hóa tỉ lệ theo maxProbPoints
+    const totalDefinedScore = testCases.reduce((sum, tc) => {
+      const val = (tc.score !== undefined && tc.score !== null && !isNaN(Number(tc.score))) ? Number(tc.score) : 0;
+      return sum + val;
+    }, 0);
 
     for (let i = 0; i < testCases.length; i++) {
       const tc = testCases[i];
-      const tcWeight = (tc.score !== undefined && tc.score !== null) ? Number(tc.score) : defaultTestScore;
+      let tcWeight;
+      if (totalDefinedScore > 0) {
+        const rawScore = (tc.score !== undefined && tc.score !== null && !isNaN(Number(tc.score)))
+          ? Number(tc.score)
+          : (totalDefinedScore / testCases.length);
+        tcWeight = (rawScore / totalDefinedScore) * maxProbPoints;
+      } else {
+        tcWeight = testCases.length > 0 ? (maxProbPoints / testCases.length) : 0;
+      }
 
       if (onProgress) {
         onProgress({
@@ -854,7 +896,7 @@ class JudgeEngine {
 
     const finalScore = passedCount === testCases.length
       ? maxProbPoints
-      : Math.round(earnedScore * 10) / 10;
+      : Math.min(maxProbPoints, Math.round(earnedScore * 10) / 10);
 
     return {
       status: overallStatus,

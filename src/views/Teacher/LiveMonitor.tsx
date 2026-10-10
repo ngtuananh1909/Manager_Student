@@ -28,6 +28,7 @@ import {
   Filter,
   ArrowUpDown,
   User as UserIcon,
+  Zap,
   Clock,
   Layers,
   Sparkles,
@@ -42,7 +43,8 @@ import {
   ShieldCheck,
   MessageSquare,
   Maximize2,
-  Radio
+  Radio,
+  RotateCcw
 } from 'lucide-react';
 
 interface LiveProgress {
@@ -143,6 +145,12 @@ export const LiveMonitor: React.FC = () => {
   const [lockDialog, setLockDialog] = useState<{ isOpen: boolean; isBroadcast: boolean; studentId?: string; studentName?: string }>({ isOpen: false, isBroadcast: false });
   const [lockReason, setLockReason] = useState('Nghi vấn chuyển tab / rời màn hình thi');
   const [onlineUsersMap, setOnlineUsersMap] = useState<Record<string, any>>({});
+  const [fpsStatus, setFpsStatus] = useState<{
+    baseFps: number;
+    baseInterval: number;
+    studentCount: number;
+    focusedStudentId: string | null;
+  }>({ baseFps: 30, baseInterval: 33, studentCount: 1, focusedStudentId: null });
 
   // Load initial data
   useEffect(() => {
@@ -247,6 +255,10 @@ export const LiveMonitor: React.FC = () => {
       }));
     });
 
+    socket.on('monitor:fps_status', (data: any) => {
+      if (data) setFpsStatus(data);
+    });
+
     socket.on('monitor:initial_frames', (frames: any[]) => {
       setScreenFrames(prev => {
         const next = { ...prev };
@@ -292,6 +304,7 @@ export const LiveMonitor: React.FC = () => {
     });
 
     return () => {
+      socket.emit('monitor:unfocus_student');
       socket.emit('monitor:leave');
       socket.off('submission:created');
       socket.off('submission:update');
@@ -306,10 +319,21 @@ export const LiveMonitor: React.FC = () => {
       socket.off('monitor:initial_frames');
       socket.off('monitor:all_lock_states');
       socket.off('monitor:lock_updated');
+      socket.off('monitor:fps_status');
       socket.off('student:ping_received');
       socket.off('users:online_update');
     };
   }, [socket, selectedContestId]);
+
+  // Đồng bộ học sinh đang phóng to để server đẩy luồng 30 FPS siêu mượt
+  useEffect(() => {
+    if (!socket) return;
+    if (inspectStudent && inspectStudent.userId) {
+      socket.emit('monitor:focus_student', { studentId: inspectStudent.userId });
+    } else {
+      socket.emit('monitor:unfocus_student');
+    }
+  }, [inspectStudent, socket]);
 
   const fetchOnlineUsers = async () => {
     try {
@@ -724,6 +748,34 @@ export const LiveMonitor: React.FC = () => {
     });
   };
 
+  const handleReopenStudent = async (studentId: string, studentName?: string) => {
+    if (!selectedContestId) {
+      alert('Vui lòng chọn một kỳ thi đang diễn ra.');
+      return;
+    }
+    const name = studentName || studentId;
+    if (!window.confirm(`Xác nhận phân quyền cho thí sinh "${name}" được làm lại bài thi thật?\n\nHọc sinh sẽ được cấp quyền vào lại phòng thi, tiếp tục làm bài và nộp bài.`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: studentId })
+      });
+      if (res.ok) {
+        alert(`Đã mở lại quyền làm bài thi thật thành công cho "${name}".`);
+        fetchContestAttendance(selectedContestId);
+        fetchSubmissions();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Lỗi khi mở lại bài thi.');
+      }
+    } catch (e: any) {
+      alert('Lỗi kết nối máy chủ: ' + e.message);
+    }
+  };
+
   const handleOpenLockDialog = (student?: { userId: string; fullName: string } | null, isBroadcast = false) => {
     setLockDialog({
       isOpen: true,
@@ -1046,6 +1098,14 @@ export const LiveMonitor: React.FC = () => {
             </button>
           </div>
 
+          {/* Dynamic FPS Optimization Badge */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.25)', padding: '5px 12px', borderRadius: '8px', fontSize: '0.74rem' }}>
+            <Zap size={13} style={{ color: '#818cf8', flexShrink: 0 }} />
+            <span style={{ color: '#c7d2fe' }}>
+              Tự động tối ưu: <strong style={{ color: '#38bdf8' }}>{fpsStatus.baseFps} FPS/máy</strong> ({fpsStatus.studentCount} HS trực tuyến) • Xem chi tiết: <strong style={{ color: '#34d399' }}>30 FPS</strong>
+            </span>
+          </div>
+
           {/* Right: Broadcast Operations */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
@@ -1303,6 +1363,25 @@ export const LiveMonitor: React.FC = () => {
                   >
                     <Maximize2 size={12} />
                   </button>
+
+                  <span style={{
+                    position: 'absolute',
+                    top: '8px',
+                    left: '8px',
+                    background: inspectStudent?.userId === student.userId ? 'rgba(16, 185, 129, 0.85)' : 'rgba(0,0,0,0.65)',
+                    color: '#fff',
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    fontFamily: 'var(--font-mono)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '3px'
+                  }}>
+                    {inspectStudent?.userId === student.userId ? '⚡ 30 FPS' : `${fpsStatus.baseFps} FPS`}
+                  </span>
                 </div>
 
                 {/* Action Footer */}
@@ -1389,6 +1468,15 @@ export const LiveMonitor: React.FC = () => {
                         style={{ fontSize: '0.72rem', padding: '3px 8px' }}
                       >
                         <MessageSquare size={12} /> Nhắc
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => handleReopenStudent(student.userId, student.fullName)}
+                        style={{ fontSize: '0.72rem', padding: '3px 8px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)' }}
+                        title="Phân quyền cho thí sinh này được làm lại bài thi thật"
+                      >
+                        <RotateCcw size={12} /> Cho Làm Lại
                       </button>
                       {isLocked ? (
                         <button
@@ -1548,6 +1636,20 @@ export const LiveMonitor: React.FC = () => {
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', background: 'var(--bg-app)', padding: '3px 8px', borderRadius: '4px' }}>
                       {student.solvedCount}/{student.totalProblems} bài đạt
                     </div>
+
+                    {/* Reopen Action button in Table View */}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleReopenStudent(student.userId, student.fullName);
+                      }}
+                      style={{ fontSize: '0.72rem', padding: '3px 8px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      title="Phân quyền cho thí sinh này được làm lại bài thi thật"
+                    >
+                      <RotateCcw size={12} /> Cho Làm Lại
+                    </button>
                   </div>
                 </div>
 
@@ -1926,6 +2028,16 @@ export const LiveMonitor: React.FC = () => {
                   <MessageSquare size={14} /> Gửi Cảnh Báo
                 </button>
 
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline"
+                  onClick={() => handleReopenStudent(inspectStudent.userId, inspectStudent.fullName)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)' }}
+                  title="Phân quyền cho thí sinh này được làm lại bài thi thật"
+                >
+                  <RotateCcw size={14} /> Cho Làm Lại Bài Thi
+                </button>
+
                 <button className="btn btn-outline btn-sm" onClick={() => setInspectStudent(null)}>
                   <X size={16} />
                 </button>
@@ -1967,7 +2079,7 @@ export const LiveMonitor: React.FC = () => {
 
                 {/* Live stream badge */}
                 <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.7)', padding: '4px 10px', borderRadius: '20px', backdropFilter: 'blur(4px)', fontSize: '0.72rem', fontWeight: 700, color: '#fff' }}>
-                  <div className="live-indicator-dot" /> LIVE STREAM
+                  <div className="live-indicator-dot" /> LIVE STREAM (30 FPS • Siêu mượt)
                 </div>
               </div>
 

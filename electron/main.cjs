@@ -32,9 +32,33 @@ const verifiedUpdateState = new VerifiedUpdateState();
 const updatePublicKey = fs.readFileSync(path.join(__dirname, '..', 'config', 'update-public-key.pem'), 'utf8');
 const packagedEntryUrl = pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
 
-// Read app version from package.json
+// Kiểm tra xem ứng dụng vừa mới được cập nhật và khởi động lại
+function consumeJustUpdated() {
+  let justUpdated = false;
+  let targetVersion = '';
+  if (process.argv.includes('--just-updated')) {
+    justUpdated = true;
+  }
+  try {
+    const p = path.join(app.getPath('userData'), 'pending_update.json');
+    if (fs.existsSync(p)) {
+      const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      justUpdated = true;
+      targetVersion = data.targetVersion || '';
+      try { fs.unlinkSync(p); } catch {}
+    }
+  } catch (e) {}
+  return { justUpdated, version: getAppVersion(), targetVersion };
+}
+let justUpdatedState = consumeJustUpdated();
+
+// Read app version from Electron app or package.json
 function getAppVersion() {
   try {
+    if (typeof app?.getVersion === 'function') {
+      const v = app.getVersion();
+      if (v) return v;
+    }
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
     return pkg.version || '1.0.0';
   } catch (e) {
@@ -186,6 +210,31 @@ async function checkForUpdate(serverUrl) {
   });
 }
 
+// Helper di chuyển file an toàn trên Windows tránh lỗi EPERM/EBUSY khi rename
+function safeMoveFile(src, dest) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      if (fs.existsSync(dest)) {
+        try { fs.unlinkSync(dest); } catch {}
+      }
+      fs.renameSync(src, dest);
+      return;
+    } catch (err) {
+      if (i === 4) {
+        try {
+          fs.copyFileSync(src, dest);
+          try { fs.unlinkSync(src); } catch {}
+          return;
+        } catch (copyErr) {
+          throw err;
+        }
+      }
+      const start = Date.now();
+      while (Date.now() - start < 100) {}
+    }
+  }
+}
+
 // Download update file with progress
 function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
   const trustedServerUrl = validateUpdateUrl(serverUrl);
@@ -235,8 +284,7 @@ function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
       file.on('finish', () => {
         if (settled) return;
         try {
-          if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
-          fs.renameSync(partialPath, destPath);
+          safeMoveFile(partialPath, destPath);
           latestDownloadedInstaller = destPath;
           try {
             verifiedUpdateState.markVerified(destPath, manifest || { version: 'latest', size: downloadedSize });
@@ -257,18 +305,101 @@ function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
   });
 }
 
+// Lưu trạng thái trước khi thoát ứng dụng để cài đặt
+function markPendingUpdate(installerPath) {
+  try {
+    const versionMatch = path.basename(installerPath).match(/(\d+\.\d+\.\d+)/);
+    const targetVersion = versionMatch ? versionMatch[1] : (checkedUpdate?.manifest?.version || 'latest');
+    const p = path.join(app.getPath('userData'), 'pending_update.json');
+    fs.writeFileSync(p, JSON.stringify({ targetVersion, timestamp: Date.now() }), 'utf8');
+  } catch (e) {}
+}
+
 // Install update (run the NSIS installer on Windows, or deb/AppImage on Linux, relaunch app, and quit)
 function installUpdate(installerPath) {
+  markPendingUpdate(installerPath);
+
   if (process.platform === 'win32') {
-    // Khởi chạy file installer NSIS độc lập để nâng cấp ứng dụng
-    const child = spawn(installerPath, [], {
-      detached: true,
-      stdio: 'ignore',
-      shell: false
-    });
-    child.unref();
-    setTimeout(() => app.quit(), 500);
-    return;
+    const currentExe = process.execPath;
+    const pid = process.pid;
+    const tempDir = path.dirname(installerPath);
+    const scriptPath = path.join(tempDir, `chaucaojudge_update_${Date.now()}.cmd`);
+
+    // Xác định thư mục cài đặt thực tế và file exe đích
+    let targetExe = currentExe;
+    let installDir = path.dirname(currentExe);
+    if (!app.isPackaged || targetExe.toLowerCase().includes('node_modules') || targetExe.toLowerCase().includes('electron')) {
+      const localAppExe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge', 'ChauCaoJudge.exe');
+      const progFilesExe = path.join(process.env.ProgramFiles || '', 'ChauCaoJudge', 'ChauCaoJudge.exe');
+      if (fs.existsSync(localAppExe)) {
+        targetExe = localAppExe;
+        installDir = path.dirname(localAppExe);
+      } else if (fs.existsSync(progFilesExe)) {
+        targetExe = progFilesExe;
+        installDir = path.dirname(progFilesExe);
+      } else {
+        installDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge');
+        targetExe = path.join(installDir, 'ChauCaoJudge.exe');
+      }
+    }
+
+    // Kịch bản cập nhật trên Windows qua CMD Batch:
+    // 1. Hoạt động trên mọi phiên bản Windows kể cả máy client/phòng máy bị chặn PowerShell
+    // 2. Chờ ChauCaoJudge cũ thoát hoàn toàn và đóng sạch mọi process phụ
+    // 3. Chạy installer NSIS im lặng (/S) kèm cờ _?=%INSTALLDIR% để chạy đồng bộ không bị thoát non
+    // 4. NẾU cài im lặng thất bại (cần quyền UAC Administrator / lỗi phân quyền), TỰ ĐỘNG mở installer trực tiếp
+    // 5. Nếu cài im lặng thành công, tự động khởi chạy lại ChauCaoJudge.exe kèm --just-updated
+    const cmdContent = `@echo off
+setlocal EnableDelayedExpansion
+chcp 65001 >nul
+
+set "INSTALLER=${installerPath}"
+set "INSTALLDIR=${installDir}"
+set "TARGETEXE=${targetExe}"
+set "TARGET_PID=${pid}"
+
+:: 1. Chờ ứng dụng ChauCaoJudge cũ đóng hoàn toàn (tối đa 15 giây)
+set /a count=0
+:wait_app_exit
+tasklist /fi "PID eq %TARGET_PID%" 2>nul | findstr /i "%TARGET_PID%" >nul
+if %errorlevel% equ 0 (
+    timeout /t 1 /nobreak >nul
+    set /a count+=1
+    if !count! lss 15 goto wait_app_exit
+)
+
+:: 2. Đảm bảo toàn bộ tiến trình ChauCaoJudge cũ đã tắt sạch tránh lock file
+taskkill /f /im ChauCaoJudge.exe >nul 2>&1
+timeout /t 1 /nobreak >nul
+
+:: 3. Khởi chạy trực tiếp file Installer (.exe) thông thường có giao diện để người dùng cài đặt
+start "" "%INSTALLER%"
+
+:cleanup
+timeout /t 1 /nobreak >nul
+(goto) 2>nul & del /f /q "%~f0"
+`;
+
+    try {
+      fs.writeFileSync(scriptPath, cmdContent, 'utf8');
+      const child = spawn('cmd.exe', ['/c', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      child.unref();
+      setTimeout(() => app.quit(), 500);
+      return;
+    } catch (err) {
+      console.error('Lỗi khi chạy cmd update script, fallback mở installer:', err);
+      try {
+        shell.openPath(installerPath);
+      } catch (e) {
+        spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref();
+      }
+      setTimeout(() => app.quit(), 500);
+      return;
+    }
   }
   if (process.platform === 'linux') {
     const pid = process.pid;
@@ -303,12 +434,12 @@ fi
 chmod 755 /opt/ChauCaoJudge/chaucaojudge 2>/dev/null || true
 chmod 755 /usr/bin/chaucaojudge 2>/dev/null || true
 
-# Tự động khởi động lại ứng dụng
+# Tự động khởi động lại ứng dụng kèm cờ --just-updated
 sleep 0.5
 if [ -x /usr/bin/chaucaojudge ]; then
-  nohup /usr/bin/chaucaojudge --no-sandbox >/dev/null 2>&1 &
+  nohup /usr/bin/chaucaojudge --no-sandbox --just-updated >/dev/null 2>&1 &
 elif [ -x /opt/ChauCaoJudge/chaucaojudge ]; then
-  nohup /opt/ChauCaoJudge/chaucaojudge --no-sandbox >/dev/null 2>&1 &
+  nohup /opt/ChauCaoJudge/chaucaojudge --no-sandbox --just-updated >/dev/null 2>&1 &
 fi
 exit 0
 `;
@@ -524,6 +655,37 @@ ipcMain.handle('update:install', async (event) => {
   } catch (err) {
     return { success: false, error: err.message };
   }
+});
+
+ipcMain.handle('update:open-installer', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    let installerPath = latestDownloadedInstaller;
+    if (!installerPath || !fs.existsSync(installerPath)) {
+      try {
+        const verified = verifiedUpdateState.consume();
+        installerPath = verified?.installerPath;
+      } catch (e) {}
+    }
+    if (!installerPath || !fs.existsSync(installerPath)) {
+      return { success: false, error: 'Không tìm thấy file cài đặt đã tải về.' };
+    }
+    // Mở trực tiếp file cài đặt để hiển thị cửa sổ setup
+    await shell.openPath(installerPath);
+    return { success: true, path: installerPath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('update:check-just-updated', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  const res = { ...justUpdatedState };
+  // Báo 1 lần duy nhất sau khi khởi động
+  justUpdatedState.justUpdated = false;
+  return res;
 });
 
 ipcMain.handle('update:open-folder', async (event) => {

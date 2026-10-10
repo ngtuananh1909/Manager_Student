@@ -4,6 +4,8 @@ import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
+import Editor from '@monaco-editor/react';
+import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import { 
   Swords, 
   Flame, 
@@ -32,6 +34,7 @@ interface ArenaProfile {
   username: string;
   fullName: string;
   rating: number;
+  points?: number;
   wins: number;
   losses: number;
   draws: number;
@@ -306,16 +309,16 @@ export const ArenaTournamentView: React.FC = () => {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Rank Badge based on rating
-  const getRankBadge = (rating: number) => {
-    if (rating >= 1800) return { name: 'Đại Cao Thủ (Grandmaster)', color: '#ec4899', bg: 'rgba(236,72,153,0.15)' };
-    if (rating >= 1500) return { name: 'Kim Cương (Diamond)', color: 'var(--accent-cyan)', bg: 'rgba(56,189,248,0.15)' };
-    if (rating >= 1350) return { name: 'Bạch Kim (Platinum)', color: 'var(--accent-emerald)', bg: 'rgba(34,197,94,0.15)' };
-    if (rating >= 1200) return { name: 'Vàng (Gold)', color: 'var(--accent-amber)', bg: 'rgba(245,158,11,0.15)' };
-    return { name: 'Bạc (Silver)', color: 'var(--text-secondary)', bg: 'var(--bg-surface-elevated)' };
+  // Rank Badge based on Achievement Points
+  const getRankBadge = (pts: number) => {
+    if (pts >= 1000) return { name: 'Chiến Tướng Hoàng Kim', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)' };
+    if (pts >= 600) return { name: 'Đại Đấu Sĩ Bạch Kim', color: 'var(--accent-cyan)', bg: 'rgba(56,189,248,0.15)' };
+    if (pts >= 300) return { name: 'Đấu Sĩ Dũng Cảm', color: 'var(--accent-emerald)', bg: 'rgba(34,197,94,0.15)' };
+    if (pts >= 100) return { name: 'Chiến Binh Tiên Phong', color: 'var(--accent-amber)', bg: 'rgba(245,158,11,0.15)' };
+    return { name: 'Tân Binh Đấu Trường', color: 'var(--text-secondary)', bg: 'var(--bg-surface-elevated)' };
   };
 
-  const myRank = getRankBadge(profile.rating || 1200);
+  const myRank = getRankBadge(profile.points || 0);
 
   // ─── ACTIVE MATCH BATTLE ARENA ────────────────────────────────────────────
   if (match) {
@@ -531,24 +534,40 @@ export const ArenaTournamentView: React.FC = () => {
               </div>
             </div>
 
-            <textarea 
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              spellCheck={false}
-              style={{ 
-                flex: 1, 
-                width: '100%', 
-                background: '#1e1e1e', 
-                color: '#d4d4d4', 
-                fontFamily: 'var(--font-mono)', 
-                fontSize: '0.88rem', 
-                lineHeight: 1.6, 
-                border: 'none', 
-                outline: 'none', 
-                padding: '16px', 
-                resize: 'none' 
-              }}
-            />
+            <div style={{ flex: 1, position: 'relative', minHeight: '320px', overflow: 'hidden' }}>
+              <Editor
+                height="100%"
+                defaultLanguage="cpp"
+                language="cpp"
+                theme="vs-dark"
+                value={code}
+                onChange={(val) => setCode(val || '')}
+                onMount={(editor, monaco) => {
+                  if (monaco) registerCppSuggestions(monaco);
+                }}
+                options={{
+                  fontSize: 14,
+                  fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+                  minimap: { enabled: false },
+                  scrollBeyondLastLine: false,
+                  lineNumbers: 'on',
+                  roundedSelection: true,
+                  automaticLayout: true,
+                  tabSize: 4,
+                  insertSpaces: true,
+                  detectIndentation: false,
+                  autoIndent: 'full',
+                  quickSuggestions: { other: true, comments: false, strings: true },
+                  suggestOnTriggerCharacters: true,
+                  acceptSuggestionOnCommitCharacter: false,
+                  wordBasedSuggestions: 'allDocuments',
+                  tabCompletion: 'on',
+                  snippetSuggestions: 'top',
+                  acceptSuggestionOnEnter: 'on',
+                  readOnly: submitting
+                }}
+              />
+            </div>
 
             {/* Quick Result Feedback Banner */}
             {submitFeedback && (
@@ -774,7 +793,7 @@ export const ArenaTournamentView: React.FC = () => {
                   {profile.fullName || user?.fullName}
                 </div>
                 <div style={{ fontSize: '0.84rem', fontWeight: 700, color: myRank.color, marginTop: '2px' }}>
-                  {myRank.name} • {profile.rating} Elo
+                  {myRank.name} • {profile.points || 0} Điểm Thành Tựu
                 </div>
               </div>
             </div>
@@ -831,7 +850,7 @@ export const ArenaTournamentView: React.FC = () => {
                   </div>
                 </div>
                 <span className="badge" style={{ background: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent-emerald)', border: '1px solid rgba(34, 197, 94, 0.3)', fontWeight: 800, fontSize: '0.75rem' }}>
-                  1050 Elo
+                  +30 Điểm Thưởng
                 </span>
               </div>
 
@@ -965,7 +984,7 @@ export const ArenaTournamentView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
           <Trophy size={18} color="var(--accent-amber)" />
           <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
-            Bảng Xếp Hạng Đấu Sĩ Toàn Trường (Swiss Stage)
+            Bảng Xếp Hạng Đấu Sĩ Toàn Trường (Điểm Thành Tựu)
           </h3>
         </div>
 
@@ -980,7 +999,7 @@ export const ArenaTournamentView: React.FC = () => {
                 <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
                   <th style={{ padding: '14px 18px', width: '70px' }}>HẠNG</th>
                   <th style={{ padding: '14px 18px' }}>ĐẤU THỦ</th>
-                  <th style={{ padding: '14px 18px', width: '140px' }}>ELO RATING</th>
+                  <th style={{ padding: '14px 18px', width: '160px' }}>ĐIỂM THÀNH TỰU</th>
                   <th style={{ padding: '14px 18px', width: '120px' }}>THẮNG / THUA</th>
                   <th style={{ padding: '14px 18px', width: '110px' }}>TỈ LỆ THẮNG</th>
                 </tr>
@@ -991,7 +1010,7 @@ export const ArenaTournamentView: React.FC = () => {
                   const isTop3 = rank <= 3;
                   return (
                     <tr 
-                      key={u.id}
+                      key={u.id} 
                       style={{ borderBottom: '1px solid var(--border-subtle)', background: u.id === user?.id ? 'rgba(56, 189, 248, 0.08)' : 'transparent' }}
                       className="table-row-hover"
                     >
@@ -1014,7 +1033,7 @@ export const ArenaTournamentView: React.FC = () => {
                         </div>
                       </td>
                       <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-amber)' }}>
-                        {u.rating}
+                        {u.points || 0} điểm
                       </td>
                       <td style={{ padding: '14px 18px' }}>
                         <span style={{ color: 'var(--accent-emerald)', fontWeight: 700 }}>{u.wins}W</span> - <span style={{ color: 'var(--accent-rose)' }}>{u.losses}L</span>

@@ -10,6 +10,7 @@ import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
+import { DiffViewer } from '../../components/DiffViewer';
 import { 
   Play, 
   Send, 
@@ -33,7 +34,12 @@ import {
   FileCode2,
   Shield,
   Save,
-  LogOut
+  LogOut,
+  Eye,
+  EyeOff,
+  Lock,
+  Trophy,
+  X
 } from 'lucide-react';
 
 interface Props {
@@ -297,25 +303,52 @@ export const ProblemDetail: React.FC<Props> = ({
   const [currentSubmission, setCurrentSubmission] = useState<Submission | null>(null);
   const [judgeProgress, setJudgeProgress] = useState<{ current: number; total: number; message: string } | null>(null);
   const [copiedSampleIdx, setCopiedSampleIdx] = useState<{ type: 'in' | 'out'; idx: number } | null>(null);
+  const [expandedTestIdx, setExpandedTestIdx] = useState<number | null>(null);
+  const [loadingFullTestIdx, setLoadingFullTestIdx] = useState<number | null>(null);
 
-  // Document view mode
-  const hasDocFile = !!(problem.pdfUrl || contestDocUrl);
-  const docFileUrl = problem.pdfUrl || contestDocUrl;
-  const docFileName = problem.pdfFileName || contestDocFileName;
-
+  // Document view mode & Contest Resolution
   const [contestInfo, setContestInfo] = useState<Contest | null>(null);
-  const activeScoringMode = contestInfo?.scoringMode || scoringMode || 'LIVE_BEST';
+  const [fullProblem, setFullProblem] = useState<Problem | null>(null);
 
+  // Active problem object combining initial props and full fetched problem details
+  const activeProblem = { ...problem, ...(fullProblem || {}) };
+
+  const effectiveContestId = contestId || activeProblem.contestId;
+
+  // Auto-fetch contest information if associated with a contest
   useEffect(() => {
-    if (contestId && serverUrl) {
-      apiFetch(`${serverUrl}/api/contests/${contestId}`)
+    if (effectiveContestId && serverUrl) {
+      apiFetch(`${serverUrl}/api/contests/${effectiveContestId}`)
         .then(res => res.json())
         .then(data => {
           if (data && !data.error) setContestInfo(data);
         })
         .catch(() => {});
     }
-  }, [contestId, serverUrl]);
+  }, [effectiveContestId, serverUrl]);
+
+  // Auto-fetch full problem details to ensure complete statement & samples
+  useEffect(() => {
+    if (problem.id && serverUrl) {
+      apiFetch(`${serverUrl}/api/problems/${problem.id}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data && !data.error) {
+            setFullProblem(data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [problem.id, serverUrl]);
+
+  const docFileUrl = activeProblem.pdfUrl || contestDocUrl || activeProblem.contestDocUrl || contestInfo?.pdfUrl;
+  const docFileName = activeProblem.pdfFileName || contestDocFileName || activeProblem.contestDocFileName || contestInfo?.pdfFileName || (activeProblem.title ? `${activeProblem.title}.pdf` : undefined);
+  const hasDocFile = !!docFileUrl;
+
+  const effectiveStatementHtml = activeProblem.statementHtml || contestStatementHtml || activeProblem.contestStatementHtml || contestInfo?.statementHtml;
+  const effectiveContestTitle = contestTitle || contestInfo?.title || activeProblem.contestTitle || currentSubmission?.contestTitle;
+
+  const activeScoringMode = contestInfo?.scoringMode || scoringMode || 'LIVE_BEST';
 
   // Live submission progress via Socket.io
   useEffect(() => {
@@ -442,6 +475,43 @@ export const ProblemDetail: React.FC<Props> = ({
     }
   };
 
+  const handleToggleTestDetail = async (idx: number, detail: any) => {
+    if (expandedTestIdx === idx) {
+      setExpandedTestIdx(null);
+      return;
+    }
+    setExpandedTestIdx(idx);
+
+    // If test details are authorized but full input/output is not yet fetched into this detail
+    if (currentSubmission?.canViewDetails && detail.input === undefined && currentSubmission.id) {
+      const testIndex = detail.testIndex || (idx + 1);
+      setLoadingFullTestIdx(idx);
+      try {
+        const res = await apiFetch(`${serverUrl}/api/submissions/${currentSubmission.id}/full-test/${testIndex}`);
+        const data = await res.json();
+        if (data && !data.error && data.test) {
+          setCurrentSubmission(prev => {
+            if (!prev || !prev.details) return prev;
+            const newDetails = [...prev.details];
+            newDetails[idx] = {
+              ...newDetails[idx],
+              input: data.test.input,
+              userOutput: data.test.userOutput,
+              expectedOutput: data.test.expectedOutput,
+              diff: data.test.diff,
+              diffTruncated: data.test.diffTruncated
+            };
+            return { ...prev, details: newDetails };
+          });
+        }
+      } catch (err) {
+        console.error('Failed to fetch full test details:', err);
+      } finally {
+        setLoadingFullTestIdx(null);
+      }
+    }
+  };
+
   const copyToClipboard = (text: string, type: 'in' | 'out', idx: number) => {
     navigator.clipboard.writeText(text);
     setCopiedSampleIdx({ type, idx });
@@ -485,7 +555,7 @@ export const ProblemDetail: React.FC<Props> = ({
   }, [handleManualSave, handleRunCustom]);
 
   // Safe sample list (strictly from problem.samples, NEVER raw testcases)
-  const samples = problem.samples || [];
+  const samples = activeProblem.samples || problem.samples || [];
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-app)', position: 'relative' }}>
@@ -550,9 +620,21 @@ export const ProblemDetail: React.FC<Props> = ({
             <ChevronLeft size={14} /> Quay lại
           </button>
 
-          {contestTitle && (
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
-              [{contestTitle}]
+          {(contestTitle || contestInfo?.title || currentSubmission?.contestTitle) && (
+            <span style={{ 
+              fontSize: '0.78rem', 
+              fontWeight: 700, 
+              color: 'var(--accent-cyan)', 
+              background: 'rgba(56, 189, 248, 0.1)', 
+              padding: '2px 8px', 
+              borderRadius: '4px',
+              border: '1px solid rgba(56, 189, 248, 0.25)',
+              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px'
+            }}>
+              <Trophy size={12} /> {contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
             </span>
           )}
 
@@ -731,7 +813,7 @@ export const ProblemDetail: React.FC<Props> = ({
               {/* Header of Problem Statement */}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ 
                       fontFamily: 'var(--font-mono)', 
                       fontWeight: 800, 
@@ -741,11 +823,39 @@ export const ProblemDetail: React.FC<Props> = ({
                       padding: '2px 8px',
                       borderRadius: '4px'
                     }}>
-                      {problem.code}
+                      {activeProblem.code || problem.code}
                     </span>
                     <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                      {problem.title}
+                      {activeProblem.title || problem.title}
                     </h2>
+                    {effectiveContestTitle ? (
+                      <span style={{ 
+                        fontSize: '0.75rem', 
+                        fontWeight: 700, 
+                        color: 'var(--primary-light)',
+                        background: 'rgba(99, 102, 241, 0.12)',
+                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                        padding: '2px 8px',
+                        borderRadius: '4px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        <Trophy size={12} /> {effectiveContestTitle}
+                      </span>
+                    ) : (
+                      <span style={{ 
+                        fontSize: '0.75rem', 
+                        fontWeight: 600, 
+                        color: 'var(--text-muted)',
+                        background: 'rgba(255, 255, 255, 0.05)',
+                        border: '1px solid var(--border-subtle)',
+                        padding: '2px 8px',
+                        borderRadius: '4px'
+                      }}>
+                        Luyện tập tự do
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -869,14 +979,14 @@ export const ProblemDetail: React.FC<Props> = ({
               <StatementViewer 
                 url={docFileUrl}
                 fileName={docFileName}
-                title={problem.title}
+                title={activeProblem.title || problem.title}
                 serverUrl={serverUrl}
                 height="620px"
               />
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {problem.statementHtml ? (
+              {effectiveStatementHtml ? (
                 <div 
                   className="problem-statement-html"
                   style={{
@@ -884,9 +994,9 @@ export const ProblemDetail: React.FC<Props> = ({
                     lineHeight: 1.7,
                     color: '#e2e8f0'
                   }}
-                  dangerouslySetInnerHTML={{ __html: problem.statementHtml }}
+                  dangerouslySetInnerHTML={{ __html: effectiveStatementHtml }}
                 />
-              ) : problem.statement ? (
+              ) : (activeProblem.statement || problem.statement) ? (
                 <div style={{ 
                   fontSize: '0.92rem', 
                   lineHeight: 1.75, 
@@ -894,18 +1004,8 @@ export const ProblemDetail: React.FC<Props> = ({
                   whiteSpace: 'pre-wrap',
                   fontFamily: 'system-ui, -apple-system, sans-serif'
                 }}>
-                  {problem.statement}
+                  {activeProblem.statement || problem.statement}
                 </div>
-              ) : contestStatementHtml ? (
-                <div 
-                  className="problem-statement-html"
-                  style={{
-                    fontSize: '0.92rem',
-                    lineHeight: 1.7,
-                    color: '#e2e8f0'
-                  }}
-                  dangerouslySetInnerHTML={{ __html: contestStatementHtml }}
-                />
               ) : (
                 <div style={{ 
                   fontSize: '0.92rem', 
@@ -913,42 +1013,42 @@ export const ProblemDetail: React.FC<Props> = ({
                   color: '#e2e8f0', 
                   whiteSpace: 'pre-wrap'
                 }}>
-                  {problem.description || '(Đề bài chưa có mô tả chi tiết)'}
+                  {activeProblem.description || problem.description || '(Đề bài chưa có mô tả chi tiết)'}
                 </div>
               )}
             </div>
           )}
 
           {/* Input / Output description if structured */}
-          {problem.inputDescription && (
+          {(activeProblem.inputDescription || problem.inputDescription) && (
             <div style={{ background: 'var(--bg-surface)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
               <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '6px', textTransform: 'uppercase' }}>
                 DỮ LIỆU VÀO (INPUT)
               </h4>
               <div style={{ fontSize: '0.88rem', color: '#cbd5e1', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                {problem.inputDescription}
+                {activeProblem.inputDescription || problem.inputDescription}
               </div>
             </div>
           )}
 
-          {problem.outputDescription && (
+          {(activeProblem.outputDescription || problem.outputDescription) && (
             <div style={{ background: 'var(--bg-surface)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
               <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '6px', textTransform: 'uppercase' }}>
                 DỮ LIỆU RA (OUTPUT)
               </h4>
               <div style={{ fontSize: '0.88rem', color: '#cbd5e1', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                {problem.outputDescription}
+                {activeProblem.outputDescription || problem.outputDescription}
               </div>
             </div>
           )}
 
-          {problem.constraints && (
+          {(activeProblem.constraints || problem.constraints) && (
             <div style={{ background: 'var(--bg-surface)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
               <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '6px', textTransform: 'uppercase' }}>
                 GIỚI HẠN / RÀNG BUỘC (CONSTRAINTS)
               </h4>
               <div style={{ fontSize: '0.88rem', color: '#cbd5e1', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                {problem.constraints}
+                {activeProblem.constraints || problem.constraints}
               </div>
             </div>
           )}
@@ -1183,6 +1283,7 @@ export const ProblemDetail: React.FC<Props> = ({
                 formatOnPaste: true,
                 quickSuggestions: { other: true, comments: false, strings: true },
                 suggestOnTriggerCharacters: true,
+                acceptSuggestionOnCommitCharacter: false,
                 wordBasedSuggestions: 'allDocuments',
                 tabCompletion: 'on',
                 snippetSuggestions: 'top',
@@ -1366,8 +1467,13 @@ export const ProblemDetail: React.FC<Props> = ({
                           <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)' }}>
                             Điểm: <span style={{ color: 'var(--accent-emerald)' }}>{currentSubmission.score}</span> / {problem.points || 100} điểm
                           </div>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                            Passed: <strong>{currentSubmission.passedTests}/{currentSubmission.totalTests}</strong> Test
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span>Passed: <strong>{currentSubmission.passedTests}/{currentSubmission.totalTests}</strong> Test</span>
+                            {(currentSubmission.contestTitle || contestTitle || contestInfo?.title) && (
+                              <span style={{ color: 'var(--primary-light)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                • <Trophy size={12} /> Kỳ thi: <strong>{currentSubmission.contestTitle || contestTitle || contestInfo?.title}</strong>
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontSize: '0.74rem', marginTop: '3px', fontWeight: 600, color: activeScoringMode === 'OLYMPIC_LATEST' ? '#c084fc' : activeScoringMode === 'PRETEST' ? '#facc15' : '#60a5fa' }}>
                             {activeScoringMode === 'OLYMPIC_LATEST' 
@@ -1417,15 +1523,48 @@ export const ProblemDetail: React.FC<Props> = ({
                       </div>
                     )}
 
-                    {/* Test Case Status Grid: Test results without leaking secret inputs/outputs */}
+                    {/* Test Case Status Grid: Test results with clickable test detail inspection */}
                     {currentSubmission.details && currentSubmission.details.length > 0 && (
                       <div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                            KẾT QUẢ TỪNG TEST CASE ({currentSubmission.passedTests}/{currentSubmission.totalTests} ĐẠT)
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span>KẾT QUẢ TỪNG TEST CASE ({currentSubmission.passedTests}/{currentSubmission.totalTests} ĐẠT)</span>
+                            {currentSubmission.canViewDetails ? (
+                              <span style={{
+                                fontSize: '0.7rem',
+                                padding: '2px 8px',
+                                borderRadius: '12px',
+                                background: 'rgba(16, 185, 129, 0.15)',
+                                color: 'var(--accent-emerald)',
+                                fontWeight: 700,
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}>
+                                <Check size={11} /> ĐÃ MỞ KHÓA XEM TEST CỤ THỂ
+                              </span>
+                            ) : (
+                              <span style={{
+                                fontSize: '0.7rem',
+                                padding: '2px 8px',
+                                borderRadius: '12px',
+                                background: 'rgba(245, 158, 11, 0.15)',
+                                color: 'var(--accent-amber)',
+                                fontWeight: 700,
+                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}>
+                                <Lock size={11} /> TEST ĐANG BẢO MẬT TRONG GIỜ THI
+                              </span>
+                            )}
                           </div>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                            (Nội dung file test chấm chính thức được bảo mật trên máy chủ)
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                            {currentSubmission.canViewDetails
+                              ? '💡 Bấm vào test case để xem chi tiết Input, Output & Đáp án đúng'
+                              : '(Nội dung file test chấm sẽ được hiển thị chi tiết sau khi kết thúc kỳ thi)'}
                           </span>
                         </div>
 
@@ -1437,19 +1576,27 @@ export const ProblemDetail: React.FC<Props> = ({
                           {currentSubmission.details.map((detail, idx) => {
                             const isPassed = detail.status === 'AC';
                             const testIndex = detail.testIndex || (idx + 1);
+                            const isSelected = expandedTestIdx === idx;
                             return (
                               <div
                                 key={idx}
+                                onClick={() => handleToggleTestDetail(idx, detail)}
                                 style={{
-                                  background: 'var(--bg-app)',
-                                  border: `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.35)'}`,
+                                  background: isSelected ? 'var(--bg-surface-elevated)' : 'var(--bg-app)',
+                                  border: isSelected 
+                                    ? `2px solid ${isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)'}`
+                                    : `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.35)'}`,
                                   borderRadius: '6px',
                                   padding: '8px 12px',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
-                                  gap: '8px'
+                                  gap: '8px',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.15s ease',
+                                  boxShadow: isSelected ? '0 0 10px rgba(0,0,0,0.3)' : 'none'
                                 }}
+                                title={currentSubmission.canViewDetails ? `Bấm để xem chi tiết Test ${testIndex}` : `Test ${testIndex}`}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                   <span style={{
@@ -1467,8 +1614,13 @@ export const ProblemDetail: React.FC<Props> = ({
                                     {isPassed ? '✓' : '✗'}
                                   </span>
                                   <div>
-                                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                                      Test {String(testIndex).padStart(2, '0')}
+                                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                      <span>Test {String(testIndex).padStart(2, '0')}</span>
+                                      {currentSubmission.canViewDetails ? (
+                                        <Eye size={12} style={{ color: 'var(--accent-cyan)' }} />
+                                      ) : (
+                                        <Lock size={11} style={{ color: 'var(--text-muted)' }} />
+                                      )}
                                     </div>
                                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                                       {detail.time || 0}ms • {detail.scoreEarned || 0}đ
@@ -1481,6 +1633,144 @@ export const ProblemDetail: React.FC<Props> = ({
                             );
                           })}
                         </div>
+
+                        {/* Selected Test Detail Panel */}
+                        {expandedTestIdx !== null && currentSubmission.details[expandedTestIdx] && (() => {
+                          const detail = currentSubmission.details[expandedTestIdx];
+                          const testIndex = detail.testIndex || (expandedTestIdx + 1);
+                          const isPassed = detail.status === 'AC';
+
+                          return (
+                            <div style={{ 
+                              marginTop: '14px', 
+                              background: 'var(--bg-surface-elevated)', 
+                              border: `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)'}`,
+                              borderRadius: 'var(--radius-md)',
+                              padding: '16px',
+                              animation: 'fadeIn 0.2s ease-out'
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                  <div style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '6px',
+                                    background: isPassed ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.2)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)',
+                                    fontWeight: 800,
+                                    fontSize: '0.95rem'
+                                  }}>
+                                    {isPassed ? '✓' : '✗'}
+                                  </div>
+                                  <div>
+                                    <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <span>Chi Tiết Test {String(testIndex).padStart(2, '0')}</span>
+                                      <VerdictBadge status={detail.status} size="sm" />
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
+                                      Thời gian: <strong>{detail.time || 0}ms</strong> • Bộ nhớ: <strong>{detail.memory || 0} KB</strong> • Điểm: <strong>{detail.scoreEarned || 0}đ</strong>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => setExpandedTestIdx(null)}
+                                  style={{ padding: '3px 8px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                >
+                                  <X size={13} /> Đóng
+                                </button>
+                              </div>
+
+                              {loadingFullTestIdx === expandedTestIdx ? (
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '24px', color: 'var(--accent-cyan)' }}>
+                                  <RefreshCw size={18} className="animate-spin" />
+                                  <span>Đang tải nội dung test case từ máy chủ...</span>
+                                </div>
+                              ) : (currentSubmission.canViewDetails || detail.input !== undefined) ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                  {/* Input Display */}
+                                  {detail.input !== undefined && (
+                                    <div>
+                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                                          📥 DỮ LIỆU ĐẦU VÀO (INPUT):
+                                        </span>
+                                        <button
+                                          type="button"
+                                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '3px', padding: 0 }}
+                                          onClick={() => copyToClipboard(detail.input || '', 'in', 999)}
+                                        >
+                                          <Copy size={11} /> Chép Input
+                                        </button>
+                                      </div>
+                                      <pre style={{ margin: 0, background: '#090d16', padding: '10px 12px', borderRadius: '4px', fontSize: '0.82rem', fontFamily: 'var(--font-mono)', maxHeight: '160px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--text-main)', border: '1px solid var(--border-subtle)' }}>
+                                        {detail.input || '(Trống)'}
+                                      </pre>
+                                    </div>
+                                  )}
+
+                                  {/* Output & Expected Side by Side */}
+                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                    <div>
+                                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                                        📤 KẾT QUẢ BÀI LÀM (YOUR OUTPUT):
+                                      </div>
+                                      <pre style={{ margin: 0, background: '#090d16', padding: '10px 12px', borderRadius: '4px', fontSize: '0.82rem', fontFamily: 'var(--font-mono)', maxHeight: '160px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)', border: '1px solid var(--border-subtle)' }}>
+                                        {detail.userOutput || '(Trống)'}
+                                      </pre>
+                                    </div>
+
+                                    <div>
+                                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
+                                        🎯 ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
+                                      </div>
+                                      <pre style={{ margin: 0, background: '#090d16', padding: '10px 12px', borderRadius: '4px', fontSize: '0.82rem', fontFamily: 'var(--font-mono)', maxHeight: '160px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--accent-emerald)', border: '1px solid var(--border-subtle)' }}>
+                                        {detail.expectedOutput || '(Trống)'}
+                                      </pre>
+                                    </div>
+                                  </div>
+
+                                  {/* WA Diff Viewer */}
+                                  {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
+                                    <div style={{ marginTop: '4px' }}>
+                                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '4px' }}>
+                                        🔍 SO SÁNH KHÁC BIỆT CHI TIẾT (DIFF WA):
+                                      </div>
+                                      <DiffViewer
+                                        diff={detail.diff || []}
+                                        truncated={detail.diffTruncated}
+                                        userOutput={detail.userOutput}
+                                        expectedOutput={detail.expectedOutput}
+                                        showRawFallback={true}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div style={{ 
+                                  background: 'rgba(245, 158, 11, 0.08)', 
+                                  border: '1px solid rgba(245, 158, 11, 0.3)', 
+                                  borderRadius: '6px', 
+                                  padding: '16px', 
+                                  textAlign: 'center' 
+                                }}>
+                                  <Lock size={24} style={{ color: 'var(--accent-amber)', margin: '0 auto 8px auto' }} />
+                                  <div style={{ color: 'var(--accent-amber)', fontWeight: 700, fontSize: '0.9rem', marginBottom: '4px' }}>
+                                    Test Case Đang Được Bảo Mật Trong Kỳ Thi
+                                  </div>
+                                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: 0, lineHeight: 1.5 }}>
+                                    Để đảm bảo tính công bằng và chống gian lận, nội dung chi tiết Input và Đáp án chỉ được mở sau khi thời gian thi chính thức kết thúc.
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 

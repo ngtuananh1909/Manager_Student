@@ -201,3 +201,28 @@ test('Docker: runCustomInput with compile error returns CE', async function () {
   assert.equal(result.status, 'CE');
   assert.ok(result.stderr && result.stderr.length > 0);
 });
+
+test('subtask scoring: partial pass with 20-point problem and 100-sum testcases yields proportional score (15, not 75)', async function () {
+  if (!compilerAvailable) return;
+
+  const prob = problem({
+    points: 20,
+    testCases: [
+      { id: 'tc1', input: '1', expectedOutput: '1', score: 25 },
+      { id: 'tc2', input: '2', expectedOutput: '2', score: 25 },
+      { id: 'tc3', input: '3', expectedOutput: '3', score: 25 },
+      { id: 'tc4', input: '4', expectedOutput: '4', score: 25 }
+    ]
+  });
+  // Code that solves 1, 2, 3 correctly, but outputs wrong on 4
+  const sub = submission('#include<iostream>\nusing namespace std;\nint main(){int x;cin>>x;if(x==4)cout<<99;else cout<<x;return 0;}');
+  const result = await judge.gradeSubmission(sub, prob, null);
+  assert.equal(result.passedTests, 3);
+  assert.equal(result.totalTests, 4);
+  assert.equal(result.score, 15);
+  assert.equal(result.details[0].scoreEarned, 5);
+  assert.equal(result.details[1].scoreEarned, 5);
+  assert.equal(result.details[2].scoreEarned, 5);
+  assert.equal(result.details[3].scoreEarned, 0);
+});
+

@@ -396,9 +396,9 @@ export const ProblemManager: React.FC = () => {
     if (newTests.length > 0) {
       const totalPoints = currentProb.points || 100;
       const combined = [...formTestCases, ...newTests];
-      const pts = Math.round(totalPoints / combined.length);
-      combined.forEach((tc, i) => {
-        tc.score = i === combined.length - 1 ? (totalPoints - pts * (combined.length - 1)) : pts;
+      const pts = Math.round((totalPoints / combined.length) * 100) / 100;
+      combined.forEach((tc) => {
+        tc.score = pts;
       });
       setFormTestCases(combined);
     }
@@ -620,7 +620,7 @@ export const ProblemManager: React.FC = () => {
   const handleDistributeScores = () => {
     if (activeTestCases.length === 0) return;
     const totalPoints = testCaseModalProb?.points || 100;
-    const each = Math.max(1, Math.round(totalPoints / activeTestCases.length));
+    const each = Math.max(0.1, Math.round((totalPoints / activeTestCases.length) * 100) / 100);
     setActiveTestCases(prev => prev.map(tc => ({ ...tc, score: each })));
   };
 

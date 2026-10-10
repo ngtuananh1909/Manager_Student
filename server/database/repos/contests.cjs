@@ -21,7 +21,10 @@ async function getContests() {
       c.require_freopen AS "requireFreopen", c.allow_reopen AS "allowReopen",
       c.io_mode AS "ioMode", c.scoring_mode AS "scoringMode", c.ip_whitelist AS "ipWhitelist",
       c.anti_cheat AS "antiCheat", c.pdf_url AS "pdfUrl", c.pdf_file_name AS "pdfFileName",
-      c.statement_html AS "statementHtml", c.created_at AS "createdAt",
+      c.statement_html AS "statementHtml",
+      COALESCE(c.ratings_calculated, FALSE) AS "ratingsCalculated",
+      c.ratings_calculated_at AS "ratingsCalculatedAt",
+      c.created_at AS "createdAt",
       COALESCE(
         array_agg(DISTINCT cp.problem_id) FILTER (WHERE cp.problem_id IS NOT NULL),
         ARRAY[]::VARCHAR[]
@@ -67,7 +70,10 @@ async function getContest(id) {
       c.require_freopen AS "requireFreopen", c.allow_reopen AS "allowReopen",
       c.io_mode AS "ioMode", c.scoring_mode AS "scoringMode", c.ip_whitelist AS "ipWhitelist",
       c.anti_cheat AS "antiCheat", c.pdf_url AS "pdfUrl", c.pdf_file_name AS "pdfFileName",
-      c.statement_html AS "statementHtml", c.created_at AS "createdAt",
+      c.statement_html AS "statementHtml",
+      COALESCE(c.ratings_calculated, FALSE) AS "ratingsCalculated",
+      c.ratings_calculated_at AS "ratingsCalculatedAt",
+      c.created_at AS "createdAt",
       COALESCE(
         array_agg(DISTINCT cp.problem_id) FILTER (WHERE cp.problem_id IS NOT NULL),
         ARRAY[]::VARCHAR[]
@@ -304,6 +310,14 @@ async function updateContest(id, updates = {}) {
     if (updates.antiCheat !== undefined) {
       fields.push(`anti_cheat = $${idx++}`);
       values.push(JSON.stringify(updates.antiCheat));
+    }
+    if (updates.ratingsCalculated !== undefined) {
+      fields.push(`ratings_calculated = $${idx++}`);
+      values.push(!!updates.ratingsCalculated);
+    }
+    if (updates.ratingsCalculatedAt !== undefined) {
+      fields.push(`ratings_calculated_at = $${idx++}`);
+      values.push(updates.ratingsCalculatedAt ? new Date(updates.ratingsCalculatedAt) : null);
     }
 
     if (fields.length > 0) {

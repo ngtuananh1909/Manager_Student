@@ -253,62 +253,6 @@ export const JudgeSettings: React.FC = () => {
               </div>
             </div>
 
-            {/* Submission & Grading Mode Settings */}
-            <div style={{ background: 'var(--bg-surface-elevated)', padding: '16px', borderRadius: 'var(--radius-md)', marginBottom: '20px' }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '12px', color: 'var(--accent-cyan)' }}>
-                CHẾ ĐỘ CHẤM BÀI & THU BÀI (GRADING & SUBMISSION MODE)
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
-                    <input
-                      type="radio"
-                      name="submissionMode"
-                      value="direct"
-                      checked={submissionMode === 'direct'}
-                      onChange={() => setSubmissionMode('direct')}
-                      style={{ marginTop: '3px' }}
-                    />
-                    <div>
-                      <strong>Chế độ Chấm Trực Tiếp (Mặc định)</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        Học sinh nộp bài sẽ được máy chấm đưa vào hàng đợi chấm ngay lập tức và xem kết quả tức thì.
-                      </div>
-                    </div>
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
-                    <input
-                      type="radio"
-                      name="submissionMode"
-                      value="batch"
-                      checked={submissionMode === 'batch'}
-                      onChange={() => setSubmissionMode('batch')}
-                      style={{ marginTop: '3px' }}
-                    />
-                    <div>
-                      <strong>Chế độ Nộp Bài (Thi đấu / Thu bài kiểm tra)</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        Học sinh nộp bài sẽ chỉ được thu thập trên hệ thống (chưa chấm ngay). Giáo viên đóng thời gian nộp bài rồi vào màn hình <strong>Giám sát</strong> bấm nút <strong>"Chấm Tất Cả"</strong> để chấm hàng loạt kèm thanh tiến trình.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-
-                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={submissionsClosed}
-                      onChange={(e) => setSubmissionsClosed(e.target.checked)}
-                    />
-                    <span style={{ color: submissionsClosed ? 'var(--accent-rose)' : 'inherit' }}>
-                      <strong>Đóng Cổng Nộp Bài</strong> (Khóa không cho học sinh nộp thêm bài mới sau khi hết giờ thi)
-                    </span>
-                  </label>
-                </div>
-              </div>
-            </div>
 
             {/* Contest Mode Switches */}
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '16px', borderRadius: 'var(--radius-md)', marginBottom: '20px' }}>

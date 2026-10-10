@@ -10,7 +10,7 @@ export function registerCppSuggestions(monaco: any) {
   isRegistered = true;
 
   monaco.languages.registerCompletionItemProvider('cpp', {
-    triggerCharacters: ['#', '<', '.', ':', '>', '"', '/', ' '],
+    triggerCharacters: ['#', '<', '.', ':', '>', '"', '/'],
     provideCompletionItems: (model: any, position: any) => {
       const word = model.getWordUntilPosition(position);
       const range = {

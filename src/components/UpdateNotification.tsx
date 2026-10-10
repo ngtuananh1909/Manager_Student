@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNetwork } from '../context/NetworkContext';
 import { Download, RefreshCw, X, CheckCircle, AlertTriangle, ArrowUpCircle, Loader2, Sparkles, ShieldAlert } from 'lucide-react';
+import confetti from 'canvas-confetti';
 
 interface UpdateInfo {
   updateAvailable: boolean;
@@ -19,7 +20,7 @@ interface DownloadProgress {
   version: string;
 }
 
-type UpdateStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'error' | 'up-to-date';
+type UpdateStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'error' | 'up-to-date' | 'success-updated';
 
 export const UpdateNotification: React.FC = () => {
   const { serverUrl, isConnected, socket } = useNetwork();
@@ -29,15 +30,46 @@ export const UpdateNotification: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [dismissed, setDismissed] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<string>('');
+  const [updatedVersion, setUpdatedVersion] = useState<string>('');
   const [autoInstallCountdown, setAutoInstallCountdown] = useState<number | null>(null);
 
   const electronAPI = (window as any).electronAPI;
   const timerRef = useRef<any>(null);
 
-  // Get current version on mount
+  // Get current version on mount & check if app just updated
   useEffect(() => {
     if (electronAPI?.getAppVersion) {
       electronAPI.getAppVersion().then((v: string) => setCurrentVersion(v));
+    }
+    if (electronAPI?.checkJustUpdated) {
+      electronAPI.checkJustUpdated().then((res: any) => {
+        if (res?.justUpdated) {
+          setUpdatedVersion(res.version || res.targetVersion || '');
+          setStatus('success-updated');
+          setDismissed(false);
+          try {
+            confetti({
+              particleCount: 120,
+              spread: 80,
+              origin: { y: 0.6 }
+            });
+            setTimeout(() => {
+              confetti({
+                particleCount: 60,
+                angle: 60,
+                spread: 60,
+                origin: { x: 0.1, y: 0.7 }
+              });
+              confetti({
+                particleCount: 60,
+                angle: 120,
+                spread: 60,
+                origin: { x: 0.9, y: 0.7 }
+              });
+            }, 350);
+          } catch (e) {}
+        }
+      });
     }
   }, []);
 
@@ -174,6 +206,23 @@ export const UpdateNotification: React.FC = () => {
     }
   }, []);
 
+  const handleOpenInstaller = useCallback(async () => {
+    if (!electronAPI?.openInstaller) return;
+    try {
+      const res = await electronAPI.openInstaller();
+      if (res?.success) {
+        setStatus('idle');
+        setDismissed(true);
+      } else {
+        setErrorMessage(res?.error || 'Không thể mở file cài đặt.');
+        setStatus('error');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Lỗi khi mở file cài đặt.');
+      setStatus('error');
+    }
+  }, []);
+
   // Auto-install countdown effect
   useEffect(() => {
     if (status === 'downloaded' && autoInstallCountdown !== null) {
@@ -202,7 +251,7 @@ export const UpdateNotification: React.FC = () => {
   if (dismissed && status !== 'downloading' && status !== 'downloaded' && status !== 'installing') return null;
   if (status === 'idle' || status === 'checking') return null;
 
-  const isModal = status === 'available' || status === 'downloading' || status === 'downloaded' || status === 'installing';
+  const isModal = status === 'available' || status === 'downloading' || status === 'downloaded' || status === 'installing' || status === 'success-updated';
 
   return (
     <div style={isModal ? styles.modalOverlay : styles.toastOverlay}>
@@ -301,12 +350,12 @@ export const UpdateNotification: React.FC = () => {
             </div>
             <h3 style={styles.mainTitle}>Tải thành công!</h3>
             <p style={styles.subTitle}>
-              Ứng dụng sẽ tự động đóng lại, cài đặt bản mới và mở lại trong <strong>{autoInstallCountdown ?? 3}s</strong>...
+              Đã tải xong bộ cài đặt mới. Ứng dụng sẽ mở file cài đặt (Setup Wizard) để bạn nâng cấp phần mềm trong <strong>{autoInstallCountdown ?? 3}s</strong>...
             </p>
             <div style={styles.btnRow}>
               <button style={styles.bigSuccessBtn} onClick={handleInstall}>
                 <RefreshCw size={18} />
-                Cài đặt & Khởi động lại ngay ({autoInstallCountdown ?? 3}s)
+                Mở trình cài đặt (.exe) ngay ({autoInstallCountdown ?? 3}s)
               </button>
             </div>
           </div>
@@ -332,6 +381,14 @@ export const UpdateNotification: React.FC = () => {
             <h3 style={{ ...styles.mainTitle, color: '#f87171' }}>Lỗi cập nhật</h3>
             <p style={styles.errorText}>{errorMessage}</p>
             <div style={styles.btnRow}>
+              {electronAPI?.openInstaller && (
+                <button
+                  style={{ ...styles.bigPrimaryBtn, background: 'linear-gradient(135deg, #059669, #10b981)' }}
+                  onClick={handleOpenInstaller}
+                >
+                  <Download size={16} /> Mở file cài đặt để cài thủ công
+                </button>
+              )}
               <button style={styles.bigPrimaryBtn} onClick={() => handleCheckUpdate(true)}>
                 <RefreshCw size={16} /> Thử lại
               </button>
@@ -349,6 +406,34 @@ export const UpdateNotification: React.FC = () => {
             <div>
               <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 15 }}>Đã là phiên bản mới nhất</div>
               <div style={{ color: 'rgba(255, 255, 255, 0.6)', fontSize: 13 }}>Phiên bản hiện tại: v{currentVersion}</div>
+            </div>
+          </div>
+        )}
+
+        {/* 7. JUST UPDATED SUCCESS MODAL */}
+        {status === 'success-updated' && (
+          <div style={{ textAlign: 'center' }}>
+            <div style={styles.pulseIconContainer}>
+              <div style={{ ...styles.pulseRing, background: 'radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%)' }} />
+              <CheckCircle size={56} style={{ color: '#34d399', position: 'relative', zIndex: 2 }} />
+            </div>
+
+            <div style={{ ...styles.badgeTop, background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#6ee7b7' }}>
+              <Sparkles size={13} style={{ color: '#34d399' }} />
+              <span>NÂNG CẤP HỆ THỐNG HOÀN TẤT</span>
+            </div>
+
+            <h2 style={styles.mainTitle}>Đã cập nhật phiên bản mới thành công!</h2>
+            
+            <p style={styles.subTitle}>
+              ChauCaoJudge đã được nâng cấp thành công lên phiên bản <strong>v{updatedVersion || currentVersion}</strong>. Mọi dữ liệu, đề thi và đồng bộ mạng LAN đã sẵn sàng hoạt động.
+            </p>
+
+            <div style={styles.btnRow}>
+              <button style={styles.bigSuccessBtn} onClick={handleDismiss}>
+                <CheckCircle size={18} />
+                Bắt đầu sử dụng ngay
+              </button>
             </div>
           </div>
         )}

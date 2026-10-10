@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS users (
     streak INT DEFAULT 1,
     is_locked BOOLEAN DEFAULT FALSE,
     must_change_password BOOLEAN DEFAULT FALSE,
+    contest_rating INT DEFAULT 1200,            -- Codeforces Rating mặc định
+    rating_history JSONB DEFAULT '[]'::jsonb,   -- Lịch sử biến động rating các contest
+    points INT DEFAULT 0,                       -- Điểm thưởng tích lũy (Reward Points)
+    arena_wins INT DEFAULT 0,
+    arena_losses INT DEFAULT 0,
+    arena_draws INT DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -122,6 +128,8 @@ CREATE TABLE IF NOT EXISTS contests (
     pdf_url VARCHAR(255) DEFAULT '',
     pdf_file_name VARCHAR(255) DEFAULT '',
     statement_html TEXT DEFAULT '',
+    ratings_calculated BOOLEAN DEFAULT FALSE,
+    ratings_calculated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

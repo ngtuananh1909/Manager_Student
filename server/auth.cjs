@@ -139,6 +139,9 @@ function createAuthService(repository, options = {}) {
     if (!(await verifyPassword(user, password))) {
       throw new AuthError('INVALID_CREDENTIALS', 'Tên đăng nhập hoặc mật khẩu không đúng.', 401);
     }
+    if (user.role !== 'host') {
+      revokeUserSessions(user.id);
+    }
     const session = createSession(user.id);
     return { ...session, user: safeUser(user) };
   }

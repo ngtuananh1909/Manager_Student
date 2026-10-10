@@ -56,6 +56,13 @@ export const ContestsView: React.FC = () => {
   const [isJoiningClass, setIsJoiningClass] = useState(false);
   const [joinClassError, setJoinClassError] = useState('');
 
+  // Enter Contest & Class Input Modal State
+  const [joinModalContest, setJoinModalContest] = useState<Contest | null>(null);
+  const [joinModalClass, setJoinModalClass] = useState<string>('');
+  const [joinModalPin, setJoinModalPin] = useState<string>('');
+  const [joinModalError, setJoinModalError] = useState<string>('');
+  const [isJoiningContest, setIsJoiningContest] = useState<boolean>(false);
+
   // Active Contest Arena
   const [activeContest, setActiveContest] = useState<Contest | null>(null);
   const [activeContestProblems, setActiveContestProblems] = useState<Problem[]>([]);
@@ -163,11 +170,21 @@ export const ContestsView: React.FC = () => {
         setActiveContest(null);
       });
 
+      socket.on('contest:reopened', (data: { contestId: string }) => {
+        if (user) {
+          localStorage.removeItem(`schooljudge_contest_completed_${data.contestId}_${user.id}`);
+          localStorage.removeItem(`schooljudge_contest_start_${data.contestId}_${user.id}`);
+        }
+        fetchContests();
+        alert('✨ Giám thị đã phân quyền cho bạn được làm lại bài thi thật! Bạn có thể tiếp tục vào phòng thi và nộp bài.');
+      });
+
       return () => {
         socket.off('contest:updated');
         socket.off('submission:finished');
         socket.off('contest:extra_time');
         socket.off('contest:suspended');
+        socket.off('contest:reopened');
       };
     }
   }, [serverUrl, socket, user?.classId, activeContest]);
@@ -210,11 +227,14 @@ export const ContestsView: React.FC = () => {
         const cleanBase = (serverUrl || '').replace(/\/+$/, '');
         let savedPin = '';
         try { savedPin = sessionStorage.getItem(`contest_pin_${contestId}`) || ''; } catch {}
+        let savedClass = '';
+        try { savedClass = localStorage.getItem('schooljudge_last_entered_class') || ''; } catch {}
+        if (!savedClass && user?.classId) savedClass = user.classId;
 
         let res = await apiFetch(`${cleanBase}/api/contests/${contestId}/join`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pinCode: savedPin })
+          body: JSON.stringify({ pinCode: savedPin, className: savedClass })
         });
 
         if (!res.ok) {
@@ -515,28 +535,29 @@ export const ContestsView: React.FC = () => {
     }
   };
 
-  const handleEnterContest = async (c: Contest) => {
-    if (enteringContestId) return;
-
+  const executeEnterContest = async (c: Contest, className: string, pinCode: string) => {
     setEnteringContestId(c.id);
     try {
       const cleanBase = (serverUrl || '').replace(/\/+$/, '');
-      const pinCode = c.requiresPin ? window.prompt('Nhập mã PIN kỳ thi') : '';
-      if (c.requiresPin && pinCode === null) return;
       const res = await apiFetch(`${cleanBase}/api/contests/${c.id}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pinCode: pinCode || '' })
+        body: JSON.stringify({
+          pinCode: pinCode || '',
+          className: className || ''
+        })
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || `Không thể tải dữ liệu phòng thi (Mã lỗi HTTP: ${res.status})`);
-        return;
+        throw new Error(err.error || `Không thể tải dữ liệu phòng thi (Mã lỗi HTTP: ${res.status})`);
       }
 
       const fullContest: Contest = await res.json();
       if (pinCode) {
         try { sessionStorage.setItem(`contest_pin_${c.id}`, pinCode); } catch {}
+      }
+      if (className) {
+        try { localStorage.setItem('schooljudge_last_entered_class', className); } catch {}
       }
       const problems = fullContest.problems || [];
       const firstProblem = problems.length > 0 ? problems[0] : null;
@@ -576,10 +597,76 @@ export const ContestsView: React.FC = () => {
           console.warn('Could not fetch submissions:', e);
         }
       }
-    } catch (e: any) {
-      alert('Không thể kết nối đến máy chủ phòng thi: ' + (e.message || 'Lỗi mạng LAN'));
     } finally {
       setEnteringContestId(null);
+    }
+  };
+
+  const handleEnterContest = (c: Contest) => {
+    const isCompleted = user ? !!localStorage.getItem(`schooljudge_contest_completed_${c.id}_${user.id}`) : false;
+    if (isCompleted) {
+      alert('Bạn đã nộp bài và kết thúc kỳ thi này.');
+      return;
+    }
+
+    const hasActiveSession = user ? (
+      !!localStorage.getItem(`schooljudge_contest_start_${c.id}_${user.id}`) ||
+      (() => {
+        try {
+          const raw = localStorage.getItem(`schooljudge_active_exam_${user.id}`);
+          return raw ? JSON.parse(raw).contestId === c.id : false;
+        } catch (e) { return false; }
+      })()
+    ) : false;
+
+    let defaultClass = '';
+    try { defaultClass = localStorage.getItem('schooljudge_last_entered_class') || ''; } catch {}
+    // Không tự động gán lớp được tick sẵn (user?.classId) để học sinh tự nhập lớp của mình khi vào thi
+
+    let defaultPin = '';
+    try { defaultPin = sessionStorage.getItem(`contest_pin_${c.id}`) || ''; } catch {}
+
+    if (hasActiveSession && defaultClass) {
+      executeEnterContest(c, defaultClass, defaultPin).catch(err => {
+        setJoinModalContest(c);
+        setJoinModalClass(defaultClass);
+        setJoinModalPin(defaultPin);
+        setJoinModalError(err.message || 'Lỗi khi vào phòng thi');
+      });
+      return;
+    }
+
+    // Hiển thị modal nhập lớp học & mã PIN trước khi bắt đầu thi
+    setJoinModalContest(c);
+    setJoinModalClass(defaultClass);
+    setJoinModalPin(defaultPin);
+    setJoinModalError('');
+  };
+
+  const handleConfirmJoinContest = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!joinModalContest) return;
+
+    const trimmedClass = joinModalClass.trim();
+    if (!trimmedClass) {
+      setJoinModalError('Vui lòng nhập tên lớp học của bạn trước khi bắt đầu.');
+      return;
+    }
+
+    if (joinModalContest.requiresPin && !joinModalPin.trim()) {
+      setJoinModalError('Vui lòng nhập mã PIN kỳ thi do giám thị cung cấp.');
+      return;
+    }
+
+    setIsJoiningContest(true);
+    setJoinModalError('');
+    try {
+      await executeEnterContest(joinModalContest, trimmedClass, joinModalPin.trim());
+      setJoinModalContest(null);
+    } catch (err: any) {
+      setJoinModalError(err?.message || 'Không thể vào phòng thi');
+    } finally {
+      setIsJoiningContest(false);
     }
   };
 
@@ -1294,7 +1381,12 @@ export const ContestsView: React.FC = () => {
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                         {isRunning ? (() => {
-                          const isCompleted = user ? !!localStorage.getItem(`schooljudge_contest_completed_${c.id}_${user.id}`) : false;
+                          if (c.reopened && user) {
+                            try { localStorage.removeItem(`schooljudge_contest_completed_${c.id}_${user.id}`); } catch {}
+                          }
+                          const isCompleted = user ? (
+                            !c.reopened && !!localStorage.getItem(`schooljudge_contest_completed_${c.id}_${user.id}`)
+                          ) : false;
                           const hasActiveSession = user ? (
                             !!localStorage.getItem(`schooljudge_contest_start_${c.id}_${user.id}`) ||
                             (() => {
@@ -1327,7 +1419,7 @@ export const ContestsView: React.FC = () => {
                             );
                           }
 
-                          if (hasActiveSession) {
+                          if (hasActiveSession || c.reopened) {
                             return (
                               <button 
                                 type="button"
@@ -1338,15 +1430,15 @@ export const ContestsView: React.FC = () => {
                                   display: 'inline-flex', 
                                   alignItems: 'center', 
                                   gap: '5px',
-                                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                  background: c.reopened ? 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                                   border: 'none',
                                   fontWeight: 700
                                 }}
                                 onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
                                 disabled={enteringContestId === c.id}
-                                title="Quay lại phòng thi tiếp tục làm bài"
+                                title={c.reopened ? "Vào làm lại bài thi thật theo phân quyền của giám thị" : "Quay lại phòng thi tiếp tục làm bài"}
                               >
-                                <Play size={13} /> {enteringContestId === c.id ? 'Đang vào...' : 'Tiếp Tục Làm Bài'}
+                                <Play size={13} /> {enteringContestId === c.id ? 'Đang vào...' : (c.reopened ? 'Vào Thi Lại' : 'Tiếp Tục Làm Bài')}
                               </button>
                             );
                           }
@@ -1579,6 +1671,129 @@ export const ContestsView: React.FC = () => {
                 Đóng
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: XÁC NHẬN THÔNG TIN & NHẬP LỚP HỌC TRƯỚC KHI THI ── */}
+      {joinModalContest && (
+        <div className="modal-overlay" onClick={() => !isJoiningContest && setJoinModalContest(null)} style={{ zIndex: 9999 }}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '480px', padding: '26px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={20} style={{ color: 'var(--primary)' }} />
+                <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>Thông Tin Thí Sinh Dự Thi</h3>
+              </div>
+              <button 
+                type="button" 
+                className="btn btn-outline btn-sm" 
+                onClick={() => setJoinModalContest(null)}
+                disabled={isJoiningContest}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Contest info preview card */}
+            <div style={{ background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: 'var(--radius-md)', padding: '12px 14px', marginBottom: '18px' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)', marginBottom: '4px' }}>
+                {joinModalContest.title}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', gap: '12px', alignItems: 'center' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Timer size={12} style={{ color: 'var(--accent-amber)' }} /> Thời lượng: <strong>{joinModalContest.durationMinutes} phút</strong>
+                </span>
+                <span>• Số bài: <strong>{joinModalContest.problemIds?.length || 0} bài</strong></span>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmJoinContest}>
+              {/* Họ và tên thí sinh (Hiển thị xác nhận) */}
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                  HỌ VÀ TÊN THÍ SINH
+                </label>
+                <input 
+                  type="text" 
+                  className="input-field" 
+                  value={user?.fullName || user?.username || ''} 
+                  disabled 
+                  style={{ width: '100%', opacity: 0.85, cursor: 'not-allowed', background: 'rgba(255,255,255,0.04)' }}
+                />
+              </div>
+
+              {/* Lớp học (Bắt buộc nhập) */}
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                  LỚP HỌC CỦA BẠN <span style={{ color: 'var(--accent-rose)' }}>*</span>
+                </label>
+                <input 
+                  type="text" 
+                  className="input-field" 
+                  value={joinModalClass} 
+                  onChange={e => { setJoinModalClass(e.target.value); setJoinModalError(''); }}
+                  placeholder="Nhập lớp của bạn (Ví dụ: 11C7, 10A1, 12A2...)" 
+                  required
+                  autoFocus
+                  style={{ width: '100%', border: joinModalError && !joinModalClass.trim() ? '1px solid var(--accent-rose)' : undefined }}
+                />
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '5px', lineHeight: 1.4 }}>
+                  📌 <em>Mã lớp này chỉ dùng để phục vụ lập danh sách và báo cáo điểm thi cho giám thị.</em>
+                </div>
+              </div>
+
+              {/* Mã PIN phòng thi nếu kỳ thi yêu cầu */}
+              {joinModalContest.requiresPin && (
+                <div style={{ marginBottom: '16px' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                    MÃ PIN PHÒNG THI <span style={{ color: 'var(--accent-rose)' }}>*</span>
+                  </label>
+                  <input 
+                    type="text" 
+                    className="input-field" 
+                    value={joinModalPin} 
+                    onChange={e => { setJoinModalPin(e.target.value); setJoinModalError(''); }}
+                    placeholder="Nhập mã PIN do giám thị cung cấp" 
+                    required
+                    style={{ width: '100%' }}
+                  />
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '5px' }}>
+                    Giám thị yêu cầu mã PIN để vào phòng thi này.
+                  </div>
+                </div>
+              )}
+
+              {/* Thông báo lỗi nếu có */}
+              {joinModalError && (
+                <div style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', color: '#f87171', fontSize: '0.8rem', marginBottom: '14px' }}>
+                  {joinModalError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+                <button 
+                  type="button" 
+                  className="btn btn-outline" 
+                  onClick={() => setJoinModalContest(null)}
+                  disabled={isJoiningContest}
+                >
+                  Hủy
+                </button>
+                <button 
+                  type="submit" 
+                  className="btn btn-primary"
+                  disabled={isJoiningContest || !joinModalClass.trim()}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {isJoiningContest ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+                  {isJoiningContest ? 'Đang vào phòng thi...' : 'Bắt Đầu Làm Bài'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

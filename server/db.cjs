@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DEFAULT_ACHIEVEMENTS, DEFAULT_REWARDS } = require('./achievementsData.cjs');
+const { ALGORITHM_ROADMAP_TOPICS } = require('./roadmapData.cjs');
 const { resolveProblemSubmission, SCORING_MODES } = require('./scoring.cjs');
 
 function newId(prefix) {
@@ -81,12 +82,19 @@ if (!fs.existsSync(TESTCASES_DIR)) {
   try { fs.mkdirSync(TESTCASES_DIR, { recursive: true }); } catch (e) {}
 }
 
+const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+if (!fs.existsSync(BACKUPS_DIR)) {
+  try { fs.mkdirSync(BACKUPS_DIR, { recursive: true }); } catch (e) {}
+}
+
 class Database {
   constructor() {
     this.DATA_DIR = DATA_DIR;
     this.TESTCASES_DIR = TESTCASES_DIR;
+    this.BACKUPS_DIR = BACKUPS_DIR;
     this._testCasesCache = new Map();
     this._saveTimer = null;
+    this._lastSnapshotTime = 0;
     this.data = this.load();
 
     // Flush pending changes on process exit or crash
@@ -105,6 +113,30 @@ class Database {
       console.error('FATAL UNHANDLED REJECTION - Auto-flushing database:', reason);
       try { this.flushSync(); } catch (e) {}
     });
+  }
+
+  // Tự động tạo bản sao lưu snapshot có xoay vòng (giữ tối đa 5 bản gần nhất)
+  createBackupSnapshot(cleanData) {
+    const now = Date.now();
+    // Tạo snapshot cách nhau tối thiểu 15 phút khi có thay đổi dữ liệu
+    if (now - this._lastSnapshotTime < 15 * 60 * 1000) return;
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const snapFile = path.join(this.BACKUPS_DIR, `schooljudge_backup_${stamp}.json`);
+      fs.writeFileSync(snapFile, JSON.stringify(cleanData, null, 2), 'utf8');
+      this._lastSnapshotTime = now;
+
+      // Xoay vòng bản sao lưu: chỉ giữ tối đa 5 bản gần nhất
+      const allFiles = fs.readdirSync(this.BACKUPS_DIR)
+        .filter(f => f.startsWith('schooljudge_backup_') && f.endsWith('.json'))
+        .sort();
+      while (allFiles.length > 5) {
+        const oldest = allFiles.shift();
+        try { fs.unlinkSync(path.join(this.BACKUPS_DIR, oldest)); } catch (e) {}
+      }
+    } catch (err) {
+      console.error('Lỗi khi tạo bản sao lưu snapshot:', err);
+    }
   }
 
   hashPassword(password) {
@@ -188,10 +220,54 @@ class Database {
     try {
       if (fs.existsSync(DATA_FILE)) {
         const raw = fs.readFileSync(DATA_FILE, 'utf8');
-        parsed = JSON.parse(raw);
+        if (raw && raw.trim().length > 0) {
+          parsed = JSON.parse(raw);
+        }
       }
     } catch (err) {
-      console.error('Error reading DB, initializing blank database:', err);
+      console.error('CẢNH BÁO: Lỗi đọc file CSDL chính, tiến hành kiểm tra bản sao lưu phục hồi:', err);
+    }
+
+    // 🛡️ TỰ ĐỘNG PHỤC HỒI NẾU FILE CHÍNH BỊ LỖI HOẶC RỖNG DO SẬP NGUỒN
+    if (!parsed || !parsed.users) {
+      const bakFile = `${DATA_FILE}.bak`;
+      if (fs.existsSync(bakFile)) {
+        try {
+          const bakRaw = fs.readFileSync(bakFile, 'utf8');
+          const bakParsed = JSON.parse(bakRaw);
+          if (bakParsed && Array.isArray(bakParsed.users) && bakParsed.users.length > 0) {
+            console.log('🛡️ [Auto-Recovery]: Đã tự động phục hồi CSDL thành công từ file .bak!');
+            parsed = bakParsed;
+            try { fs.copyFileSync(bakFile, DATA_FILE); } catch (e) {}
+          }
+        } catch (bakErr) {
+          console.error('Lỗi khi đọc file .bak dự phòng:', bakErr);
+        }
+      }
+
+      // Nếu .bak cũng hỏng, tìm trong thư mục snapshot backups/
+      if (!parsed || !parsed.users) {
+        try {
+          if (fs.existsSync(this.BACKUPS_DIR)) {
+            const snapFiles = fs.readdirSync(this.BACKUPS_DIR)
+              .filter(f => f.startsWith('schooljudge_backup_') && f.endsWith('.json'))
+              .sort()
+              .reverse();
+            for (const sf of snapFiles) {
+              try {
+                const sRaw = fs.readFileSync(path.join(this.BACKUPS_DIR, sf), 'utf8');
+                const sParsed = JSON.parse(sRaw);
+                if (sParsed && Array.isArray(sParsed.users) && sParsed.users.length > 0) {
+                  console.log(`🛡️ [Auto-Recovery]: Đã tự động phục hồi CSDL từ bản sao lưu snapshot ${sf}!`);
+                  parsed = sParsed;
+                  try { fs.copyFileSync(path.join(this.BACKUPS_DIR, sf), DATA_FILE); } catch (e) {}
+                  break;
+                }
+              } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }
     }
 
     if (!parsed) {
@@ -281,6 +357,14 @@ class Database {
       const tmpFile = `${DATA_FILE}.tmp`;
       fs.writeFileSync(tmpFile, JSON.stringify(cleanData, null, 2), 'utf8');
       fs.renameSync(tmpFile, DATA_FILE);
+
+      // 🛡️ TÍNH BỀN VỮNG: Giữ một bản backup liền kề .bak để chống hỏng tệp khi mất điện
+      try {
+        fs.copyFileSync(DATA_FILE, `${DATA_FILE}.bak`);
+      } catch (e) {}
+
+      // Tự động snapshot theo chu kỳ
+      this.createBackupSnapshot(cleanData);
     } catch (err) {
       console.error('Error writing DB file atomically:', err);
       try {
@@ -517,6 +601,14 @@ class Database {
         user.classes = [updates.classId];
       }
       if (updates.isLocked !== undefined) user.isLocked = !!updates.isLocked;
+      if (updates.contestRating !== undefined) user.contestRating = Number(updates.contestRating) || 1200;
+      if (updates.rating !== undefined) user.rating = Number(updates.rating) || user.contestRating || 1200;
+      if (updates.arenaRating !== undefined) user.arenaRating = Number(updates.arenaRating) || 1200;
+      if (updates.ratingHistory !== undefined) user.ratingHistory = Array.isArray(updates.ratingHistory) ? updates.ratingHistory : [];
+      if (updates.points !== undefined) user.points = Number(updates.points) || 0;
+      if (updates.arenaWins !== undefined) user.arenaWins = Number(updates.arenaWins) || 0;
+      if (updates.arenaLosses !== undefined) user.arenaLosses = Number(updates.arenaLosses) || 0;
+      if (updates.arenaDraws !== undefined) user.arenaDraws = Number(updates.arenaDraws) || 0;
       this.save();
       return user;
     }
@@ -626,18 +718,38 @@ class Database {
         list = list.filter(s => !!s.isVirtual || s.participationType === 'VIRTUAL');
       }
     }
-    return list.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
+    return list
+      .map(s => {
+        if (s.contestId && !s.contestTitle) {
+          const c = this.getContest(s.contestId);
+          if (c) s.contestTitle = c.title;
+        }
+        return s;
+      })
+      .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
   }
 
   getSubmission(id) {
-    return this.data.submissions.find(s => s.id === id);
+    const s = this.data.submissions.find(s => s.id === id);
+    if (!s) return null;
+    if (s.contestId && !s.contestTitle) {
+      const c = this.getContest(s.contestId);
+      if (c) s.contestTitle = c.title;
+    }
+    return s;
   }
 
   createSubmission(sub) {
+    let contestTitle = sub.contestTitle || '';
+    if (!contestTitle && sub.contestId) {
+      const c = this.getContest(sub.contestId);
+      if (c) contestTitle = c.title;
+    }
     const newSub = {
       id: newId('sub'),
       userId: sub.userId,
       userName: sub.userName || "Học sinh",
+      className: sub.className || (this.data.contest_attendance?.[sub.contestId]?.[sub.userId]?.className) || '',
       problemId: sub.problemId,
       problemCode: sub.problemCode,
       code: sub.code,
@@ -650,6 +762,7 @@ class Database {
       submittedAt: new Date().toISOString(),
       details: [],
       contestId: sub.contestId || null,
+      contestTitle: contestTitle || '',
       isVirtual: !!sub.isVirtual || sub.participationType === 'VIRTUAL',
       participationType: (!!sub.isVirtual || sub.participationType === 'VIRTUAL') ? 'VIRTUAL' : 'REAL',
       virtualSessionId: sub.virtualSessionId || null
@@ -674,6 +787,56 @@ class Database {
     return null;
   }
 
+  normalizeSubmissionScores() {
+    const problemsMap = (this.data.problems || []).reduce((acc, p) => {
+      acc[p.id] = p;
+      return acc;
+    }, {});
+
+    let fixedCount = 0;
+    const finalStatuses = ['AC', 'WA', 'TLE', 'MLE', 'CE', 'RE', 'SKIPPED'];
+
+    for (const sub of (this.data.submissions || [])) {
+      if (!sub.problemId || !finalStatuses.includes(sub.status)) continue;
+      const prob = problemsMap[sub.problemId];
+      if (!prob) continue;
+
+      const maxProbPoints = Number(prob.points) || 100;
+      const totalTests = sub.totalTests || (sub.details ? sub.details.length : 0);
+      if (totalTests === 0) continue;
+
+      let correctScore = 0;
+      if (sub.passedTests === totalTests) {
+        correctScore = maxProbPoints;
+      } else if (sub.passedTests === 0) {
+        correctScore = 0;
+      } else {
+        correctScore = Math.min(maxProbPoints, Math.round(((sub.passedTests / totalTests) * maxProbPoints) * 10) / 10);
+      }
+
+      if (sub.score !== correctScore) {
+        sub.score = correctScore;
+        if (Array.isArray(sub.details) && sub.details.length > 0) {
+          const eachWeight = Math.round((maxProbPoints / totalTests) * 100) / 100;
+          sub.details.forEach(d => {
+            if (d.status === 'AC') {
+              d.scoreEarned = eachWeight;
+            } else {
+              d.scoreEarned = 0;
+            }
+          });
+        }
+        fixedCount++;
+      }
+    }
+
+    if (fixedCount > 0) {
+      this.flushSync();
+      console.log(`⚡ [Database] Đã chuẩn hóa lại điểm số cho ${fixedCount} bài nộp cũ về đúng thang điểm bài.`);
+    }
+    return { fixedCount, totalSubmissions: (this.data.submissions || []).length };
+  }
+
   // Leaderboard
   getLeaderboard() {
     const userMap = {};
@@ -683,6 +846,9 @@ class Database {
         userName: u.fullName,
         username: u.username,
         classId: u.classId,
+        rating: u.contestRating || 1200,
+        ratingHistory: u.ratingHistory || [],
+        points: u.points || 0,
         totalScore: 0,
         problemsSolved: 0,
         totalSubmissions: 0,
@@ -917,21 +1083,44 @@ class Database {
     const contest = this.getContest(contestId);
     if (!contest) return [];
 
-    const allowedClasses = new Set(contest.classIds || []);
-    
-    // Filter users allowed for this contest
-    let eligibleUsers = this.data.users.filter(u => u.role === 'user');
-    if (allowedClasses.size > 0 && !isVirtual) {
-      eligibleUsers = eligibleUsers.filter(u => allowedClasses.has(u.classId));
-    }
+    const classMap = {};
+    (this.data.classes || []).forEach(c => { classMap[c.id] = c.name; });
+
+    // Xác định xem kỳ thi có chỉ định phạm vi cụ thể (lớp/khối/danh sách học sinh) hay không
+    const scopeType = (contest.scopeType || '').toUpperCase();
+    const hasSpecificScope = (
+      (scopeType === 'GRADE' && ((contest.targetGrades && contest.targetGrades.length > 0) || contest.targetGrade)) ||
+      (scopeType === 'CLASS' && ((contest.targetClasses && contest.targetClasses.length > 0) || (contest.classIds && contest.classIds.length > 0))) ||
+      (scopeType === 'STUDENT' && ((contest.targetStudents && contest.targetStudents.length > 0) || (contest.candidateIds && contest.candidateIds.length > 0))) ||
+      ((!scopeType || scopeType === 'ALL') && ((contest.classIds && contest.classIds.length > 0) || (contest.candidateIds && contest.candidateIds.length > 0)))
+    );
+
+    // Lọc chỉ những thí sinh được phép tham gia kỳ thi này
+    let eligibleUsers = this.data.users.filter(u => {
+      if (u.role !== 'user') return false;
+      if (isVirtual) return true; // Với thi ảo: cho phép học sinh tham gia thi ảo
+      // Kỳ thi thật: BẮT BUỘC học sinh phải được phân bổ tham gia kỳ thi
+      const att = this.data.contest_attendance?.[contestId]?.[u.id];
+      if (att) return true;
+      return this.isStudentEligible(u, contest);
+    });
+
+    const eligibleUserIds = new Set(eligibleUsers.map(u => u.id));
 
     const userMap = {};
     for (const u of eligibleUsers) {
+      const att = this.data.contest_attendance?.[contestId]?.[u.id];
+      const uClasses = Array.isArray(u.classes) && u.classes.length > 0 ? u.classes : (u.classId ? [u.classId] : []);
+      const resolvedClassName = att?.className || uClasses.map(cId => classMap[cId] || cId).join(', ') || classMap[u.classId] || u.classId || '';
+
       userMap[u.id] = {
         userId: u.id,
         userName: u.fullName,
         username: u.username,
-        classId: u.classId,
+        classId: u.classId || (uClasses[0] || ''),
+        className: resolvedClassName,
+        rating: u.contestRating || 1200,
+        points: u.points || 0,
         totalScore: 0,
         problemsSolved: 0,
         totalSubmissions: 0,
@@ -944,7 +1133,16 @@ class Database {
     const contestSubs = this.data.submissions.filter(s => {
       const matchContest = s.contestId === contestId;
       if (!matchContest) return false;
-      if (isVirtual ? !s.isVirtual : !!s.isVirtual) return false;
+
+      // Phân tách triệt để: Kỳ thi thật KHÔNG ĐƯỢC chứa bài thi ảo
+      if (isVirtual) {
+        if (!s.isVirtual && !s.virtualSessionId && s.participationType !== 'VIRTUAL') return false;
+      } else {
+        if (s.isVirtual || s.virtualSessionId || s.participationType === 'VIRTUAL') return false;
+        // Chỉ thí sinh được phân bổ tham gia kỳ thi mới được tính bài nộp
+        if (!eligibleUserIds.has(s.userId)) return false;
+      }
+
       if (options.submittedBefore) {
         const submittedAt = new Date(s.submittedAt).getTime();
         if (!Number.isFinite(submittedAt) || submittedAt > options.submittedBefore) return false;
@@ -966,15 +1164,17 @@ class Database {
             userName: sub.userName,
             username: sub.userName,
             classId: '',
+            className: 'Thi ảo',
             totalScore: 0,
             problemsSolved: 0,
             totalSubmissions: 0,
             solvedProblems: {},
             badges: [],
             isPretest,
-            isOfficial: !isPretest && !isVirtual
+            isOfficial: false
           };
         } else {
+          // Kỳ thi thật: Bỏ qua tuyệt đối thí sinh không thuộc danh sách được tham gia
           continue;
         }
       }
@@ -990,7 +1190,7 @@ class Database {
       for (const pId of Object.keys(probMap)) {
         const pSubs = probMap[pId];
         const res = resolveProblemSubmission(pSubs, scoringMode);
-        if (res.finalSubmission) {
+        if (res && res.finalSubmission) {
           userMap[userId].solvedProblems[pId] = {
             score: res.finalScore,
             status: res.finalSubmission.status,
@@ -1021,12 +1221,259 @@ class Database {
       };
     });
 
-    // If virtual leaderboard, only return users who made at least 1 virtual submission
+    // Lọc kết quả trả về:
+    // - Với thi ảo: chỉ lấy thí sinh có làm bài thi ảo (totalSubmissions > 0)
+    // - Với kỳ thi thật mở toàn trường: chỉ hiển thị thí sinh có tham gia (nộp bài hoặc điểm danh)
+    // - Với kỳ thi thật có chỉ định lớp/khối/danh sách cụ thể: hiển thị đầy đủ danh sách thí sinh thuộc phạm vi đó
     const result = isVirtual 
       ? leaderboard.filter(u => u.totalSubmissions > 0)
-      : leaderboard;
+      : hasSpecificScope 
+      ? leaderboard 
+      : leaderboard.filter(u => u.totalSubmissions > 0 || this.data.contest_attendance?.[contestId]?.[u.userId]);
 
     return result.sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved);
+  }
+
+  // ─── Codeforces Contest Rating Engine ──────────────────────────────────────
+  calculateContestRatings(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return { success: false, error: 'Không tìm thấy kỳ thi' };
+
+    const leaderboard = this.getContestLeaderboard(contestId, false);
+    const participants = leaderboard.filter(p => p.totalSubmissions > 0);
+    if (participants.length < 2) {
+      return { success: false, error: 'Cần ít nhất 2 thí sinh có nộp bài để tính biến động Rating Codeforces' };
+    }
+
+    const n = participants.length;
+    const userRatings = {};
+    for (const p of participants) {
+      const u = this.getUser(p.userId);
+      userRatings[p.userId] = u?.contestRating || 1200;
+    }
+
+    const changes = [];
+    participants.forEach((p, actualRankIdx) => {
+      const actualRank = actualRankIdx + 1;
+      const myRating = userRatings[p.userId];
+      let expectedRank = 1;
+      for (const other of participants) {
+        if (other.userId === p.userId) continue;
+        const otherRating = userRatings[other.userId];
+        const prob = 1 / (1 + Math.pow(10, (otherRating - myRating) / 400));
+        expectedRank += prob;
+      }
+
+      // Delta: Chuẩn hóa theo số lượng thí sinh
+      const kFactor = Math.min(100, Math.max(30, Math.round(400 / Math.sqrt(n))));
+      let delta = Math.round(((expectedRank - actualRank) / (n - 1 || 1)) * kFactor);
+      delta = Math.max(-120, Math.min(250, delta));
+
+      const oldRating = myRating;
+      const newRating = Math.max(100, oldRating + delta);
+
+      const user = this.getUser(p.userId);
+      if (user) {
+        user.contestRating = newRating;
+        if (!Array.isArray(user.ratingHistory)) user.ratingHistory = [];
+        
+        user.ratingHistory = user.ratingHistory.filter(h => h.contestId !== contestId);
+        user.ratingHistory.push({
+          contestId,
+          contestTitle: contest.title,
+          rank: actualRank,
+          totalParticipants: n,
+          oldRating,
+          newRating,
+          delta,
+          date: Date.now()
+        });
+      }
+
+      changes.push({
+        userId: p.userId,
+        username: p.username,
+        fullName: p.userName,
+        rank: actualRank,
+        oldRating,
+        newRating,
+        delta
+      });
+    });
+
+    contest.ratingsCalculated = true;
+    contest.ratingsCalculatedAt = Date.now();
+    this.save();
+
+    return { success: true, count: changes.length, changes };
+  }
+
+  // ─── Student Rating Leaderboard (Codeforces) ──────────────────────────────
+  getRatingLeaderboard(filterClassId = null) {
+    const users = (this.data.users || []).filter(u => u.role === 'user' || !u.role || u.role === 'student');
+    const classes = this.data.classes || [];
+    const classMap = {};
+    classes.forEach(c => { classMap[c.id] = c.name; });
+
+    let list = users.map(u => {
+      const rating = typeof u.contestRating === 'number' ? u.contestRating : 1200;
+      const history = Array.isArray(u.ratingHistory) ? u.ratingHistory : [];
+      const contestsCount = history.length;
+      const lastEntry = history.length > 0 ? history[history.length - 1] : null;
+      const lastDelta = lastEntry ? (lastEntry.delta || 0) : 0;
+      const points = typeof u.points === 'number' ? u.points : 0;
+
+      const userClasses = Array.isArray(u.classes) && u.classes.length > 0
+        ? u.classes
+        : (u.classId ? [u.classId] : []);
+
+      const classNames = userClasses.map(cid => classMap[cid] || cid).filter(Boolean);
+      const primaryClassName = classNames[0] || (classMap[u.classId] || 'Chưa xếp lớp');
+
+      const maxRating = history.length > 0
+        ? Math.max(...history.map(h => typeof h.newRating === 'number' ? h.newRating : 1200), rating)
+        : rating;
+
+      return {
+        userId: u.id,
+        username: u.username,
+        fullName: u.fullName || u.username,
+        avatar: u.avatar || null,
+        classId: u.classId || (userClasses[0] || ''),
+        classes: userClasses,
+        className: primaryClassName,
+        classNames: classNames,
+        rating,
+        maxRating,
+        lastDelta,
+        contestsCount,
+        points,
+        streak: u.streak || 0
+      };
+    });
+
+    if (filterClassId && filterClassId !== 'ALL') {
+      list = list.filter(u => (u.classes && u.classes.includes(filterClassId)) || u.classId === filterClassId);
+    }
+
+    // Sort by rating desc, then points desc, then contestsCount desc, then username asc
+    list.sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.contestsCount !== a.contestsCount) return b.contestsCount - a.contestsCount;
+      return (a.fullName || a.username).localeCompare(b.fullName || b.username);
+    });
+
+    return list.map((item, index) => ({
+      ...item,
+      rank: index + 1
+    }));
+  }
+
+  // ─── Student Transcript / Report Card ──────────────────────────────────────
+  getStudentTranscript(userId) {
+    const user = this.getUser(userId);
+    if (!user) return null;
+
+    const userSubs = (this.data.submissions || []).filter(s => s.userId === userId && !s.isVirtual);
+    const contests = this.getContests() || [];
+    const problems = this.getProblems() || [];
+    const probMap = {};
+    problems.forEach(p => { probMap[p.id] = p; });
+
+    const transcriptContests = [];
+    let totalScoreSum = 0;
+
+    for (const contest of contests) {
+      const contestSubs = userSubs.filter(s => s.contestId === contest.id);
+      const isAttended = (this.data.contest_attendance?.[contest.id]?.[userId]) || contestSubs.length > 0;
+      if (!isAttended && contestSubs.length === 0) continue;
+
+      const lb = this.getContestLeaderboard(contest.id, false);
+      const rankIdx = lb.findIndex(entry => entry.userId === userId);
+      const myEntry = rankIdx >= 0 ? lb[rankIdx] : null;
+
+      const problemScoreSum = Array.isArray(contest.problemIds) && contest.problemIds.length > 0
+        ? contest.problemIds.reduce((sum, pId) => sum + (Number(probMap[pId]?.points) || 100), 0)
+        : (Number(contest.totalScore) || 100);
+      const totalContestScore = Math.max(problemScoreSum, Number(contest.totalScore) || 100);
+      const myScore = myEntry ? myEntry.totalScore : 0;
+      const score10 = Number(Math.min(10.0, Math.max(0.0, (myScore / (totalContestScore || 100)) * 10)).toFixed(1));
+
+      totalScoreSum += score10;
+
+      const problemDetails = [];
+      if (Array.isArray(contest.problemIds)) {
+        for (const pId of contest.problemIds) {
+          const prob = probMap[pId];
+          const result = myEntry?.solvedProblems?.[pId];
+          problemDetails.push({
+            problemId: pId,
+            code: prob?.code || pId,
+            title: prob?.title || '',
+            score: result?.score || 0,
+            status: result?.status || 'NO_SUB',
+            bestScore: result?.bestScore || 0
+          });
+        }
+      }
+
+      const ratingChange = (user.ratingHistory || []).find(h => h.contestId === contest.id);
+
+      transcriptContests.push({
+        contestId: contest.id,
+        title: contest.title,
+        category: contest.category || 'regular',
+        startTime: contest.startTime,
+        endTime: contest.endTime,
+        totalScore: totalContestScore,
+        myScore,
+        score10,
+        rank: rankIdx >= 0 ? rankIdx + 1 : null,
+        totalParticipants: lb.length,
+        problemsSolved: myEntry?.problemsSolved || 0,
+        problemDetails,
+        ratingDelta: ratingChange ? ratingChange.delta : null,
+        newRating: ratingChange ? ratingChange.newRating : null
+      });
+    }
+
+    transcriptContests.sort((a, b) => new Date(a.startTime || 0).getTime() - new Date(b.startTime || 0).getTime());
+
+    const totalExams = transcriptContests.length;
+    const gpa10 = totalExams > 0 ? Number((totalScoreSum / totalExams).toFixed(2)) : 0;
+
+    let academicRank = 'Chưa xếp loại';
+    if (totalExams > 0) {
+      if (gpa10 >= 9.0) academicRank = 'Xuất sắc';
+      else if (gpa10 >= 8.0) academicRank = 'Giỏi';
+      else if (gpa10 >= 6.5) academicRank = 'Khá';
+      else if (gpa10 >= 5.0) academicRank = 'Trung bình';
+      else academicRank = 'Cần cố gắng';
+    }
+
+    return {
+      student: {
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName || user.username,
+        classId: user.classId,
+        contestRating: user.contestRating || 1200,
+        achievementPoints: user.points || 0,
+        arenaWins: user.arenaWins || 0,
+        arenaLosses: user.arenaLosses || 0,
+        arenaDraws: user.arenaDraws || 0,
+        ratingHistory: user.ratingHistory || []
+      },
+      summary: {
+        totalExams,
+        gpa10,
+        academicRank,
+        totalProblemsSolved: userSubs.filter(s => s.status === 'AC').length,
+        currentRating: user.contestRating || 1200
+      },
+      contests: transcriptContests
+    };
   }
 
   // Virtual Session Management
@@ -1148,17 +1595,34 @@ class Database {
         const lb = this.getContestLeaderboard(contest.id);
         const myEntry = lb.find(e => e.userId === userId);
         const myRank = myEntry ? lb.findIndex(e => e.userId === userId) + 1 : 0;
+
+        const contestProblems = (contest.problemIds || []).map(pId => this.getProblem(pId)).filter(Boolean);
+        let maxScore = 0;
+        if (contestProblems.length > 0) {
+          maxScore = contestProblems.reduce((sum, p) => sum + (Number(p.points) || 100), 0);
+        } else {
+          maxScore = Number(contest.totalScore) || 100;
+        }
+        if (maxScore <= 0) maxScore = 100;
+
+        const score = myEntry ? myEntry.totalScore : 0;
+        const scorePercentage = Math.round((score / maxScore) * 1000) / 10;
+        const isParticipated = !!(userSubs.length > 0 || (attendance && (attendance.status === 'present' || attendance.status === 'submitted' || attendance.joinedAt)));
         
         history.push({
           contestId: contest.id,
           contestTitle: contest.title,
           date: contest.startTime,
-          score: myEntry ? myEntry.totalScore : 0,
+          score,
+          maxScore,
+          totalScore: maxScore,
+          scorePercentage,
           rank: myRank,
           totalParticipants: lb.length,
           problemsSolved: myEntry ? myEntry.problemsSolved : 0,
           totalProblems: contest.problemIds?.length || 0,
           status: attendance?.status || (userSubs.length > 0 ? 'present' : 'absent_unexcused'),
+          participated: isParticipated,
           extraMinutes: attendance?.extraMinutes || 0,
           reason: attendance?.reason || ''
         });
@@ -1176,6 +1640,8 @@ class Database {
       extraMinutes: Number(record.extraMinutes) || 0,
       reason: record.reason || '',
       reopened: !!record.reopened,
+      ...(record.className ? { className: record.className } : {}),
+      ...(record.enteredClassName ? { enteredClassName: record.enteredClassName } : {}),
       ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
       ...(record.ip ? { ip: record.ip } : {}),
       ...(record.lastActive ? { lastActive: record.lastActive } : {})
@@ -1188,6 +1654,9 @@ class Database {
     if (!this.data.contest_attendance) this.data.contest_attendance = {};
     if (!this.data.contest_attendance[contestId]) this.data.contest_attendance[contestId] = {};
     const attMap = this.data.contest_attendance[contestId];
+
+    const classMap = {};
+    (this.data.classes || []).forEach(c => { classMap[c.id] = c.name; });
 
     const allStudents = this.data.users.filter(u => u.role !== 'host');
     let candidateUsers = [];
@@ -1218,11 +1687,14 @@ class Database {
         currentStatus = 'present';
       }
 
+      const displayClass = record.className || (classMap[u.classId] || u.classId || '');
+
       return {
         userId: u.id,
         username: u.username,
         fullName: u.fullName,
         classId: u.classId,
+        className: displayClass,
         isLocked: !!u.isLocked,
         status: currentStatus,
         extraMinutes: record.extraMinutes || 0,
@@ -1250,6 +1722,8 @@ class Database {
     if (data.ip) existing.ip = data.ip;
     if (data.lastActive) existing.lastActive = data.lastActive;
     if (data.reopened !== undefined) existing.reopened = !!data.reopened;
+    if (data.className !== undefined) existing.className = String(data.className).trim();
+    if (data.enteredClassName !== undefined) existing.enteredClassName = String(data.enteredClassName).trim();
 
     this.data.contest_attendance[contestId][userId] = existing;
     this.save();
@@ -1299,6 +1773,16 @@ class Database {
     const contest = this.getContest(contestId);
     if (!contest) return null;
 
+    // Nếu giáo viên đã chỉnh sửa báo cáo điểm và lưu lại, ưu tiên trả về bản đã chỉnh sửa
+    if (contest.customOfficialReport && Array.isArray(contest.customOfficialReport.rows)) {
+      return {
+        ...contest.customOfficialReport,
+        contestId: contest.id,
+        contestTitle: contest.customOfficialReport.contestTitle || contest.title,
+        isCustom: true
+      };
+    }
+
     const classMap = {};
     (this.data.classes || []).forEach(c => { classMap[c.id] = c.name; });
 
@@ -1327,11 +1811,15 @@ class Database {
         problemScores[p.id] = item.solvedProblems?.[p.id]?.score ?? 0;
       });
 
+      const att = this.data.contest_attendance?.[contestId]?.[item.userId];
+      // Chỉ lấy lớp mà khi vào kỳ thi học sinh nhập, không hiện các lớp được tick sẵn (user.classId / u.classes)
+      const enteredClassName = (att?.enteredClassName || att?.className || '').trim();
+
       return {
         stt: idx + 1,
         userId: item.userId,
         fullName: item.userName,
-        className: classMap[item.classId] || item.classId || 'Tự do',
+        className: enteredClassName || '-',
         score: item.totalScore,
         problemScores,
         problemsSolved: item.problemsSolved,
@@ -1348,8 +1836,28 @@ class Database {
       totalScore: contest.totalScore || 100,
       participantCount: rows.length,
       problems: contestProblems,
-      rows
+      rows,
+      isCustom: false
     };
+  }
+
+  saveOfficialContestReport(contestId, reportData) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+    contest.customOfficialReport = {
+      ...reportData,
+      updatedAt: new Date().toISOString()
+    };
+    this.save();
+    return { ...contest.customOfficialReport, isCustom: true };
+  }
+
+  resetOfficialContestReport(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+    delete contest.customOfficialReport;
+    this.save();
+    return this.getOfficialContestReport(contestId);
   }
 
   // ==================== ACHIEVEMENTS ====================
@@ -1613,80 +2121,7 @@ class Database {
   // ─── ROADMAP METHODS ────────────────────────────────────────────────────────
   getRoadmapTopics() {
     if (!this.data.roadmap_topics || this.data.roadmap_topics.length === 0) {
-      this.data.roadmap_topics = [
-        {
-          id: 'topic-1',
-          title: '1. Nhập xuất cơ bản & Phép toán',
-          description: 'Làm quen với cin, cout, các kiểu dữ liệu số nguyên, số thực và các phép toán cơ bản.',
-          level: 'Cơ bản',
-          icon: 'Terminal',
-          order: 1,
-          problemCodes: []
-        },
-        {
-          id: 'topic-2',
-          title: '2. Cấu trúc rẽ nhánh (If - Else)',
-          description: 'Rèn luyện tư duy điều kiện, kiểm tra chẵn lẻ, tìm max/min, tam giác hợp lệ.',
-          level: 'Cơ bản',
-          icon: 'GitFork',
-          order: 2,
-          problemCodes: []
-        },
-        {
-          id: 'topic-3',
-          title: '3. Vòng lặp For / While',
-          description: 'Tính tổng dãy số, giai thừa, ước số, bội số và số nguyên tố.',
-          level: 'Cơ bản',
-          icon: 'Repeat',
-          order: 3,
-          problemCodes: []
-        },
-        {
-          id: 'topic-4',
-          title: '4. Mảng 1 chiều & Kỹ thuật đếm',
-          description: 'Lưu trữ danh sách, tìm kiếm, sắp xếp và đếm tần số xuất hiện.',
-          level: 'Trung cấp',
-          icon: 'Layers',
-          order: 4,
-          problemCodes: []
-        },
-        {
-          id: 'topic-5',
-          title: '5. Xử lý Chuỗi & Ký tự',
-          description: 'Thao tác với string, xâu đối xứng (palindrome), đảo từ, đếm ký tự.',
-          level: 'Trung cấp',
-          icon: 'Code2',
-          order: 5,
-          problemCodes: []
-        },
-        {
-          id: 'topic-6',
-          title: '6. Hàm & Đệ quy',
-          description: 'Tổ chức chương trình module hóa, tính Fibonacci, tháp Hà Nội, UCLN.',
-          level: 'Trung cấp',
-          icon: 'Cpu',
-          order: 6,
-          problemCodes: []
-        },
-        {
-          id: 'topic-7',
-          title: '7. Thuật toán Sắp xếp & Tìm kiếm',
-          description: 'Sort cơ bản, binary search O(log N), tìm kiếm phần tử thỏa mãn điều kiện.',
-          level: 'Nâng cao',
-          icon: 'Search',
-          order: 7,
-          problemCodes: []
-        },
-        {
-          id: 'topic-8',
-          title: '8. Quy hoạch động (Dynamic Programming)',
-          description: 'Bài toán cái túi, dãy con tăng dài nhất (LIS), đường đi ma trận.',
-          level: 'Nâng cao',
-          icon: 'Sparkles',
-          order: 8,
-          problemCodes: []
-        }
-      ];
+      this.data.roadmap_topics = JSON.parse(JSON.stringify(ALGORITHM_ROADMAP_TOPICS));
       this.save();
     }
     return (this.data.roadmap_topics || []).sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -1699,14 +2134,16 @@ class Database {
   createRoadmapTopic(topic) {
     const list = this.getRoadmapTopics();
     const newTopic = {
+      ...topic,
       id: topic.id || newId('topic'),
       title: topic.title || 'Chủ đề mới',
       description: topic.description || '',
+      guide: topic.guide || '',
       level: topic.level || 'Cơ bản',
       icon: topic.icon || 'Code2',
       order: topic.order !== undefined ? Number(topic.order) : (list.length + 1),
       problemCodes: Array.isArray(topic.problemCodes) ? topic.problemCodes : [],
-      createdAt: new Date().toISOString()
+      createdAt: topic.createdAt || new Date().toISOString()
     };
     list.push(newTopic);
     this.data.roadmap_topics = list;
