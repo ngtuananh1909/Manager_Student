@@ -8,7 +8,7 @@ const path = require('path');
 const os = require('os');
 const http = require('http');
 const https = require('https');
-const { execSync, execFileSync } = require('child_process');
+const { execSync, execFileSync, spawn } = require('child_process');
 const JSZip = require('jszip');
 const { extractRawText } = require('./reformParser.cjs');
 
@@ -16,9 +16,145 @@ const DEFAULT_OLLAMA_HOST = 'http://127.0.0.1:11434';
 const DEFAULT_MODEL = 'deepseek-r1:8b';
 
 /**
- * Robust HTTP POST helper using node:http/https (avoids Node undici 30s UND_ERR_HEADERS_TIMEOUT)
+ * Safely execute an external process with a hard timeout and process tree killing
+ * Prevents zombie processes, memory leaks, and CPU lockups on Windows and Unix
  */
-function httpPostJson(urlStr, bodyObj, headers = {}, timeoutMs = 600000) {
+function runProcessSafe(command, args, options = {}) {
+  const {
+    input = '',
+    timeoutMs = 5000,
+    cwd = process.cwd(),
+    maxBuffer = 10 * 1024 * 1024,
+    signal = null
+  } = options;
+
+  return new Promise((resolve) => {
+    if (signal && signal.aborted) {
+      return resolve({ stdout: '', stderr: 'Aborted', code: -1, isTimeout: false });
+    }
+
+    let stdout = '';
+    let stderr = '';
+    let isTimeout = false;
+    let killed = false;
+    let child = null;
+
+    try {
+      child = spawn(command, args, {
+        cwd,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+    } catch (spawnErr) {
+      return resolve({ stdout: '', stderr: spawnErr.message, code: -1, isTimeout: false, error: spawnErr });
+    }
+
+    const killProcessTree = () => {
+      if (killed || !child || !child.pid) return;
+      killed = true;
+      try {
+        if (process.platform === 'win32') {
+          try {
+            execSync(`taskkill /pid ${child.pid} /t /f`, { timeout: 2000, stdio: 'ignore' });
+          } catch (tkErr) {
+            try { child.kill('SIGKILL'); } catch (e) {}
+          }
+        } else {
+          child.kill('SIGKILL');
+        }
+      } catch (e) {}
+    };
+
+    const timer = setTimeout(() => {
+      isTimeout = true;
+      killProcessTree();
+    }, timeoutMs);
+
+    const onAbort = () => {
+      clearTimeout(timer);
+      killProcessTree();
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        killProcessTree();
+        return resolve({ stdout: '', stderr: 'Aborted', code: -1, isTimeout: false });
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) {
+        try { signal.removeEventListener('abort', onAbort); } catch (e) {}
+      }
+    };
+
+    try {
+      if (input) {
+        child.stdin.write(input);
+      }
+      child.stdin.end();
+    } catch (e) {}
+
+    child.stdout.on('data', (chunk) => {
+      if (stdout.length < maxBuffer) {
+        stdout += chunk.toString('utf8');
+      }
+    });
+
+    child.stderr.on('data', (chunk) => {
+      if (stderr.length < 64 * 1024) {
+        stderr += chunk.toString('utf8');
+      }
+    });
+
+    child.on('error', (err) => {
+      cleanup();
+      resolve({ stdout, stderr: stderr || err.message, code: -1, isTimeout, error: err });
+    });
+
+    child.on('close', (code) => {
+      cleanup();
+      resolve({ stdout, stderr, code: code ?? (isTimeout ? -1 : 0), isTimeout });
+    });
+  });
+}
+
+/**
+ * Immediately unload an LLM model from RAM / VRAM via Ollama API
+ */
+async function unloadModel(options = {}) {
+  const {
+    host = DEFAULT_OLLAMA_HOST,
+    token = '',
+    model = DEFAULT_MODEL
+  } = options;
+
+  const baseUrl = host.replace(/\/+$/, '');
+  const url = `${baseUrl}/api/generate`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (token && token.trim()) {
+    headers['Authorization'] = `Bearer ${token.trim()}`;
+  }
+
+  try {
+    await httpPostJson(url, {
+      model: model || DEFAULT_MODEL,
+      keep_alive: 0
+    }, headers, 5000);
+    return { ok: true, message: `Đã giải phóng bộ nhớ của model '${model}'.` };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Robust HTTP POST helper using node:http/https (avoids Node undici 30s UND_ERR_HEADERS_TIMEOUT)
+ * Supports AbortSignal for instant CPU/RAM cleanup when requests are cancelled
+ */
+function httpPostJson(urlStr, bodyObj, headers = {}, timeoutMs = 600000, signal = null) {
   return new Promise((resolve, reject) => {
     try {
       const url = new URL(urlStr);
@@ -43,6 +179,7 @@ function httpPostJson(urlStr, bodyObj, headers = {}, timeoutMs = 600000) {
         let responseBody = '';
         res.on('data', chunk => { responseBody += chunk; });
         res.on('end', () => {
+          cleanupSignal();
           resolve({
             status: res.statusCode,
             ok: res.statusCode >= 200 && res.statusCode < 300,
@@ -52,12 +189,33 @@ function httpPostJson(urlStr, bodyObj, headers = {}, timeoutMs = 600000) {
         });
       });
 
+      const onAbort = () => {
+        req.destroy();
+        reject(new Error('Yêu cầu đã bị hủy bởi người dùng.'));
+      };
+
+      const cleanupSignal = () => {
+        if (signal) {
+          try { signal.removeEventListener('abort', onAbort); } catch (e) {}
+        }
+      };
+
+      if (signal) {
+        if (signal.aborted) {
+          req.destroy();
+          return reject(new Error('Yêu cầu đã bị hủy.'));
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+
       req.on('timeout', () => {
+        cleanupSignal();
         req.destroy();
         reject(new Error(`Quá thời gian chờ phản hồi từ Ollama (${Math.round(timeoutMs / 1000)}s). AI đang xử lý văn bản quá tải, vui lòng thử lại hoặc giảm độ dài đề.`));
       });
 
       req.on('error', (err) => {
+        cleanupSignal();
         reject(err);
       });
 
@@ -133,7 +291,9 @@ async function callOllamaChat(options) {
     userPrompt = '',
     format = undefined,
     temperature = 0.2,
-    numCtx = 4096
+    numCtx = 4096,
+    keepAlive = '1m',
+    signal = null
   } = options;
 
   const baseUrl = host.replace(/\/+$/, '');
@@ -154,6 +314,7 @@ async function callOllamaChat(options) {
     model: model || DEFAULT_MODEL,
     messages,
     stream: false,
+    keep_alive: keepAlive,
     options: {
       temperature,
       num_ctx: numCtx
@@ -164,7 +325,13 @@ async function callOllamaChat(options) {
     body.format = format;
   }
 
-  let response = await httpPostJson(url, body, headers, 600000);
+  let response;
+  try {
+    response = await httpPostJson(url, body, headers, 600000, signal);
+  } catch (err) {
+    unloadModel({ host, token, model }).catch(() => {});
+    throw err;
+  }
 
   // If Ollama fails due to high context size (KV cache out-of-memory), auto-fallback to 2048
   if (!response.ok && body.options.num_ctx > 2048) {
@@ -172,14 +339,21 @@ async function callOllamaChat(options) {
     if (errText.includes('out-of-memory') || errText.includes('failed to allocate') || errText.includes('kv cache')) {
       console.warn(`[Ollama] Buffer OOM with num_ctx=${body.options.num_ctx}, automatically retrying with num_ctx=2048...`);
       body.options.num_ctx = 2048;
-      response = await httpPostJson(url, body, headers, 600000);
+      try {
+        response = await httpPostJson(url, body, headers, 600000, signal);
+      } catch (err) {
+        unloadModel({ host, token, model }).catch(() => {});
+        throw err;
+      }
     } else {
+      unloadModel({ host, token, model }).catch(() => {});
       throw new Error(`Ollama API error (${response.status}): ${errText}`);
     }
   }
 
   if (!response.ok) {
     const errorText = await response.text();
+    unloadModel({ host, token, model }).catch(() => {});
     throw new Error(`Ollama API error (${response.status}): ${errorText}`);
   }
 
@@ -232,7 +406,8 @@ async function parseExam(options = {}) {
     fileName = '',
     host = DEFAULT_OLLAMA_HOST,
     token = '',
-    model = DEFAULT_MODEL
+    model = DEFAULT_MODEL,
+    signal = null
   } = options;
 
   // 1. Extract raw text from file buffer
@@ -273,7 +448,8 @@ YÊU CẦU ĐẶC BIỆT:
     systemPrompt,
     userPrompt,
     temperature: 0.1,
-    numCtx: 4096
+    numCtx: 4096,
+    signal
   });
 
   const parsedJson = extractJsonFromText(responseText);
@@ -385,7 +561,8 @@ async function generateTestcasesForProblem(options = {}) {
     testCount = 10,
     host = DEFAULT_OLLAMA_HOST,
     token = '',
-    model = DEFAULT_MODEL
+    model = DEFAULT_MODEL,
+    signal = null
   } = options;
 
   if (!problem) throw new Error('Thiếu thông tin bài tập để sinh testcase.');
@@ -433,7 +610,8 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
     systemPrompt,
     userPrompt,
     temperature: 0.1,
-    numCtx: 4096
+    numCtx: 4096,
+    signal
   });
 
   const parsed = extractJsonFromText(responseText);
@@ -443,8 +621,9 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
 
   const { generatorPy, generatorJs, solutionCpp } = parsed;
 
-  // Working temp directory
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `ccj_tc_${problem.code}_`));
+  // Working temp directory (sanitized against path traversal)
+  const safeCode = (problem.code || 'BAI').toString().trim().toUpperCase().replace(/[^A-Z0-9_]/g, '') || 'BAI';
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `ccj_tc_${safeCode}_`));
   const srcFile = path.join(tempDir, 'solution.cpp');
   const exeFile = path.join(tempDir, process.platform === 'win32' ? 'solution.exe' : 'solution.out');
   const pyFile = path.join(tempDir, 'generator.py');
@@ -455,23 +634,24 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
       fs.writeFileSync(pyFile, generatorPy, 'utf8');
     }
 
-    // 1. Compile C++ solution
+    // 1. Compile C++ solution safely
     const gpp = findSystemGpp();
     if (!gpp) {
       throw new Error('Không tìm thấy trình biên dịch g++ trên máy chủ để biên dịch lời giải C++.');
     }
 
-    try {
-      execSync(`"${gpp}" -O2 -std=c++17 "${srcFile}" -o "${exeFile}"`, {
-        timeout: 15000,
-        stdio: ['ignore', 'pipe', 'pipe']
-      });
-    } catch (compileErr) {
-      const errDetail = compileErr.stderr ? compileErr.stderr.toString() : compileErr.message;
+    const compileRes = await runProcessSafe(gpp, ['-O2', '-std=c++17', srcFile, '-o', exeFile], {
+      timeoutMs: 15000,
+      cwd: tempDir,
+      signal
+    });
+
+    if (compileRes.code !== 0 || !fs.existsSync(exeFile)) {
+      const errDetail = compileRes.stderr || 'Biên dịch thất bại';
       throw new Error(`Lỗi biên dịch mã C++ giải mẫu của AI:\n${errDetail.slice(0, 500)}`);
     }
 
-    // 2. Prepare Python or JS generator runner
+    // 2. Prepare Python runner
     const pythonExe = findSystemPython();
 
     // 3. Generate testcase inputs and execute solution to get 100% correct outputs
@@ -479,17 +659,28 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
     const baseScore = Math.max(1, Math.round(100 / totalTests));
 
     for (let i = 1; i <= totalTests; i++) {
+      if (signal?.aborted) {
+        throw new Error('Đã hủy quá trình sinh testcase.');
+      }
+
       let inputData = '';
 
-      // Try running Python generator script first
+      // Try running Python generator script first safely with process tree timeout
       if (pythonExe && generatorPy && fs.existsSync(pyFile)) {
-        try {
-          inputData = execFileSync(pythonExe, [pyFile, String(i), String(totalTests)], {
-            timeout: 5000,
-            encoding: 'utf8'
-          });
-        } catch (pyErr) {
-          console.warn(`Python generator failed on test ${i}:`, pyErr.message);
+        const pyRes = await runProcessSafe(pythonExe, [pyFile, String(i), String(totalTests)], {
+          timeoutMs: 4000,
+          cwd: tempDir,
+          signal
+        });
+
+        if (signal?.aborted) {
+          throw new Error('Đã hủy quá trình sinh testcase.');
+        }
+
+        if (pyRes.stdout && pyRes.stdout.trim()) {
+          inputData = pyRes.stdout;
+        } else if (pyRes.isTimeout) {
+          console.warn(`Python generator timed out on test ${i}`);
         }
       }
 
@@ -507,17 +698,22 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
 
       inputData = inputData.trim() + '\n';
 
-      // Run compiled solution with inputData piped into stdin
+      // Run compiled solution with inputData piped into stdin safely with process tree timeout
       let outputData = '';
-      try {
-        outputData = execFileSync(exeFile, [], {
-          input: inputData,
-          timeout: 4000,
-          encoding: 'utf8',
-          maxBuffer: 10 * 1024 * 1024
-        });
-      } catch (runErr) {
-        console.warn(`Test ${i} execution error:`, runErr.message);
+      const runRes = await runProcessSafe(exeFile, [], {
+        input: inputData,
+        timeoutMs: 3500,
+        cwd: tempDir,
+        maxBuffer: 10 * 1024 * 1024,
+        signal
+      });
+
+      if (runRes.stdout && !runRes.isTimeout) {
+        outputData = runRes.stdout;
+      } else {
+        if (runRes.isTimeout) {
+          console.warn(`Test ${i} execution timed out (possible infinite loop in AI solution)`);
+        }
         if (i === 1 && problem.samples && problem.samples[0] && problem.samples[0].output) {
           outputData = problem.samples[0].output.trim();
         } else {
@@ -655,6 +851,8 @@ module.exports = {
   extractJsonFromText,
   callOllamaChat,
   testConnection,
+  unloadModel,
+  runProcessSafe,
   parseExam,
   generateTestcasesForProblem,
   exportContestZip

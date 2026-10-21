@@ -71,11 +71,12 @@ const getAiEndpointUrl = (serverUrl: string, endpoint: string) => {
 };
 
 // Robust fetcher that parses JSON safely and catches HTML error pages (e.g. <!DOCTYPE html>)
-const postAiJson = async (url: string, bodyObj: any): Promise<{ ok: boolean; status: number; data: any }> => {
+const postAiJson = async (url: string, bodyObj: any, signal?: AbortSignal): Promise<{ ok: boolean; status: number; data: any }> => {
   const res = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(bodyObj)
+    body: JSON.stringify(bodyObj),
+    signal
   });
 
   const contentType = res.headers.get('content-type') || '';
@@ -106,6 +107,8 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   const [connStatus, setConnStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [testingConn, setTestingConn] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [isFreeingMemory, setIsFreeingMemory] = useState(false);
+  const activeAbortControllerRef = useRef<AbortController | null>(null);
 
   // File & text input states
   const [contestTitle, setContestTitle] = useState('');
@@ -166,10 +169,57 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
     }
   };
 
+  // Unload LLM model from RAM / VRAM
+  const handleUnloadModel = async () => {
+    setIsFreeingMemory(true);
+    try {
+      const url = getAiEndpointUrl(serverUrl, '/api/ai/unload-model');
+      await postAiJson(url, {
+        host: ollamaHost,
+        token: ollamaToken,
+        model: ollamaModel
+      });
+      setConnStatus(prev => prev ? { ...prev, message: 'Đã giải phóng bộ nhớ RAM của AI!' } : null);
+    } catch (e: any) {
+      console.warn('Lỗi giải phóng RAM:', e);
+    } finally {
+      setIsFreeingMemory(false);
+    }
+  };
+
+  // Cancel any active AI processing and immediately free CPU/RAM
+  const handleCancelOngoing = async () => {
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
+    setIsParsing(false);
+    setGeneratingCode(null);
+    setGeneratingAll(false);
+    await handleUnloadModel();
+  };
+
+  // Close modal with safety cleanup
+  const handleCloseModal = () => {
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
+    handleUnloadModel().catch(() => {});
+    onClose();
+  };
+
   useEffect(() => {
     if (isOpen) {
       handleTestConnection();
     }
+    return () => {
+      if (activeAbortControllerRef.current) {
+        activeAbortControllerRef.current.abort();
+        activeAbortControllerRef.current = null;
+      }
+      handleUnloadModel().catch(() => {});
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -201,6 +251,8 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
       return;
     }
 
+    const abortController = new AbortController();
+    activeAbortControllerRef.current = abortController;
     setIsParsing(true);
     setParseError(null);
     try {
@@ -212,7 +264,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
         host: ollamaHost,
         token: ollamaToken,
         model: ollamaModel
-      });
+      }, abortController.signal);
 
       if (!ok || !data.success) {
         throw new Error(data.error || 'Lỗi bóc tách đề thi.');
@@ -232,16 +284,29 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
       setTestCountMap(initialCounts);
       setStep('review');
     } catch (e: any) {
-      setParseError(e.message);
+      if (!abortController.signal.aborted) {
+        setParseError(e.message);
+      }
     } finally {
       setIsParsing(false);
+      if (activeAbortControllerRef.current === abortController) {
+        activeAbortControllerRef.current = null;
+      }
     }
   };
 
   // Generate testcases for a single problem
-  const handleGenerateTestcasesForProb = async (prob: AiProblemItem) => {
+  const handleGenerateTestcasesForProb = async (prob: AiProblemItem, signal?: AbortSignal): Promise<boolean> => {
     const count = testCountMap[prob.code] || 10;
     setGeneratingCode(prob.code);
+    let localAbort = false;
+    if (!signal) {
+      const abortController = new AbortController();
+      activeAbortControllerRef.current = abortController;
+      signal = abortController.signal;
+      localAbort = true;
+    }
+
     try {
       const url = getAiEndpointUrl(serverUrl, '/api/ai/generate-testcases');
       const { ok, data } = await postAiJson(url, {
@@ -250,7 +315,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
         host: ollamaHost,
         token: ollamaToken,
         model: ollamaModel
-      });
+      }, signal);
 
       if (!ok || !data.success) {
         throw new Error(data.error || 'Lỗi sinh testcase.');
@@ -268,20 +333,44 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
         }
         return p;
       }));
+      return true;
     } catch (e: any) {
-      alert(`Lỗi sinh test bài [${prob.code}]: ${e.message}`);
+      if (!signal?.aborted) {
+        alert(`Lỗi sinh test bài [${prob.code}]: ${e.message}`);
+      }
+      return false;
     } finally {
       setGeneratingCode(null);
+      if (localAbort && activeAbortControllerRef.current?.signal === signal) {
+        activeAbortControllerRef.current = null;
+      }
     }
   };
 
   // Generate testcases for ALL problems sequentially
   const handleGenerateAllTestcases = async () => {
+    const abortController = new AbortController();
+    activeAbortControllerRef.current = abortController;
     setGeneratingAll(true);
-    for (const prob of problems) {
-      await handleGenerateTestcasesForProb(prob);
+    try {
+      for (const prob of problems) {
+        if (abortController.signal.aborted) break;
+        const success = await handleGenerateTestcasesForProb(prob, abortController.signal);
+        if (!success) {
+          // Stop on first failure to prevent cascading alerts
+          break;
+        }
+      }
+    } catch (e: any) {
+      if (!abortController.signal.aborted) {
+        alert('Lỗi sinh testcase: ' + e.message);
+      }
+    } finally {
+      setGeneratingAll(false);
+      if (activeAbortControllerRef.current === abortController) {
+        activeAbortControllerRef.current = null;
+      }
     }
-    setGeneratingAll(false);
   };
 
   // Export contest package into ZIP file
@@ -336,11 +425,11 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
       contestTitle: contestTitle.trim() || 'Kỳ Thi AI',
       problems
     });
-    onClose();
+    handleCloseModal();
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 9999 }}>
+    <div className="modal-overlay" onClick={handleCloseModal} style={{ zIndex: 9999 }}>
       <div 
         className="glass-panel"
         style={{
@@ -369,7 +458,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                   Nhập Đề Bằng AI & Sinh Testcase
                 </h3>
                 <span className="badge" style={{ background: 'rgba(6,182,212,0.18)', color: '#38bdf8', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '6px', fontWeight: 700, border: '1px solid rgba(6,182,212,0.3)' }}>
-                  DeepSeek R1 8B
+                  {ollamaModel}
                 </span>
               </div>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', margin: '3px 0 0 0' }}>
@@ -390,7 +479,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
               </span>
             </div>
 
-            <button className="btn btn-outline btn-sm" onClick={onClose} style={{ padding: '6px', borderRadius: '8px' }}>
+            <button className="btn btn-outline btn-sm" onClick={handleCloseModal} style={{ padding: '6px', borderRadius: '8px' }}>
               <X size={16} />
             </button>
           </div>
@@ -497,16 +586,27 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                         style={{ fontSize: '0.8rem', height: '32px' }}
                       />
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
                       <button 
                         type="button" 
                         className="btn btn-secondary btn-sm" 
                         onClick={handleTestConnection}
                         disabled={testingConn}
-                        style={{ height: '32px', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                        style={{ height: '32px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                       >
                         {testingConn ? <RefreshCw size={13} className="spin" /> : <Check size={13} />}
                         Kiểm Tra Kết Nối
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn btn-outline btn-sm" 
+                        onClick={handleUnloadModel}
+                        disabled={isFreeingMemory}
+                        title="Giải phóng ngay lập tức model AI khỏi RAM/VRAM"
+                        style={{ height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.4)' }}
+                      >
+                        <Cpu size={13} />
+                        {isFreeingMemory ? 'Đang giải phóng...' : 'Giải Phóng RAM'}
                       </button>
                     </div>
                   </div>
@@ -659,15 +759,25 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                   >
                     ← Chọn Lại File
                   </button>
-                  <button 
-                    className="btn btn-primary btn-sm"
-                    onClick={handleGenerateAllTestcases}
-                    disabled={generatingAll || generatingCode !== null}
-                    style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-                  >
-                    {generatingAll ? <RefreshCw size={13} className="spin" /> : <Play size={13} />}
-                    Tự Động Sinh Test Toàn Bộ Các Bài
-                  </button>
+                  {generatingAll || generatingCode !== null ? (
+                    <button 
+                      className="btn btn-outline btn-sm"
+                      onClick={handleCancelOngoing}
+                      style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.4)' }}
+                    >
+                      <X size={13} />
+                      Dừng Sinh Test
+                    </button>
+                  ) : (
+                    <button 
+                      className="btn btn-primary btn-sm"
+                      onClick={handleGenerateAllTestcases}
+                      style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                    >
+                      <Play size={13} />
+                      Tự Động Sinh Test Toàn Bộ Các Bài
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -850,24 +960,36 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                 DeepSeek R1 sẽ nhận diện đúng 100% tên bài trong đề và trích xuất công thức KaTeX ($N \le 10^5$).
               </div>
-              <button 
-                className="btn btn-primary"
-                onClick={handleStartParsing}
-                disabled={isParsing}
-                style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 22px', fontWeight: 700 }}
-              >
-                {isParsing ? (
-                  <>
+              {isParsing ? (
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button 
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleCancelOngoing}
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.4)' }}
+                  >
+                    <X size={15} />
+                    Hủy Quá Trình
+                  </button>
+                  <button 
+                    className="btn btn-primary"
+                    disabled
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 22px', fontWeight: 700 }}
+                  >
                     <RefreshCw size={15} className="spin" />
                     Đang Nhận Diện Đề...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={15} />
-                    Nhận Diện & Bóc Tách Đề
-                  </>
-                )}
-              </button>
+                  </button>
+                </div>
+              ) : (
+                <button 
+                  className="btn btn-primary"
+                  onClick={handleStartParsing}
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 22px', fontWeight: 700 }}
+                >
+                  <Sparkles size={15} />
+                  Nhận Diện & Bóc Tách Đề
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -900,7 +1022,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button 
                   className="btn btn-outline"
-                  onClick={onClose}
+                  onClick={handleCloseModal}
                   style={{ height: '36px' }}
                 >
                   Đóng

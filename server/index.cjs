@@ -1355,7 +1355,25 @@ app.post('/api/ai/test-connection', async (req, res) => {
   }
 });
 
+app.post('/api/ai/unload-model', requireHost, async (req, res) => {
+  try {
+    const { host, token, model } = req.body || {};
+    const result = await ollamaService.unloadModel({ host, token, model });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
+  const abortController = new AbortController();
+  let isFinished = false;
+  req.on('close', () => {
+    if (!isFinished) {
+      abortController.abort();
+    }
+  });
+
   try {
     const { fileBase64, fileName, rawText, host, token, model } = req.body || {};
     let buffer = null;
@@ -1369,16 +1387,31 @@ app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
       rawText,
       host,
       token,
-      model
+      model,
+      signal: abortController.signal
     });
+    isFinished = true;
     res.json({ success: true, problems });
   } catch (err) {
+    isFinished = true;
+    if (abortController.signal.aborted) {
+      console.warn('[AI Parse Exam] Yêu cầu đã bị hủy bởi client.');
+      return;
+    }
     console.error('[AI Parse Exam Error]', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
 app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
+  const abortController = new AbortController();
+  let isFinished = false;
+  req.on('close', () => {
+    if (!isFinished) {
+      abortController.abort();
+    }
+  });
+
   try {
     const { problem, testCount, host, token, model } = req.body || {};
     const result = await ollamaService.generateTestcasesForProblem({
@@ -1386,10 +1419,17 @@ app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
       testCount,
       host,
       token,
-      model
+      model,
+      signal: abortController.signal
     });
+    isFinished = true;
     res.json(result);
   } catch (err) {
+    isFinished = true;
+    if (abortController.signal.aborted) {
+      console.warn('[AI Generate Testcases] Yêu cầu đã bị hủy bởi client.');
+      return;
+    }
     console.error('[AI Generate Testcases Error]', err);
     res.status(500).json({ success: false, error: err.message });
   }
