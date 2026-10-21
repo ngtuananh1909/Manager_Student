@@ -276,7 +276,7 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="https://ten-mien-cua-ban.com"
+                  placeholder="https://chaucaojudge.xyz"
                   value={tempInternetUrl}
                   onChange={(e) => setTempInternetUrl(e.target.value)}
                 />

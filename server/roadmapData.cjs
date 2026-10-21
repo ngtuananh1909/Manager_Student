@@ -744,6 +744,10 @@ struct DSU {
   }
 ];
 
+const roadmapSeeds = require('./seeds/roadmap/index.cjs');
+
 module.exports = {
-  ALGORITHM_ROADMAP_TOPICS
+  ALGORITHM_ROADMAP_TOPICS,
+  ROADMAP_PROBLEMS: roadmapSeeds.REUSED_RM_PROBLEMS,
+  ...roadmapSeeds
 };

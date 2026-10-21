@@ -211,8 +211,8 @@ export const PlagiarismView: React.FC = () => {
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '8px 12px', borderRadius: 'var(--radius-sm) var(--radius-sm) 0 0', fontWeight: 600, fontSize: '0.85rem' }}>
                   Học sinh 1: {inspectPair.student1.name} (Nộp: {new Date(inspectPair.student1.submittedAt).toLocaleTimeString()})
                 </div>
-                <div style={{ flex: 1, background: '#1e1e1e', padding: '14px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '0 0 var(--radius-sm) var(--radius-sm)' }}>
-                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.85rem', color: '#e2e8f0', lineHeight: 1.5 }}>
+                <div style={{ flex: 1, background: 'var(--bg-code)', padding: '14px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '0 0 var(--radius-sm) var(--radius-sm)' }}>
+                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.85rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
                     {inspectPair.student1.code}
                   </pre>
                 </div>
@@ -222,8 +222,8 @@ export const PlagiarismView: React.FC = () => {
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '8px 12px', borderRadius: 'var(--radius-sm) var(--radius-sm) 0 0', fontWeight: 600, fontSize: '0.85rem' }}>
                   Học sinh 2: {inspectPair.student2.name} (Nộp: {new Date(inspectPair.student2.submittedAt).toLocaleTimeString()})
                 </div>
-                <div style={{ flex: 1, background: '#1e1e1e', padding: '14px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '0 0 var(--radius-sm) var(--radius-sm)' }}>
-                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.85rem', color: '#e2e8f0', lineHeight: 1.5 }}>
+                <div style={{ flex: 1, background: 'var(--bg-code)', padding: '14px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '0 0 var(--radius-sm) var(--radius-sm)' }}>
+                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.85rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
                     {inspectPair.student2.code}
                   </pre>
                 </div>

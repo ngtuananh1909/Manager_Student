@@ -3,6 +3,7 @@ import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { Contest, Problem, ClassGroup, LeaderboardEntry, TestCase, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
+import { AiExamModal, AiProblemItem } from '../../components/AiExamModal';
 import { 
   Trophy, 
   Plus, 
@@ -97,6 +98,9 @@ export const ContestManager: React.FC = () => {
   const [removeContestPdf, setRemoveContestPdf] = useState<boolean>(false);
   const [showContestPdfPreview, setShowContestPdfPreview] = useState<boolean>(false);
   const contestPdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  // AI Exam Modal (Ollama DeepSeek R1)
+  const [aiExamModalOpen, setAiExamModalOpen] = useState(false);
 
   // Contest Reform Auto-Fill State
   const [isReformingContest, setIsReformingContest] = useState(false);
@@ -1473,6 +1477,33 @@ export const ContestManager: React.FC = () => {
     }
   };
 
+  // Apply AI parsed exam & testcases to contest
+  const handleApplyAiExam = async (data: { contestTitle: string; problems: AiProblemItem[] }) => {
+    try {
+      const res = await apiFetch(`${serverUrl}/api/ai/import-problems`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ problems: data.problems })
+      });
+      const resData = await res.json();
+      if (res.ok && resData.problems) {
+        await fetchInitialData();
+        const newProblemIds = resData.problems.map((p: any) => p.id);
+        setFormContest(prev => ({
+          ...prev,
+          title: data.contestTitle || prev.title,
+          problemIds: Array.from(new Set([...(prev.problemIds || []), ...newProblemIds]))
+        }));
+        setIsModalOpen(true);
+        alert(`Đã nạp thành công ${resData.problems.length} bài tập AI vào kỳ thi "${data.contestTitle}"!`);
+      } else {
+        alert('Lỗi nạp bài tập: ' + (resData.error || 'Không xác định'));
+      }
+    } catch (e: any) {
+      alert('Lỗi nạp bài tập AI: ' + e.message);
+    }
+  };
+
   // Test Case Manager Modal for any problem
   const openTcManager = async (prob: Problem) => {
     setTcModalProblem(prob);
@@ -1768,6 +1799,23 @@ export const ContestManager: React.FC = () => {
           </button>
 
           <button 
+            className="btn btn-secondary"
+            onClick={() => setAiExamModalOpen(true)}
+            style={{ 
+              display: 'inline-flex', 
+              alignItems: 'center', 
+              gap: '7px', 
+              borderColor: 'rgba(6,182,212,0.5)', 
+              color: '#06b6d4', 
+              fontWeight: 700,
+              background: 'rgba(6,182,212,0.08)'
+            }}
+            title="Nhập đề thi bằng DeepSeek R1 AI & Tự động sinh Testcase"
+          >
+            <Sparkles size={16} /> Nhập Đề AI (DeepSeek R1)
+          </button>
+
+          <button 
             className="btn btn-primary" 
             onClick={() => handleOpenCreateModal(false)}
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontWeight: 700 }}
@@ -1782,42 +1830,42 @@ export const ContestManager: React.FC = () => {
         <div className="linear-tabs">
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'all' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'all' ? 'active' : ''}`}
             onClick={() => setFilterMode('all')}
           >
             Tất cả ({contests.length})
           </button>
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'running' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'running' ? 'active' : ''}`}
             onClick={() => setFilterMode('running')}
           >
             <span className="live-indicator-dot" /> Đang thi ({runningCount})
           </button>
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'upcoming' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'upcoming' ? 'active' : ''}`}
             onClick={() => setFilterMode('upcoming')}
           >
             Upcoming
           </button>
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'ended' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'ended' ? 'active' : ''}`}
             onClick={() => setFilterMode('ended')}
           >
             Ended
           </button>
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'offline' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'offline' ? 'active' : ''}`}
             onClick={() => setFilterMode('offline')}
           >
             <Wifi size={11} /> LAN ({offlineCount})
           </button>
           <button 
             type="button"
-            className={`linear-tab-btn ${filterMode === 'online' ? 'active' : ''}`}
+            className={`linear-tab ${filterMode === 'online' ? 'active' : ''}`}
             onClick={() => setFilterMode('online')}
           >
             <Globe size={11} /> Web ({onlineCount})
@@ -2147,7 +2195,26 @@ export const ContestManager: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setAiExamModalOpen(true)}
+                    style={{ 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '6px', 
+                      fontSize: '0.8rem',
+                      background: 'linear-gradient(135deg, #06b6d4, #2563eb)',
+                      fontWeight: 700,
+                      boxShadow: '0 2px 10px rgba(6,182,212,0.3)',
+                      padding: '6px 14px'
+                    }}
+                    title="Dùng DeepSeek R1 bóc tách đề & sinh testcase chuẩn Polygon"
+                  >
+                    <Sparkles size={14} />
+                    ✨ Nhập Bằng AI DeepSeek R1 & Sinh Test
+                  </button>
                   <input 
                     type="file" 
                     ref={reformContestFileInputRef} 
@@ -3209,13 +3276,13 @@ export const ContestManager: React.FC = () => {
                                               }}>
                                                 <div>
                                                   <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Input mẫu {sIdx + 1}:</span>
-                                                  <pre style={{ margin: '3px 0 0', background: '#090d16', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
+                                                  <pre style={{ margin: '3px 0 0', background: 'var(--bg-code)', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
                                                     {s.input || '(Trống)'}
                                                   </pre>
                                                 </div>
                                                 <div>
                                                   <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>Output mẫu {sIdx + 1}:</span>
-                                                  <pre style={{ margin: '3px 0 0', background: '#090d16', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
+                                                  <pre style={{ margin: '3px 0 0', background: 'var(--bg-code)', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
                                                     {s.output || '(Trống)'}
                                                   </pre>
                                                 </div>
@@ -4271,6 +4338,14 @@ export const ContestManager: React.FC = () => {
         </div>
       )}
 
+      {/* ── MODAL: NHẬP ĐỀ THI BẰNG AI (DEEPSEEK R1) & SINH TESTCASE ── */}
+      <AiExamModal
+        isOpen={aiExamModalOpen}
+        onClose={() => setAiExamModalOpen(false)}
+        serverUrl={serverUrl}
+        onApplyToContest={handleApplyAiExam}
+      />
+
       {/* ── MODAL: XEM TRỰC TIẾP FILE ĐỀ THI / ĐỀ BÀI ─────── */}
       {pdfViewerModal && (
         <div className="modal-overlay" onClick={() => setPdfViewerModal(null)}>
@@ -4351,6 +4426,16 @@ export const ContestManager: React.FC = () => {
                     title="Xuất bảng xếp hạng chi tiết điểm từng bài thi ra Excel / CSV"
                   >
                     <FileSpreadsheet size={14} color="var(--accent-emerald)" /> Xuất Excel (Điểm thành phần)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-audit-log`, `Nhat_Ky_Thi_${leaderboardContest.title}.txt`).catch(err => alert(err.message))}
+                    className="btn btn-outline btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
+                    title="Tải file nhật ký coi thi (rời tab, nộp bài, thời gian làm bài) dạng văn bản .txt"
+                  >
+                    <FileText size={14} color="var(--primary)" /> Tải Nhật Ký Thi (.txt)
                   </button>
 
                   <button className="btn btn-outline btn-sm" onClick={() => setLeaderboardContest(null)}>
@@ -4464,6 +4549,16 @@ export const ContestManager: React.FC = () => {
                   title="Xuất bảng điểm ra file Excel / CSV"
                 >
                   <FileSpreadsheet size={14} color="var(--accent-emerald)" /> Xuất Excel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-audit-log`, `Nhat_Ky_Thi_${officialReportModal.contestTitle}.txt`).catch(error => alert(error.message))}
+                  className="btn btn-outline btn-sm"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
+                  title="Tải file nhật ký coi thi chi tiết dạng văn bản .txt"
+                >
+                  <FileText size={14} color="var(--primary)" /> Tải Nhật Ký Thi (.txt)
                 </button>
 
                 <button

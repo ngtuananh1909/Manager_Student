@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 interface Props {
-  onSelectProblem?: (problem: Problem) => void;
+  onSelectProblem?: (problem: Problem, sourcePath?: string) => void;
 }
 
 export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
@@ -229,9 +229,9 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
   };
 
   return (
-    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ flex: 1, minHeight: 0, height: '100%', padding: '24px 32px 40px 32px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Page Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', flexShrink: 0 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Code2 size={26} color="var(--primary)" />
@@ -256,7 +256,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       </div>
 
       {/* KPI Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', flexShrink: 0 }}>
         <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
             <BookOpen size={22} />
@@ -295,7 +295,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* Search Box */}
           <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
@@ -424,7 +424,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
           </p>
         </div>
       ) : (
-        <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
+        <div className="glass-panel" style={{ overflowX: 'auto', padding: 0, flexShrink: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ background: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--border-medium)', fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -448,7 +448,10 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                 return (
                   <tr 
                     key={p.id}
-                    onClick={() => onSelectProblem && onSelectProblem(p)}
+                    onClick={() => {
+                      try { sessionStorage.setItem('schooljudge_problem_source', '/problems'); } catch {}
+                      if (onSelectProblem) onSelectProblem(p, '/problems');
+                    }}
                     style={{ 
                       borderBottom: '1px solid var(--border-subtle)', 
                       cursor: onSelectProblem ? 'pointer' : 'default',
@@ -576,7 +579,8 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                         style={{ height: '30px', padding: '0 12px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (onSelectProblem) onSelectProblem(p);
+                          try { sessionStorage.setItem('schooljudge_problem_source', '/problems'); } catch {}
+                          if (onSelectProblem) onSelectProblem(p, '/problems');
                         }}
                       >
                         <Play size={11} />

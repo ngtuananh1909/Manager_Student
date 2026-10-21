@@ -455,12 +455,12 @@ export const SubmissionsHistory: React.FC = () => {
             <div style={{ flex: 1, overflowY: 'auto' }}>
               {modalTab === 'code' ? (
                 <div style={{ 
-                  background: '#1e1e1e', 
+                  background: 'var(--bg-code)', 
                   borderRadius: 'var(--radius-md)', 
                   padding: '16px', 
                   border: '1px solid var(--border-subtle)'
                 }}>
-                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: '#e2e8f0', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                  <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
                     {selectedSub.code}
                   </pre>
                 </div>
@@ -553,7 +553,7 @@ export const SubmissionsHistory: React.FC = () => {
                                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
                                       📥 DỮ LIỆU VÀO (INPUT):
                                     </div>
-                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.input || '(Trống)'}
                                     </pre>
                                   </div>
@@ -563,7 +563,7 @@ export const SubmissionsHistory: React.FC = () => {
                                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                                       📤 KẾT QUẢ BÀI LÀM (OUTPUT):
                                     </div>
-                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.userOutput || '(Trống)'}
                                     </pre>
                                   </div>
@@ -571,7 +571,7 @@ export const SubmissionsHistory: React.FC = () => {
                                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
                                       🎯 ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
                                     </div>
-                                    <pre style={{ margin: 0, background: '#090d16', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.expectedOutput || '(Trống)'}
                                     </pre>
                                   </div>

@@ -53,6 +53,11 @@ export interface Problem {
   contestDocFileName?: string; // Tên file đề thi đính kèm
   contestStatementHtml?: string; // HTML nội dung đề thi của kỳ thi
   contests?: { id: string; title: string; pdfUrl?: string; pdfFileName?: string; statementHtml?: string }[];
+  skills?: string[];
+  role?: ProblemRole;
+  reviewStatus?: ReviewStatus;
+  lessonId?: string;
+  stageId?: string;
 }
 
 export interface DiffLine {
@@ -449,6 +454,223 @@ export interface RoadmapTopic {
   difficulty?: string;
   prerequisites?: string[];
   estimatedMinutes?: number;
+  stageId?: string;
+}
+
+export type ProblemRole = 'practice' | 'combined' | 'review' | 'checkpoint';
+export type ReviewStatus = 'needs_admin_review' | 'reviewed';
+export type RoadmapStageType = 'practice' | 'theory-only';
+export type RoadmapCompletionType = 'solve' | 'read';
+
+export interface RoadmapSkill {
+  id: string;
+  title: string;
+  stageId: string;
+  weekIntroduced: number;
+  description: string;
+}
+
+export interface RoadmapWorkedExample {
+  statement: string;
+  sampleInput: string;
+  sampleOutput: string;
+  solutionCode: string;
+  explanationSteps: string[];
+  reviewStatus: ReviewStatus;
+}
+
+export interface RoadmapStage {
+  id: string;
+  order: number;
+  title: string;
+  weekRange: string;
+  monthRange: string;
+  goal: string;
+  hoursPerWeek: number;
+  estimatedTotalHours?: number;
+  estimatedHours?: number;
+  skillGainedAtEnd: string;
+  skillGained?: string;
+  passScore: number;
+  checkpointProblemIds: string[];
+  type: RoadmapStageType;
+  skillsIntroduced?: string[];
+}
+
+export interface RoadmapLesson {
+  id: string;
+  stageId: string;
+  order: number;
+  stageOrder?: number;
+  week?: number;
+  title: string;
+  priority?: 'MUST' | 'NICE_TO_HAVE';
+  shortTheoryNote: string;
+  theoryNote?: string;
+  workedExample: RoadmapWorkedExample;
+  difficulty: 'Dễ' | 'Trung bình' | 'Khó';
+  estimatedMinutes: number;
+  prerequisiteIds: string[];
+  newSkills: string[];
+  reviewSkills: string[];
+  problemIds: string[];
+  hints: string[];
+  completionType: RoadmapCompletionType;
+  reviewStatus?: ReviewStatus;
+  externalContestRefs?: { title: string; url: string; platform: string }[];
+  exercises?: RoadmapExercise[];
+  isCompleted?: boolean;
+  isLocked?: boolean;
+  lockReasons?: string[];
+  isUnlocked?: boolean;
+  readAt?: string | null;
+  completedAt?: string | null;
+  isReadMarked?: boolean;
+}
+
+export interface RoadmapSkillMastery {
+  skillId: string;
+  title: string;
+  stageId: string;
+  weekIntroduced: number;
+  description: string;
+  mastery: number;
+  status: 'unstarted' | 'weak' | 'learning' | 'mastered';
+  completedIntroLessons: number;
+  totalIntroLessons: number;
+  completedReviewLessons: number;
+  totalReviewLessons: number;
+  solvedProblems: number;
+  totalProblems: number;
+  attemptedProblems: number;
+  failedAttempts: number;
+}
+
+export interface RoadmapNextUpRecommendation {
+  type: 'next_up';
+  lessonId: string;
+  title: string;
+  stageId: string;
+  week?: number;
+  estimatedMinutes: number;
+  completionType: RoadmapCompletionType;
+  problemIds: string[];
+  reason: string;
+}
+
+export interface RoadmapRemedialRecommendation {
+  type: 'remedial';
+  skillId: string;
+  skillTitle: string;
+  mastery: number;
+  triggerProblemCode: string | null;
+  failedAttempts: number;
+  lessonId: string | null;
+  lessonTitle: string;
+  recommendedProblemIds: string[];
+  reason: string;
+}
+
+export interface RoadmapSpacedReviewItem {
+  id: string;
+  type: 'spaced_review';
+  intervalTag: '+1w' | '+3w' | '+6w';
+  intervalLabel: string;
+  skillId: string;
+  skillTitle: string;
+  mastery: number;
+  sourceLessonId: string;
+  sourceLessonTitle: string;
+  reviewLessonId: string;
+  reviewLessonTitle: string;
+  problemIds: string[];
+  dueReason: string;
+}
+
+export interface RoadmapStudentProgressResponse {
+  stages: (RoadmapStage & {
+    existingCheckpoints?: string[];
+    checkpointExercises?: RoadmapExercise[];
+    checkpointScore?: number;
+    isCheckpointPassed?: boolean;
+    completedLessonsCount?: number;
+    totalLessonsCount?: number;
+    lessonCompletionPercent?: number;
+    isPassed?: boolean;
+    passedVia?: string | null;
+    isLocked?: boolean;
+    isUnlocked?: boolean;
+    lockReasons?: string[];
+  })[];
+  lessons: RoadmapLesson[];
+  skills: RoadmapSkill[];
+  skillMastery: RoadmapSkillMastery[];
+  recommendations: {
+    nextUp: RoadmapNextUpRecommendation | null;
+    remedial: RoadmapRemedialRecommendation[];
+    spacedReview: RoadmapSpacedReviewItem[];
+  };
+  spacedReviewQueue: RoadmapSpacedReviewItem[];
+  summary: {
+    totalStages: number;
+    passedStagesCount: number;
+    unlockedStagesCount: number;
+    currentStageId: string;
+    currentStageTitle: string;
+    totalLessons: number;
+    completedLessonsCount: number;
+    overallProgressPercent: number;
+    masteredSkillsCount: number;
+    totalSkillsCount: number;
+  };
+}
+
+export interface RoadmapClassMatrixStudentRow {
+  userId: string;
+  username: string;
+  fullName: string;
+  classId: string;
+  className: string;
+  currentStageId: string;
+  currentStageTitle: string;
+  nextUpLessonId: string | null;
+  nextUpLessonTitle: string | null;
+  completedLessonsCount: number;
+  totalLessonsCount: number;
+  overallProgressPercent: number;
+  passedStagesCount: number;
+  masteredSkillsCount: number;
+  averageSkillMastery: number;
+  stageProgress: Record<string, {
+    stageId: string;
+    order: number;
+    completedLessons: number;
+    totalLessons: number;
+    percent: number;
+    checkpointScore: number;
+    isPassed: boolean;
+    isUnlocked: boolean;
+  }>;
+  weakSkills: { skillId: string; title: string; mastery: number }[];
+  stuckProblems: { code: string; failedAttempts: number; skillId: string; lessonId: string | null }[];
+}
+
+export interface RoadmapClassMatrixResponse {
+  totalStudents: number;
+  averageProgressPercent: number;
+  stageStats: {
+    stageId: string;
+    order: number;
+    title: string;
+    unlockedCount: number;
+    passedCount: number;
+    passRatePercent: number;
+    avgLessonPercent: number;
+    avgCheckpointScore: number;
+  }[];
+  bottleneckProblems: { code: string; stuckStudentsCount: number }[];
+  students: RoadmapClassMatrixStudentRow[];
+  progressPercent?: number;
 }
 
 export interface CustomTestCase {

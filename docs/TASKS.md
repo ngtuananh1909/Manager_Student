@@ -1,0 +1,21 @@
+# Roadmap Rebuild Task Tracker (`docs/TASKS.md`)
+
+- [x] **Phase 0: Audit (NO edits)** — Audited `server/roadmapData.cjs`, `server/db.cjs`, `server/database/pgAdapter.cjs`, `server/index.cjs`, `src/views/Student/RoadmapView.tsx`, and the 12 `RM_*` problems.
+- [x] **Phase 1: Curriculum Proposal (NO code edits)** — Produced 12-section curriculum proposal (`DURATION = 6 months / 26 weeks`, `HOURS_PER_WEEK = 8`, `208 hours`, 9 Stages, 168 Lessons, 42 Skills, Stage 3 interleaved, `std::sort` + comparator placed in Stage 4).
+- [x] **Phase 2: Data Model, Migration, and Seed** —
+  - Created modular seed files in `server/seeds/roadmap/` (`skillsSeed.cjs`, `stagesSeed.cjs`, `existingProblemsSeed.cjs`, `stage1LessonsSeed.cjs`, `stages2To9LessonsSeed.cjs`, `lessonsSeed.cjs`, `index.cjs`).
+  - Verified all C++17 worked examples and 12 `RM_*` reference solutions compile and run with `g++ -std=c++17 -O2`.
+  - Updated `server/db.cjs`, `server/database/schema.sql`, `server/database/pgAdapter.cjs`, `server/roadmapData.cjs`, and `src/types.ts`.
+  - Non-destructively migrated legacy `roadmap_topics` problems and tagged the 12 `RM_*` problems.
+  - Added `tests/roadmap-phase2.test.cjs` and documentation (`docs/`).
+- [x] **Phase 3: Unlock Logic, Progress, and Recommendations** —
+  - Built `server/roadmapEngine.cjs` implementing `"solve"` vs `"read"` lesson completion (`markRoadmapLessonRead`), prerequisite DAG unlocking, stage checkpoint & `"theory-only"` stage unlocking (`passScore` default 70%, configurable, plus stage test-out), explicit `lockReasons`, per-skill mastery (`0..100`) across all 42 skills, `nextUp` / `remedial` / `spacedReview` (`+1w`, `+3w`, `+6w`) recommendations, and admin class-wide progress matrix (`computeClassRoadmapMatrix`).
+  - Wired methods and API endpoints into `server/db.cjs`, `server/database/pgAdapter.cjs`, `server/index.cjs`, and `src/types.ts`.
+  - Added and verified `tests/roadmap-phase3.test.cjs`.
+- [x] **Phase 4: Author Stage 1 Problems** —
+  - Authored 19 new Stage 1 C++17 problems (`RM_RECTAREA`, `RM_CANDYDIV`, `RM_DIGITSUM`, `RM_PRINTPATTERN`, `RM_FIRSTEVEN`, `RM_ARRAYQUERY`, `RM_MINMAXPOS`, `RM_REVERSEARR`, `RM_GRADEFREQ`, `RM_CHARSHIFT`, `RM_PALINDROME`, `RM_COUNTVOWELS`, `RM_SQUARECHECK`, `RM_REDUCERATE`, `RM_DIAGONAL`, `RM_STUDENTRANK`, and Stage 1 Checkpoints `RM_S1_CP1`, `RM_S1_CP2`, `RM_S1_CP3`) in `server/seeds/roadmap/stage1ProblemsSeed.cjs`.
+  - Each problem has 10 deterministic testcases (`2` sample + `8` hidden), unique valid output, cumulative Stage 1 skill constraints, `reviewStatus: "needs_admin_review"`, a reference C++17 solution (10/10 AC), and a flawed/overflow/slow solution rejected by the tests (`tests/roadmap-phase4.test.cjs`).
+- [ ] **Phase 5: Author Stage 2–4 Problems**
+- [ ] **Phase 6: Author Stage 5–8 Problems + Stage 9 References**
+- [ ] **Phase 7: Student and Admin Views**
+- [ ] **Phase 8: Final Verification**

@@ -714,7 +714,7 @@ export const StudentBroadcaster: React.FC = () => {
               {lockState.reason || 'Giáo viên quản nhiệm phòng thi đã tạm khóa bài thi của bạn.'}
             </p>
 
-            <div style={{ background: 'rgba(0,0,0,0.3)', padding: '14px', borderRadius: '8px', marginBottom: '24px', textAlign: 'left', fontSize: '0.82rem', color: '#cbd5e1' }}>
+            <div style={{ background: 'rgba(0,0,0,0.3)', padding: '14px', borderRadius: '8px', marginBottom: '24px', textAlign: 'left', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
               <div>• Không tự ý đóng trình duyệt hoặc tắt ứng dụng.</div>
               <div style={{ marginTop: '4px' }}>• Mọi thao tác và hình ảnh vẫn đang được giám sát trực tiếp.</div>
               <div style={{ marginTop: '4px' }}>• Bạn có thể gửi tin nhắn xin mở khóa phía dưới.</div>

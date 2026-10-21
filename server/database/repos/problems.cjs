@@ -76,7 +76,7 @@ async function setProblemTestCases(problemId, testCases = []) {
     for (let i = 0; i < list.length; i++) {
       const tc = list[i];
       const testIdx = i + 1;
-      const tcId = tc.id || `${problemId}-tc-${testIdx}`;
+      const tcId = (tc.id && tc.id.startsWith(problemId)) ? tc.id : `${problemId}-${tc.id || ('tc-' + testIdx)}`;
       const tcName = tc.name || `test${String(testIdx).padStart(2, '0')}`;
       const score = tc.score !== undefined && tc.score !== null ? Number(tc.score) : 0;
       const isSample = !!tc.isSample;
@@ -88,7 +88,7 @@ async function setProblemTestCases(problemId, testCases = []) {
       const outAbsPath = path.join(probStorageDir, outFileName);
 
       fs.writeFileSync(inAbsPath, tc.input || '', 'utf8');
-      fs.writeFileSync(outAbsPath, tc.expectedOutput || '', 'utf8');
+      fs.writeFileSync(outAbsPath, (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || '', 'utf8');
 
       // Lưu đường dẫn tương đối để dễ backup / di chuyển thư mục
       const inRelPath = path.relative(process.cwd(), inAbsPath);
@@ -97,6 +97,13 @@ async function setProblemTestCases(problemId, testCases = []) {
       await client.query(`
         INSERT INTO test_cases (id, problem_id, test_index, name, score, is_sample, is_trap, input_path, output_path)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name,
+          score = EXCLUDED.score,
+          is_sample = EXCLUDED.is_sample,
+          is_trap = EXCLUDED.is_trap,
+          input_path = EXCLUDED.input_path,
+          output_path = EXCLUDED.output_path
       `, [tcId, problemId, testIdx, tcName, score, isSample, isTrap, inRelPath, outRelPath]);
     }
 

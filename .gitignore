@@ -48,3 +48,17 @@ test/
 # Temporary artifacts
 output/
 docx_dump.txt
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Archives & Backups
+*.zip
+
+# Word/Office temp lock files
+~$*
+
+# Logs
+logs/
+

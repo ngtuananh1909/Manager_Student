@@ -402,7 +402,7 @@ export const JudgeSettings: React.FC = () => {
               color: 'var(--text-secondary)',
               lineHeight: 1.6
             }}>
-              <strong style={{ color: '#e2e8f0' }}>Quy trình cập nhật nhanh cho phòng máy:</strong><br />
+              <strong style={{ color: 'var(--text-main)' }}>Quy trình cập nhật nhanh cho phòng máy:</strong><br />
               1. Tăng version trong <code>package.json</code> (ví dụ: <code>1.0.8</code> &rarr; <code>1.0.9</code>)<br />
               2. Chạy lệnh <code>npm run build:exe</code> để tạo bộ cài đặt mới trong thư mục <code>release/</code><br />
               3. Bấm nút <strong>"Chọn File .exe Để Phát Hành"</strong> ở trên &rarr; Hệ thống tự động đẩy thông báo sang toàn bộ máy học sinh để các máy tự cập nhật và khởi động lại!

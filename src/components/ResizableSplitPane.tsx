@@ -40,6 +40,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   });
 
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isHovering, setIsHovering] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // Save to localStorage when changed
@@ -109,6 +110,8 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
       ref={containerRef}
       className={`resizable-split-container ${className}`}
       style={{
+        flex: 1,
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'row',
         width: '100%',
@@ -140,6 +143,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         style={{
           width: `${leftPercent}%`,
           minWidth: '260px',
+          minHeight: 0,
           height: '100%',
           overflow: 'hidden',
           display: 'flex',
@@ -162,32 +166,37 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         onPointerDown={handlePointerDown}
         onDoubleClick={handleDoubleClick}
         onKeyDown={handleKeyDown}
+        onMouseEnter={() => setIsHovering(true)}
+        onMouseLeave={() => setIsHovering(false)}
         title="Kéo sang trái/phải để chỉnh tỉ lệ (Nhấp đúp chuột để về 50/50)"
         style={{
-          width: '10px',
+          width: '6px',
           height: '100%',
           cursor: 'col-resize',
           background: isDragging 
             ? 'var(--primary)' 
-            : 'var(--border-subtle)',
+            : isHovering
+              ? 'rgba(99, 102, 241, 0.45)'
+              : 'var(--border-subtle)',
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 50,
-          transition: isDragging ? 'none' : 'background 0.2s ease',
-          outline: 'none'
+          transition: isDragging ? 'none' : 'background 0.15s ease',
+          outline: 'none',
+          flexShrink: 0
         }}
       >
         {/* Grip handle visual pill */}
         <div 
           style={{
-            width: '4px',
-            height: '36px',
-            borderRadius: '4px',
-            background: isDragging ? '#ffffff' : 'var(--text-muted)',
-            opacity: isDragging ? 1 : 0.6,
-            transition: 'opacity 0.2s ease, transform 0.2s ease',
+            width: '2px',
+            height: isDragging || isHovering ? '44px' : '28px',
+            borderRadius: '2px',
+            background: isDragging || isHovering ? '#ffffff' : 'var(--text-muted)',
+            opacity: isDragging || isHovering ? 1 : 0.5,
+            transition: 'all 0.15s ease',
             pointerEvents: 'none'
           }}
         />
@@ -212,7 +221,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
             pointerEvents: 'none',
             zIndex: 100
           }}>
-            {Math.round(leftPercent)}% / {100 - Math.round(leftPercent)}%
+            {Math.round(leftPercent)}% • {100 - Math.round(leftPercent)}%
           </div>
         )}
       </div>
@@ -222,6 +231,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         style={{
           width: `${100 - leftPercent}%`,
           minWidth: '280px',
+          minHeight: 0,
           height: '100%',
           overflow: 'hidden',
           display: 'flex',

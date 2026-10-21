@@ -73,7 +73,8 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     title: "ChauCaoJudge - C++ Online Judge Trường Học",
-    backgroundColor: '#0c0f17',
+    backgroundColor: '#090b10',
+    icon: fs.existsSync(path.join(__dirname, '..', 'build', 'icon.ico')) ? path.join(__dirname, '..', 'build', 'icon.ico') : path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -180,7 +181,7 @@ async function checkForUpdate(serverUrl) {
   const platform = process.platform;
   const url = `${trustedServerUrl}/api/update/check?version=${encodeURIComponent(currentVersion)}&platform=${encodeURIComponent(platform)}`;
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const client = trustedServerUrl.startsWith('https:') ? https : http;
     const req = client.get(url, { timeout: 10000 }, (res) => {
       let data = '';
@@ -189,23 +190,25 @@ async function checkForUpdate(serverUrl) {
       });
       res.on('end', () => {
         try {
+          if (res.statusCode !== 200) {
+            return resolve({ success: false, updateAvailable: false, error: `HTTP ${res.statusCode}` });
+          }
           const result = JSON.parse(data);
-          if (res.statusCode !== 200) throw new Error(result.error || `HTTP ${res.statusCode}`);
           if (result.updateAvailable && result.manifest) {
             checkedUpdate = { serverUrl: trustedServerUrl, manifest: result.manifest };
           } else {
             checkedUpdate = null;
           }
-          resolve(result);
+          resolve({ success: true, ...result });
         } catch (e) {
-          reject(new Error(`Phản hồi cập nhật không hợp lệ: ${e.message}`));
+          resolve({ success: false, updateAvailable: false, error: `Phản hồi cập nhật không hợp lệ: ${e.message}` });
         }
       });
     });
-    req.on('error', reject);
+    req.on('error', (err) => resolve({ success: false, updateAvailable: false, error: err.message }));
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error('Hết thời gian chờ'));
+      resolve({ success: false, updateAvailable: false, error: 'Hết thời gian chờ phản hồi cập nhật' });
     });
   });
 }
@@ -315,91 +318,25 @@ function markPendingUpdate(installerPath) {
   } catch (e) {}
 }
 
-// Install update (run the NSIS installer on Windows, or deb/AppImage on Linux, relaunch app, and quit)
+// Install update (run the NSIS installer on Windows, or deb/AppImage on Linux, and quit)
 function installUpdate(installerPath) {
   markPendingUpdate(installerPath);
 
   if (process.platform === 'win32') {
-    const currentExe = process.execPath;
-    const pid = process.pid;
-    const tempDir = path.dirname(installerPath);
-    const scriptPath = path.join(tempDir, `chaucaojudge_update_${Date.now()}.cmd`);
-
-    // Xác định thư mục cài đặt thực tế và file exe đích
-    let targetExe = currentExe;
-    let installDir = path.dirname(currentExe);
-    if (!app.isPackaged || targetExe.toLowerCase().includes('node_modules') || targetExe.toLowerCase().includes('electron')) {
-      const localAppExe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge', 'ChauCaoJudge.exe');
-      const progFilesExe = path.join(process.env.ProgramFiles || '', 'ChauCaoJudge', 'ChauCaoJudge.exe');
-      if (fs.existsSync(localAppExe)) {
-        targetExe = localAppExe;
-        installDir = path.dirname(localAppExe);
-      } else if (fs.existsSync(progFilesExe)) {
-        targetExe = progFilesExe;
-        installDir = path.dirname(progFilesExe);
-      } else {
-        installDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge');
-        targetExe = path.join(installDir, 'ChauCaoJudge.exe');
-      }
-    }
-
-    // Kịch bản cập nhật trên Windows qua CMD Batch:
-    // 1. Hoạt động trên mọi phiên bản Windows kể cả máy client/phòng máy bị chặn PowerShell
-    // 2. Chờ ChauCaoJudge cũ thoát hoàn toàn và đóng sạch mọi process phụ
-    // 3. Chạy installer NSIS im lặng (/S) kèm cờ _?=%INSTALLDIR% để chạy đồng bộ không bị thoát non
-    // 4. NẾU cài im lặng thất bại (cần quyền UAC Administrator / lỗi phân quyền), TỰ ĐỘNG mở installer trực tiếp
-    // 5. Nếu cài im lặng thành công, tự động khởi chạy lại ChauCaoJudge.exe kèm --just-updated
-    const cmdContent = `@echo off
-setlocal EnableDelayedExpansion
-chcp 65001 >nul
-
-set "INSTALLER=${installerPath}"
-set "INSTALLDIR=${installDir}"
-set "TARGETEXE=${targetExe}"
-set "TARGET_PID=${pid}"
-
-:: 1. Chờ ứng dụng ChauCaoJudge cũ đóng hoàn toàn (tối đa 15 giây)
-set /a count=0
-:wait_app_exit
-tasklist /fi "PID eq %TARGET_PID%" 2>nul | findstr /i "%TARGET_PID%" >nul
-if %errorlevel% equ 0 (
-    timeout /t 1 /nobreak >nul
-    set /a count+=1
-    if !count! lss 15 goto wait_app_exit
-)
-
-:: 2. Đảm bảo toàn bộ tiến trình ChauCaoJudge cũ đã tắt sạch tránh lock file
-taskkill /f /im ChauCaoJudge.exe >nul 2>&1
-timeout /t 1 /nobreak >nul
-
-:: 3. Khởi chạy trực tiếp file Installer (.exe) thông thường có giao diện để người dùng cài đặt
-start "" "%INSTALLER%"
-
-:cleanup
-timeout /t 1 /nobreak >nul
-(goto) 2>nul & del /f /q "%~f0"
-`;
-
+    // Mở trực tiếp file Setup cài đặt có giao diện như bình thường
     try {
-      fs.writeFileSync(scriptPath, cmdContent, 'utf8');
-      const child = spawn('cmd.exe', ['/c', scriptPath], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true
-      });
-      child.unref();
-      setTimeout(() => app.quit(), 500);
-      return;
-    } catch (err) {
-      console.error('Lỗi khi chạy cmd update script, fallback mở installer:', err);
-      try {
-        shell.openPath(installerPath);
-      } catch (e) {
-        spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref();
-      }
-      setTimeout(() => app.quit(), 500);
-      return;
+      shell.openPath(installerPath);
+    } catch {
+      spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref();
     }
+
+    // Đóng ứng dụng hiện tại sau 1 giây để trình cài đặt Setup có thể cài đè mà không bị lock file
+    if (app.isPackaged) {
+      setTimeout(() => {
+        app.quit();
+      }, 1000);
+    }
+    return;
   }
   if (process.platform === 'linux') {
     const pid = process.pid;
@@ -636,18 +573,37 @@ ipcMain.handle('update:download', async (event, serverUrl) => {
   }
 });
 
+function resolveDownloadedInstaller() {
+  let installerPath = latestDownloadedInstaller;
+  if (installerPath && fs.existsSync(installerPath)) return installerPath;
+  try {
+    const verified = verifiedUpdateState.consume();
+    if (verified?.installerPath && fs.existsSync(verified.installerPath)) {
+      return verified.installerPath;
+    }
+  } catch (e) {}
+  try {
+    const tempDir = getUpdateTempDir();
+    if (fs.existsSync(tempDir)) {
+      const files = fs.readdirSync(tempDir)
+        .filter(f => f.endsWith('.exe') || f.endsWith('.deb') || f.endsWith('.AppImage'))
+        .map(f => path.join(tempDir, f))
+        .filter(f => fs.existsSync(f));
+      if (files.length > 0) {
+        files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+        return files[0];
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
 ipcMain.handle('update:install', async (event) => {
   const rejection = rejectUntrustedIpc(event);
   if (rejection) return rejection;
   try {
-    let installerPath = latestDownloadedInstaller;
-    if (!installerPath || !fs.existsSync(installerPath)) {
-      try {
-        const verified = verifiedUpdateState.consume();
-        installerPath = verified?.installerPath;
-      } catch (e) {}
-    }
-    if (!installerPath || !fs.existsSync(installerPath)) {
+    const installerPath = resolveDownloadedInstaller();
+    if (!installerPath) {
       return { success: false, error: 'Không tìm thấy file cài đặt đã tải về để cài đặt.' };
     }
     installUpdate(installerPath);
@@ -661,14 +617,8 @@ ipcMain.handle('update:open-installer', async (event) => {
   const rejection = rejectUntrustedIpc(event);
   if (rejection) return rejection;
   try {
-    let installerPath = latestDownloadedInstaller;
-    if (!installerPath || !fs.existsSync(installerPath)) {
-      try {
-        const verified = verifiedUpdateState.consume();
-        installerPath = verified?.installerPath;
-      } catch (e) {}
-    }
-    if (!installerPath || !fs.existsSync(installerPath)) {
+    const installerPath = resolveDownloadedInstaller();
+    if (!installerPath) {
       return { success: false, error: 'Không tìm thấy file cài đặt đã tải về.' };
     }
     // Mở trực tiếp file cài đặt để hiển thị cửa sổ setup

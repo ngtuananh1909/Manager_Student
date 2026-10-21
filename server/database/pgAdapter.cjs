@@ -12,7 +12,9 @@ const submissionsRepo = require('./repos/submissions.cjs');
 const leaderboardRepo = require('./repos/leaderboard.cjs');
 const settingsRepo = require('./repos/settings.cjs');
 const achievementsRepo = require('./repos/achievements.cjs');
+const roadmapRepo = require('./repos/roadmap.cjs');
 const { resolveProblemSubmission, SCORING_MODES } = require('../scoring.cjs');
+const { ALGORITHM_ROADMAP_TOPICS, migrateAndSeedRoadmapState, STAGES_SEED, LESSONS_SEED, SKILLS_SEED, ALL_ROADMAP_PROBLEMS_SEED } = require('../roadmapData.cjs');
 
 function newId(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -40,7 +42,11 @@ class PgAdapter {
 
   async initCache() {
     try {
-      const isConnected = await pool.testConnection();
+      let isConnected = await pool.testConnection();
+      for (let attempt = 1; !isConnected.ok && attempt <= 5; attempt++) {
+        await new Promise(r => setTimeout(r, 800));
+        isConnected = await pool.testConnection();
+      }
       if (!isConnected.ok) {
         console.warn('⚠️ [PgAdapter] PostgreSQL chưa chạy (Docker offline). Tự động nạp dữ liệu từ schooljudge_data.json để tiếp tục hoạt động.');
         try {
@@ -54,6 +60,7 @@ class PgAdapter {
           this.cache.submissions = fbData.submissions || [];
           this.cache.achievements = fbData.achievements || [];
           this.cache.rewards = fbData.rewards || [];
+          this.ensureRoadmapInitialized();
           this.isReady = true;
         } catch (e) {
           console.error('[PgAdapter] Fallback nạp JSON thất bại:', e);
@@ -62,7 +69,10 @@ class PgAdapter {
       }
 
       // Nạp dữ liệu song song từ PostgreSQL vào cache
-      const [settings, classes, users, problems, contests, submissions, achievements, rewards] = await Promise.all([
+      const [
+        settings, classes, users, problems, contests, submissions, achievements, rewards,
+        attendanceRows, virtualSessionRows, studentAchRows, redemptionRows
+      ] = await Promise.all([
         settingsRepo.getSettings().catch(() => settingsRepo.DEFAULT_SETTINGS),
         classesRepo.getClasses().catch(() => []),
         usersRepo.getUsers().catch(() => []),
@@ -70,8 +80,23 @@ class PgAdapter {
         contestsRepo.getContests().catch(() => []),
         submissionsRepo.getSubmissions({}).catch(() => []),
         achievementsRepo.getAchievements().catch(() => []),
-        achievementsRepo.getRewards().catch(() => [])
+        achievementsRepo.getRewards().catch(() => []),
+        pool.query('SELECT contest_id, user_id, status, extra_minutes, reopened, joined_at FROM contest_attendance').then(r => r.rows).catch(() => []),
+        pool.query('SELECT id, contest_id AS "contestId", user_id AS "userId", status, start_time AS "startTime", end_time AS "endTime", duration_minutes AS "durationMinutes", created_at AS "createdAt" FROM virtual_sessions').then(r => r.rows).catch(() => []),
+        pool.query('SELECT user_id AS "userId", achievement_id AS "achievementId", unlocked_at AS "unlockedAt" FROM student_achievements').then(r => r.rows).catch(() => []),
+        pool.query('SELECT id, user_id AS "userId", reward_id AS "rewardId", redeemed_at AS "redeemedAt" FROM reward_redemptions').then(r => r.rows).catch(() => [])
       ]);
+
+      const attendanceMap = {};
+      for (const row of attendanceRows) {
+        if (!attendanceMap[row.contest_id]) attendanceMap[row.contest_id] = {};
+        attendanceMap[row.contest_id][row.user_id] = {
+          status: row.status || 'present',
+          extraMinutes: Number(row.extra_minutes) || 0,
+          reopened: !!row.reopened,
+          joinedAt: row.joined_at ? new Date(row.joined_at).toISOString() : null
+        };
+      }
 
       this.cache.settings = settings;
       this.cache.classes = classes;
@@ -81,6 +106,20 @@ class PgAdapter {
       this.cache.submissions = submissions;
       this.cache.achievements = achievements;
       this.cache.rewards = rewards;
+      this.cache.contest_attendance = attendanceMap;
+      this.cache.virtual_sessions = virtualSessionRows;
+      this.cache.student_achievements = studentAchRows;
+      this.cache.reward_redemptions = redemptionRows;
+
+      const [dbSkills, dbStages, dbLessons] = await Promise.all([
+        roadmapRepo.getRoadmapSkills().catch(() => []),
+        roadmapRepo.getRoadmapStages().catch(() => []),
+        roadmapRepo.getRoadmapLessons().catch(() => [])
+      ]);
+      this.cache.roadmap_skills = dbSkills.length > 0 ? dbSkills : JSON.parse(JSON.stringify(SKILLS_SEED));
+      this.cache.roadmap_stages = dbStages.length > 0 ? dbStages : JSON.parse(JSON.stringify(STAGES_SEED));
+      this.cache.roadmap_lessons = dbLessons.length > 0 ? dbLessons : JSON.parse(JSON.stringify(LESSONS_SEED));
+      this.ensureRoadmapInitialized();
       this.isReady = true;
 
       console.log('⚡ [PgAdapter] Đã đồng bộ cache từ PostgreSQL vào bộ nhớ thành công.');
@@ -112,6 +151,15 @@ class PgAdapter {
   // First Run Check & Admin Setup
   // --------------------------------------------------------------------------
   isFirstRun() {
+    if (!this.isReady) {
+      try {
+        const fallbackDb = require('../db.cjs');
+        const fbData = fallbackDb.load();
+        if (fbData?.users?.some(u => u.role === 'host' || u.role === 'admin')) {
+          return false;
+        }
+      } catch (e) {}
+    }
     return !this.cache.users.some(u => u.role === 'host' || u.role === 'admin');
   }
 
@@ -238,9 +286,6 @@ class PgAdapter {
     };
 
     this.cache.problems.unshift(newProb);
-    if (Array.isArray(probData.testCases)) {
-      this.setProblemTestCases(id, probData.testCases);
-    }
 
     problemsRepo.createProblem({ ...newProb, testCases: probData.testCases }).catch(err => {
       console.error('[PgAdapter] Lỗi ghi bài tập vào PG:', err);
@@ -257,7 +302,6 @@ class PgAdapter {
     this.cache.problems[idx] = merged;
 
     if (Array.isArray(updates.testCases)) {
-      this.setProblemTestCases(id, updates.testCases);
       merged.testCount = updates.testCases.length;
     }
 
@@ -965,26 +1009,48 @@ class PgAdapter {
   }
 
   createVirtualSession(sessionData) {
+    const contest = this.getContest(sessionData.contestId);
+    const duration = Number(sessionData.durationMinutes) || (contest ? Number(contest.durationMinutes) : 45) || 45;
+    const now = Date.now();
+    const startTime = sessionData.startTime || new Date(now).toISOString();
+    const startMs = new Date(startTime).getTime();
+    const endTime = sessionData.endTime || new Date(startMs + duration * 60 * 1000).toISOString();
+
     const sess = {
       id: sessionData.id || newId('vsess'),
       contestId: sessionData.contestId,
       userId: sessionData.userId,
+      userName: sessionData.userName || '',
       status: 'running',
-      startTime: sessionData.startTime || new Date().toISOString(),
-      endTime: sessionData.endTime,
-      durationMinutes: sessionData.durationMinutes || 45,
-      createdAt: new Date().toISOString()
+      startTime,
+      endTime,
+      durationMinutes: duration,
+      allowReopen: contest ? contest.allowReopen !== false : true,
+      createdAt: new Date(now).toISOString()
     };
+
     if (!this.cache.virtual_sessions) this.cache.virtual_sessions = [];
     this.cache.virtual_sessions.unshift(sess);
+
+    // Persist to PostgreSQL database
+    pool.query(
+      `INSERT INTO virtual_sessions (id, contest_id, user_id, status, start_time, end_time, duration_minutes, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, end_time = EXCLUDED.end_time`,
+      [sess.id, sess.contestId, sess.userId, sess.status, sess.startTime, sess.endTime, sess.durationMinutes, sess.createdAt]
+    ).catch(err => {
+      console.error('[PgAdapter] Lỗi lưu virtual_session vào PG:', err.message);
+    });
+
     return sess;
   }
 
   finishVirtualSession(id, endReason = 'manual') {
     const sess = this.getVirtualSession(id);
     if (sess) {
-      sess.status = 'finished';
+      sess.status = endReason === 'timeout' ? 'timeout' : 'completed';
       sess.endReason = endReason;
+      pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', [sess.status, sess.id]).catch(() => {});
       return sess;
     }
     return null;
@@ -1006,8 +1072,10 @@ class PgAdapter {
       vs.userId === userId && (vs.status === 'running' || vs.status === 'left')
     );
     if (!session) return null;
-    const end = new Date(session.endTime).getTime();
-    if (now > end) {
+    const durMin = Number(session.durationMinutes) || 45;
+    const startMs = session.startTime ? new Date(session.startTime).getTime() : now;
+    const end = session.endTime ? new Date(session.endTime).getTime() : (startMs + durMin * 60 * 1000);
+    if (end > 0 && now > end) {
       return this.finishVirtualSession(session.id, 'timeout');
     }
     return session;
@@ -1016,7 +1084,8 @@ class PgAdapter {
   leaveVirtualSession(id) {
     const sess = this.getVirtualSession(id);
     if (sess) {
-      sess.status = 'paused';
+      sess.status = 'left';
+      pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', ['left', sess.id]).catch(() => {});
       return sess;
     }
     return null;
@@ -1026,6 +1095,7 @@ class PgAdapter {
     const sess = this.getVirtualSession(id);
     if (sess) {
       sess.status = 'running';
+      pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', ['running', sess.id]).catch(() => {});
       return sess;
     }
     return null;
@@ -1442,6 +1512,152 @@ class PgAdapter {
       },
       contests: transcriptContests
     };
+  }
+
+  // ─── ROADMAP METHODS ────────────────────────────────────────────────────────
+  ensureRoadmapInitialized() {
+    if (
+      !Array.isArray(this.cache.roadmap_stages) ||
+      this.cache.roadmap_stages.length === 0 ||
+      !Array.isArray(this.cache.roadmap_lessons) ||
+      this.cache.roadmap_lessons.length === 0 ||
+      !Array.isArray(this.cache.roadmap_skills) ||
+      this.cache.roadmap_skills.length === 0
+    ) {
+      return this.migrateRoadmapData();
+    }
+    return { changed: false };
+  }
+
+  migrateRoadmapData() {
+    const fallbackDb = require('../db.cjs');
+    const res = migrateAndSeedRoadmapState(this.cache, {
+      setProblemTestCases: (probId, tcs) => fallbackDb.setProblemTestCases(probId, tcs)
+    });
+    return res;
+  }
+
+  getRoadmapSkills() {
+    this.ensureRoadmapInitialized();
+    return [...(this.cache.roadmap_skills || SKILLS_SEED)];
+  }
+
+  getRoadmapStages() {
+    this.ensureRoadmapInitialized();
+    return [...(this.cache.roadmap_stages || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  getRoadmapStage(id) {
+    return this.getRoadmapStages().find(s => s.id === id) || null;
+  }
+
+  updateRoadmapStage(id, updates = {}) {
+    this.ensureRoadmapInitialized();
+    const list = this.cache.roadmap_stages || [];
+    const idx = list.findIndex(s => s.id === id);
+    if (idx === -1) return null;
+    const next = { ...list[idx], ...updates, id };
+    if (updates.order !== undefined) next.order = Number(updates.order);
+    if (updates.passScore !== undefined) next.passScore = Math.max(0, Math.min(100, Number(updates.passScore)));
+    if (updates.hoursPerWeek !== undefined) next.hoursPerWeek = Math.max(1, Number(updates.hoursPerWeek));
+    if (updates.checkpointProblemIds !== undefined && Array.isArray(updates.checkpointProblemIds)) {
+      next.checkpointProblemIds = [...new Set(updates.checkpointProblemIds.map(x => String(x).toUpperCase().trim()))];
+    }
+    list[idx] = next;
+    roadmapRepo.updateRoadmapStage(id, updates).catch(() => {});
+    return list[idx];
+  }
+
+  getRoadmapLessons(filter = {}) {
+    this.ensureRoadmapInitialized();
+    let list = [...(this.cache.roadmap_lessons || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (filter.stageId) list = list.filter(l => l.stageId === filter.stageId);
+    if (filter.week !== undefined) list = list.filter(l => Number(l.week) === Number(filter.week));
+    if (filter.skill) {
+      list = list.filter(l => (l.newSkills || []).includes(filter.skill) || (l.reviewSkills || []).includes(filter.skill));
+    }
+    return list;
+  }
+
+  getRoadmapLesson(id) {
+    this.ensureRoadmapInitialized();
+    return (this.cache.roadmap_lessons || []).find(l => l.id === id) || null;
+  }
+
+  createRoadmapLesson(lesson = {}) {
+    const fallbackDb = require('../db.cjs');
+    const created = fallbackDb.createRoadmapLesson(lesson);
+    this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    roadmapRepo.createRoadmapLesson(created).catch(() => {});
+    return created;
+  }
+
+  updateRoadmapLesson(id, updates = {}) {
+    const fallbackDb = require('../db.cjs');
+    const updated = fallbackDb.updateRoadmapLesson(id, updates);
+    this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    roadmapRepo.updateRoadmapLesson(id, updates).catch(() => {});
+    return updated;
+  }
+
+  deleteRoadmapLesson(id) {
+    const fallbackDb = require('../db.cjs');
+    const deleted = fallbackDb.deleteRoadmapLesson(id);
+    this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    roadmapRepo.deleteRoadmapLesson(id).catch(() => {});
+    return deleted;
+  }
+
+  getRoadmapLessonReads(userId) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.getRoadmapLessonReads(userId);
+  }
+
+  markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp = null) {
+    const fallbackDb = require('../db.cjs');
+    const res = fallbackDb.markRoadmapLessonRead(userId, lessonId, isRead, timestamp);
+    roadmapRepo.markRoadmapLessonRead(userId, lessonId, isRead, timestamp).catch(() => {});
+    return res;
+  }
+
+  markSpacedReviewCompleted(userId, reviewKey) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.markSpacedReviewCompleted(userId, reviewKey);
+  }
+
+  getStudentRoadmapProgress(userId, options = {}) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.getStudentRoadmapProgress(userId, options);
+  }
+
+  getClassRoadmapMatrix(options = {}) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.getClassRoadmapMatrix(options);
+  }
+
+  getRoadmapTopics() {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.getRoadmapTopics();
+  }
+
+  getRoadmapTopic(id) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.getRoadmapTopic(id);
+  }
+
+  createRoadmapTopic(topic) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.createRoadmapTopic(topic);
+  }
+
+  updateRoadmapTopic(id, updates) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.updateRoadmapTopic(id, updates);
+  }
+
+  deleteRoadmapTopic(id) {
+    const fallbackDb = require('../db.cjs');
+    return fallbackDb.deleteRoadmapTopic(id);
   }
 
   save() {

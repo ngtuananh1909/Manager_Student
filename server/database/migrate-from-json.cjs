@@ -178,6 +178,7 @@ async function migrate() {
     }
 
     // 4. Problems & Testcases (Tách file ra storage/)
+    const validProblemIds = new Set();
     if (Array.isArray(data.problems)) {
       for (const p of data.problems) {
         await client.query(`
@@ -209,6 +210,7 @@ async function migrate() {
           JSON.stringify(Array.isArray(p.samples) ? p.samples : []),
           p.testCount || 0
         ]);
+        validProblemIds.add(p.id);
         stats.problems++;
 
         // Tìm testcase từ file hoặc inline
@@ -238,7 +240,7 @@ async function migrate() {
             const inAbsPath = path.join(probDir, `${tcName}.inp`);
             const outAbsPath = path.join(probDir, `${tcName}.out`);
             fs.writeFileSync(inAbsPath, tc.input || '', 'utf8');
-            fs.writeFileSync(outAbsPath, tc.expectedOutput || '', 'utf8');
+            fs.writeFileSync(outAbsPath, (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || '', 'utf8');
 
             const inRelPath = path.relative(process.cwd(), inAbsPath);
             const outRelPath = path.relative(process.cwd(), outAbsPath);
@@ -260,6 +262,7 @@ async function migrate() {
     }
 
     // 5. Contests & Targets
+    const validContestIds = new Set();
     if (Array.isArray(data.contests)) {
       for (const c of data.contests) {
         await client.query(`
@@ -287,11 +290,13 @@ async function migrate() {
           c.ipWhitelist || '', JSON.stringify(c.antiCheat || {}), c.pdfUrl || '', c.pdfFileName || '', c.statementHtml || '',
           !!c.ratingsCalculated, c.ratingsCalculatedAt ? new Date(c.ratingsCalculatedAt) : null
         ]);
+        validContestIds.add(c.id);
         stats.contests++;
 
         // Contest Problems
         if (Array.isArray(c.problemIds)) {
           for (let i = 0; i < c.problemIds.length; i++) {
+            if (!validProblemIds.has(c.problemIds[i])) continue;
             await client.query(`
               INSERT INTO contest_problems (contest_id, problem_id, order_index, score_weight)
               VALUES ($1, $2, $3, 100)
@@ -317,8 +322,11 @@ async function migrate() {
     }
 
     // 6. Submissions & Details
+    const validUserIds = new Set((data.users || []).map(u => u.id));
     if (Array.isArray(data.submissions)) {
       for (const s of data.submissions) {
+        if (!validUserIds.has(s.userId) || !validProblemIds.has(s.problemId)) continue;
+        const safeContestId = s.contestId && validContestIds.has(s.contestId) ? s.contestId : null;
         await client.query(`
           INSERT INTO submissions (
             id, user_id, problem_id, contest_id, code, status, score,
@@ -328,7 +336,7 @@ async function migrate() {
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
           ON CONFLICT (id) DO NOTHING
         `, [
-          s.id, s.userId, s.problemId, s.contestId || null, s.code || '', s.status || 'QUEUED',
+          s.id, s.userId, s.problemId, safeContestId, s.code || '', s.status || 'QUEUED',
           Number(s.score) || 0, Number(s.passedTests) || 0, Number(s.totalTests) || 0,
           Number(s.executionTime) || 0, Number(s.memoryUsed) || 0, s.compileError || null,
           !!s.isVirtual, s.participationType || 'REAL', s.virtualSessionId || null,
@@ -352,20 +360,91 @@ async function migrate() {
     }
 
     // 7. Seed default achievements & rewards nếu chưa có
+    const validAchIds = new Set();
     for (const a of DEFAULT_ACHIEVEMENTS) {
       await client.query(`
         INSERT INTO achievements (id, code, title, description, icon, category, points)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (id) DO NOTHING
       `, [a.id, a.code, a.name || a.title, a.description, a.icon, a.category, a.points]);
+      validAchIds.add(a.id);
     }
 
+    const validRewardIds = new Set();
     for (const r of DEFAULT_REWARDS) {
       await client.query(`
         INSERT INTO rewards (id, name, description, points_cost, icon)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (id) DO NOTHING
       `, [r.id, r.name, r.description, r.pointsCost || 100, r.icon]);
+      validRewardIds.add(r.id);
+    }
+
+    // 8. Student Achievements & Reward Redemptions
+    if (Array.isArray(data.student_achievements)) {
+      for (const sa of data.student_achievements) {
+        const uid = sa.userId || sa.studentId;
+        const aid = sa.achievementId;
+        if (!validUserIds.has(uid) || !validAchIds.has(aid)) continue;
+        await client.query(`
+          INSERT INTO student_achievements (user_id, achievement_id, unlocked_at)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (user_id, achievement_id) DO NOTHING
+        `, [uid, aid, sa.unlockedAt || sa.awardedAt || new Date().toISOString()]);
+      }
+    }
+
+    if (Array.isArray(data.reward_redemptions)) {
+      for (const rr of data.reward_redemptions) {
+        const uid = rr.userId || rr.studentId;
+        const rid = rr.rewardId;
+        if (!validUserIds.has(uid) || !validRewardIds.has(rid)) continue;
+        await client.query(`
+          INSERT INTO reward_redemptions (id, user_id, reward_id, redeemed_at)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (id) DO NOTHING
+        `, [rr.id, uid, rid, rr.redeemedAt || rr.requestedAt || new Date().toISOString()]);
+      }
+    }
+
+    // 9. Virtual Sessions & Contest Attendance
+    if (Array.isArray(data.virtual_sessions)) {
+      for (const vs of data.virtual_sessions) {
+        if (!validUserIds.has(vs.userId) || !validContestIds.has(vs.contestId)) continue;
+        await client.query(`
+          INSERT INTO virtual_sessions (id, contest_id, user_id, status, start_time, end_time, duration_minutes, created_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT (id) DO NOTHING
+        `, [
+          vs.id, vs.contestId, vs.userId, vs.status || 'finished',
+          vs.startTime || new Date().toISOString(),
+          vs.endTime || new Date().toISOString(),
+          Number(vs.durationMinutes) || 45,
+          vs.createdAt || new Date().toISOString()
+        ]);
+      }
+    }
+
+    if (data.contest_attendance && typeof data.contest_attendance === 'object') {
+      for (const [cid, usersMap] of Object.entries(data.contest_attendance)) {
+        if (!validContestIds.has(cid) || !usersMap || typeof usersMap !== 'object') continue;
+        for (const [uid, rec] of Object.entries(usersMap)) {
+          if (!validUserIds.has(uid) || !rec || typeof rec !== 'object') continue;
+          await client.query(`
+            INSERT INTO contest_attendance (contest_id, user_id, status, extra_minutes, reopened, joined_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (contest_id, user_id) DO UPDATE SET
+              status = EXCLUDED.status,
+              extra_minutes = EXCLUDED.extra_minutes,
+              reopened = EXCLUDED.reopened
+          `, [
+            cid, uid, rec.status || 'active',
+            Number(rec.extraMinutes) || 0,
+            !!rec.reopened,
+            rec.joinedAt || rec.lastActive || new Date().toISOString()
+          ]);
+        }
+      }
     }
   });
 

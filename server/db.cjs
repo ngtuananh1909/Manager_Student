@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DEFAULT_ACHIEVEMENTS, DEFAULT_REWARDS } = require('./achievementsData.cjs');
-const { ALGORITHM_ROADMAP_TOPICS } = require('./roadmapData.cjs');
+const { ALGORITHM_ROADMAP_TOPICS, migrateAndSeedRoadmapState, STAGES_SEED, LESSONS_SEED, SKILLS_SEED, ALL_ROADMAP_PROBLEMS_SEED } = require('./roadmapData.cjs');
+const { computeStudentRoadmapState, computeClassRoadmapMatrix } = require('./roadmapEngine.cjs');
 const { resolveProblemSubmission, SCORING_MODES } = require('./scoring.cjs');
 
 function newId(prefix) {
@@ -192,7 +193,7 @@ class Database {
     }
 
     // Sync testCount in problem object
-    const prob = this.data.problems?.find(p => p.id === problemId);
+    const prob = this.data?.problems?.find(p => p.id === problemId);
     if (prob) {
       prob.testCount = list.length;
     }
@@ -300,7 +301,7 @@ class Database {
           fs.writeFileSync(tcFile, JSON.stringify(prob.testCases), 'utf8');
           this._testCasesCache.set(prob.id, prob.testCases);
           prob.testCount = prob.testCases.length;
-          migratedAny = true;
+          this.flushSync(parsed);
         } catch (e) {
           console.error(`Migration error for problem ${prob.id}:`, e);
         }
@@ -311,6 +312,17 @@ class Database {
       // Strip inline testCases from enumerable keys to reduce file from 25MB -> 6KB
       delete prob.testCases;
       this.attachTestCaseProperty(prob);
+    }
+    if (fs.existsSync(DATA_FILE) || (parsed.problems && parsed.problems.length > 0) || (parsed.roadmap_topics && parsed.roadmap_topics.length > 0)) {
+      const rmResult = migrateAndSeedRoadmapState(parsed, {
+        setProblemTestCases: (probId, tcs) => this.setProblemTestCases(probId, tcs)
+      });
+      for (const prob of parsed.problems) {
+        this.attachTestCaseProperty(prob);
+      }
+      if (rmResult.changed) {
+        this.flushSync(parsed);
+      }
     }
 
     if (migratedAny) {
@@ -427,21 +439,32 @@ class Database {
   // Problems
   getProblems(options = {}) {
     // If includeTestCases is explicitly requested, return full testcases
-    // Otherwise return lightweight problems with testCount & metadata
+    // Otherwise return lightweight problems without disk I/O bottleneck
     return this.data.problems.map(p => {
-      const tcs = this.getProblemTestCases(p.id);
+      if (options.includeTestCases) {
+        const tcs = this.getProblemTestCases(p.id);
+        return {
+          ...p,
+          testCount: p.testCount !== undefined ? p.testCount : tcs.length,
+          testCases: tcs
+        };
+      }
+      const cachedTcs = this._testCasesCache.get(p.id);
+      const testCount = p.testCount !== undefined ? p.testCount : (cachedTcs ? cachedTcs.length : (Array.isArray(p.testCases) ? p.testCases.length : 0));
       return {
         ...p,
-        testCount: p.testCount !== undefined ? p.testCount : tcs.length,
-        testCases: options.includeTestCases 
-          ? tcs 
-          : tcs.map(tc => ({ id: tc.id, name: tc.name, score: tc.score, isSample: tc.isSample }))
+        testCount,
+        testCases: cachedTcs ? cachedTcs.map(tc => ({ id: tc.id, name: tc.name, score: tc.score, isSample: tc.isSample })) : []
       };
     });
   }
 
   getProblem(id, options = {}) {
-    const prob = this.data.problems.find(p => p.id === id || p.code === id);
+    let prob = this.data.problems.find(p => p.id === id || p.code === id);
+    if (!prob && (String(id).startsWith('RM_') || String(id).startsWith('prob-rm-'))) {
+      this.ensureRoadmapInitialized();
+      prob = this.data.problems.find(p => p.id === id || p.code === id);
+    }
     if (!prob) return null;
     const tcs = this.getProblemTestCases(prob.id);
     return {
@@ -478,7 +501,20 @@ class Database {
       sampleCode: prob.sampleCode || `#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++11\n    return 0;\n}\n`,
       pdfUrl: prob.pdfUrl || "",
       pdfFileName: prob.pdfFileName || "",
-      testCount: rawTestCases.length
+      testCount: rawTestCases.length,
+      inputDescription: prob.inputDescription || "",
+      outputDescription: prob.outputDescription || "",
+      constraints: prob.constraints || "",
+      solution: prob.solution || "",
+      solutionVisible: prob.solutionVisible !== undefined ? !!prob.solutionVisible : false,
+      ioMode: prob.ioMode || "stdin",
+      inputFile: prob.inputFile || "",
+      outputFile: prob.outputFile || "",
+      skills: Array.isArray(prob.skills) ? prob.skills : [],
+      role: prob.role || "practice",
+      reviewStatus: prob.reviewStatus || "needs_admin_review",
+      lessonId: prob.lessonId || "",
+      stageId: prob.stageId || ""
     };
 
     this.attachTestCaseProperty(newProb);
@@ -2119,6 +2155,238 @@ class Database {
     return red;
   }
   // ─── ROADMAP METHODS ────────────────────────────────────────────────────────
+  ensureRoadmapInitialized() {
+    const hasMissingProblems = Array.isArray(ALL_ROADMAP_PROBLEMS_SEED) && ALL_ROADMAP_PROBLEMS_SEED.some(seed =>
+      !(this.data.problems || []).some(p => p && p.code === seed.code)
+    );
+    if (
+      !Array.isArray(this.data.roadmap_stages) ||
+      this.data.roadmap_stages.length === 0 ||
+      !Array.isArray(this.data.roadmap_lessons) ||
+      this.data.roadmap_lessons.length === 0 ||
+      !Array.isArray(this.data.roadmap_skills) ||
+      this.data.roadmap_skills.length === 0 ||
+      hasMissingProblems
+    ) {
+      return this.migrateRoadmapData();
+    }
+    return { changed: false };
+  }
+
+  migrateRoadmapData() {
+    const res = migrateAndSeedRoadmapState(this.data, {
+      setProblemTestCases: (probId, tcs) => this.setProblemTestCases(probId, tcs)
+    });
+    for (const prob of (this.data.problems || [])) {
+      this.attachTestCaseProperty(prob);
+    }
+    if (res.changed) {
+      this.save();
+    }
+    return res;
+  }
+
+  getRoadmapSkills() {
+    this.ensureRoadmapInitialized();
+    return [...(this.data.roadmap_skills || SKILLS_SEED)];
+  }
+
+  getRoadmapStages() {
+    this.ensureRoadmapInitialized();
+    return [...(this.data.roadmap_stages || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  getRoadmapStage(id) {
+    return this.getRoadmapStages().find(s => s.id === id) || null;
+  }
+
+  updateRoadmapStage(id, updates = {}) {
+    this.ensureRoadmapInitialized();
+    const list = this.data.roadmap_stages || [];
+    const idx = list.findIndex(s => s.id === id);
+    if (idx === -1) return null;
+    const next = {
+      ...list[idx],
+      ...updates,
+      id
+    };
+    if (updates.order !== undefined) next.order = Number(updates.order);
+    if (updates.passScore !== undefined) next.passScore = Math.max(0, Math.min(100, Number(updates.passScore)));
+    if (updates.hoursPerWeek !== undefined) next.hoursPerWeek = Math.max(1, Number(updates.hoursPerWeek));
+    if (updates.checkpointProblemIds !== undefined && Array.isArray(updates.checkpointProblemIds)) {
+      next.checkpointProblemIds = [...new Set(updates.checkpointProblemIds.map(x => String(x).toUpperCase().trim()))];
+    }
+    list[idx] = next;
+    this.save();
+    return list[idx];
+  }
+
+  _hasLessonCycle(lessonsList) {
+    const map = new Map(lessonsList.map(l => [l.id, l]));
+    const state = new Map();
+    const dfs = (id) => {
+      const st = state.get(id) || 0;
+      if (st === 1) return true;
+      if (st === 2) return false;
+      state.set(id, 1);
+      const node = map.get(id);
+      if (node && Array.isArray(node.prerequisiteIds)) {
+        for (const p of node.prerequisiteIds) {
+          if (dfs(p)) return true;
+        }
+      }
+      state.set(id, 2);
+      return false;
+    };
+    for (const l of lessonsList) {
+      if (dfs(l.id)) return true;
+    }
+    return false;
+  }
+
+  getRoadmapLessons(filter = {}) {
+    this.ensureRoadmapInitialized();
+    let list = [...(this.data.roadmap_lessons || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (filter.stageId) {
+      list = list.filter(l => l.stageId === filter.stageId);
+    }
+    if (filter.week !== undefined) {
+      list = list.filter(l => Number(l.week) === Number(filter.week));
+    }
+    if (filter.skill) {
+      list = list.filter(l => (l.newSkills || []).includes(filter.skill) || (l.reviewSkills || []).includes(filter.skill));
+    }
+    return list;
+  }
+
+  getRoadmapLesson(id) {
+    this.ensureRoadmapInitialized();
+    return (this.data.roadmap_lessons || []).find(l => l.id === id) || null;
+  }
+
+  createRoadmapLesson(lesson = {}) {
+    this.ensureRoadmapInitialized();
+    const list = this.data.roadmap_lessons || [];
+    const stageId = lesson.stageId || 'stage-1';
+    const newSkills = Array.isArray(lesson.newSkills) ? lesson.newSkills : [];
+    if (stageId !== 'stage-1' && newSkills.length > 1) {
+      const err = new Error('Lessons from Stage 2 onward may introduce at most 1 newSkill');
+      err.code = 'MAX_ONE_NEW_SKILL';
+      throw err;
+    }
+    const newLesson = {
+      id: lesson.id || newId('lesson'),
+      stageId,
+      order: lesson.order !== undefined ? Number(lesson.order) : (list.length + 1),
+      stageOrder: lesson.stageOrder !== undefined ? Number(lesson.stageOrder) : 1,
+      week: lesson.week !== undefined ? Number(lesson.week) : 1,
+      title: lesson.title || 'Bài học mới',
+      shortTheoryNote: lesson.shortTheoryNote || '',
+      workedExample: lesson.workedExample || {
+        statement: '',
+        sampleInput: '',
+        sampleOutput: '',
+        solutionCode: '',
+        explanationSteps: [],
+        reviewStatus: 'needs_admin_review'
+      },
+      difficulty: lesson.difficulty || 'Cơ bản',
+      estimatedMinutes: Number(lesson.estimatedMinutes) || 60,
+      prerequisiteIds: Array.isArray(lesson.prerequisiteIds) ? lesson.prerequisiteIds : [],
+      newSkills,
+      reviewSkills: Array.isArray(lesson.reviewSkills) ? lesson.reviewSkills : [],
+      problemIds: Array.isArray(lesson.problemIds) ? lesson.problemIds : [],
+      hints: Array.isArray(lesson.hints) ? lesson.hints : [],
+      completionType: lesson.completionType === 'read' ? 'read' : 'solve',
+      reviewStatus: lesson.reviewStatus || 'needs_admin_review'
+    };
+    const candidateList = [...list, newLesson];
+    if (this._hasLessonCycle(candidateList)) {
+      const err = new Error('Prerequisite cycle detected in roadmap lessons');
+      err.code = 'PREREQUISITE_CYCLE';
+      throw err;
+    }
+    this.data.roadmap_lessons = candidateList;
+    this.save();
+    return newLesson;
+  }
+
+  updateRoadmapLesson(id, updates = {}) {
+    this.ensureRoadmapInitialized();
+    const list = [...(this.data.roadmap_lessons || [])];
+    const idx = list.findIndex(l => l.id === id);
+    if (idx === -1) return null;
+    const merged = {
+      ...list[idx],
+      ...updates,
+      id
+    };
+    if (merged.stageId !== 'stage-1' && Array.isArray(merged.newSkills) && merged.newSkills.length > 1) {
+      const err = new Error('Lessons from Stage 2 onward may introduce at most 1 newSkill');
+      err.code = 'MAX_ONE_NEW_SKILL';
+      throw err;
+    }
+    list[idx] = merged;
+    if (this._hasLessonCycle(list)) {
+      const err = new Error('Prerequisite cycle detected in roadmap lessons');
+      err.code = 'PREREQUISITE_CYCLE';
+      throw err;
+    }
+    this.data.roadmap_lessons = list;
+    this.save();
+    return list[idx];
+  }
+
+  deleteRoadmapLesson(id) {
+    this.ensureRoadmapInitialized();
+    const list = this.data.roadmap_lessons || [];
+    const filtered = list.filter(l => l.id !== id).map(l => ({
+      ...l,
+      prerequisiteIds: Array.isArray(l.prerequisiteIds) ? l.prerequisiteIds.filter(p => p !== id) : []
+    }));
+    if (filtered.length === list.length) return false;
+    this.data.roadmap_lessons = filtered;
+    this.save();
+    return true;
+  }
+
+  getRoadmapLessonReads(userId) {
+    if (!this.data.roadmap_lesson_reads) this.data.roadmap_lesson_reads = {};
+    const map = this.data.roadmap_lesson_reads[userId] || {};
+    return { ...map };
+  }
+
+  markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp = null) {
+    if (!userId || !lessonId) return null;
+    if (!this.data.roadmap_lesson_reads) this.data.roadmap_lesson_reads = {};
+    if (!this.data.roadmap_lesson_reads[userId]) this.data.roadmap_lesson_reads[userId] = {};
+    if (isRead) {
+      this.data.roadmap_lesson_reads[userId][lessonId] = timestamp || new Date().toISOString();
+    } else {
+      delete this.data.roadmap_lesson_reads[userId][lessonId];
+    }
+    this.save();
+    return this.getRoadmapLessonReads(userId);
+  }
+
+  markSpacedReviewCompleted(userId, reviewKey) {
+    if (!userId || !reviewKey) return null;
+    if (!this.data.roadmap_spaced_review_completions) this.data.roadmap_spaced_review_completions = {};
+    if (!this.data.roadmap_spaced_review_completions[userId]) this.data.roadmap_spaced_review_completions[userId] = {};
+    this.data.roadmap_spaced_review_completions[userId][reviewKey] = new Date().toISOString();
+    this.save();
+    return { ...this.data.roadmap_spaced_review_completions[userId] };
+  }
+
+  getStudentRoadmapProgress(userId, options = {}) {
+    this.ensureRoadmapInitialized();
+    return computeStudentRoadmapState(this.data, userId, options);
+  }
+
+  getClassRoadmapMatrix(options = {}) {
+    this.ensureRoadmapInitialized();
+    return computeClassRoadmapMatrix(this.data, options);
+  }
   getRoadmapTopics() {
     if (!this.data.roadmap_topics || this.data.roadmap_topics.length === 0) {
       this.data.roadmap_topics = JSON.parse(JSON.stringify(ALGORITHM_ROADMAP_TOPICS));

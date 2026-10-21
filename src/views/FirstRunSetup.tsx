@@ -49,18 +49,18 @@ export const FirstRunSetup: React.FC = () => {
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', overflowY: 'auto' }}>
       <div className="glass-panel" style={{ width: '100%', maxWidth: '580px', padding: '36px 40px' }}>
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div style={{ 
-            width: '56px', 
-            height: '56px', 
+          <div className="brand-logo-box" style={{ 
+            width: '68px', 
+            height: '68px', 
             borderRadius: '16px', 
-            background: 'linear-gradient(135deg, var(--primary) 0%, var(--accent-cyan) 100%)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 8px 24px var(--primary-glow)',
+            padding: '4px',
+            boxShadow: 'var(--shadow-md)',
             marginBottom: '14px'
           }}>
-            <ShieldCheck size={32} color="#fff" />
+            <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
+          </div>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
+            TRƯỜNG THPT TRÍ ĐỨC
           </div>
           <h2 style={{ fontSize: '1.45rem', marginBottom: '6px' }}>
             Khởi Tạo Hệ Thống Lần Đầu (First-Run Setup)

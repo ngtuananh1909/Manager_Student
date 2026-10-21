@@ -137,7 +137,7 @@ async function createUser(user) {
     for (const classId of classes) {
       await client.query(`
         INSERT INTO student_enrollments (student_id, class_id)
-        VALUES ($1, $2)
+        SELECT $1, id FROM classes WHERE id = $2
         ON CONFLICT DO NOTHING
       `, [id, classId]);
     }
@@ -212,14 +212,14 @@ async function updateUser(id, updates = {}) {
       await client.query('DELETE FROM student_enrollments WHERE student_id = $1', [current.id]);
       for (const classId of updates.classes) {
         await client.query(
-          'INSERT INTO student_enrollments (student_id, class_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          'INSERT INTO student_enrollments (student_id, class_id) SELECT $1, id FROM classes WHERE id = $2 ON CONFLICT DO NOTHING',
           [current.id, classId]
         );
       }
     } else if (updates.classId) {
       await client.query('DELETE FROM student_enrollments WHERE student_id = $1', [current.id]);
       await client.query(
-        'INSERT INTO student_enrollments (student_id, class_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        'INSERT INTO student_enrollments (student_id, class_id) SELECT $1, id FROM classes WHERE id = $2 ON CONFLICT DO NOTHING',
         [current.id, updates.classId]
       );
     }

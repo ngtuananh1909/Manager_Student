@@ -2,12 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
-
-import { loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
-
-// Configure Monaco to use locally bundled monaco-editor package rather than CDN
-loader.config({ monaco });
+import 'katex/dist/katex.min.css';
 
 // Fix Monaco Editor in Electron (sandbox:true + no CDN access on LAN).
 // Provides a no-op web worker so Monaco falls back to main-thread mode.

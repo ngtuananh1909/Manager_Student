@@ -51,6 +51,9 @@ const MainApp: React.FC = () => {
   const [deviceRole, setDeviceRole] = useState<'host' | 'student' | null>(() => {
     return (localStorage.getItem('schooljudge_device_role') as any) || null;
   });
+  const [problemSource, setProblemSource] = useState<string>(() => {
+    return sessionStorage.getItem('schooljudge_problem_source') || '/problems';
+  });
   const [selectedProblem, setSelectedProblem] = useState<Problem | null>(() => {
     try {
       const saved = sessionStorage.getItem('schooljudge_selected_problem');
@@ -81,16 +84,26 @@ const MainApp: React.FC = () => {
     };
   }, []);
 
-  const handleSelectProblem = (problem: Problem) => {
+  const handleSelectProblem = (problem: Problem, sourcePath?: string) => {
     setSelectedProblem(problem);
-    try { sessionStorage.setItem('schooljudge_selected_problem', JSON.stringify(problem)); } catch {}
+    const src = sourcePath || (location.pathname.startsWith('/roadmap') ? '/roadmap' : '/problems');
+    setProblemSource(src);
+    try {
+      sessionStorage.setItem('schooljudge_selected_problem', JSON.stringify(problem));
+      sessionStorage.setItem('schooljudge_problem_source', src);
+    } catch {}
     navigate('/problem-detail');
   };
 
   const handleBackToProblems = () => {
     setSelectedProblem(null);
-    try { sessionStorage.removeItem('schooljudge_selected_problem'); } catch {}
-    navigate('/problems');
+    let target = problemSource || '/problems';
+    try {
+      sessionStorage.removeItem('schooljudge_selected_problem');
+      const savedSrc = sessionStorage.getItem('schooljudge_problem_source');
+      if (savedSrc) target = savedSrc;
+    } catch {}
+    navigate(target);
   };
 
   // 0. Device Role Selection (Server vs Client) for internal LAN labs
@@ -102,8 +115,8 @@ const MainApp: React.FC = () => {
     return <ViewLoadingFallback />;
   }
 
-  // 1. First-Run Setup Screen ONLY for Host/Teacher machine when no admin exists yet
-  if (deviceRole === 'host' && isFirstRun) {
+  // 1. First-Run Setup Screen ONLY for Host/Teacher machine when no admin exists yet and user is not logged in
+  if (deviceRole === 'host' && isFirstRun && !user && !localStorage.getItem('schooljudge_access_token')) {
     return <FirstRunSetup />;
   }
 
@@ -116,7 +129,7 @@ const MainApp: React.FC = () => {
   return (
     <DesktopShell>
       <Suspense fallback={<ViewLoadingFallback />}>
-        <div key={location.pathname} className="view-animated-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+        <div key={location.pathname} className="view-animated-container" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
           <Routes>
             {/* Student Views (User Role) */}
             {role === 'user' && (
@@ -171,8 +184,9 @@ const MainApp: React.FC = () => {
                       <ProblemDetail 
                         problem={selectedProblem} 
                         onBack={handleBackToProblems}
-                        contestId={selectedProblem.contestId}
-                        contestTitle={selectedProblem.contestTitle}
+                        backLabel={problemSource === '/roadmap' ? 'Quay Lại Lộ Trình' : (problemSource === '/problems' ? 'Quay Lại Kho Bài' : undefined)}
+                        contestId={problemSource === '/roadmap' || problemSource === '/problems' ? undefined : selectedProblem.contestId}
+                        contestTitle={problemSource === '/roadmap' || problemSource === '/problems' ? undefined : selectedProblem.contestTitle}
                         contestDocUrl={selectedProblem.contestDocUrl}
                         contestDocFileName={selectedProblem.contestDocFileName}
                         contestStatementHtml={selectedProblem.contestStatementHtml}

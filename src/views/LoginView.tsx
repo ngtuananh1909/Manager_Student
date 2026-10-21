@@ -104,19 +104,18 @@ export const LoginView: React.FC = () => {
       >
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '26px' }}>
-          <div style={{ 
-            width: '56px', 
-            height: '56px', 
+          <div className="brand-logo-box" style={{ 
+            width: '68px', 
+            height: '68px', 
             borderRadius: '16px', 
-            background: 'linear-gradient(135deg, var(--primary) 0%, var(--accent-cyan) 100%)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
             marginBottom: '14px',
-            boxShadow: '0 8px 24px var(--primary-glow)',
-            border: '1px solid rgba(255, 255, 255, 0.2)'
+            padding: '4px',
+            boxShadow: 'var(--shadow-md)'
           }}>
-            <Code2 size={30} color="#fff" />
+            <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
+          </div>
+          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
+            TRƯỜNG THPT TRÍ ĐỨC
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '6px' }}>

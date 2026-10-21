@@ -76,6 +76,11 @@ CREATE TABLE IF NOT EXISTS problems (
     pdf_file_name VARCHAR(255) DEFAULT '',
     samples JSONB DEFAULT '[]'::jsonb,          -- Mảng sample input/output công khai
     test_count INT DEFAULT 0,
+    skills JSONB DEFAULT '[]'::jsonb,
+    role VARCHAR(30) DEFAULT 'practice',
+    review_status VARCHAR(30) DEFAULT 'needs_admin_review',
+    lesson_id VARCHAR(50) DEFAULT '',
+    stage_id VARCHAR(50) DEFAULT '',
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -278,4 +283,64 @@ CREATE TABLE IF NOT EXISTS settings (
     key VARCHAR(50) PRIMARY KEY,
     value JSONB NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ----------------------------------------------------------------------------
+-- 15. Roadmap Curriculum: Stages, Lessons, Skills, Read Progress
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS roadmap_skills (
+    id VARCHAR(50) PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    stage_id VARCHAR(50) NOT NULL,
+    week_introduced INT DEFAULT 1,
+    description TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS roadmap_stages (
+    id VARCHAR(50) PRIMARY KEY,
+    stage_order INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    week_range VARCHAR(50) DEFAULT '',
+    month_range VARCHAR(50) DEFAULT '',
+    goal TEXT DEFAULT '',
+    hours_per_week INT DEFAULT 8,
+    estimated_total_hours INT DEFAULT 24,
+    skill_gained_at_end TEXT DEFAULT '',
+    pass_score INT DEFAULT 70,
+    checkpoint_problem_ids JSONB DEFAULT '[]'::jsonb,
+    stage_type VARCHAR(30) DEFAULT 'practice',
+    skills_introduced JSONB DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS roadmap_lessons (
+    id VARCHAR(50) PRIMARY KEY,
+    stage_id VARCHAR(50) REFERENCES roadmap_stages(id) ON DELETE CASCADE,
+    lesson_order INT NOT NULL,
+    stage_order INT DEFAULT 1,
+    week INT DEFAULT 1,
+    title VARCHAR(255) NOT NULL,
+    short_theory_note TEXT DEFAULT '',
+    worked_example JSONB NOT NULL DEFAULT '{}'::jsonb,
+    difficulty VARCHAR(50) DEFAULT 'Dễ',
+    estimated_minutes INT DEFAULT 60,
+    prerequisite_ids JSONB DEFAULT '[]'::jsonb,
+    new_skills JSONB DEFAULT '[]'::jsonb,
+    review_skills JSONB DEFAULT '[]'::jsonb,
+    problem_ids JSONB DEFAULT '[]'::jsonb,
+    hints JSONB DEFAULT '[]'::jsonb,
+    completion_type VARCHAR(20) DEFAULT 'solve',
+    review_status VARCHAR(30) DEFAULT 'needs_admin_review',
+    external_contest_refs JSONB DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_roadmap_lessons_stage ON roadmap_lessons(stage_id, lesson_order);
+
+CREATE TABLE IF NOT EXISTS roadmap_lesson_reads (
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    lesson_id VARCHAR(50) REFERENCES roadmap_lessons(id) ON DELETE CASCADE,
+    read_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (user_id, lesson_id)
 );

@@ -1074,7 +1074,7 @@ export const LiveMonitor: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.3)', padding: '4px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
             <button
               type="button"
-              className={`linear-tab-btn ${viewMode === 'cctv' ? 'active' : ''}`}
+              className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
               onClick={() => setViewMode('cctv')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
             >
@@ -1082,7 +1082,7 @@ export const LiveMonitor: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`linear-tab-btn ${viewMode === 'cards' ? 'active' : ''}`}
+              className={`linear-tab ${viewMode === 'cards' ? 'active' : ''}`}
               onClick={() => setViewMode('cards')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
             >
@@ -1090,7 +1090,7 @@ export const LiveMonitor: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`linear-tab-btn ${viewMode === 'table' ? 'active' : ''}`}
+              className={`linear-tab ${viewMode === 'table' ? 'active' : ''}`}
               onClick={() => setViewMode('table')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
             >
@@ -1860,14 +1860,14 @@ export const LiveMonitor: React.FC = () => {
             <div className="linear-tabs" style={{ marginBottom: '14px' }}>
               <button 
                 type="button" 
-                className={`linear-tab-btn ${modalTab === 'tests' ? 'active' : ''}`}
+                className={`linear-tab ${modalTab === 'tests' ? 'active' : ''}`}
                 onClick={() => setModalTab('tests')}
               >
                 Kết Quả Test Cases ({selectedSub.details?.length || 0})
               </button>
               <button 
                 type="button" 
-                className={`linear-tab-btn ${modalTab === 'code' ? 'active' : ''}`}
+                className={`linear-tab ${modalTab === 'code' ? 'active' : ''}`}
                 onClick={() => setModalTab('code')}
               >
                 Mã Nguồn Thí Sinh
@@ -1958,7 +1958,7 @@ export const LiveMonitor: React.FC = () => {
                     {copied ? 'Đã chép' : 'Sao chép'}
                   </button>
                   <pre style={{
-                    background: '#090d16',
+                    background: 'var(--bg-code)',
                     padding: '16px',
                     borderRadius: '6px',
                     fontFamily: 'var(--font-mono)',

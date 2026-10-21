@@ -402,9 +402,9 @@ export const ArenaTournamentView: React.FC = () => {
         </div>
 
         {/* Duel Workspace Split */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
           {/* Left: Problem Statement & Official Contest Document */}
-          <div style={{ display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border-medium)', background: 'var(--bg-app)', overflowY: 'auto', padding: '16px 20px', gap: '12px' }}>
+          <div style={{ display: 'block', minHeight: 0, height: '100%', borderRight: '1px solid var(--border-medium)', background: 'var(--bg-app)', overflowY: 'auto', padding: '16px 20px 32px 20px' }}>
             {/* Header info */}
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
@@ -506,7 +506,7 @@ export const ArenaTournamentView: React.FC = () => {
           </div>
 
           {/* Right: Code Editor & Submission Action */}
-          <div style={{ display: 'flex', flexDirection: 'column', background: '#1e1e1e' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-code)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#252526', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#9cdcfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Code2 size={14} /> duel_solution.cpp
@@ -539,7 +539,7 @@ export const ArenaTournamentView: React.FC = () => {
                 height="100%"
                 defaultLanguage="cpp"
                 language="cpp"
-                theme="vs-dark"
+                theme={document.documentElement.getAttribute("data-theme") === "light" ? "light" : "vs-dark"}
                 value={code}
                 onChange={(val) => setCode(val || '')}
                 onMount={(editor, monaco) => {

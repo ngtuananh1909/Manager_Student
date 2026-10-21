@@ -34,6 +34,8 @@ const duckdns = require('./duckdns.cjs');
 const mammoth = require('mammoth');
 const arena = require('./arena.cjs');
 const reformParser = require('./reformParser.cjs');
+const auditLogger = require('./auditLogger.cjs');
+const ollamaService = require('./ollamaService.cjs');
 
 // Read version from package.json dynamically
 const APP_VERSION = (() => {
@@ -69,6 +71,12 @@ app.use((err, req, res, next) => {
   if (err && (err.type === 'entity.too.large' || err.status === 413)) {
     return res.status(413).json({
       error: 'Dung lượng dữ liệu gửi lên quá lớn (vượt quá giới hạn 500MB). Vui lòng kiểm tra lại kích thước các file test case hoặc file đề thi.'
+    });
+  }
+  if (req.path && req.path.startsWith('/api')) {
+    console.error(`[API Error ${req.method} ${req.path}]`, err);
+    return res.status(err.status || 500).json({
+      error: err.message || 'Lỗi xử lý yêu cầu API.'
     });
   }
   next(err);
@@ -417,7 +425,10 @@ io.on('connection', (socket) => {
 });
 
 // PING / HEARTBEAT
-app.get('/api/ping', (req, res) => {
+app.get('/api/ping', async (req, res) => {
+  if (db._syncPromise) {
+    try { await db._syncPromise; } catch {}
+  }
   res.json({
     status: 'online',
     serverName: db.getSettings().serverName,
@@ -428,7 +439,10 @@ app.get('/api/ping', (req, res) => {
 });
 
 // FIRST RUN STATUS & SETUP
-app.get('/api/system/status', (req, res) => {
+app.get('/api/system/status', async (req, res) => {
+  if (db._syncPromise) {
+    try { await db._syncPromise; } catch {}
+  }
   res.json({
     isFirstRun: db.isFirstRun(),
     serverName: db.getSettings().serverName,
@@ -569,10 +583,11 @@ app.put('/api/auth/password', auth.authenticate, async (req, res) => {
 });
 
 app.use('/api', (req, res, next) => {
-  const isPublicUpdateRead = req.method === 'GET' && (
-    req.path === '/update/check' || req.path === '/update/download'
+  const isPublic = (
+    (req.method === 'GET' && (req.path === '/update/check' || req.path === '/update/download')) ||
+    req.path === '/ai/test-connection'
   );
-  if (isPublicUpdateRead) return next();
+  if (isPublic) return next();
   return auth.authenticate(req, res, next);
 });
 
@@ -1326,6 +1341,143 @@ app.post('/api/sample-tests/import', requireHost, (req, res) => {
   }
 });
 
+// ==========================================
+// AI EXAM & TESTCASE GENERATOR (OLLAMA + DEEPSEEK R1)
+// ==========================================
+
+app.post('/api/ai/test-connection', async (req, res) => {
+  try {
+    const { host, token, model } = req.body || {};
+    const result = await ollamaService.testConnection({ host, token, model });
+    res.json(result);
+  } catch (err) {
+    res.json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
+  try {
+    const { fileBase64, fileName, rawText, host, token, model } = req.body || {};
+    let buffer = null;
+    if (fileBase64) {
+      const pureBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
+      buffer = Buffer.from(pureBase64, 'base64');
+    }
+    const problems = await ollamaService.parseExam({
+      buffer,
+      fileName,
+      rawText,
+      host,
+      token,
+      model
+    });
+    res.json({ success: true, problems });
+  } catch (err) {
+    console.error('[AI Parse Exam Error]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
+  try {
+    const { problem, testCount, host, token, model } = req.body || {};
+    const result = await ollamaService.generateTestcasesForProblem({
+      problem,
+      testCount,
+      host,
+      token,
+      model
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('[AI Generate Testcases Error]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/ai/export-zip', requireHost, async (req, res) => {
+  try {
+    const { contestTitle, originalFileName, originalFileBase64, problems, formatStyle = 'schooljudge' } = req.body || {};
+    let originalFileBuffer = null;
+    if (originalFileBase64) {
+      const pureBase64 = originalFileBase64.includes(',') ? originalFileBase64.split(',')[1] : originalFileBase64;
+      originalFileBuffer = Buffer.from(pureBase64, 'base64');
+    }
+    const zipBuffer = await ollamaService.exportContestZip({
+      contestTitle,
+      originalFileName,
+      originalFileBuffer,
+      problems,
+      formatStyle
+    });
+
+    const safeTitle = (contestTitle || 'Ky_Thi').replace(/[^a-zA-Z0-9_\-]/g, '_');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.zip"`);
+    res.send(zipBuffer);
+  } catch (err) {
+    console.error('[AI Export Zip Error]', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/ai/import-problems', requireHost, async (req, res) => {
+  try {
+    const { problems = [] } = req.body;
+    const existingProblems = db.getProblems() || [];
+    const savedProblems = [];
+
+    for (const prob of problems) {
+      if (!prob || !prob.code) continue;
+      const cleanCode = String(prob.code).trim().toUpperCase();
+      const cleanTitle = String(prob.title || cleanCode).trim();
+      const existing = existingProblems.find(p => p && p.code && p.code.toUpperCase() === cleanCode);
+
+      const probPoints = Number(prob.points) || 100;
+      const testCases = (prob.testCases || []).map((tc, idx) => ({
+        id: `tc-${Date.now()}-${idx + 1}-${Math.random().toString(36).substring(2, 6)}`,
+        name: `test${String(idx + 1).padStart(2, '0')}`,
+        input: tc.input || '',
+        expectedOutput: tc.output || tc.expectedOutput || '',
+        isSample: idx === 0,
+        score: tc.score || Math.max(1, Math.round(probPoints / Math.max(1, (prob.testCases || []).length)))
+      }));
+
+      const payload = {
+        code: cleanCode,
+        title: cleanTitle,
+        difficulty: 'Trung bình',
+        points: probPoints,
+        timeLimit: Math.round((Number(prob.timeLimit) || 1.0) * 1000),
+        memoryLimit: Number(prob.memoryLimit) || 256,
+        description: prob.description || `### Đề bài ${cleanCode}\n\n`,
+        samples: prob.samples || [],
+        category: 'C++11',
+        testCases
+      };
+
+      let saved;
+      if (existing) {
+        saved = db.updateProblem(existing.id, payload);
+      } else {
+        saved = db.createProblem(payload);
+      }
+
+      if (testCases.length > 0) {
+        db.setProblemTestCases(saved.id, testCases);
+      }
+
+      emitProblemUpdate(saved);
+      savedProblems.push(saved);
+    }
+
+    res.json({ success: true, problems: savedProblems });
+  } catch (err) {
+    console.error('[AI Import Problems Error]', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // IMPORT TESTCASES FROM DIRECTORY FORMAT: {ten}/test0x/{ten}.inp,.out
 app.post('/api/problems/:id/import-folder', requireHost, (req, res) => {
   const prob = db.getProblem(req.params.id);
@@ -1562,9 +1714,11 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
       return res.status(403).json({ code: 'VIRTUAL_SESSION_FORBIDDEN', error: 'Phiên thi ảo không thuộc tài khoản này.' });
     }
     const now = Date.now();
-    const end = new Date(virtualSession.endTime).getTime();
-    if (virtualSession.status === 'completed' || virtualSession.status === 'timeout' || now > end) {
-      if (now > end && virtualSession.status !== 'completed' && virtualSession.status !== 'timeout') {
+    const durMin = Number(virtualSession.durationMinutes) || 45;
+    const startMs = virtualSession.startTime ? new Date(virtualSession.startTime).getTime() : now;
+    const end = virtualSession.endTime ? new Date(virtualSession.endTime).getTime() : (startMs + durMin * 60 * 1000);
+    if (virtualSession.status === 'completed' || virtualSession.status === 'timeout' || (end > 0 && now > end)) {
+      if (end > 0 && now > end && virtualSession.status !== 'completed' && virtualSession.status !== 'timeout') {
         db.finishVirtualSession(virtualSession.id, 'timeout');
       }
       return res.status(403).json({ code: 'VIRTUAL_SESSION_ENDED', error: 'Phiên thi ảo đã hết giờ làm bài hoặc đã kết thúc.' });
@@ -1658,10 +1812,30 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     requireFreopen: !!contest?.requireFreopen
   });
 
+  if (contest) {
+    auditLogger.logExamEvent({
+      contestId: contest.id,
+      contestTitle: contest.title,
+      userId: req.user.id,
+      username: req.user.username,
+      fullName: req.user.fullName || req.user.username,
+      className: userClassName,
+      ip: req.ip || req.socket?.remoteAddress || '',
+      action: 'NỘP BÀI',
+      details: `Nộp bài "${prob.title || prob.code || prob.id}" (${code.length} ký tự)${isBatchMode ? ' [Chế độ nộp đợi chấm sau]' : ' [Đã vào hàng đợi chấm]'}`
+    });
+  }
+
   // Check submission mode: direct vs batch (chế độ nộp bài)
-  // Ưu tiên gradingMode của kỳ thi; nếu làm bài tự do ngoài kỳ thi thì theo settings.submissionMode.
-  // Trong kỳ thi ảo (virtual), luôn chấm trực tiếp để phản hồi ngay.
-  const isBatchMode = !isVirtualSubmission && (contest ? contest.gradingMode === 'batch_after_deadline' : settings?.submissionMode === 'batch');
+  // 1. Chỉ có kỳ thi được cài đặt chế độ Olympic (OLYMPIC_LATEST hoặc batch_after_deadline) VÀ kỳ thi đang diễn ra:
+  //    -> Bài nộp được ghi nhận (QUEUED), hoãn chấm cho đến khi kết thúc kỳ thi.
+  // 2. Mọi trường hợp bài làm bình thường (kho bài luyện tập, lộ trình roadmap, sandbox, tự luyện, hoặc khi kỳ thi đã kết thúc):
+  //    -> MẶC ĐỊNH LUÔN VỪA LÀM VỪA CHẤM HẾT (Live Grading).
+  const isContestOlympic = contest && 
+    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') && 
+    (contest.status !== 'ended');
+
+  const isBatchMode = !isVirtualSubmission && Boolean(isContestOlympic);
   if (!isBatchMode) {
     queue.enqueue(sub.id);
   }
@@ -1671,7 +1845,7 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
   res.json({
     ...sanitizeSubmissionForStudent(sub),
     mode: isBatchMode ? 'batch' : 'direct',
-    note: isBatchMode ? 'Bài nộp đã được ghi nhận trong kỳ thi. Kết quả sẽ được công bố sau khi kết thúc giờ làm bài.' : undefined
+    note: isBatchMode ? 'Bài nộp đã được ghi nhận trong kỳ thi Olympic. Kết quả sẽ được công bố và chấm tự động sau khi kết thúc giờ làm bài.' : undefined
   });
 });
 
@@ -1787,10 +1961,14 @@ app.post('/api/submissions/recalculate-scores', requireHost, (req, res) => {
 let batchGradeJob = null; // { cancel: boolean }
 
 app.post('/api/grade-all', requireHost, async (req, res) => {
-  // Accept optional problemId filter
-  const { problemId, regrade = false } = req.body || {};
+  // Accept optional problemId & contestId filter
+  const { problemId, contestId, regrade = false } = req.body || {};
 
-  let allSubs = db.getSubmissions(problemId ? { problemId } : {});
+  let filter = {};
+  if (problemId) filter.problemId = problemId;
+  if (contestId && contestId !== 'all') filter.contestId = contestId;
+
+  let allSubs = db.getSubmissions(filter);
   if (!regrade) {
     // Only grade QUEUED or not-yet-judged
     allSubs = allSubs.filter(s => !s.status || s.status === 'QUEUED');
@@ -1922,6 +2100,30 @@ function withDynamicContestStatus(contest, now = Date.now()) {
   }
   return { ...contest, status };
 }
+
+// Tự động kiểm tra và chấm các bài nộp Olympic khi kỳ thi kết thúc (hết thời gian làm bài)
+setInterval(() => {
+  try {
+    const contests = db.getContests() || [];
+    const now = Date.now();
+    for (const c of contests) {
+      if (!c) continue;
+      const isOlympic = c.scoringMode === 'OLYMPIC_LATEST' || c.gradingMode === 'batch_after_deadline';
+      if (!isOlympic) continue;
+      const dynamic = withDynamicContestStatus(c, now);
+      if (dynamic.status === 'ended') {
+        const pending = (db.getSubmissions({ contestId: c.id }) || [])
+          .filter(s => s && (!s.status || s.status === 'QUEUED'));
+        if (pending.length > 0) {
+          console.log(`[Auto-Judge Olympic] Kỳ thi "${c.title}" đã kết thúc. Đang tự động chấm ${pending.length} bài nộp chờ...`);
+          for (const s of pending) {
+            queue.enqueue(s.id);
+          }
+        }
+      }
+    }
+  } catch (e) {}
+}, 15000);
 
 app.get('/api/contests', async (req, res) => {
   if (req.user && req.user.role === 'host' && (req.query.refresh === 'true' || req.query.refresh === '1')) {
@@ -2224,6 +2426,23 @@ app.put('/api/contests/:id', requireHost, (req, res) => {
     }
     const updated = db.updateContest(req.params.id, updateData);
     if (!updated) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
+
+    // Khi giáo viên kết thúc kỳ thi, tự động kích hoạt chấm toàn bộ bài nộp còn chờ (chế độ Olympic)
+    if (updated.status === 'ended') {
+      try {
+        const pendingContestSubs = (db.getSubmissions({ contestId: updated.id }) || [])
+          .filter(s => s && (!s.status || s.status === 'QUEUED'));
+        if (pendingContestSubs.length > 0) {
+          console.log(`[Contest Ended] Tự động kích hoạt hàng đợi chấm ${pendingContestSubs.length} bài nộp cho kỳ thi: ${updated.title}`);
+          for (const sub of pendingContestSubs) {
+            queue.enqueue(sub.id);
+          }
+        }
+      } catch (e) {
+        console.error('Error auto-enqueuing ended contest submissions:', e);
+      }
+    }
+
     emitContestEvent('contest:updated', updated);
     res.json(updated);
   } catch (err) {
@@ -2376,9 +2595,11 @@ app.post('/api/virtual-sessions/:id/resume', (req, res) => {
     return res.status(403).json({ error: 'Phiên thi ảo không thuộc tài khoản này.' });
   }
   const now = Date.now();
-  const end = new Date(session.endTime).getTime();
-  if (session.status === 'completed' || session.status === 'timeout' || now > end) {
-    if (now > end && session.status !== 'completed' && session.status !== 'timeout') {
+  const durMin = Number(session.durationMinutes) || 45;
+  const startMs = session.startTime ? new Date(session.startTime).getTime() : now;
+  const end = session.endTime ? new Date(session.endTime).getTime() : (startMs + durMin * 60 * 1000);
+  if (session.status === 'completed' || session.status === 'timeout' || (end > 0 && now > end)) {
+    if (end > 0 && now > end && session.status !== 'completed' && session.status !== 'timeout') {
       db.finishVirtualSession(session.id, 'timeout');
     }
     return res.status(403).json({ code: 'VIRTUAL_SESSION_ENDED', error: 'Phiên thi ảo đã hết giờ làm bài hoặc đã kết thúc.' });
@@ -2835,6 +3056,61 @@ app.get('/api/contests/:id/export-leaderboard-csv', requireHost, async (req, res
   }
 });
 
+// CANDIDATE EXAM LOG API (Thí sinh ghi nhận sự kiện: vào thi, rời tab, quay lại, copy/paste...)
+app.post('/api/contests/:id/exam-logs', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Chưa đăng nhập' });
+  const contest = db.getContest(req.params.id);
+  if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
+
+  const { action, details } = req.body || {};
+  const user = req.user;
+  const ip = req.ip || req.socket?.remoteAddress || '';
+  const att = db.getContestAttendanceRecord(contest.id, user.id);
+  const className = (att?.enteredClassName || att?.className || user.className || '').trim();
+
+  auditLogger.logExamEvent({
+    contestId: contest.id,
+    contestTitle: contest.title,
+    userId: user.id,
+    username: user.username,
+    fullName: user.fullName || user.username,
+    className,
+    ip,
+    action: action || 'HOẠT ĐỘNG',
+    details: details || ''
+  });
+
+  // Cập nhật số lần vi phạm rời tab vào bảng điểm danh nếu là sự kiện RỜI TAB
+  if (action === 'RỜI TAB' || action === 'TAB_BLUR') {
+    const currentAtt = db.getContestAttendanceRecord(contest.id, user.id) || {};
+    const newViolations = (Number(currentAtt.tabViolations) || 0) + 1;
+    db.updateContestAttendance(contest.id, user.id, {
+      tabViolations: newViolations,
+      lastActive: new Date().toISOString()
+    });
+  }
+
+  res.json({ success: true });
+});
+
+// EXPORT CONTEST AUDIT LOG (Tải file văn bản nhật ký coi thi chi tiết của kỳ thi)
+app.get('/api/contests/:id/export-audit-log', requireHost, async (req, res) => {
+  try {
+    const contest = await db.getContest(req.params.id);
+    if (!contest) return res.status(404).send('Không tìm thấy kỳ thi');
+
+    const logContent = auditLogger.readContestLog(contest.id, contest.title);
+    const safeTitle = (contest.title || contest.id).replace(/[^a-zA-Z0-9_\u00C0-\u1EF9]/g, '_');
+    
+    res.header('Content-Type', 'text/plain; charset=utf-8');
+    res.attachment(`Nhat_Ky_Thi_${safeTitle}.txt`);
+    res.send(logContent);
+  } catch (err) {
+    console.error('Error exporting audit log:', err);
+    res.status(500).send('Lỗi khi xuất nhật ký thi');
+  }
+});
+
 // PROMOTE SCHOOL YEAR (Đôn khối học sinh sang năm học mới: 10->11, 11->12, 12 tốt nghiệp)
 app.post('/api/classes/promote-school-year', requireHost, async (req, res) => {
   try {
@@ -2989,7 +3265,7 @@ app.get('/api/update/check', (req, res) => {
   try {
     isNewer = force || compareVersions(latest.manifest.version, clientVersion) > 0;
   } catch (error) {
-    isNewer = force || (latest.manifest.version !== clientVersion);
+    isNewer = force;
   }
 
   res.json({
@@ -3297,8 +3573,20 @@ app.get('/api/roadmap', (req, res) => {
       }
     });
 
+    const defaultTopicProblems = {
+      'topic-1': ['RM_FASTIO', 'RM_RECTAREA', 'RM_CHAROPS'],
+      'topic-2': ['RM_DISCOUNT', 'RM_TRIANGLE'],
+      'topic-3': ['RM_DIGITSUM', 'RM_SUMEVEN'],
+      'topic-4': ['RM_ARRMAX', 'RM_MAXSUBARR'],
+      'topic-5': ['RM_MATDIAG', 'RM_TRANSP'],
+      'topic-6': ['RM_STRCOUNT', 'RM_PALIN'],
+      'topic-7': ['RM_GCD', 'RM_FIBO'],
+      'topic-8': ['RM_STRUCT', 'RM_CMP']
+    };
+
     const populated = topics.map(topic => {
-      const exercises = (topic.problemCodes || []).map(code => {
+      const problemCodes = (topic.problemCodes && topic.problemCodes.length > 0) ? topic.problemCodes : (defaultTopicProblems[topic.id] || []);
+      const exercises = problemCodes.map(code => {
         const prob = probMap.get(code);
         if (!prob) {
           return {
@@ -3363,6 +3651,117 @@ app.delete('/api/roadmap/:id', requireHost, (req, res) => {
     const success = db.deleteRoadmapTopic(req.params.id);
     if (!success) return res.status(404).json({ error: 'Chủ đề không tồn tại' });
     res.json({ message: 'Đã xóa chủ đề khỏi lộ trình' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── PHASE 3 ROADMAP CURRICULUM & PROGRESS API ──────────────────────────────
+app.get('/api/roadmap/progress', (req, res) => {
+  try {
+    const targetUserId = (req.user?.role === 'host' && req.query.userId)
+      ? String(req.query.userId)
+      : (req.user ? req.user.id : null);
+    const state = db.getStudentRoadmapProgress(targetUserId);
+    res.json(state);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/roadmap/lessons/:id/read', (req, res) => {
+  try {
+    const userId = req.user?.id || req.body?.userId || 'guest';
+    const lesson = db.getRoadmapLesson(req.params.id);
+    if (!lesson) return res.status(404).json({ error: 'Bài học không tồn tại' });
+    const isRead = req.body?.isRead !== false;
+    db.markRoadmapLessonRead(userId, req.params.id, isRead);
+    const state = db.getStudentRoadmapProgress(userId);
+    res.json({
+      success: true,
+      lessonId: req.params.id,
+      isReadMarked: isRead,
+      progress: state
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/roadmap/reviews/complete', (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Vui lòng đăng nhập' });
+    const reviewId = req.body?.reviewId;
+    if (!reviewId) return res.status(400).json({ error: 'Thiếu reviewId' });
+    db.markSpacedReviewCompleted(req.user.id, reviewId);
+    const state = db.getStudentRoadmapProgress(req.user.id);
+    res.json({ success: true, reviewId, progress: state });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/roadmap/class-matrix', requireHost, (req, res) => {
+  try {
+    const matrix = db.getClassRoadmapMatrix({
+      classId: req.query.classId ? String(req.query.classId) : undefined
+    });
+    res.json(matrix);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/roadmap/stages', (req, res) => {
+  try {
+    res.json(db.getRoadmapStages());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/roadmap/stages/:id', requireHost, (req, res) => {
+  try {
+    const updated = db.updateRoadmapStage(req.params.id, req.body);
+    if (!updated) return res.status(404).json({ error: 'Chặng học không tồn tại' });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/roadmap/lessons', (req, res) => {
+  try {
+    res.json(db.getRoadmapLessons(req.query || {}));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/roadmap/lessons', requireHost, (req, res) => {
+  try {
+    const created = db.createRoadmapLesson(req.body);
+    res.json(created);
+  } catch (err) {
+    res.status(400).json({ code: err.code, error: err.message });
+  }
+});
+
+app.put('/api/roadmap/lessons/:id', requireHost, (req, res) => {
+  try {
+    const updated = db.updateRoadmapLesson(req.params.id, req.body);
+    if (!updated) return res.status(404).json({ error: 'Bài học không tồn tại' });
+    res.json(updated);
+  } catch (err) {
+    res.status(400).json({ code: err.code, error: err.message });
+  }
+});
+
+app.delete('/api/roadmap/lessons/:id', requireHost, (req, res) => {
+  try {
+    const deleted = db.deleteRoadmapLesson(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'Bài học không tồn tại' });
+    res.json({ success: true, message: 'Đã xóa bài học' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3484,10 +3883,20 @@ app.get('/api/arena/active-match', (req, res) => {
   }
 });
 
+// JSON 404 fallback for all unmatched API endpoints (prevents returning HTML)
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `API endpoint không tồn tại: ${req.method} ${req.originalUrl}` });
+});
+
 // ─── STATIC WEB APPLICATION SERVING (BROWSER & CROSS-PLATFORM) ─────────────
 const distDir = path.join(__dirname, '../dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  // Cache hashed static assets for 7 days for instant subsequent loads
+  const assetsDir = path.join(distDir, 'assets');
+  if (fs.existsSync(assetsDir)) {
+    app.use('/assets', express.static(assetsDir, { maxAge: '7d', immutable: true }));
+  }
+  app.use(express.static(distDir, { maxAge: '1h' }));
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();
     if (req.path.startsWith('/api') || req.path.startsWith('/socket.io') || req.path.startsWith('/uploads')) {

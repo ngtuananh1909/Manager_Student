@@ -287,9 +287,9 @@ export const CustomContestSandbox: React.FC = () => {
         </div>
 
         {/* Workspace Split Panes */}
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
           {/* Left Pane: Code Editor */}
-          <div style={{ display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border-medium)', background: '#1e1e1e' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', borderRight: '1px solid var(--border-medium)', background: 'var(--bg-code)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#252526', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#9cdcfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Code size={14} /> solution.cpp
@@ -306,7 +306,7 @@ export const CustomContestSandbox: React.FC = () => {
               style={{ 
                 flex: 1, 
                 width: '100%', 
-                background: '#1e1e1e', 
+                background: 'var(--bg-code)', 
                 color: '#d4d4d4', 
                 fontFamily: 'var(--font-mono)', 
                 fontSize: '0.88rem', 
@@ -320,7 +320,7 @@ export const CustomContestSandbox: React.FC = () => {
           </div>
 
           {/* Right Pane: Testcases & Grading Results */}
-          <div style={{ display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: '18px 24px', background: 'var(--bg-app)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', overflowY: 'auto', padding: '18px 24px', background: 'var(--bg-app)' }}>
             {/* Verdict Summary Card */}
             {runResult ? (
               <div className="glass-card" style={{ padding: '16px', marginBottom: '16px', borderLeft: `4px solid ${runResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--accent-rose)'}` }}>

@@ -41,9 +41,10 @@ function fail(code, message) {
 }
 
 function parseVersion(value) {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(value || ''));
-  if (!match) fail('INVALID_UPDATE_VERSION', 'Phiên bản cập nhật phải có dạng x.y.z.');
-  return match.slice(1).map(Number);
+  const clean = String(value || '').trim().replace(/^v/i, '');
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(clean);
+  if (!match) fail('INVALID_UPDATE_VERSION', `Phiên bản cập nhật phải có dạng x.y.z (nhận được: "${value}").`);
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
 function compareVersions(left, right) {

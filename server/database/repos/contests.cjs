@@ -188,7 +188,7 @@ async function createContest(contest) {
     for (let i = 0; i < problemIds.length; i++) {
       await client.query(`
         INSERT INTO contest_problems (contest_id, problem_id, order_index, score_weight)
-        VALUES ($1, $2, $3, $4)
+        SELECT $1, id, $3, $4 FROM problems WHERE id = $2
         ON CONFLICT DO NOTHING
       `, [id, problemIds[i], i + 1, 100]);
     }
@@ -331,7 +331,7 @@ async function updateContest(id, updates = {}) {
       for (let i = 0; i < updates.problemIds.length; i++) {
         await client.query(`
           INSERT INTO contest_problems (contest_id, problem_id, order_index, score_weight)
-          VALUES ($1, $2, $3, 100)
+          SELECT $1, id, $3, 100 FROM problems WHERE id = $2
           ON CONFLICT DO NOTHING
         `, [id, updates.problemIds[i], i + 1]);
       }

@@ -62,7 +62,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const restore = async () => {
       // If we don't have cached user, show loading indicator
       if (!user && getAccessToken()) setIsLoading(true);
-      await checkSystemStatus();
+      const statusPromise = checkSystemStatus();
       if (!getAccessToken()) {
         if (!cancelled) {
           setUser(null);
@@ -71,7 +71,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       try {
-        const res = await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(8000) });
+        const [_, res] = await Promise.all([
+          statusPromise,
+          apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(6000) })
+        ]);
         if (res.ok) {
           const body = await res.json().catch(() => ({}));
           if (!cancelled) {

@@ -38,10 +38,7 @@ export async function saveDeviceRole(role: 'host' | 'student'): Promise<void> {
   if (role === 'host') {
     localStorage.setItem('schooljudge_lan_url', 'http://localhost:4000');
   } else {
-    const currentUrl = localStorage.getItem('schooljudge_lan_url');
-    if (currentUrl && (currentUrl.includes('localhost') || currentUrl.includes('127.0.0.1'))) {
-      localStorage.removeItem('schooljudge_lan_url');
-    }
+    localStorage.setItem('schooljudge_lan_url', 'https://chaucaojudge.xyz');
   }
 
   if ((window as any).electronAPI?.setAppRole) {
@@ -102,19 +99,18 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
       <div style={{ width: '100%', maxWidth: '840px', position: 'relative', zIndex: 1 }} className="animate-scale-in">
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
-          <div style={{ 
-            width: '60px', 
-            height: '60px', 
+          <div className="brand-logo-box" style={{ 
+            width: '72px', 
+            height: '72px', 
             borderRadius: '18px', 
-            background: 'linear-gradient(135deg, var(--primary) 0%, var(--accent-cyan) 100%)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '16px',
-            boxShadow: '0 8px 24px var(--primary-glow)',
-            border: '1px solid rgba(255, 255, 255, 0.2)'
+            marginBottom: '14px',
+            padding: '4px',
+            boxShadow: 'var(--shadow-md)'
           }}>
-            <School size={32} color="#fff" />
+            <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
+          </div>
+          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
+            TRƯỜNG THPT TRÍ ĐỨC • CHAUCAOJUDE LAN
           </div>
 
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '10px', color: 'var(--text-main)' }}>

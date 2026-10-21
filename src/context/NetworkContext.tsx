@@ -35,32 +35,43 @@ const cleanUrl = (url: string) => {
   return clean.replace(/\/+$/, '');
 };
 
+export const DEFAULT_SERVER_URL = 'https://chaucaojudge.xyz';
+
 export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [networkMode, setNetworkModeState] = useState<NetworkMode>(() => {
     return (localStorage.getItem('schooljudge_net_mode') as NetworkMode) || 'lan';
   });
 
   const [lanUrl, setLanUrlState] = useState<string>(() => {
-    const saved = localStorage.getItem('schooljudge_lan_url');
-    if (saved) return cleanUrl(saved);
-    // If running in browser (non-Electron or web origin)
-    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin.startsWith('http')) {
-      const isElectron = !!(window as any).electronAPI;
-      if (!isElectron) {
-        return cleanUrl(window.location.origin);
+    const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
+
+    // In web browser (non-Electron), always prioritize the origin the user actually visited
+    if (!isElectron && typeof window !== 'undefined' && window.location?.origin && window.location.origin.startsWith('http')) {
+      if (window.location.port === '5173') {
+        return `${window.location.protocol}//${window.location.hostname}:4000`;
       }
-      if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-        const port = window.location.port ? `:${window.location.port}` : '';
-        return `${window.location.protocol}//${window.location.hostname}${port}`;
-      }
+      return cleanUrl(window.location.origin);
     }
-    return 'http://localhost:4000';
+
+    const saved = localStorage.getItem('schooljudge_lan_url');
+    const role = typeof localStorage !== 'undefined' ? localStorage.getItem('schooljudge_device_role') : null;
+    if (saved) {
+      if (role !== 'host' && (saved.includes('localhost') || saved.includes('127.0.0.1'))) {
+        return DEFAULT_SERVER_URL;
+      }
+      return cleanUrl(saved);
+    }
+
+    if (role === 'host') {
+      return 'http://localhost:4000';
+    }
+    return DEFAULT_SERVER_URL;
   });
 
   const [internetUrl, setInternetUrlState] = useState<string>(() => {
     const saved = localStorage.getItem('schooljudge_internet_url');
-    if (saved && !saved.includes('truong-abc') && !saved.includes('chaucaojudge.xyz')) return cleanUrl(saved);
-    return '';
+    if (saved && !saved.includes('truong-abc')) return cleanUrl(saved);
+    return DEFAULT_SERVER_URL;
   });
 
   const [isConnected, setIsConnected] = useState<boolean>(false);

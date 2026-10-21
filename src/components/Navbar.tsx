@@ -39,18 +39,13 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab }) => {
             style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
             onClick={() => setActiveTab(role === 'host' ? 'contests-manage' : 'contests')}
           >
-            <div style={{ 
+            <div className="brand-logo-box" style={{ 
               width: '36px', 
               height: '36px', 
-              borderRadius: '10px', 
-              background: 'linear-gradient(135deg, var(--primary) 0%, var(--accent-cyan) 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 12px var(--primary-glow)',
-              transition: 'transform var(--dur-normal) var(--ease-spring), box-shadow var(--dur-normal) ease'
+              borderRadius: '8px',
+              padding: '2px'
             }}>
-              <Code2 size={22} color="#fff" />
+              <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

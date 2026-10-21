@@ -326,16 +326,40 @@ export const ContestsView: React.FC = () => {
   }, [contestId, problemId, serverUrl]);
 
 
+  // Helper to send candidate exam log to server
+  const sendExamLog = (action: string, details: string) => {
+    if (!activeContest || !serverUrl) return;
+    const cleanBase = (serverUrl || '').replace(/\/+$/, '');
+    apiFetch(`${cleanBase}/api/contests/${activeContest.id}/exam-logs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, details })
+    }).catch(() => {});
+  };
+
   // Anti-cheat detection: listen to tab switch & window blur
   useEffect(() => {
-    if (!activeContest || activeContest.mode !== 'online' || !activeContest.antiCheat?.preventTabSwitch) {
+    if (!activeContest || activeContest.mode !== 'online') {
       return;
     }
 
+    // Log enter exam once per active session
+    sendExamLog('VÀO PHÒNG THI', 'Thí sinh bắt đầu vào giao diện làm bài thi');
+
+    if (!activeContest.antiCheat?.preventTabSwitch) {
+      return;
+    }
+
+    let lastBlurTimestamp = 0;
     const deduper = createViolationDeduper();
     const recordSignal = (signal: ViolationSignal) => {
       if (!deduper.shouldRecord(signal)) return;
-      setTabViolations(prev => prev + 1);
+      lastBlurTimestamp = Date.now();
+      setTabViolations(prev => {
+        const next = prev + 1;
+        sendExamLog('RỜI TAB / MẤT FOCUS', `Học sinh chuyển tab hoặc ẩn cửa sổ làm bài (Vi phạm lần ${next})`);
+        return next;
+      });
       setShowViolationModal(true);
     };
 
@@ -347,12 +371,22 @@ export const ContestsView: React.FC = () => {
       recordSignal('blur');
     };
 
+    const handleFocus = () => {
+      if (lastBlurTimestamp > 0) {
+        const awaySeconds = Math.round((Date.now() - lastBlurTimestamp) / 1000);
+        lastBlurTimestamp = 0;
+        sendExamLog('QUAY LẠI CỬA SỔ', `Học sinh đã quay lại cửa sổ làm bài (Rời cửa sổ khoảng ${awaySeconds} giây)`);
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
     };
   }, [activeContest]);
 
@@ -805,6 +839,7 @@ export const ContestsView: React.FC = () => {
         localStorage.removeItem(`schooljudge_contest_start_${activeContest.id}_${user.id}`);
         localStorage.setItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`, 'true');
       }
+      sendExamLog('KẾT THÚC BÀI THI', 'Thí sinh đã xác nhận nộp bài và kết thúc kỳ thi.');
       alert('Kỳ thi đã kết thúc! Toàn bộ bài làm của bạn đã được ghi nhận thành công.');
       if (activeContest) {
         try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
@@ -1204,21 +1239,21 @@ export const ContestsView: React.FC = () => {
           <div className="linear-tabs">
             <button 
               type="button" 
-              className={`linear-tab-btn ${filterTab === 'all' ? 'active' : ''}`}
+              className={`linear-tab ${filterTab === 'all' ? 'active' : ''}`}
               onClick={() => setFilterTab('all')}
             >
               Tất Cả ({contests.length})
             </button>
             <button 
               type="button" 
-              className={`linear-tab-btn ${filterTab === 'running' ? 'active' : ''}`}
+              className={`linear-tab ${filterTab === 'running' ? 'active' : ''}`}
               onClick={() => setFilterTab('running')}
             >
               <span className="live-indicator-dot" /> Đang Thi ({contests.filter(c => c.status === 'running').length})
             </button>
             <button 
               type="button" 
-              className={`linear-tab-btn ${filterTab === 'ended' ? 'active' : ''}`}
+              className={`linear-tab ${filterTab === 'ended' ? 'active' : ''}`}
               onClick={() => setFilterTab('ended')}
             >
               <Sparkles size={11} /> Virtual Contest ({contests.filter(c => c.status === 'ended').length})

@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
           border: '1px solid #ef4444',
           borderRadius: '8px',
           margin: '16px',
-          color: '#f8fafc',
+          color: 'var(--text-main)',
           boxShadow: '0 4px 20px rgba(0,0,0,0.4)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>

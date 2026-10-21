@@ -1131,7 +1131,7 @@ export const LeaderboardView: React.FC = () => {
           {top3.map((entry, idx) => {
             const medalColors = [
               { color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.1)', border: 'rgba(251, 191, 36, 0.3)', label: 'HẠNG 1 (VÀNG)', icon: '🥇' },
-              { color: '#cbd5e1', bg: 'rgba(203, 213, 225, 0.1)', border: 'rgba(203, 213, 225, 0.3)', label: 'HẠNG 2 (BẠC)', icon: '🥈' },
+              { color: 'var(--text-secondary)', bg: 'rgba(203, 213, 225, 0.1)', border: 'rgba(203, 213, 225, 0.3)', label: 'HẠNG 2 (BẠC)', icon: '🥈' },
               { color: '#f97316', bg: 'rgba(249, 115, 22, 0.1)', border: 'rgba(249, 115, 22, 0.3)', label: 'HẠNG 3 (ĐỒNG)', icon: '🥉' }
             ][idx] || { color: 'var(--primary)', bg: 'transparent', border: 'var(--border-subtle)', label: `HẠNG ${idx + 1}`, icon: '🎖️' };
 
