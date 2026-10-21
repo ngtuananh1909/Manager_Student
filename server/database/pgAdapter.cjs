@@ -1660,6 +1660,33 @@ class PgAdapter {
     return fallbackDb.deleteRoadmapTopic(id);
   }
 
+  // --------------------------------------------------------------------------
+  // Gamification & Achievements
+  // --------------------------------------------------------------------------
+  checkAndAwardAchievements(studentId) {
+    const fallbackDb = require('../db.cjs');
+    if (typeof fallbackDb.checkAndAwardAchievements === 'function') {
+      return fallbackDb.checkAndAwardAchievements(studentId);
+    }
+    return [];
+  }
+
+  getStudentAchievements(studentId) {
+    const fallbackDb = require('../db.cjs');
+    if (typeof fallbackDb.getStudentAchievements === 'function') {
+      return fallbackDb.getStudentAchievements(studentId);
+    }
+    return [];
+  }
+
+  getAllAchievements() {
+    const fallbackDb = require('../db.cjs');
+    if (typeof fallbackDb.getAllAchievements === 'function') {
+      return fallbackDb.getAllAchievements();
+    }
+    return [];
+  }
+
   save() {
     // Không làm gì - PostgreSQL ghi tự động bằng transaction
     return true;

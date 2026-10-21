@@ -13,7 +13,7 @@ const JSZip = require('jszip');
 const { extractRawText } = require('./reformParser.cjs');
 
 const DEFAULT_OLLAMA_HOST = 'http://127.0.0.1:11434';
-const DEFAULT_MODEL = 'deepseek-r1:8b';
+const DEFAULT_MODEL = 'qwen3.5:4b';
 
 /**
  * Safely execute an external process with a hard timeout and process tree killing
@@ -232,49 +232,236 @@ function httpPostJson(urlStr, bodyObj, headers = {}, timeoutMs = 600000, signal 
  */
 function cleanDeepSeekOutput(rawText) {
   if (!rawText || typeof rawText !== 'string') return '';
-  // Remove full <think>...</think> blocks
-  let text = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  // Also remove unclosed <think> if response got cut
-  text = text.replace(/<think>[\s\S]*$/gi, '').trim();
-  return text;
+  // If no reasoning tags, return trimmed text directly
+  if (!rawText.includes('<think>') && !rawText.includes('</think>')) {
+    return rawText.trim();
+  }
+  // If there is a closing </think>, take everything after it
+  const closeIdx = rawText.lastIndexOf('</think>');
+  if (closeIdx !== -1) {
+    return rawText.slice(closeIdx + 8).trim();
+  }
+  return rawText.replace(/<\/?think>/gi, '').trim();
 }
 
 /**
- * Robust JSON extraction from LLM response (handles markdown fences, comments, partial text)
+ * Fallback parser that extracts problem objects if LLM returned structured markdown text instead of pure JSON
  */
-function extractJsonFromText(text) {
-  if (!text) return null;
-  const clean = cleanDeepSeekOutput(text);
+function extractProblemsFromMarkdownText(text) {
+  if (!text || typeof text !== 'string') return null;
+  const headerRegex = /(?:^|\n)(?:#{1,4}\s*|\*{1,2}\s*)?(?:Bài|Problem)\s*(\d+)[\.:\s\-]+([^\n\*\#]+)/gi;
+  const matches = [...text.matchAll(headerRegex)];
+  if (matches.length === 0) return null;
 
-  // Try direct parse
-  try {
-    return JSON.parse(clean);
-  } catch (e) {}
+  const list = [];
+  for (let i = 0; i < matches.length; i++) {
+    const cur = matches[i];
+    const order = parseInt(cur[1], 10) || (i + 1);
+    const title = cur[2].trim().replace(/\*+/g, '').replace(/\#+/g, '').trim();
+    const startIdx = cur.index + cur[0].length;
+    const endIdx = (i + 1 < matches.length) ? matches[i + 1].index : text.length;
+    const block = text.slice(startIdx, endIdx).trim();
 
-  // Try extracting from ```json ... ``` code fence
+    let code = `BAI${order}`;
+    const inpMatch = block.match(/(?:Tệp|Mã bài|Code|File|Tên tệp):\s*`?([A-Za-z0-9_]+)(?:\.INP)?`?/i) || block.match(/([A-Za-z0-9_]+)\.INP/i);
+    if (inpMatch) {
+      code = inpMatch[1].toUpperCase();
+    }
+
+    let timeLimit = 1.0;
+    const tlMatch = block.match(/(\d+(?:\.\d+)?)\s*(?:giây|s|second)/i);
+    if (tlMatch) timeLimit = parseFloat(tlMatch[1]) || 1.0;
+
+    let memoryLimit = 256;
+    const mlMatch = block.match(/(\d+)\s*(?:MB|Megabyte)/i);
+    if (mlMatch) memoryLimit = parseInt(mlMatch[1], 10) || 256;
+
+    const samples = [];
+    const sampleInputMatch = block.match(/(?:Ví dụ|Sample|Example)[\s\S]*?(?:Input|Dữ liệu vào)[:\s]*```?\n?([\s\S]*?)```?\n*(?:Output|Dữ liệu ra)[:\s]*```?\n?([\s\S]*?)```?/i);
+    if (sampleInputMatch) {
+      samples.push({
+        input: sampleInputMatch[1].trim(),
+        output: sampleInputMatch[2].trim(),
+        explanation: ''
+      });
+    }
+
+    list.push({
+      order,
+      code,
+      title: title ? `Bài ${order}: ${title}` : `Bài ${order}`,
+      timeLimit,
+      memoryLimit,
+      points: 5.0,
+      description: block,
+      rawDescription: block,
+      inputFormat: '',
+      outputFormat: '',
+      constraints: '',
+      samples,
+      testCases: []
+    });
+  }
+
+  return list.length > 0 ? list : null;
+}
+
+function extractJsonFromText(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+
+  const tryParse = (str) => {
+    try {
+      return JSON.parse(str);
+    } catch (e) {
+      return null;
+    }
+  };
+
+  // Helper to fix invalid escape sequences (like LaTeX \le, \ge, \sum, \dots, \alpha)
+  const sanitizeEscapes = (str) => {
+    return str.replace(/\\(?:[^"\\\/bfnrtu]|u(?![\da-fA-F]{4}))/g, (match) => {
+      return '\\\\' + match.slice(1);
+    });
+  };
+
+  // Helper to fix trailing commas
+  const removeTrailingCommas = (str) => {
+    return str.replace(/,\s*([\]}])/g, '$1');
+  };
+
+  // Helper to fix unescaped control chars in string literals
+  const sanitizeControlChars = (str) => {
+    let inString = false;
+    let escaped = false;
+    let result = '';
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (escaped) {
+        result += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        result += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        result += ch;
+        continue;
+      }
+      if (inString) {
+        if (ch === '\n') {
+          result += '\\n';
+          continue;
+        }
+        if (ch === '\r') {
+          result += '\\r';
+          continue;
+        }
+        if (ch === '\t') {
+          result += '\\t';
+          continue;
+        }
+      }
+      result += ch;
+    }
+    return result;
+  };
+
+  // Helper to close unclosed brackets / braces if output got cut off by token limit
+  const autoCloseJson = (str) => {
+    let inString = false;
+    let escaped = false;
+    const stack = [];
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (!inString) {
+        if (ch === '{') stack.push('}');
+        else if (ch === '[') stack.push(']');
+        else if (ch === '}' || ch === ']') {
+          if (stack.length > 0 && stack[stack.length - 1] === ch) {
+            stack.pop();
+          }
+        }
+      }
+    }
+    let repaired = str;
+    if (inString) repaired += '"';
+    while (stack.length > 0) {
+      repaired += stack.pop();
+    }
+    return repaired;
+  };
+
+  const clean = cleanDeepSeekOutput(raw);
+
+  // 1. Direct parse attempt
+  let res = tryParse(clean);
+  if (res) return res;
+
+  // 2. Extract candidate from markdown code block or outermost brackets
+  let candidate = clean;
   const fenceMatch = clean.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (fenceMatch && fenceMatch[1]) {
-    try {
-      return JSON.parse(fenceMatch[1].trim());
-    } catch (e) {}
+    candidate = fenceMatch[1].trim();
+    res = tryParse(candidate);
+    if (res) return res;
+  } else {
+    const firstBracket = clean.indexOf('[');
+    const lastBracket = clean.lastIndexOf(']');
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      candidate = clean.slice(firstBracket, lastBracket + 1);
+      res = tryParse(candidate);
+      if (res) return res;
+    } else {
+      const firstBrace = clean.indexOf('{');
+      const lastBrace = clean.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        candidate = clean.slice(firstBrace, lastBrace + 1);
+        res = tryParse(candidate);
+        if (res) return res;
+      } else if (firstBracket !== -1) {
+        candidate = clean.slice(firstBracket);
+      }
+    }
   }
 
-  // Try finding the outermost [ ... ] or { ... }
-  const firstBracket = clean.indexOf('[');
-  const lastBracket = clean.lastIndexOf(']');
-  if (firstBracket !== -1 && lastBracket > firstBracket) {
-    try {
-      return JSON.parse(clean.slice(firstBracket, lastBracket + 1));
-    } catch (e) {}
-  }
+  // 3. Stepwise repair pipeline
+  candidate = sanitizeControlChars(candidate);
+  res = tryParse(candidate);
+  if (res) return res;
 
-  const firstBrace = clean.indexOf('{');
-  const lastBrace = clean.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    try {
-      return JSON.parse(clean.slice(firstBrace, lastBrace + 1));
-    } catch (e) {}
-  }
+  candidate = sanitizeEscapes(candidate);
+  res = tryParse(candidate);
+  if (res) return res;
+
+  candidate = removeTrailingCommas(candidate);
+  res = tryParse(candidate);
+  if (res) return res;
+
+  const closed = autoCloseJson(candidate);
+  res = tryParse(closed);
+  if (res) return res;
+
+  res = tryParse(removeTrailingCommas(closed));
+  if (res) return res;
+
+  res = tryParse(sanitizeEscapes(removeTrailingCommas(closed)));
+  if (res) return res;
 
   return null;
 }
@@ -367,6 +554,7 @@ async function callOllamaChat(options) {
  */
 async function testConnection(options = {}) {
   const { host = DEFAULT_OLLAMA_HOST, token = '', model = DEFAULT_MODEL } = options;
+  const safeModel = (typeof model === 'string' && model.trim()) ? model.trim() : DEFAULT_MODEL;
   const baseUrl = host.replace(/\/+$/, '');
   const headers = {};
   if (token && token.trim()) {
@@ -380,15 +568,15 @@ async function testConnection(options = {}) {
     }
     const data = await res.json();
     const availableModels = (data.models || []).map(m => m.name || m.model);
-    const hasModel = availableModels.some(m => m === model || m.startsWith(model + ':') || model.startsWith(m));
+    const hasModel = availableModels.some(m => m === safeModel || m.startsWith(safeModel + ':') || safeModel.startsWith(m));
 
     return {
       ok: true,
       availableModels,
       hasTargetModel: hasModel,
       message: hasModel 
-        ? `Kết nối thành công! Đã tìm thấy model '${model}'.`
-        : `Kết nối thành công, nhưng chưa tìm thấy model '${model}'. Các model đang có: ${availableModels.join(', ') || 'Chưa có'}`
+        ? `Kết nối thành công! Đã tìm thấy model '${safeModel}'.`
+        : `Kết nối thành công, nhưng chưa tìm thấy model '${safeModel}'. Các model đang có: ${availableModels.join(', ') || 'Chưa có'}`
     };
   } catch (err) {
     return { ok: false, error: `Không thể kết nối đến Ollama tại ${baseUrl}: ${err.message}` };
@@ -452,12 +640,68 @@ YÊU CẦU ĐẶC BIỆT:
     signal
   });
 
-  const parsedJson = extractJsonFromText(responseText);
+  let parsedJson = extractJsonFromText(responseText);
+
+  // Fallback 1: Extract from markdown if LLM returned structured text instead of JSON
   if (!parsedJson) {
-    throw new Error('AI không trả về đúng định dạng JSON danh sách bài tập. Vui lòng thử lại.');
+    console.warn('[AI Parse Exam] Direct JSON parse failed. Preview of response:\n' + (responseText || '').slice(0, 500));
+    const mdProblems = extractProblemsFromMarkdownText(responseText);
+    if (mdProblems && mdProblems.length > 0) {
+      console.log(`[AI Parse Exam] Successfully extracted ${mdProblems.length} problems using markdown heuristic fallback!`);
+      return mdProblems;
+    }
   }
 
-  const problemsList = Array.isArray(parsedJson) ? parsedJson : (parsedJson.problems || [parsedJson]);
+  // Fallback 2: Deterministic reformParser from the raw exam document
+  if (!parsedJson) {
+    console.warn('[AI Parse Exam] Falling back to deterministic reformParser from extracted document text...');
+    try {
+      const reformResult = await require('./reformParser.cjs').parseExam({ rawText: extractedText });
+      if (reformResult && Array.isArray(reformResult.problems) && reformResult.problems.length > 0) {
+        console.log(`[AI Parse Exam] Successfully extracted ${reformResult.problems.length} problems via reformParser!`);
+        return reformResult.problems.map((p, idx) => ({
+          order: p.order || (idx + 1),
+          code: (p.code || `BAI${idx + 1}`).toString().toUpperCase(),
+          title: p.title || `Bài ${idx + 1}`,
+          timeLimit: typeof p.timeLimit === 'number' ? (p.timeLimit > 50 ? p.timeLimit / 1000 : p.timeLimit) : 1.0,
+          memoryLimit: p.memoryLimit || 256,
+          points: p.points || 5.0,
+          description: p.description || '',
+          rawDescription: p.rawDescription || p.description || '',
+          inputFormat: p.inputFormat || '',
+          outputFormat: p.outputFormat || '',
+          constraints: p.subtasks || p.constraints || '',
+          samples: Array.isArray(p.samples) ? p.samples : [],
+          testCases: []
+        }));
+      }
+    } catch (e) {
+      console.warn('[AI Parse Exam] Fallback reformParser error:', e.message);
+    }
+  }
+
+  if (!parsedJson) {
+    throw new Error('AI không trả về đúng định dạng JSON danh sách bài tập. Vui lòng kiểm tra lại văn bản đề thi hoặc chọn model khác.');
+  }
+
+  let problemsList = [];
+  if (Array.isArray(parsedJson)) {
+    problemsList = parsedJson;
+  } else if (typeof parsedJson === 'object' && parsedJson !== null) {
+    const arrayProp = Object.values(parsedJson).find(v => Array.isArray(v));
+    if (arrayProp) {
+      problemsList = arrayProp;
+    } else if (parsedJson.title || parsedJson.order || parsedJson.description) {
+      problemsList = [parsedJson];
+    } else {
+      const objItems = Object.values(parsedJson).filter(v => typeof v === 'object' && v !== null && (v.title || v.description || v.order || v.code));
+      if (objItems.length > 0) {
+        problemsList = objItems;
+      } else {
+        problemsList = [parsedJson];
+      }
+    }
+  }
 
   // Normalize structure
   return problemsList.map((p, idx) => {
@@ -552,8 +796,71 @@ function findSystemPython() {
 }
 
 /**
- * Ask DeepSeek R1 to generate Python 3 generator script + optimal C++17 solution,
- * then compile and run to generate exactly N real testcases.
+ * Calculate proportional testcase split according to subtasks in the problem statement
+ */
+function computeSubtaskSplits(constraintsText, totalTests) {
+  const text = constraintsText || '';
+  const subtaskRegex = /(?:Subtask\s*(\d+)|\bSub\s*(\d+))(?:\s*[:\-\(\.]\s*(?:chiếm\s*)?(\d+(?:\.\d+)?)\s*(?:%|điểm|đ)?)?[:\)\s\-]+([^\n]+)/gi;
+  const matches = [...text.matchAll(subtaskRegex)];
+
+  if (matches.length >= 2) {
+    let rawTotal = 0;
+    const items = matches.map((m, idx) => {
+      const num = m[1] || m[2] || (idx + 1);
+      const pct = m[3] ? parseFloat(m[3]) : 0;
+      const desc = (m[4] || '').trim();
+      rawTotal += pct;
+      return { num, pct, desc };
+    });
+
+    if (rawTotal < 80 || rawTotal > 120) {
+      const even = Math.floor(100 / items.length);
+      items.forEach((item, i) => {
+        item.pct = (i === items.length - 1) ? (100 - even * (items.length - 1)) : even;
+      });
+    }
+
+    let remaining = totalTests;
+    let curIdx = 1;
+    const plan = [];
+    items.forEach((it, idx) => {
+      const count = (idx === items.length - 1)
+        ? Math.max(1, remaining)
+        : Math.max(1, Math.round((it.pct / 100) * totalTests));
+      remaining -= count;
+      const start = curIdx;
+      const end = curIdx + count - 1;
+      curIdx = end + 1;
+      plan.push({
+        num: it.num,
+        name: `Subtask ${it.num}`,
+        pct: it.pct,
+        start,
+        end,
+        testRange: `${start}..${end}`,
+        count,
+        desc: it.desc
+      });
+    });
+    return { hasSubtasks: true, plan };
+  }
+
+  const t1 = Math.max(1, Math.round(totalTests * 0.2));
+  const t2 = Math.max(1, Math.round(totalTests * 0.3));
+  const t3 = Math.max(1, totalTests - t1 - t2);
+  return {
+    hasSubtasks: false,
+    plan: [
+      { num: 1, name: 'Tầng 1 (Ví dụ & Test nhỏ)', pct: 20, start: 1, end: t1, testRange: `1..${t1}`, count: t1, desc: 'Test ví dụ mẫu và số liệu nhỏ ngẫu nhiên (N nhỏ)' },
+      { num: 2, name: 'Tầng 2 (Bẫy biên & Đặc biệt)', pct: 30, start: t1 + 1, end: t1 + t2, testRange: `${t1 + 1}..${t1 + t2}`, count: t2, desc: 'Test bẫy biên (N=0, 1, số âm, mảng trùng lặp, kịch trần kiểu dữ liệu)' },
+      { num: 3, name: 'Tầng 3 (Toàn phần kịch trần)', pct: 50, start: t1 + t2 + 1, end: totalTests, testRange: `${t1 + t2 + 1}..${totalTests}`, count: t3, desc: 'Test lớn ngẫu nhiên chạm trần giới hạn tối đa đề bài' }
+    ]
+  };
+}
+
+/**
+ * Generate Python 3 testcase generator script + optimal C++17 solution,
+ * then compile and run to generate exactly N real testcases divided by subtasks.
  */
 async function generateTestcasesForProblem(options = {}) {
   const {
@@ -567,43 +874,64 @@ async function generateTestcasesForProblem(options = {}) {
 
   if (!problem) throw new Error('Thiếu thông tin bài tập để sinh testcase.');
 
-  const totalTests = Math.max(2, Math.min(50, parseInt(testCount, 10) || 10));
+  const totalTests = Math.max(2, Math.min(100, parseInt(testCount, 10) || 10));
 
-  const systemPrompt = `Bạn là chuyên gia kiến tạo bài toán Competitive Programming theo chuẩn Codeforces Polygon.
-Nhiệm vụ của bạn là đọc bài toán và viết:
-1. Một file Python 3 hoàn chỉnh (generator.py) để sinh dữ liệu Input:
-   - Script nhận 2 tham số dòng lệnh: sys.argv[1] là test_index (từ 1 đến total_tests), sys.argv[2] là total_tests.
-   - Khi test_index == 1: in ra CHÍNH XÁC dữ liệu của Ví dụ mẫu (Sample Input).
-   - Khi test_index từ 2 đến ${Math.max(2, Math.floor(totalTests * 0.3))}: sinh test ngẫu nhiên nhỏ/vừa ($N$ nhỏ).
-   - Khi test_index ở nhóm tiếp theo: sinh các test bẫy biên (số 0, số âm nếu cho phép, mảng rỗng hoặc 1 phần tử, giá trị phần tử kịch trần 10^9 hoặc 10^18 để kiểm tra học sinh có dùng kiểu dữ liệu long long trong C++ không).
-   - Khi test_index ở các test cuối cùng: sinh test lớn ngẫu nhiên chạm trần ràng buộc lớn nhất của đề bài.
-   - Dùng print() in dữ liệu Input hoàn chỉnh ra stdout.
+  // Compute proportional testcase allocation according to problem subtasks or default tiers
+  const subtaskSplit = computeSubtaskSplits(problem.constraints || problem.description || '', totalTests);
+  const planLines = subtaskSplit.plan.map(p => `   - Nhóm test ${p.testRange} (${p.count} tests, ~${p.pct}%): ${p.name} -> Yêu cầu dữ liệu: ${p.desc}`).join('\n');
 
-2. Một mã nguồn C++17 hoàn chỉnh, tối ưu chuẩn 100% (#include <bits/stdc++.h>...) giải chính xác bài toán, đọc dữ liệu từ stdin và ghi ra stdout.
+  const systemPrompt = `Bạn là chuyên gia lập trình thi đấu (Competitive Programming).
+Nhiệm vụ: Đọc đề bài và viết mã nguồn thuật toán. Không giải thích, không viết thẻ suy nghĩ.
+BẮT BUỘC xuất đúng 2 khối mã nguồn theo thứ tự ưu tiên:
 
-YÊU CẦU ĐỊNH DẠNG TRẢ VỀ:
-BẮT BUỘC: Không sử dụng thẻ <think>. Không suy nghĩ ngầm lan man. Hãy xuất ngay lập tức duy nhất khối \`\`\`json { ... } \`\`\`:
-{
-  "generatorPy": "import sys\\nimport random\\n# Mã nguồn Python 3 hoàn chỉnh...",
-  "solutionCpp": "#include <bits/stdc++.h>\\nusing namespace std;\\n# Mã nguồn C++17..."
-}`;
+Khối 1 (ƯU TIÊN CAO NHẤT, BẮT BUỘC): Mã nguồn C++17 hoàn chỉnh, chuẩn 100% (#include <bits/stdc++.h>...) giải chính xác bài toán, đọc dữ liệu từ stdin và ghi ra stdout:
+\`\`\`cpp
+// solution.cpp (C++17)
+#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    ios_base::sync_with_stdio(false);
+    cin.tie(NULL);
+    // Code giải bài toán
+    return 0;
+}
+\`\`\`
 
-  const userPrompt = `BÀI TOÁN CẦN SINH ${totalTests} TESTCASES:
+Khối 2: Kịch bản Python 3 ngắn gọn (dưới 25 dòng) sinh dữ liệu Input ra stdout:
+\`\`\`python
+# generator.py (Python 3)
+import sys
+import random
+
+test_idx = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+total_tests = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+
+if test_idx == 1:
+    # In đúng dữ liệu Ví dụ mẫu (Sample Input)
+    ...
+else:
+    # Sinh dữ liệu ngẫu nhiên theo Subtask
+    ...
+\`\`\``;
+
+  const userPrompt = `BÀI TOÁN CẦN GIẢI VÀ SINH ${totalTests} TESTCASES THEO SUBTASKS:
 - Mã bài: ${problem.code}
 - Tiêu đề: ${problem.title}
 - Đề bài:
 ${problem.description || problem.rawDescription || ''}
 
-- Ràng buộc & Dữ liệu vào:
-${problem.inputFormat || ''}
-${problem.constraints || ''}
+- Ràng buộc & Subtasks trong đề:
+${problem.constraints || problem.inputFormat || 'Không có ràng buộc chi tiết'}
+
+- Kế hoạch phân bổ test theo subtask:
+${planLines}
 
 - Ví dụ mẫu:
 ${JSON.stringify(problem.samples || [], null, 2)}
 
-Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`;
+Hãy xuất khối 1 (solution.cpp) và khối 2 (generator.py):`;
 
-  const responseText = await callOllamaChat({
+  let responseText = await callOllamaChat({
     host,
     token,
     model,
@@ -614,49 +942,188 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
     signal
   });
 
+  // Helper to extract solution C++ from various formats
+  const extractCpp = (text) => {
+    if (!text || typeof text !== 'string') return '';
+    // 1. Tagged markdown block
+    const cppMatch = text.match(/\`\`\`(?:cpp|c\+\+|c)\s*([\s\S]*?)\`\`\`/i);
+    if (cppMatch && cppMatch[1] && cppMatch[1].includes('main')) return cppMatch[1].trim();
+    // 2. Untagged markdown block containing main
+    const untaggedMatches = [...text.matchAll(/\`\`\`\s*([\s\S]*?)\`\`\`/g)];
+    for (const m of untaggedMatches) {
+      if (m[1] && (m[1].includes('#include') || m[1].includes('int main') || m[1].includes('signed main'))) {
+        return m[1].trim();
+      }
+    }
+    // 3. Raw C++ code starting with #include or using namespace
+    const incIdx = text.indexOf('#include');
+    if (incIdx !== -1) {
+      const mainIdx = text.search(/\b(?:int|signed|void)\s+main\s*\(/);
+      if (mainIdx !== -1) {
+        // Find end of code or end of string
+        const nextBlock = text.indexOf('```', incIdx);
+        if (nextBlock !== -1) {
+          return text.slice(incIdx, nextBlock).trim();
+        }
+        return text.slice(incIdx).trim();
+      }
+    }
+    return '';
+  };
+
+  // Helper to extract generator Python
+  const extractPy = (text) => {
+    if (!text || typeof text !== 'string') return '';
+    const pyMatch = text.match(/\`\`\`(?:python|py)\s*([\s\S]*?)\`\`\`/i);
+    if (pyMatch && pyMatch[1]) return pyMatch[1].trim();
+    return '';
+  };
+
+  let solutionCpp = '';
+  let generatorPy = '';
+
   const parsed = extractJsonFromText(responseText);
-  if (!parsed || !parsed.solutionCpp) {
-    throw new Error('AI không sinh được mã nguồn giải mẫu C++ hợp lệ. Vui lòng thử lại.');
+  if (parsed && typeof parsed === 'object') {
+    solutionCpp = parsed.solutionCpp || parsed.solution || parsed.cpp || parsed.codeCpp || parsed.code_cpp || parsed.cppCode || parsed.code || '';
+    generatorPy = parsed.generatorPy || parsed.generator || parsed.python || parsed.codePy || parsed.code_py || parsed.pyCode || parsed.py || '';
   }
 
-  const { generatorPy, generatorJs, solutionCpp } = parsed;
+  if (!solutionCpp) {
+    solutionCpp = extractCpp(responseText);
+  }
+  if (!generatorPy) {
+    generatorPy = extractPy(responseText);
+  }
+
+  // Fallback 1: Regex from raw JSON
+  if (!solutionCpp) {
+    const matchJsonCpp = responseText.match(/"(?:solutionCpp|solution|cpp|codeCpp|code_cpp|cppCode|code)"\s*:\s*"([\s\S]*?)(?:"\s*,\s*"|"\s*})/i);
+    if (matchJsonCpp && matchJsonCpp[1]) {
+      solutionCpp = matchJsonCpp[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\').trim();
+    }
+  }
+
+  // Fallback 2: Check if AI wrote a Python solution instead
+  let solutionPy = '';
+  if (!solutionCpp || !solutionCpp.includes('main')) {
+    if (generatorPy && (generatorPy.includes('def solve') || generatorPy.includes('sys.stdin') || generatorPy.includes('input()')) && !generatorPy.includes('sys.argv[1]')) {
+      solutionPy = generatorPy;
+      generatorPy = '';
+    }
+  }
+
+  // Fallback 3: If no valid C++ solution, check problem.sampleCode
+  if (!solutionCpp || !solutionCpp.includes('main')) {
+    if (problem.sampleCode && problem.sampleCode.includes('main')) {
+      solutionCpp = problem.sampleCode;
+    }
+  }
+
+  // Fallback 4: Targeted single-turn retry asking ONLY for C++ solution (very fast & reliable)
+  if ((!solutionCpp || !solutionCpp.includes('main')) && !solutionPy) {
+    try {
+      console.log(`[AI Testcase Generator] C++ solution missing in initial response, retrying single-turn C++ prompt for [${problem.code}]...`);
+      const retryResponse = await callOllamaChat({
+        host,
+        token,
+        model,
+        systemPrompt: 'Bạn là lập trình viên C++17. Hãy viết mã nguồn C++17 hoàn chỉnh (#include <bits/stdc++.h>... int main()) giải chính xác bài toán sau. BẮT BUỘC chỉ xuất mã nguồn trong khối ```cpp ... ```, không giải thích.',
+        userPrompt: `BÀI TOÁN: ${problem.title || problem.code}\n${problem.description || problem.rawDescription || ''}\nRàng buộc: ${problem.constraints || ''}\nVí dụ: ${JSON.stringify(problem.samples || [])}`,
+        temperature: 0.1,
+        numCtx: 2048,
+        signal
+      });
+      solutionCpp = extractCpp(retryResponse);
+    } catch (retryErr) {
+      console.warn('[AI Testcase Generator] Single-turn retry failed:', retryErr.message);
+    }
+  }
+
+  if ((!solutionCpp || !solutionCpp.includes('main')) && !solutionPy) {
+    console.warn('[AI Generate Testcases] Raw response from Ollama:\n', (responseText || '').slice(0, 800));
+    throw new Error('AI không sinh được mã nguồn giải mẫu C++ hợp lệ. Vui lòng bấm thử lại nút "Sinh Test" một lần nữa.');
+  }
 
   // Working temp directory (sanitized against path traversal)
   const safeCode = (problem.code || 'BAI').toString().trim().toUpperCase().replace(/[^A-Z0-9_]/g, '') || 'BAI';
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `ccj_tc_${safeCode}_`));
   const srcFile = path.join(tempDir, 'solution.cpp');
+  const pySolFile = path.join(tempDir, 'solution.py');
   const exeFile = path.join(tempDir, process.platform === 'win32' ? 'solution.exe' : 'solution.out');
-  const pyFile = path.join(tempDir, 'generator.py');
+  const pyGenFile = path.join(tempDir, 'generator.py');
+
+  // Disable freopen in the generated solution to ensure standard I/O works reliably with test pipes
+  let cleanCpp = (solutionCpp || '')
+    .replace(/^```[a-z]*\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .replace(/^\s*freopen\s*\([^;]+;/gm, (match) => `// [Disabled for test generation] ${match}`);
+
+  // Auto-heal missing standard headers if needed
+  if (cleanCpp && !cleanCpp.includes('#include')) {
+    cleanCpp = `#include <bits/stdc++.h>\nusing namespace std;\n${cleanCpp}`;
+  } else if (cleanCpp && !cleanCpp.includes('using namespace std')) {
+    cleanCpp = cleanCpp.replace(/(#include[^\n]+\n)/, '$1using namespace std;\n');
+  }
 
   try {
-    fs.writeFileSync(srcFile, solutionCpp, 'utf8');
-    if (generatorPy) {
-      fs.writeFileSync(pyFile, generatorPy, 'utf8');
-    }
-
-    // 1. Compile C++ solution safely
-    const gpp = findSystemGpp();
-    if (!gpp) {
-      throw new Error('Không tìm thấy trình biên dịch g++ trên máy chủ để biên dịch lời giải C++.');
-    }
-
-    const compileRes = await runProcessSafe(gpp, ['-O2', '-std=c++17', srcFile, '-o', exeFile], {
-      timeoutMs: 15000,
-      cwd: tempDir,
-      signal
-    });
-
-    if (compileRes.code !== 0 || !fs.existsSync(exeFile)) {
-      const errDetail = compileRes.stderr || 'Biên dịch thất bại';
-      throw new Error(`Lỗi biên dịch mã C++ giải mẫu của AI:\n${errDetail.slice(0, 500)}`);
-    }
-
-    // 2. Prepare Python runner
     const pythonExe = findSystemPython();
+    const gpp = findSystemGpp();
+    let runnerType = null; // 'cpp' or 'python'
+
+    if (cleanCpp) {
+      fs.writeFileSync(srcFile, cleanCpp, 'utf8');
+    }
+    if (solutionPy) {
+      fs.writeFileSync(pySolFile, solutionPy, 'utf8');
+    }
+    if (generatorPy) {
+      fs.writeFileSync(pyGenFile, generatorPy, 'utf8');
+    }
+
+    // 1. Try compiling C++ solution first
+    if (cleanCpp && gpp) {
+      const compileRes = await runProcessSafe(gpp, ['-O2', '-std=c++17', srcFile, '-o', exeFile], {
+        timeoutMs: 15000,
+        cwd: tempDir,
+        signal
+      });
+
+      if (compileRes.code === 0 && fs.existsSync(exeFile)) {
+        runnerType = 'cpp';
+      } else {
+        console.warn(`[AI Testcase Generator] C++ compilation warning for [${problem.code}]:`, compileRes.stderr?.slice(0, 300));
+      }
+    }
+
+    // 2. If C++ failed or unavailable, fallback to Python solution runner
+    if (!runnerType && solutionPy && pythonExe) {
+      runnerType = 'python';
+      console.log(`[AI Testcase Generator] Using Python solution runner for [${problem.code}]`);
+    }
+
+    if (!runnerType) {
+      if (!gpp) {
+        throw new Error('Không tìm thấy trình biên dịch g++ trên máy chủ để biên dịch lời giải C++.');
+      }
+      throw new Error(`Lỗi biên dịch mã C++ giải mẫu của AI bài [${problem.code}]. Vui lòng bấm thử lại nút "Sinh Test".`);
+    }
 
     // 3. Generate testcase inputs and execute solution to get 100% correct outputs
     const testCases = [];
-    const baseScore = Math.max(1, Math.round(100 / totalTests));
+    // Calculate proportional score per subtask
+    const getTestScore = (idx) => {
+      for (const p of subtaskSplit.plan) {
+        if (idx >= p.start && idx <= p.end) {
+          const subtaskTotalScore = (p.pct / 100) * 100;
+          return parseFloat((subtaskTotalScore / p.count).toFixed(2));
+        }
+      }
+      return parseFloat((100 / totalTests).toFixed(2));
+    };
+
+    // Helper to generate smart inputs adhering to problem sample format
+    const sampleInput = (problem.samples && problem.samples[0] && problem.samples[0].input) ? problem.samples[0].input.trim() : '';
+    const sampleLines = sampleInput ? sampleInput.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : [];
 
     for (let i = 1; i <= totalTests; i++) {
       if (signal?.aborted) {
@@ -666,54 +1133,121 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
       let inputData = '';
 
       // Try running Python generator script first safely with process tree timeout
-      if (pythonExe && generatorPy && fs.existsSync(pyFile)) {
-        const pyRes = await runProcessSafe(pythonExe, [pyFile, String(i), String(totalTests)], {
-          timeoutMs: 4000,
-          cwd: tempDir,
-          signal
-        });
+      if (pythonExe && generatorPy && fs.existsSync(pyGenFile)) {
+        try {
+          const pyRes = await runProcessSafe(pythonExe, [pyGenFile, String(i), String(totalTests)], {
+            timeoutMs: 4000,
+            cwd: tempDir,
+            signal
+          });
 
-        if (signal?.aborted) {
-          throw new Error('Đã hủy quá trình sinh testcase.');
-        }
+          if (signal?.aborted) {
+            throw new Error('Đã hủy quá trình sinh testcase.');
+          }
 
-        if (pyRes.stdout && pyRes.stdout.trim()) {
-          inputData = pyRes.stdout;
-        } else if (pyRes.isTimeout) {
-          console.warn(`Python generator timed out on test ${i}`);
-        }
+          if (pyRes.stdout && pyRes.stdout.trim()) {
+            inputData = pyRes.stdout;
+          }
+        } catch (e) {}
       }
 
-      // Fallback if Python failed or was not returned
+      // Smart Fallback if Python generator failed, timed out, or produced empty output
       if (!inputData || !inputData.trim()) {
-        if (i === 1 && problem.samples && problem.samples[0] && problem.samples[0].input) {
-          inputData = problem.samples[0].input.trim() + '\n';
+        if (i === 1 && sampleInput) {
+          inputData = sampleInput + '\n';
+        } else if (i === 2 && problem.samples && problem.samples[1] && problem.samples[1].input) {
+          inputData = problem.samples[1].input.trim() + '\n';
         } else {
-          // Smart default numeric fallback
-          const n = i * 10;
-          const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 1000) - 100);
-          inputData = `${n}\n${nums.join(' ')}\n`;
+          // Identify scale factor from subtask (small for early tests, large for later tests)
+          const scale = i <= Math.ceil(totalTests * 0.3) ? 1 : i <= Math.ceil(totalTests * 0.7) ? 10 : 100;
+
+          if (sampleLines.length === 1) {
+            // Single-line input (e.g. "A B" or "N" or string)
+            const tokens = sampleLines[0].split(/\s+/);
+            if (tokens.every(t => /^-?\d+$/.test(t))) {
+              const vals = tokens.map(t => {
+                const base = Math.abs(parseInt(t, 10)) || 10;
+                const maxVal = Math.max(10, base * scale * (i + 1));
+                return Math.floor(Math.random() * maxVal) + 1;
+              });
+              inputData = vals.join(' ') + '\n';
+            } else {
+              // String input
+              const chars = 'abcdefghijklmnopqrstuvwxyz';
+              const len = Math.min(1000, (tokens[0].length || 5) * scale);
+              let s = '';
+              for (let k = 0; k < len; k++) s += chars[Math.floor(Math.random() * chars.length)];
+              inputData = s + '\n';
+            }
+          } else if (sampleLines.length >= 2) {
+            // Multi-line input: line 1 is often N (and possibly M), line 2 is array of N elements
+            const firstTokens = sampleLines[0].split(/\s+/);
+            const isFirstNum = firstTokens.every(t => /^-?\d+$/.test(t));
+            if (isFirstNum) {
+              const nBase = Math.min(2000, Math.max(3, (parseInt(firstTokens[0], 10) || 5) * scale));
+              const line1 = [nBase, ...firstTokens.slice(1)].join(' ');
+              const arr = Array.from({ length: nBase }, () => Math.floor(Math.random() * (1000 * scale)) + 1);
+              inputData = `${line1}\n${arr.join(' ')}\n`;
+            } else {
+              const n = Math.min(1000, i * 15 * scale);
+              const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 1000) - 100);
+              inputData = `${n}\n${nums.join(' ')}\n`;
+            }
+          } else {
+            // General CP fallback
+            const n = Math.min(1000, i * 15);
+            const nums = Array.from({ length: n }, () => Math.floor(Math.random() * 1000) - 100);
+            inputData = `${n}\n${nums.join(' ')}\n`;
+          }
         }
       }
 
       inputData = inputData.trim() + '\n';
 
-      // Run compiled solution with inputData piped into stdin safely with process tree timeout
-      let outputData = '';
-      const runRes = await runProcessSafe(exeFile, [], {
-        input: inputData,
-        timeoutMs: 3500,
-        cwd: tempDir,
-        maxBuffer: 10 * 1024 * 1024,
-        signal
-      });
+      // Write input to file in tempDir in case the solution expects file I/O (.INP / .inp)
+      try {
+        fs.writeFileSync(path.join(tempDir, `${safeCode}.INP`), inputData, 'utf8');
+        fs.writeFileSync(path.join(tempDir, `${safeCode}.inp`), inputData, 'utf8');
+      } catch (e) {}
 
-      if (runRes.stdout && !runRes.isTimeout) {
-        outputData = runRes.stdout;
+      // Run solution (C++ binary or Python script) safely with process tree timeout
+      let outputData = '';
+      let runRes;
+      if (runnerType === 'cpp') {
+        runRes = await runProcessSafe(exeFile, [], {
+          input: inputData,
+          timeoutMs: 3500,
+          cwd: tempDir,
+          maxBuffer: 10 * 1024 * 1024,
+          signal
+        });
       } else {
-        if (runRes.isTimeout) {
-          console.warn(`Test ${i} execution timed out (possible infinite loop in AI solution)`);
+        runRes = await runProcessSafe(pythonExe, [pySolFile], {
+          input: inputData,
+          timeoutMs: 4500,
+          cwd: tempDir,
+          maxBuffer: 10 * 1024 * 1024,
+          signal
+        });
+      }
+
+      if (runRes && runRes.stdout && !runRes.isTimeout) {
+        outputData = runRes.stdout;
+      }
+
+      // If stdout was empty, check if solution wrote to .OUT or .out file
+      if (!outputData || !outputData.trim()) {
+        const out1 = path.join(tempDir, `${safeCode}.OUT`);
+        const out2 = path.join(tempDir, `${safeCode}.out`);
+        if (fs.existsSync(out1)) {
+          outputData = fs.readFileSync(out1, 'utf8');
+        } else if (fs.existsSync(out2)) {
+          outputData = fs.readFileSync(out2, 'utf8');
         }
+      }
+
+      // Fallback if output is still empty (e.g. sample test)
+      if (!outputData || !outputData.trim()) {
         if (i === 1 && problem.samples && problem.samples[0] && problem.samples[0].output) {
           outputData = problem.samples[0].output.trim();
         } else {
@@ -726,7 +1260,7 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
         testIndex: i,
         input: inputData.trim(),
         output: outputData.trim(),
-        score: baseScore,
+        score: getTestScore(i),
         isHidden: i > 1
       });
     }
@@ -734,31 +1268,19 @@ Hãy viết generatorPy (Python 3) và solutionCpp (C++17) dưới dạng JSON:`
     return {
       success: true,
       testCases,
-      solutionCpp,
-      generatorPy,
-      testCount: testCases.length
+      solutionCpp: cleanCpp || '',
+      generatorPy: generatorPy || ''
     };
   } finally {
-    // Cleanup temp directory
+    // Cleanup temporary files
     try {
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     } catch (e) {}
   }
 }
 
-/**
- * Export contest package into a ZIP file with the exact required structure:
- * Format 1 (SchoolJudge - default):
- * {Tên kỳ thi}/
- * ├── {Tên file đề gốc}
- * ├── tests_info.json
- * └── Testcase/{Mã_Bài}/01.inp, 01.out...
- *
- * Format 2 (Themis):
- * {Tên kỳ thi}/
- * ├── {Tên file đề gốc}
- * └── {Mã_Bài}/Test01/{Mã_Bài}.INP, {Mã_Bài}.OUT...
- */
 async function exportContestZip(options = {}) {
   const {
     contestTitle = 'Ky_Thi',

@@ -184,6 +184,7 @@ async function checkForUpdate(serverUrl) {
   return new Promise((resolve) => {
     const client = trustedServerUrl.startsWith('https:') ? https : http;
     const req = client.get(url, { timeout: 10000 }, (res) => {
+      res.on('error', () => {});
       let data = '';
       res.on('data', chunk => {
         data += chunk;

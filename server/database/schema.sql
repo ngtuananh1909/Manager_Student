@@ -90,10 +90,10 @@ CREATE INDEX IF NOT EXISTS idx_problems_code ON problems(code);
 -- 5. Test Cases (Metadata Testcase — Phương án B: Trỏ file đĩa)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS test_cases (
-    id VARCHAR(50) PRIMARY KEY,
+    id VARCHAR(255) PRIMARY KEY,
     problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
     test_index INT NOT NULL,                    -- Thứ tự 1, 2, 3...
-    name VARCHAR(50) DEFAULT '',                -- 'test01'
+    name VARCHAR(100) DEFAULT '',                -- 'test01'
     score NUMERIC(6, 2) NOT NULL DEFAULT 0,
     is_sample BOOLEAN DEFAULT FALSE,
     is_trap BOOLEAN DEFAULT FALSE,

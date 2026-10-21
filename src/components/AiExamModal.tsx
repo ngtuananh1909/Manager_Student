@@ -89,6 +89,74 @@ const postAiJson = async (url: string, bodyObj: any, signal?: AbortSignal): Prom
   }
 };
 
+// Helper to calculate subtask testcase allocation
+interface SubtaskSplitItem {
+  num: number | string;
+  name: string;
+  pct: number;
+  testRange: string;
+  count: number;
+  desc: string;
+}
+
+function computeSubtaskSplits(constraintsText: string, totalTests: number): { hasSubtasks: boolean; plan: SubtaskSplitItem[] } {
+  const text = constraintsText || '';
+  const subtaskRegex = /(?:Subtask\s*(\d+)|\bSub\s*(\d+))(?:\s*[:\-\(\.]\s*(?:chiếm\s*)?(\d+(?:\.\d+)?)\s*(?:%|điểm|đ)?)?[:\)\s\-]+([^\n]+)/gi;
+  const matches = [...text.matchAll(subtaskRegex)];
+
+  if (matches.length >= 2) {
+    let rawTotal = 0;
+    const items = matches.map((m, idx) => {
+      const num = m[1] || m[2] || (idx + 1);
+      const pct = m[3] ? parseFloat(m[3]) : 0;
+      const desc = (m[4] || '').trim();
+      rawTotal += pct;
+      return { num, pct, desc };
+    });
+
+    if (rawTotal < 80 || rawTotal > 120) {
+      const even = Math.floor(100 / items.length);
+      items.forEach((item, i) => {
+        item.pct = (i === items.length - 1) ? (100 - even * (items.length - 1)) : even;
+      });
+    }
+
+    let remaining = totalTests;
+    let curIdx = 1;
+    const plan: SubtaskSplitItem[] = [];
+    items.forEach((it, idx) => {
+      const count = (idx === items.length - 1)
+        ? Math.max(1, remaining)
+        : Math.max(1, Math.round((it.pct / 100) * totalTests));
+      remaining -= count;
+      const start = curIdx;
+      const end = curIdx + count - 1;
+      curIdx = end + 1;
+      plan.push({
+        num: it.num,
+        name: `Subtask ${it.num}`,
+        pct: it.pct,
+        testRange: `${start}..${end}`,
+        count,
+        desc: it.desc
+      });
+    });
+    return { hasSubtasks: true, plan };
+  }
+
+  const t1 = Math.max(1, Math.round(totalTests * 0.2));
+  const t2 = Math.max(1, Math.round(totalTests * 0.3));
+  const t3 = Math.max(1, totalTests - t1 - t2);
+  return {
+    hasSubtasks: false,
+    plan: [
+      { num: 1, name: 'Tầng 1 (Test nhỏ/mẫu)', pct: 20, testRange: `1..${t1}`, count: t1, desc: 'Test ví dụ mẫu và số liệu nhỏ ngẫu nhiên' },
+      { num: 2, name: 'Tầng 2 (Bẫy biên & đặc biệt)', pct: 30, testRange: `${t1 + 1}..${t1 + t2}`, count: t2, desc: 'Bẫy biên (0, âm, 1 phần tử, cực đại long long)' },
+      { num: 3, name: 'Tầng 3 (Kịch trần tối đa)', pct: 50, testRange: `${t1 + t2 + 1}..${totalTests}`, count: t3, desc: 'Test lớn ngẫu nhiên chạm kịch trần giới hạn đề' }
+    ]
+  };
+}
+
 export const AiExamModal: React.FC<AiExamModalProps> = ({
   isOpen,
   onClose,
@@ -101,7 +169,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   // Ollama connection states (saved in localStorage)
   const [ollamaHost, setOllamaHost] = useState<string>(() => localStorage.getItem('ccj_ollama_host') || 'http://127.0.0.1:11434');
   const [ollamaToken, setOllamaToken] = useState<string>(() => localStorage.getItem('ccj_ollama_token') || '');
-  const [ollamaModel, setOllamaModel] = useState<string>(() => localStorage.getItem('ccj_ollama_model') || 'deepseek-r1:8b');
+  const [ollamaModel, setOllamaModel] = useState<string>(() => localStorage.getItem('ccj_ollama_model') || 'qwen3.5:4b');
   
   const [showConfig, setShowConfig] = useState(false);
   const [connStatus, setConnStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -120,12 +188,52 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [problems, setProblems] = useState<AiProblemItem[]>([]);
+  const [parseSeconds, setParseSeconds] = useState(0);
+
+  useEffect(() => {
+    let interval: any = null;
+    if (isParsing) {
+      setParseSeconds(0);
+      interval = setInterval(() => {
+        setParseSeconds(prev => prev + 1);
+      }, 1000);
+    } else {
+      setParseSeconds(0);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isParsing]);
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const remainSec = sec % 60;
+    return String(m).padStart(2, "0") + ":" + String(remainSec).padStart(2, "0");
+  };
 
   // Testcase generation states
   const [testCountMap, setTestCountMap] = useState<Record<string, number>>({});
+  const [globalTestCount, setGlobalTestCount] = useState<number>(10);
   const [generatingCode, setGeneratingCode] = useState<string | null>(null);
   const [generatingAll, setGeneratingAll] = useState(false);
+  const [genSeconds, setGenSeconds] = useState(0);
+  const [probErrorMap, setProbErrorMap] = useState<Record<string, string>>({});
   const [previewTcCode, setPreviewTcCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    let interval: any = null;
+    if (generatingCode || generatingAll) {
+      setGenSeconds(0);
+      interval = setInterval(() => {
+        setGenSeconds(prev => prev + 1);
+      }, 1000);
+    } else {
+      setGenSeconds(0);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [generatingCode, generatingAll]);
 
   // Zip export state
   const [exportingZip, setExportingZip] = useState(false);
@@ -152,11 +260,17 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
       const { data } = await postAiJson(url, {
         host: ollamaHost,
         token: ollamaToken,
-        model: targetModel || ollamaModel
+        model: (typeof targetModel === 'string' && targetModel.trim()) ? targetModel.trim() : ollamaModel
       });
       if (data.ok) {
         if (Array.isArray(data.availableModels)) {
           setAvailableModels(data.availableModels);
+          if (!targetModel && !data.hasTargetModel && data.availableModels.length > 0) {
+            const preferred = data.availableModels.find((m: string) => m.toLowerCase().includes('qwen')) || data.availableModels[0];
+            if (preferred) {
+              setOllamaModel(preferred);
+            }
+          }
         }
         setConnStatus({ ok: true, message: data.message || 'Kết nối Ollama thành công!' });
       } else {
@@ -200,6 +314,12 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   };
 
   // Close modal with safety cleanup
+    const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (isParsing || generatingAll || generatingCode !== null) return;
+    handleCloseModal();
+  };
+
   const handleCloseModal = () => {
     if (activeAbortControllerRef.current) {
       activeAbortControllerRef.current.abort();
@@ -299,6 +419,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   const handleGenerateTestcasesForProb = async (prob: AiProblemItem, signal?: AbortSignal): Promise<boolean> => {
     const count = testCountMap[prob.code] || 10;
     setGeneratingCode(prob.code);
+    setProbErrorMap(prev => ({ ...prev, [prob.code]: '' }));
     let localAbort = false;
     if (!signal) {
       const abortController = new AbortController();
@@ -336,7 +457,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
       return true;
     } catch (e: any) {
       if (!signal?.aborted) {
-        alert(`Lỗi sinh test bài [${prob.code}]: ${e.message}`);
+        setProbErrorMap(prev => ({ ...prev, [prob.code]: e.message }));
       }
       return false;
     } finally {
@@ -429,7 +550,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
   };
 
   return (
-    <div className="modal-overlay" onClick={handleCloseModal} style={{ zIndex: 9999 }}>
+    <div className="modal-overlay" onClick={handleOverlayClick} style={{ zIndex: 9999, animation: 'none' }}>
       <div 
         className="glass-panel"
         style={{
@@ -590,7 +711,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                       <button 
                         type="button" 
                         className="btn btn-secondary btn-sm" 
-                        onClick={handleTestConnection}
+                        onClick={() => handleTestConnection()}
                         disabled={testingConn}
                         style={{ height: '32px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                       >
@@ -686,6 +807,60 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                   style={{ width: '100%', fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}
                 />
               </div>
+
+              {isParsing && (
+                <div style={{
+                  background: 'rgba(6, 182, 212, 0.08)',
+                  border: '1px solid rgba(6, 182, 212, 0.3)',
+                  borderRadius: '10px',
+                  padding: '16px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.92rem' }}>
+                      <RefreshCw size={17} className="spin" style={{ color: '#06b6d4' }} />
+                      <span>AI đang bóc tách đề thi ({ollamaModel})</span>
+                    </div>
+                    <div style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.9rem',
+                      fontWeight: 800,
+                      color: '#06b6d4',
+                      background: 'rgba(6, 182, 212, 0.15)',
+                      padding: '3px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(6, 182, 212, 0.3)'
+                    }}>
+                      ⏱ {formatTimer(parseSeconds)}
+                    </div>
+                  </div>
+                  
+                  <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div 
+                      style={{ 
+                        height: '100%', 
+                        background: 'linear-gradient(90deg, #06b6d4, #3b82f6)',
+                        width: `${Math.min(95, Math.max(8, parseSeconds * 1.2))}%`,
+                        transition: 'width 1s ease',
+                        borderRadius: '3px'
+                      }} 
+                    />
+                  </div>
+
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
+                    {parseSeconds < 15 && '⏳ Đang nạp mô hình vào bộ nhớ RAM và đọc văn bản đề...'}
+                    {parseSeconds >= 15 && parseSeconds < 60 && '🧠 Đang nhận diện tên chính xác các bài tập, thời gian chạy và công thức toán KaTeX...'}
+                    {parseSeconds >= 60 && parseSeconds < 120 && '📝 Đang trích xuất đặc tả Input, Output, ràng buộc Subtasks và ví dụ mẫu...'}
+                    {parseSeconds >= 120 && '⚡ Đang tổng hợp các trường dữ liệu và hoàn tất cấu trúc JSON...'}
+                  </div>
+
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', borderTop: '1px dashed rgba(6, 182, 212, 0.2)', paddingTop: '8px', lineHeight: 1.5 }}>
+                    💡 <strong>Vì sao cần một chút thời gian?</strong> Mô hình đang chạy hoàn toàn Offline trên máy của bạn bằng CPU (bảo mật tuyệt đối, không gửi đề ra mạng). Quá trình phân tích chuyên sâu thường mất từ <strong>1.5 đến 3 phút</strong>. Xin vui lòng giữ nguyên màn hình, bảng bài tập sẽ xuất hiện ngay khi xong!
+                  </div>
+                </div>
+              )}
 
               {parseError && (
                 <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#f87171', padding: '12px 16px', borderRadius: '8px', fontSize: '0.82rem', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
@@ -787,6 +962,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                   const hasTests = prob.testCases && prob.testCases.length > 0;
                   const isCurrentGenerating = generatingCode === prob.code;
                   const testCount = testCountMap[prob.code] || 10;
+                  const subtaskSplit = computeSubtaskSplits(prob.constraints || prob.description || '', testCount);
 
                   return (
                     <div 
@@ -856,20 +1032,48 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                         {prob.rawDescription || prob.description.slice(0, 250) + '...'}
                       </div>
 
+                      {/* Subtasks / Constraints extracted from statement */}
+                      {prob.constraints && prob.constraints.trim() && (
+                        <div style={{ background: 'rgba(6, 182, 212, 0.05)', border: '1px solid rgba(6, 182, 212, 0.2)', borderRadius: '6px', padding: '8px 12px', fontSize: '0.76rem' }}>
+                          <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <Layers size={13} />
+                            <span>Ràng buộc & Phân nhóm Subtask từ đề bài:</span>
+                          </div>
+                          <div style={{ color: 'var(--text-main)', whiteSpace: 'pre-line', lineHeight: 1.5, fontFamily: 'var(--font-mono)', fontSize: '0.74rem' }}>
+                            {prob.constraints}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Testcase Generator Control */}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Số lượng testcase:</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Số lượng test:</span>
                           
+                          {/* Input field to type custom test count */}
+                          <input
+                            type="number"
+                            min={2}
+                            max={100}
+                            value={testCount}
+                            onChange={e => {
+                              const val = Math.max(2, Math.min(100, parseInt(e.target.value, 10) || 10));
+                              setTestCountMap(prev => ({ ...prev, [prob.code]: val }));
+                            }}
+                            className="input-field"
+                            style={{ width: '56px', height: '28px', fontSize: '0.8rem', textAlign: 'center', fontWeight: 800, color: '#06b6d4' }}
+                            title="Nhập số lượng testcase cần sinh cho bài này"
+                          />
+
                           {/* Quick Chips */}
                           <div style={{ display: 'flex', gap: '4px' }}>
-                            {[5, 10, 20].map(cnt => (
+                            {[5, 10, 20, 30].map(cnt => (
                               <button
                                 key={cnt}
                                 type="button"
                                 onClick={() => setTestCountMap(prev => ({ ...prev, [prob.code]: cnt }))}
                                 style={{
-                                  padding: '2px 8px',
+                                  padding: '2px 7px',
                                   borderRadius: '4px',
                                   fontSize: '0.72rem',
                                   fontWeight: 600,
@@ -892,7 +1096,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                             style={{ height: '28px', fontSize: '0.76rem', display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}
                           >
                             {isCurrentGenerating ? <RefreshCw size={12} className="spin" /> : <Play size={12} />}
-                            {hasTests ? 'Sinh Lại Test' : 'Sinh Test Bằng Python'}
+                            {hasTests ? 'Sinh Lại Test' : 'Sinh Test Theo Subtask'}
                           </button>
                         </div>
 
@@ -917,6 +1121,89 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                             </span>
                           )}
                         </div>
+                      </div>
+
+                      {/* Realtime Progress & Error Banners */}
+                      {isCurrentGenerating && (
+                        <div style={{
+                          marginTop: '8px',
+                          background: 'rgba(6, 182, 212, 0.1)',
+                          border: '1px solid rgba(6, 182, 212, 0.3)',
+                          borderRadius: '6px',
+                          padding: '8px 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          fontSize: '0.78rem',
+                          color: '#38bdf8'
+                        }}>
+                          <RefreshCw size={13} className="spin" />
+                          <span>AI đang lập trình thuật toán & sinh dữ liệu test theo Subtask... ({genSeconds}s)</span>
+                        </div>
+                      )}
+
+                      {probErrorMap[prob.code] && !isCurrentGenerating && (
+                        <div style={{
+                          marginTop: '8px',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                          borderRadius: '6px',
+                          padding: '8px 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '0.78rem',
+                          color: '#f87171'
+                        }}>
+                          <span>⚠️ {probErrorMap[prob.code]}</span>
+                          <button 
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleGenerateTestcasesForProb(prob)}
+                            style={{ height: '24px', fontSize: '0.72rem', borderColor: '#f87171', color: '#f87171', marginLeft: '8px' }}
+                          >
+                            Thử Lại
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Dynamic Subtask Allocation Banner */}
+                      <div style={{
+                        background: 'rgba(0, 0, 0, 0.25)',
+                        borderRadius: '6px',
+                        padding: '6px 12px',
+                        fontSize: '0.73rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        border: '1px dashed rgba(6, 182, 212, 0.25)'
+                      }}>
+                        <span style={{ color: '#38bdf8', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Sliders size={12} />
+                          {subtaskSplit.hasSubtasks ? 'Tự động chia tỉ lệ theo Subtask trong đề:' : 'Tự động chia theo giới hạn:'}
+                        </span>
+                        {subtaskSplit.plan.map((item, spIdx) => (
+                          <span
+                            key={spIdx}
+                            style={{
+                              background: 'rgba(255, 255, 255, 0.05)',
+                              border: '1px solid var(--border-subtle)',
+                              borderRadius: '4px',
+                              padding: '2px 7px',
+                              color: 'var(--text-main)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                            title={item.desc}
+                          >
+                            <span style={{ color: '#06b6d4', fontWeight: 700 }}>{item.name}</span>
+                            <span style={{ color: 'var(--text-muted)' }}>({item.pct}%):</span>
+                            <strong style={{ color: '#10b981' }}>{item.count} test</strong>
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>[{item.testRange}]</span>
+                          </span>
+                        ))}
                       </div>
 
                       {/* Testcases Preview Drawer */}
@@ -977,7 +1264,7 @@ export const AiExamModal: React.FC<AiExamModalProps> = ({
                     style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 22px', fontWeight: 700 }}
                   >
                     <RefreshCw size={15} className="spin" />
-                    Đang Nhận Diện Đề...
+                    Đang Nhận Diện Đề... ({formatTimer(parseSeconds)})
                   </button>
                 </div>
               ) : (

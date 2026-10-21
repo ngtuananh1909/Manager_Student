@@ -76,7 +76,7 @@ async function setProblemTestCases(problemId, testCases = []) {
     for (let i = 0; i < list.length; i++) {
       const tc = list[i];
       const testIdx = i + 1;
-      const tcId = (tc.id && tc.id.startsWith(problemId)) ? tc.id : `${problemId}-${tc.id || ('tc-' + testIdx)}`;
+      const tcId = (tc.id && tc.id.startsWith(problemId)) ? tc.id : `${problemId}-tc${testIdx}`;
       const tcName = tc.name || `test${String(testIdx).padStart(2, '0')}`;
       const score = tc.score !== undefined && tc.score !== null ? Number(tc.score) : 0;
       const isSample = !!tc.isSample;

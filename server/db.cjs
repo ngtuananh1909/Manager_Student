@@ -107,6 +107,7 @@ class Database {
     process.on('SIGINT', () => { handleExit(); process.exit(0); });
     process.on('SIGTERM', () => { handleExit(); process.exit(0); });
     process.on('uncaughtException', (err) => {
+      if (err?.code === 'ECONNRESET' || err?.message === 'socket hang up') return;
       console.error('FATAL UNCAUGHT EXCEPTION - Auto-flushing database:', err);
       try { this.flushSync(); } catch (e) {}
     });

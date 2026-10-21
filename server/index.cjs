@@ -1278,7 +1278,7 @@ app.post('/api/sample-tests/import', requireHost, (req, res) => {
         const outputContent = out ? fs.readFileSync(path.join(tdPath, out), 'utf8') : '';
 
         testCases.push({
-          id: `tc-${Date.now()}-${idx + 1}-${Math.random().toString(36).substring(2, 6)}`,
+          id: `tc_${idx + 1}`,
           input: inputContent,
           expectedOutput: outputContent,
           isSample: idx === 0,
@@ -1366,10 +1366,11 @@ app.post('/api/ai/unload-model', requireHost, async (req, res) => {
 });
 
 app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
+  if (req.setTimeout) req.setTimeout(600000);
+  if (res.setTimeout) res.setTimeout(600000);
   const abortController = new AbortController();
-  let isFinished = false;
-  req.on('close', () => {
-    if (!isFinished) {
+  res.on('close', () => {
+    if (!res.writableEnded) {
       abortController.abort();
     }
   });
@@ -1390,11 +1391,9 @@ app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
       model,
       signal: abortController.signal
     });
-    isFinished = true;
-    res.json({ success: true, problems });
+        res.json({ success: true, problems });
   } catch (err) {
-    isFinished = true;
-    if (abortController.signal.aborted) {
+        if (abortController.signal.aborted) {
       console.warn('[AI Parse Exam] Yêu cầu đã bị hủy bởi client.');
       return;
     }
@@ -1404,10 +1403,11 @@ app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
 });
 
 app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
+  if (req.setTimeout) req.setTimeout(600000);
+  if (res.setTimeout) res.setTimeout(600000);
   const abortController = new AbortController();
-  let isFinished = false;
-  req.on('close', () => {
-    if (!isFinished) {
+  res.on('close', () => {
+    if (!res.writableEnded) {
       abortController.abort();
     }
   });
@@ -1422,11 +1422,9 @@ app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
       model,
       signal: abortController.signal
     });
-    isFinished = true;
-    res.json(result);
+        res.json(result);
   } catch (err) {
-    isFinished = true;
-    if (abortController.signal.aborted) {
+        if (abortController.signal.aborted) {
       console.warn('[AI Generate Testcases] Yêu cầu đã bị hủy bởi client.');
       return;
     }
@@ -1475,7 +1473,7 @@ app.post('/api/ai/import-problems', requireHost, async (req, res) => {
 
       const probPoints = Number(prob.points) || 100;
       const testCases = (prob.testCases || []).map((tc, idx) => ({
-        id: `tc-${Date.now()}-${idx + 1}-${Math.random().toString(36).substring(2, 6)}`,
+        id: tc.id || `tc_${idx + 1}`,
         name: `test${String(idx + 1).padStart(2, '0')}`,
         input: tc.input || '',
         expectedOutput: tc.output || tc.expectedOutput || '',
@@ -1852,6 +1850,17 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     requireFreopen: !!contest?.requireFreopen
   });
 
+  // Check submission mode: direct vs batch (chế độ nộp bài)
+  // 1. Chỉ có kỳ thi được cài đặt chế độ Olympic (OLYMPIC_LATEST hoặc batch_after_deadline) VÀ kỳ thi đang diễn ra:
+  //    -> Bài nộp được ghi nhận (QUEUED), hoãn chấm cho đến khi kết thúc kỳ thi.
+  // 2. Mọi trường hợp bài làm bình thường (kho bài luyện tập, lộ trình roadmap, sandbox, tự luyện, hoặc khi kỳ thi đã kết thúc):
+  //    -> MẶC ĐỊNH LUÔN VỪA LÀM VỪA CHẤM HẾT (Live Grading).
+  const isContestOlympic = contest && 
+    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') && 
+    (contest.status !== 'ended');
+
+  const isBatchMode = !isVirtualSubmission && Boolean(isContestOlympic);
+
   if (contest) {
     auditLogger.logExamEvent({
       contestId: contest.id,
@@ -1866,16 +1875,6 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     });
   }
 
-  // Check submission mode: direct vs batch (chế độ nộp bài)
-  // 1. Chỉ có kỳ thi được cài đặt chế độ Olympic (OLYMPIC_LATEST hoặc batch_after_deadline) VÀ kỳ thi đang diễn ra:
-  //    -> Bài nộp được ghi nhận (QUEUED), hoãn chấm cho đến khi kết thúc kỳ thi.
-  // 2. Mọi trường hợp bài làm bình thường (kho bài luyện tập, lộ trình roadmap, sandbox, tự luyện, hoặc khi kỳ thi đã kết thúc):
-  //    -> MẶC ĐỊNH LUÔN VỪA LÀM VỪA CHẤM HẾT (Live Grading).
-  const isContestOlympic = contest && 
-    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') && 
-    (contest.status !== 'ended');
-
-  const isBatchMode = !isVirtualSubmission && Boolean(isContestOlympic);
   if (!isBatchMode) {
     queue.enqueue(sub.id);
   }
@@ -3381,6 +3380,12 @@ app.get('/api/update/download', (req, res) => {
 
   const stream = fs.createReadStream(latest.installerPath);
   stream.pipe(res);
+  req.on('close', () => {
+    try { stream.destroy(); } catch (e) {}
+  });
+  res.on('error', () => {
+    try { stream.destroy(); } catch (e) {}
+  });
   stream.on('error', (err) => {
     console.error('[Auto-Update] Stream error:', err);
     if (!res.headersSent) {
