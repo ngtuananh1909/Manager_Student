@@ -51,7 +51,7 @@
     {
       "id": "usr-1790866526702",
       "username": "admin",
-      "passwordHash": "$argon2id$v=19$m=19456,p=1,t=2$1h1+9mqEFhq7v7xrF9upIw$oL3r8sZI2uUucpX4LGoJGLGO0sm62PXyWGvD8+paHXM",
+      "passwordHash": "$argon2id$v=19$m=19456,p=1,t=2$MxwHEp5aru9e/qiBTFdt8w$jzJ5Czi7w1iwxegz0K3sH5B2Rxz6F4KvqS+itEN4Nts",
       "fullName": "Chau Cao",
       "role": "host",
       "classId": "admin-class",
@@ -62,7 +62,8 @@
       "points": 0,
       "arenaWins": 0,
       "arenaLosses": 0,
-      "arenaDraws": 0
+      "arenaDraws": 0,
+      "isLocked": false
     },
     {
       "id": "usr-1790907260059",

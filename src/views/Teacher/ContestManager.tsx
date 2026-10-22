@@ -3,7 +3,6 @@ import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { Contest, Problem, ClassGroup, LeaderboardEntry, TestCase, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
-import { AiExamModal, AiProblemItem } from '../../components/AiExamModal';
 import { 
   Trophy, 
   Plus, 
@@ -99,9 +98,6 @@ export const ContestManager: React.FC = () => {
   const [showContestPdfPreview, setShowContestPdfPreview] = useState<boolean>(false);
   const contestPdfInputRef = useRef<HTMLInputElement | null>(null);
 
-  // AI Exam Modal (Ollama DeepSeek R1)
-  const [aiExamModalOpen, setAiExamModalOpen] = useState(false);
-
   // Contest Reform Auto-Fill State
   const [isReformingContest, setIsReformingContest] = useState(false);
   const [reformContestSuccess, setReformContestSuccess] = useState<string | null>(null);
@@ -113,6 +109,13 @@ export const ContestManager: React.FC = () => {
   const [importedFolderProblems, setImportedFolderProblems] = useState<{
     code: string;
     title: string;
+    description?: string;
+    statement?: string;
+    statementHtml?: string;
+    inputDescription?: string;
+    outputDescription?: string;
+    constraints?: string;
+    subtasks?: any[];
     points?: number;
     timeLimit?: number; // seconds
     memoryLimit?: number; // MB
@@ -636,6 +639,13 @@ export const ContestManager: React.FC = () => {
         return {
           code: p.code,
           title: p.title,
+          description: p.description || '',
+          statement: p.statement || '',
+          statementHtml: p.statementHtml || '',
+          inputDescription: p.inputDescription || '',
+          outputDescription: p.outputDescription || '',
+          constraints: p.constraints || '',
+          subtasks: p.subtasks || [],
           points: p.points || 5,
           timeLimit: (p.timeLimit || 1000) / 1000,
           memoryLimit: p.memoryLimit || 256,
@@ -1189,6 +1199,12 @@ export const ContestManager: React.FC = () => {
           ioMode: p.ioMode || (formContest.requireFreopen ? 'freopen' : 'stdin'),
           inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
           outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
+          statement: p.statement,
+          statementHtml: p.statementHtml,
+          description: p.description,
+          inputDescription: p.inputDescription,
+          outputDescription: p.outputDescription,
+          constraints: p.constraints,
           samples: Array.isArray(p.samples) ? p.samples : [],
           testCases: p.testCases
         })),
@@ -1474,33 +1490,6 @@ export const ContestManager: React.FC = () => {
       alert('Lỗi: ' + e.message);
     } finally {
       setImportingSample(false);
-    }
-  };
-
-  // Apply AI parsed exam & testcases to contest
-  const handleApplyAiExam = async (data: { contestTitle: string; problems: AiProblemItem[] }) => {
-    try {
-      const res = await apiFetch(`${serverUrl}/api/ai/import-problems`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ problems: data.problems })
-      });
-      const resData = await res.json();
-      if (res.ok && resData.problems) {
-        await fetchInitialData();
-        const newProblemIds = resData.problems.map((p: any) => p.id);
-        setFormContest(prev => ({
-          ...prev,
-          title: data.contestTitle || prev.title,
-          problemIds: Array.from(new Set([...(prev.problemIds || []), ...newProblemIds]))
-        }));
-        setIsModalOpen(true);
-        alert(`Đã nạp thành công ${resData.problems.length} bài tập AI vào kỳ thi "${data.contestTitle}"!`);
-      } else {
-        alert('Lỗi nạp bài tập: ' + (resData.error || 'Không xác định'));
-      }
-    } catch (e: any) {
-      alert('Lỗi nạp bài tập AI: ' + e.message);
     }
   };
 
@@ -1796,23 +1785,6 @@ export const ContestManager: React.FC = () => {
             title="Import bộ đề mẫu có sẵn trong thư mục TEST/"
           >
             <FolderDown size={16} /> Nạp Đề Từ Thư Mục TEST
-          </button>
-
-          <button 
-            className="btn btn-secondary"
-            onClick={() => setAiExamModalOpen(true)}
-            style={{ 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '7px', 
-              borderColor: 'rgba(6,182,212,0.5)', 
-              color: '#06b6d4', 
-              fontWeight: 700,
-              background: 'rgba(6,182,212,0.08)'
-            }}
-            title="Nhập đề thi bằng DeepSeek R1 AI & Tự động sinh Testcase"
-          >
-            <Sparkles size={16} /> Nhập Đề AI (DeepSeek R1)
           </button>
 
           <button 
@@ -2196,25 +2168,6 @@ export const ContestManager: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => setAiExamModalOpen(true)}
-                    style={{ 
-                      display: 'inline-flex', 
-                      alignItems: 'center', 
-                      gap: '6px', 
-                      fontSize: '0.8rem',
-                      background: 'linear-gradient(135deg, #06b6d4, #2563eb)',
-                      fontWeight: 700,
-                      boxShadow: '0 2px 10px rgba(6,182,212,0.3)',
-                      padding: '6px 14px'
-                    }}
-                    title="Dùng DeepSeek R1 bóc tách đề & sinh testcase chuẩn Polygon"
-                  >
-                    <Sparkles size={14} />
-                    ✨ Nhập Bằng AI DeepSeek R1 & Sinh Test
-                  </button>
                   <input 
                     type="file" 
                     ref={reformContestFileInputRef} 
@@ -4337,14 +4290,6 @@ export const ContestManager: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* ── MODAL: NHẬP ĐỀ THI BẰNG AI (DEEPSEEK R1) & SINH TESTCASE ── */}
-      <AiExamModal
-        isOpen={aiExamModalOpen}
-        onClose={() => setAiExamModalOpen(false)}
-        serverUrl={serverUrl}
-        onApplyToContest={handleApplyAiExam}
-      />
 
       {/* ── MODAL: XEM TRỰC TIẾP FILE ĐỀ THI / ĐỀ BÀI ─────── */}
       {pdfViewerModal && (

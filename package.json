@@ -97,6 +97,7 @@
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
     "cors": "^2.8.6",
+    "docx-preview": "^0.4.1",
     "dompurify": "3.4.16",
     "express": "^5.2.1",
     "katex": "^0.19.0",

@@ -62,3 +62,7 @@ __pycache__/
 # Logs
 logs/
 
+
+# Local test data & external tools
+TEST_HSG_9_LAN_17_09.03.2026/
+ECC/

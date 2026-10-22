@@ -35,7 +35,6 @@ const mammoth = require('mammoth');
 const arena = require('./arena.cjs');
 const reformParser = require('./reformParser.cjs');
 const auditLogger = require('./auditLogger.cjs');
-const ollamaService = require('./ollamaService.cjs');
 
 // Read version from package.json dynamically
 const APP_VERSION = (() => {
@@ -760,6 +759,169 @@ app.delete('/api/problems/:id', requireHost, (req, res) => {
   res.json({ success: true });
 });
 
+// HELPER: Search across multiple candidate upload locations
+function getPossibleUploadDirs() {
+  const os = require('os');
+  const dirs = [
+    uploadsDir,
+    path.join(process.cwd(), 'uploads', 'pdfs'),
+    path.join(process.cwd(), 'uploads'),
+    path.join(db.DATA_DIR || '', 'uploads', 'pdfs')
+  ];
+  if (process.env.APPDATA) {
+    dirs.push(path.join(process.env.APPDATA, 'chaucaojudge', 'data', 'uploads', 'pdfs'));
+    dirs.push(path.join(process.env.APPDATA, 'SchoolJudge', 'data', 'uploads', 'pdfs'));
+  }
+  try {
+    const homeAppData = path.join(os.homedir(), 'AppData', 'Roaming', 'chaucaojudge', 'data', 'uploads', 'pdfs');
+    dirs.push(homeAppData);
+  } catch (e) {}
+  return [...new Set(dirs.filter(Boolean))];
+}
+
+function resolveStatementFilePath(preferredPath, idPrefix, safeFileName) {
+  if (preferredPath && fs.existsSync(preferredPath)) {
+    return preferredPath;
+  }
+  const searchDirs = getPossibleUploadDirs();
+  for (const dir of searchDirs) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      const files = fs.readdirSync(dir);
+      if (idPrefix) {
+        const match = files.find(f => f.startsWith(idPrefix));
+        if (match) return path.join(dir, match);
+      }
+      if (safeFileName) {
+        const match = files.find(f => f.toLowerCase() === safeFileName.toLowerCase() || f.toLowerCase().endsWith('_' + safeFileName.toLowerCase()));
+        if (match) return path.join(dir, match);
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+// --- LIBREOFFICE HEADLESS DOCX -> PDF CONVERTER WITH SEQUENTIAL QUEUE ---
+let docxConversionQueue = Promise.resolve();
+
+function findSofficeCommand() {
+  if (process.env.SOFFICE_PATH && fs.existsSync(process.env.SOFFICE_PATH)) {
+    return process.env.SOFFICE_PATH;
+  }
+  const { execSync } = require('child_process');
+  const candidates = ['soffice', 'libreoffice'];
+  if (process.platform === 'win32') {
+    candidates.push(
+      'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
+      'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe'
+    );
+  } else if (process.platform === 'darwin') {
+    candidates.push('/Applications/LibreOffice.app/Contents/MacOS/soffice');
+  } else {
+    candidates.push(
+      '/usr/bin/soffice',
+      '/usr/bin/libreoffice',
+      '/usr/local/bin/soffice'
+    );
+  }
+
+  for (const cmd of candidates) {
+    if (cmd.includes('/') || cmd.includes('\\')) {
+      if (fs.existsSync(cmd)) return cmd;
+    } else {
+      try {
+        const checkCmd = process.platform === 'win32' ? `where ${cmd}` : `which ${cmd}`;
+        const out = execSync(checkCmd, { stdio: ['pipe', 'pipe', 'ignore'], timeout: 2000 }).toString().trim();
+        if (out) return out.split(/\r?\n/)[0].trim();
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+
+let cachedSofficePath = undefined;
+function getSofficeExecutable() {
+  if (cachedSofficePath === undefined) {
+    cachedSofficePath = findSofficeCommand();
+    if (cachedSofficePath) {
+      console.log(`[LibreOffice] Đã phát hiện công cụ chuyển đổi DOCX -> PDF: ${cachedSofficePath}`);
+    } else {
+      console.log('[LibreOffice] Chưa phát hiện soffice/libreoffice. Hệ thống sẽ dùng bộ render dự phòng.');
+    }
+  }
+  return cachedSofficePath;
+}
+
+function docxToPdf(docxPath, outDir) {
+  if (!docxPath || !fs.existsSync(docxPath)) return Promise.resolve(null);
+  const sofficeBin = getSofficeExecutable();
+  if (!sofficeBin) return Promise.resolve(null);
+
+  const targetDir = outDir || path.dirname(docxPath);
+  if (!fs.existsSync(targetDir)) {
+    try { fs.mkdirSync(targetDir, { recursive: true }); } catch (e) {}
+  }
+
+  const baseName = path.basename(docxPath, path.extname(docxPath));
+  const expectedPdfPath = path.join(targetDir, `${baseName}.pdf`);
+
+  // Kiểm tra nếu file PDF đã tồn tại và mới hơn file docx thì dùng lại
+  try {
+    if (fs.existsSync(expectedPdfPath)) {
+      const docxMtime = fs.statSync(docxPath).mtimeMs;
+      const pdfMtime = fs.statSync(expectedPdfPath).mtimeMs;
+      if (pdfMtime >= docxMtime && fs.statSync(expectedPdfPath).size > 0) {
+        return Promise.resolve(expectedPdfPath);
+      }
+    }
+  } catch (e) {}
+
+  // Đưa vào hàng đợi chuyển đổi tuần tự (queue) và tạo profile tạm riêng biệt
+  const runConversion = () => new Promise((resolve) => {
+    const { execFile } = require('child_process');
+    const os = require('os');
+    const tempProfile = path.join(os.tmpdir(), `soffice_prof_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`);
+    const fileUri = 'file:///' + tempProfile.replace(/\\/g, '/');
+
+    const args = [
+      `-env:UserInstallation=${fileUri}`,
+      '--headless',
+      '--convert-to',
+      'pdf',
+      '--outdir',
+      targetDir,
+      docxPath
+    ];
+
+    console.log(`[LibreOffice] Đang chuyển đổi DOCX sang PDF: ${path.basename(docxPath)}...`);
+
+    execFile(sofficeBin, args, { timeout: 60000 }, (err) => {
+      try {
+        if (fs.existsSync(tempProfile)) {
+          fs.rmSync(tempProfile, { recursive: true, force: true });
+        }
+      } catch (cleanupErr) {}
+
+      if (err) {
+        console.warn(`[LibreOffice Warning] Lỗi chuyển đổi ${path.basename(docxPath)}: ${err.message}`);
+        return resolve(null);
+      }
+
+      if (fs.existsSync(expectedPdfPath) && fs.statSync(expectedPdfPath).size > 0) {
+        console.log(`[LibreOffice Success] Đã chuyển đổi thành công: ${path.basename(expectedPdfPath)}`);
+        return resolve(expectedPdfPath);
+      }
+
+      console.warn(`[LibreOffice Warning] File PDF đầu ra không tồn tại: ${expectedPdfPath}`);
+      resolve(null);
+    });
+  });
+
+  const nextPromise = docxConversionQueue.then(runConversion, runConversion);
+  docxConversionQueue = nextPromise;
+  return nextPromise;
+}
+
 // HELPER: MIME TYPE FOR ATTACHMENT STATEMENTS
 function getStatementMimeType(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -883,14 +1045,7 @@ app.get('/api/problems/:id/statement-content', async (req, res) => {
   const prob = db.getProblem(req.params.id);
   if (!prob) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
 
-  let filePath = prob._pdfDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
-    try {
-      const files = fs.readdirSync(uploadsDir);
-      const match = files.find(f => f.startsWith(`prob_${prob.id}_`));
-      if (match) filePath = path.join(uploadsDir, match);
-    } catch (e) {}
-  }
+  let filePath = resolveStatementFilePath(prob._pdfDiskPath, `prob_${prob.id}_`, prob.pdfFileName);
 
   if (!filePath || !fs.existsSync(filePath)) {
     const testFolder = path.join(process.cwd(), 'TEST', prob.code);
@@ -916,12 +1071,15 @@ app.get('/api/problems/:id/statement-content', async (req, res) => {
     });
   }
 
+  const convertedPdfPath = prob._pdfConvertedDiskPath || resolveStatementFilePath(null, `prob_${prob.id}_`, `${prob.code}.pdf`);
+  const hasConvertedPdf = convertedPdfPath && fs.existsSync(convertedPdfPath);
+  const statementPdf = prob.statementPdf || (hasConvertedPdf ? `/api/problems/${prob.id}/statement-pdf` : undefined);
   const ext = path.extname(filePath).toLowerCase();
   const fileName = prob.pdfFileName || path.basename(filePath);
 
   if (ext === '.docx' || ext === '.doc') {
     const html = await parseDocumentToHtml(filePath);
-    return res.json({ type: 'html', content: html, fileName, url: prob.pdfUrl || `/api/problems/${prob.id}/pdf` });
+    return res.json({ type: 'html', content: html, fileName, url: prob.pdfUrl || `/api/problems/${prob.id}/pdf`, statementPdf });
   } else if (ext === '.txt' || ext === '.md') {
     const text = fs.readFileSync(filePath, 'utf8');
     return res.json({ type: 'text', content: text, fileName, url: prob.pdfUrl || `/api/problems/${prob.id}/pdf` });
@@ -932,6 +1090,60 @@ app.get('/api/problems/:id/statement-content', async (req, res) => {
   }
 
   res.json({ type: 'other', content: '', fileName, url: prob.pdfUrl || `/api/problems/${prob.id}/pdf` });
+});
+
+// GET CONVERTED STATEMENT PDF FOR PROBLEM
+app.get('/api/problems/:id/statement-pdf', (req, res) => {
+  const prob = db.getProblem(req.params.id);
+  if (!prob) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
+
+  let filePath = prob._pdfConvertedDiskPath;
+  if (!filePath || !fs.existsSync(filePath)) {
+    filePath = resolveStatementFilePath(null, `prob_${prob.id}_`, `${prob.code}.pdf`);
+  }
+  if (!filePath || !fs.existsSync(filePath)) {
+    const rawDoc = resolveStatementFilePath(prob._pdfDiskPath, `prob_${prob.id}_`, prob.pdfFileName);
+    if (rawDoc) {
+      const sibPdf = path.join(path.dirname(rawDoc), `${path.basename(rawDoc, path.extname(rawDoc))}.pdf`);
+      if (fs.existsSync(sibPdf)) filePath = sibPdf;
+    }
+  }
+
+  if (!filePath || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Chưa có file PDF chuyển đổi cho bài tập này' });
+  }
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent((prob.title || prob.code) + '.pdf')}"`);
+  const stream = fs.createReadStream(filePath);
+  stream.pipe(res);
+});
+
+// GET CONVERTED STATEMENT PDF FOR CONTEST
+app.get('/api/contests/:id/statement-pdf', (req, res) => {
+  const contest = db.getContest(req.params.id);
+  if (!contest) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
+
+  let filePath = contest._pdfConvertedDiskPath;
+  if (!filePath || !fs.existsSync(filePath)) {
+    filePath = resolveStatementFilePath(null, `contest_${contest.id}_`, `${contest.title}.pdf`);
+  }
+  if (!filePath || !fs.existsSync(filePath)) {
+    const rawDoc = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
+    if (rawDoc) {
+      const sibPdf = path.join(path.dirname(rawDoc), `${path.basename(rawDoc, path.extname(rawDoc))}.pdf`);
+      if (fs.existsSync(sibPdf)) filePath = sibPdf;
+    }
+  }
+
+  if (!filePath || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Chưa có file PDF chuyển đổi cho kỳ thi này' });
+  }
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent((contest.title || 'de_thi') + '.pdf')}"`);
+  const stream = fs.createReadStream(filePath);
+  stream.pipe(res);
 });
 
 // STATEMENT UPLOAD FOR PROBLEM (PDF, Word, Ảnh, Text...)
@@ -956,18 +1168,31 @@ app.post('/api/problems/:id/pdf', requireHost, async (req, res) => {
     fs.writeFileSync(filePath, buffer);
 
     let statementHtml = '';
+    let statementPdf = '';
+    let _pdfConvertedDiskPath = '';
     if (safeName.toLowerCase().endsWith('.docx') || safeName.toLowerCase().endsWith('.doc')) {
       try {
         const r = await mammoth.convertToHtml({ buffer });
         statementHtml = r.value || '';
       } catch (e) {}
+      try {
+        const convPdf = await docxToPdf(filePath, uploadsDir);
+        if (convPdf && fs.existsSync(convPdf)) {
+          statementPdf = `/api/problems/${prob.id}/statement-pdf`;
+          _pdfConvertedDiskPath = convPdf;
+        }
+      } catch (e) {
+        console.warn('[Problem docxToPdf]', e.message);
+      }
     }
 
     const updated = db.updateProblem(prob.id, {
       pdfUrl: `/api/problems/${prob.id}/pdf`,
       pdfFileName: fileName || safeName,
       statementHtml,
-      _pdfDiskPath: filePath
+      statementPdf: statementPdf || undefined,
+      _pdfDiskPath: filePath,
+      _pdfConvertedDiskPath: _pdfConvertedDiskPath || undefined
     });
 
     emitProblemUpdate(updated);
@@ -982,14 +1207,7 @@ app.get('/api/problems/:id/pdf', (req, res) => {
   const prob = db.getProblem(req.params.id);
   if (!prob) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
 
-  let filePath = prob._pdfDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
-    try {
-      const files = fs.readdirSync(uploadsDir);
-      const match = files.find(f => f.startsWith(`prob_${prob.id}_`));
-      if (match) filePath = path.join(uploadsDir, match);
-    } catch (e) {}
-  }
+  let filePath = resolveStatementFilePath(prob._pdfDiskPath, `prob_${prob.id}_`, prob.pdfFileName);
 
   // Also check if problem folder has a statement in TEST/{code}/*.(pdf|docx|png|jpg|txt|md)
   if (!filePath || !fs.existsSync(filePath)) {
@@ -1063,18 +1281,31 @@ app.post('/api/contests/:id/pdf', requireHost, async (req, res) => {
     fs.writeFileSync(filePath, buffer);
 
     let statementHtml = '';
+    let statementPdf = '';
+    let _pdfConvertedDiskPath = '';
     if (safeName.toLowerCase().endsWith('.docx') || safeName.toLowerCase().endsWith('.doc')) {
       try {
         const r = await mammoth.convertToHtml({ buffer });
         statementHtml = r.value || '';
       } catch (e) {}
+      try {
+        const convPdf = await docxToPdf(filePath, uploadsDir);
+        if (convPdf && fs.existsSync(convPdf)) {
+          statementPdf = `/api/contests/${contest.id}/statement-pdf`;
+          _pdfConvertedDiskPath = convPdf;
+        }
+      } catch (e) {
+        console.warn('[Contest docxToPdf]', e.message);
+      }
     }
 
     const updated = db.updateContest(contest.id, {
       pdfUrl: `/api/contests/${contest.id}/pdf`,
       pdfFileName: fileName || safeName,
       statementHtml,
-      _pdfDiskPath: filePath
+      statementPdf: statementPdf || undefined,
+      _pdfDiskPath: filePath,
+      _pdfConvertedDiskPath: _pdfConvertedDiskPath || undefined
     });
 
     emitContestEvent('contest:updated', updated);
@@ -1089,14 +1320,7 @@ app.get('/api/contests/:id/statement-content', async (req, res) => {
   const contest = db.getContest(req.params.id);
   if (!contest) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
 
-  let filePath = contest._pdfDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
-    try {
-      const files = fs.readdirSync(uploadsDir);
-      const match = files.find(f => f.startsWith(`contest_${contest.id}_`));
-      if (match) filePath = path.join(uploadsDir, match);
-    } catch (e) {}
-  }
+  let filePath = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
 
   if (!filePath || !fs.existsSync(filePath)) {
     return res.json({ 
@@ -1106,12 +1330,15 @@ app.get('/api/contests/:id/statement-content', async (req, res) => {
     });
   }
 
+  const convertedPdfPath = contest._pdfConvertedDiskPath || resolveStatementFilePath(null, `contest_${contest.id}_`, `${contest.title}.pdf`);
+  const hasConvertedPdf = convertedPdfPath && fs.existsSync(convertedPdfPath);
+  const statementPdf = contest.statementPdf || (hasConvertedPdf ? `/api/contests/${contest.id}/statement-pdf` : undefined);
   const ext = path.extname(filePath).toLowerCase();
   const fileName = contest.pdfFileName || path.basename(filePath);
 
   if (ext === '.docx' || ext === '.doc') {
     const html = await parseDocumentToHtml(filePath);
-    return res.json({ type: 'html', content: html, fileName, url: contest.pdfUrl || `/api/contests/${contest.id}/pdf` });
+    return res.json({ type: 'html', content: html, fileName, url: contest.pdfUrl || `/api/contests/${contest.id}/pdf`, statementPdf });
   } else if (ext === '.txt' || ext === '.md') {
     const text = fs.readFileSync(filePath, 'utf8');
     return res.json({ type: 'text', content: text, fileName, url: contest.pdfUrl || `/api/contests/${contest.id}/pdf` });
@@ -1129,14 +1356,7 @@ app.get('/api/contests/:id/pdf', (req, res) => {
   const contest = db.getContest(req.params.id);
   if (!contest) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
 
-  let filePath = contest._pdfDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
-    try {
-      const files = fs.readdirSync(uploadsDir);
-      const match = files.find(f => f.startsWith(`contest_${contest.id}_`));
-      if (match) filePath = path.join(uploadsDir, match);
-    } catch (e) {}
-  }
+  let filePath = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
 
   if (!filePath || !fs.existsSync(filePath)) {
     return res.status(404).json({ error: 'Không tìm thấy file đề thi' });
@@ -1341,180 +1561,7 @@ app.post('/api/sample-tests/import', requireHost, (req, res) => {
   }
 });
 
-// ==========================================
-// AI EXAM & TESTCASE GENERATOR (OLLAMA + DEEPSEEK R1)
-// ==========================================
 
-app.post('/api/ai/test-connection', async (req, res) => {
-  try {
-    const { host, token, model } = req.body || {};
-    const result = await ollamaService.testConnection({ host, token, model });
-    res.json(result);
-  } catch (err) {
-    res.json({ ok: false, error: err.message });
-  }
-});
-
-app.post('/api/ai/unload-model', requireHost, async (req, res) => {
-  try {
-    const { host, token, model } = req.body || {};
-    const result = await ollamaService.unloadModel({ host, token, model });
-    res.json(result);
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
-app.post('/api/ai/parse-exam', requireHost, async (req, res) => {
-  if (req.setTimeout) req.setTimeout(600000);
-  if (res.setTimeout) res.setTimeout(600000);
-  const abortController = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) {
-      abortController.abort();
-    }
-  });
-
-  try {
-    const { fileBase64, fileName, rawText, host, token, model } = req.body || {};
-    let buffer = null;
-    if (fileBase64) {
-      const pureBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
-      buffer = Buffer.from(pureBase64, 'base64');
-    }
-    const problems = await ollamaService.parseExam({
-      buffer,
-      fileName,
-      rawText,
-      host,
-      token,
-      model,
-      signal: abortController.signal
-    });
-        res.json({ success: true, problems });
-  } catch (err) {
-        if (abortController.signal.aborted) {
-      console.warn('[AI Parse Exam] Yêu cầu đã bị hủy bởi client.');
-      return;
-    }
-    console.error('[AI Parse Exam Error]', err);
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-app.post('/api/ai/generate-testcases', requireHost, async (req, res) => {
-  if (req.setTimeout) req.setTimeout(600000);
-  if (res.setTimeout) res.setTimeout(600000);
-  const abortController = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) {
-      abortController.abort();
-    }
-  });
-
-  try {
-    const { problem, testCount, host, token, model } = req.body || {};
-    const result = await ollamaService.generateTestcasesForProblem({
-      problem,
-      testCount,
-      host,
-      token,
-      model,
-      signal: abortController.signal
-    });
-        res.json(result);
-  } catch (err) {
-        if (abortController.signal.aborted) {
-      console.warn('[AI Generate Testcases] Yêu cầu đã bị hủy bởi client.');
-      return;
-    }
-    console.error('[AI Generate Testcases Error]', err);
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-app.post('/api/ai/export-zip', requireHost, async (req, res) => {
-  try {
-    const { contestTitle, originalFileName, originalFileBase64, problems, formatStyle = 'schooljudge' } = req.body || {};
-    let originalFileBuffer = null;
-    if (originalFileBase64) {
-      const pureBase64 = originalFileBase64.includes(',') ? originalFileBase64.split(',')[1] : originalFileBase64;
-      originalFileBuffer = Buffer.from(pureBase64, 'base64');
-    }
-    const zipBuffer = await ollamaService.exportContestZip({
-      contestTitle,
-      originalFileName,
-      originalFileBuffer,
-      problems,
-      formatStyle
-    });
-
-    const safeTitle = (contestTitle || 'Ky_Thi').replace(/[^a-zA-Z0-9_\-]/g, '_');
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.zip"`);
-    res.send(zipBuffer);
-  } catch (err) {
-    console.error('[AI Export Zip Error]', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/ai/import-problems', requireHost, async (req, res) => {
-  try {
-    const { problems = [] } = req.body;
-    const existingProblems = db.getProblems() || [];
-    const savedProblems = [];
-
-    for (const prob of problems) {
-      if (!prob || !prob.code) continue;
-      const cleanCode = String(prob.code).trim().toUpperCase();
-      const cleanTitle = String(prob.title || cleanCode).trim();
-      const existing = existingProblems.find(p => p && p.code && p.code.toUpperCase() === cleanCode);
-
-      const probPoints = Number(prob.points) || 100;
-      const testCases = (prob.testCases || []).map((tc, idx) => ({
-        id: tc.id || `tc_${idx + 1}`,
-        name: `test${String(idx + 1).padStart(2, '0')}`,
-        input: tc.input || '',
-        expectedOutput: tc.output || tc.expectedOutput || '',
-        isSample: idx === 0,
-        score: tc.score || Math.max(1, Math.round(probPoints / Math.max(1, (prob.testCases || []).length)))
-      }));
-
-      const payload = {
-        code: cleanCode,
-        title: cleanTitle,
-        difficulty: 'Trung bình',
-        points: probPoints,
-        timeLimit: Math.round((Number(prob.timeLimit) || 1.0) * 1000),
-        memoryLimit: Number(prob.memoryLimit) || 256,
-        description: prob.description || `### Đề bài ${cleanCode}\n\n`,
-        samples: prob.samples || [],
-        category: 'C++11',
-        testCases
-      };
-
-      let saved;
-      if (existing) {
-        saved = db.updateProblem(existing.id, payload);
-      } else {
-        saved = db.createProblem(payload);
-      }
-
-      if (testCases.length > 0) {
-        db.setProblemTestCases(saved.id, testCases);
-      }
-
-      emitProblemUpdate(saved);
-      savedProblems.push(saved);
-    }
-
-    res.json({ success: true, problems: savedProblems });
-  } catch (err) {
-    console.error('[AI Import Problems Error]', err);
-    res.status(500).json({ error: err.message });
-  }
-});
 
 // IMPORT TESTCASES FROM DIRECTORY FORMAT: {ten}/test0x/{ten}.inp,.out
 app.post('/api/problems/:id/import-folder', requireHost, (req, res) => {
@@ -2363,6 +2410,12 @@ function processContestImportedProblems(importedProblems, existingProblemIds = [
         inputFile,
         outputFile
       };
+      if (imp.statement) updatePayload.statement = imp.statement;
+      if (imp.statementHtml) updatePayload.statementHtml = imp.statementHtml;
+      if (imp.description) updatePayload.description = imp.description;
+      if (imp.inputDescription) updatePayload.inputDescription = imp.inputDescription;
+      if (imp.outputDescription) updatePayload.outputDescription = imp.outputDescription;
+      if (imp.constraints) updatePayload.constraints = imp.constraints;
       // Chỉ cập nhật testCases khi có nội dung test thực tế từ upload/import
       if (hasRealTestContent) {
         updatePayload.testCases = testCases;
@@ -2383,7 +2436,13 @@ function processContestImportedProblems(importedProblems, existingProblemIds = [
         inputFile,
         outputFile,
         samples: samples,
-        testCases: testCases
+        testCases: testCases,
+        statement: imp.statement || '',
+        statementHtml: imp.statementHtml || '',
+        description: imp.description || '',
+        inputDescription: imp.inputDescription || '',
+        outputDescription: imp.outputDescription || '',
+        constraints: imp.constraints || ''
       });
       if (created && !problemIds.includes(created.id)) {
         problemIds.push(created.id);

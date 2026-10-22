@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../lib/api';
+import { PdfDocumentViewer } from './PdfDocumentViewer';
+import { DocxDocumentViewer } from './DocxDocumentViewer';
 import { 
   FileText, 
   Download, 
@@ -23,6 +25,7 @@ interface StatementViewerProps {
   src?: string;
   fileName?: string;
   title?: string;
+  statementPdf?: string;
   serverUrl?: string;
   style?: React.CSSProperties;
   height?: string;
@@ -33,6 +36,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   src = '',
   fileName = '',
   title = '',
+  statementPdf = '',
   serverUrl = '',
   style = {},
   height = '560px'
@@ -44,13 +48,26 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
       ? targetUrl 
       : (serverUrl ? `${serverUrl}${targetUrl}` : targetUrl);
 
+  const lowerTarget = (targetUrl || '').toLowerCase();
+  const lowerFile = (fileName || '').toLowerCase();
   const lowerName = (fileName || targetUrl || '').toLowerCase();
 
   // Detect format
-  const isPdf = lowerName.endsWith('.pdf');
-  const isImage = /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerName);
-  const isText = /\.(txt|md)$/i.test(lowerName);
-  const isWord = /\.(docx?)$/i.test(lowerName);
+  const isWord = /\.(docx?)$/i.test(lowerFile) || (/\.(docx?)$/i.test(lowerTarget) && !lowerTarget.includes('?'));
+  const isImage = /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerFile) || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerTarget);
+  const isText = /\.(txt|md)$/i.test(lowerFile) || /\.(txt|md)$/i.test(lowerTarget);
+  const isPdf = !isWord && !isImage && !isText && (
+    /\.pdf(\?.*)?$/i.test(lowerFile) ||
+    /\.pdf(\?.*)?$/i.test(lowerTarget) ||
+    lowerTarget.endsWith('/pdf') ||
+    lowerTarget.includes('/pdf?') ||
+    lowerTarget.includes('/pdf/') ||
+    lowerTarget.startsWith('data:application/pdf') ||
+    lowerName.includes('.pdf')
+  );
+
+
+
 
   // Text file content state
   const [textContent, setTextContent] = useState<string>('');
@@ -62,6 +79,8 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   const [loadingWord, setLoadingWord] = useState<boolean>(false);
   const [wordError, setWordError] = useState<string>('');
   const [authenticatedFileUrl, setAuthenticatedFileUrl] = useState<string>('');
+  const [serverStatementPdf, setServerStatementPdf] = useState<string>('');
+  const [convertedPdfBlobUrl, setConvertedPdfBlobUrl] = useState<string>('');
 
   // Zoom & View state: 70% -> 200%, Fit Width, Fit Page, Fullscreen
   const [zoomLevel, setZoomLevel] = useState<number>(100);
@@ -143,6 +162,9 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
         })
           .then(res => res.json())
           .then(data => {
+            if (data && data.statementPdf) {
+              setServerStatementPdf(data.statementPdf);
+            }
             if (data && data.type === 'html' && data.content) {
               setWordHtml(data.content);
             } else if (data && data.error) {
@@ -172,6 +194,49 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
       }
     }
   }, [fullUrl, isText, isWord, fileName, serverUrl]);
+
+
+  const effectiveStatementPdf = statementPdf || serverStatementPdf || (
+    fullUrl.includes('/api/contests/') ? fullUrl.replace(/\/pdf$/, '/statement-pdf') :
+    fullUrl.includes('/api/problems/') ? fullUrl.replace(/\/pdf$/, '/statement-pdf') : ''
+  );
+
+  useEffect(() => {
+    if (!isWord || !fullUrl) {
+      setConvertedPdfBlobUrl('');
+      return;
+    }
+
+    const pdfTarget = effectiveStatementPdf
+      ? (effectiveStatementPdf.startsWith('http') ? effectiveStatementPdf : (serverUrl ? `${serverUrl}${effectiveStatementPdf}` : effectiveStatementPdf))
+      : '';
+
+    if (!pdfTarget) return;
+
+    let cancelled = false;
+    let createdUrl = '';
+
+    apiFetch(pdfTarget)
+      .then(res => {
+        if (!res.ok) throw new Error('No converted PDF available');
+        return res.blob();
+      })
+      .then(blob => {
+        if (cancelled) return;
+        if (blob.type.includes('pdf') || blob.size > 100) {
+          createdUrl = URL.createObjectURL(blob);
+          setConvertedPdfBlobUrl(createdUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setConvertedPdfBlobUrl('');
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [isWord, fullUrl, effectiveStatementPdf, serverUrl]);
 
   const handleCopyText = () => {
     const textToCopy = textContent || (wordHtml ? wordHtml.replace(/<[^>]+>/g, ' ') : '');
@@ -466,123 +531,58 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
       {/* 2. VIEWER CANVAS: NỀN TRẮNG CHUẨN WORD / DOCUMENT PREVIEW */}
       <div style={{ 
         flex: 1, 
-        overflowY: 'auto', 
-        overflowX: 'auto', 
+        overflowY: (isPdf || isWord) ? 'hidden' : 'auto', 
+        overflowX: (isPdf || isWord) ? 'hidden' : 'auto', 
         position: 'relative', 
         background: '#e2e8f0', // Canvas background like MS Word
-        padding: '24px 16px'
+        padding: (isPdf || isWord) ? 0 : '24px 16px',
+        display: (isPdf || isWord) ? 'flex' : 'block',
+        flexDirection: 'column'
       }}>
-        {/* WORD DOCUMENT PREVIEW (.DOCX, .DOC) */}
+        {/* WORD DOCUMENT PREVIEW */}
         {isWord && (
-          loadingWord ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-              <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 10px', color: '#0284c7' }} />
-              <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>Đang phân tích cấu trúc file Word (.docx)...</div>
-              <div style={{ fontSize: '0.78rem', marginTop: '4px' }}>Chuyển đổi sang giao diện tài liệu văn bản chuẩn</div>
-            </div>
-          ) : wordError ? (
-            <div style={{ 
-              maxWidth: '680px', 
-              margin: '30px auto', 
-              background: '#ffffff', 
-              padding: '28px', 
-              borderRadius: '8px', 
-              border: '1px solid #fca5a5', 
-              boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-              textAlign: 'center'
-            }}>
-              <AlertCircle size={36} color="#ef4444" style={{ margin: '0 auto 12px' }} />
-              <h4 style={{ color: '#b91c1c', marginBottom: '8px', fontSize: '1rem' }}>⚠ Không thể đọc file đề Word</h4>
-              <p style={{ fontSize: '0.84rem', color: '#64748b', lineHeight: 1.6, marginBottom: '16px' }}>
-                {wordError}
-              </p>
-              <a 
-                href={renderUrl} 
-                download={fileName || 'de_bai.docx'}
-                className="btn btn-primary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
-              >
-                <Download size={14} /> Tải file về mở bằng Microsoft Word
-              </a>
-            </div>
-          ) : wordHtml ? (
-            /* Document Page Sheet: White Background, shadow, padding, word typography */
-            <div style={{
-              transform: fitMode === 'fit-width' ? 'none' : `scale(${zoomLevel / 100})`,
-              transformOrigin: 'top center',
-              transition: 'transform 0.15s ease',
-              width: '100%',
-              display: 'flex',
-              justifyContent: 'center'
-            }}>
-              <div 
-                className="word-document-sheet"
-                style={{
-                  background: '#ffffff',
-                  color: '#0f172a',
-                  width: fitMode === 'fit-width' ? '100%' : '100%',
-                  maxWidth: fitMode === 'fit-width' ? '1140px' : fitMode === 'fit-page' ? '760px' : '860px',
-                  minHeight: '800px',
-                  margin: '0 auto',
-                  padding: fitMode === 'fit-width' ? '40px 48px' : '48px 56px',
-                  boxShadow: '0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0,0,0,0.06)',
-                  borderRadius: '4px',
-                  fontFamily: "'Segoe UI', 'Calibri', 'Times New Roman', Times, serif, sans-serif",
-                  fontSize: '1rem',
-                  lineHeight: 1.75
-                }}
-              >
-                <style>{`
-                  .word-document-sheet h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 16px; color: #0f172a; text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
-                  .word-document-sheet h2 { font-size: 1.28rem; font-weight: 700; margin-top: 20px; margin-bottom: 12px; color: #1e293b; }
-                  .word-document-sheet h3 { font-size: 1.1rem; font-weight: 700; margin-top: 16px; margin-bottom: 8px; color: #334155; }
-                  .word-document-sheet p { margin-bottom: 12px; color: #1e293b; }
-                  .word-document-sheet table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92rem; }
-                  .word-document-sheet th, .word-document-sheet td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; }
-                  .word-document-sheet th { background: #f8fafc; font-weight: 700; }
-                  .word-document-sheet pre, .word-document-sheet code { font-family: 'JetBrains Mono', Consolas, monospace; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; font-size: 0.88rem; color: #0f172a; }
-                  .word-document-sheet pre { padding: 12px; overflow-x: auto; line-height: 1.5; border: 1px solid #e2e8f0; margin: 12px 0; }
-                  .word-document-sheet ul, .word-document-sheet ol { padding-left: 24px; margin-bottom: 14px; }
-                  .word-document-sheet li { margin-bottom: 6px; }
-                  .word-document-sheet img { max-width: 100%; height: auto; border-radius: 4px; margin: 10px 0; }
-                `}</style>
-                <div dangerouslySetInnerHTML={{ __html: wordHtml }} />
-              </div>
-            </div>
+          convertedPdfBlobUrl ? (
+            /* (1) Ưu tiên 1: Đã chuyển đổi sang PDF bằng LibreOffice Server -> Render PDF nét 100% Vector MathType */
+            <PdfDocumentViewer
+              url={convertedPdfBlobUrl}
+              zoomLevel={zoomLevel}
+              fitMode={fitMode}
+              fileName={fileName ? fileName.replace(/\.docx?$/i, '.pdf') : 'de_thi.pdf'}
+              title={title}
+              fallbackUrl={fullUrl}
+            />
           ) : (
-            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-              File Word chưa có nội dung văn bản.
-            </div>
+            /* (2) Dự phòng 2: Chưa có PDF server -> Dùng docx-preview; nếu lỗi -> fallbackHtml Word Sheet; nếu lỗi -> Tải file */
+            <DocxDocumentViewer
+              url={fullUrl}
+              zoomLevel={zoomLevel}
+              fitMode={fitMode}
+              fileName={fileName}
+              title={title}
+              fallbackHtml={wordHtml}
+              serverUrl={serverUrl}
+            />
           )
         )}
 
         {/* PDF DOCUMENT PREVIEW */}
         {isPdf && (
-          <div style={{ 
-            height: '100%', 
-            minHeight: isFullscreen ? 'calc(100vh - 60px)' : '540px', 
-            background: '#ffffff', 
-            borderRadius: '4px', 
-            overflow: 'hidden',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
-            maxWidth: fitMode === 'fit-width' ? '100%' : fitMode === 'fit-page' ? '760px' : '960px',
-            margin: '0 auto',
-            transition: 'max-width 0.2s ease'
-          }}>
-            <iframe 
-              src={`${renderUrl}#toolbar=1&navpanes=0&view=${fitMode === 'fit-width' ? 'FitH' : fitMode === 'fit-page' ? 'Fit' : 'FitH'}`} 
-              title={title || fileName}
-              style={{ 
-                width: '100%', 
-                height: '100%', 
-                border: 'none', 
-                minHeight: isFullscreen ? 'calc(100vh - 60px)' : '540px',
-                display: 'block'
-              }} 
+          !renderUrl ? (
+            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
+              <RefreshCw size={26} className="animate-spin" style={{ margin: '0 auto 12px', color: '#0284c7' }} />
+              <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>Đang tải file đề thi PDF...</div>
+            </div>
+          ) : (
+            <PdfDocumentViewer
+              url={renderUrl}
+              zoomLevel={zoomLevel}
+              fitMode={fitMode}
+              fileName={fileName}
+              title={title}
+              fallbackUrl={renderUrl}
             />
-          </div>
+          )
         )}
-
         {/* TEXT / MARKDOWN PREVIEW */}
         {isText && (
           <div style={{

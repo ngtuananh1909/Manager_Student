@@ -68,6 +68,9 @@ class PgAdapter {
         return;
       }
 
+      // Đảm bảo schema PostgreSQL luôn tương thích và cập nhật
+      await this.ensurePostgresSchema();
+
       // Nạp dữ liệu song song từ PostgreSQL vào cache
       const [
         settings, classes, users, problems, contests, submissions, achievements, rewards,
@@ -125,6 +128,78 @@ class PgAdapter {
       console.log('⚡ [PgAdapter] Đã đồng bộ cache từ PostgreSQL vào bộ nhớ thành công.');
     } catch (err) {
       console.error('[PgAdapter] Lỗi khởi tạo cache từ PostgreSQL:', err);
+    }
+  }
+
+
+  async ensurePostgresSchema() {
+    try {
+      // 1. Kiểm tra bảng roadmap_stages xem có tồn tại cột stage_order không.
+      // Nếu bảng tồn tại nhưng thiếu stage_order -> đây là schema cũ không tương thích, cần dọn sạch để nạp schema mới
+      const colCheck = await pool.query(`
+        SELECT column_name 
+        FROM information_schema.columns 
+        WHERE table_name = 'roadmap_stages' AND column_name = 'stage_order'
+      `).catch(() => ({ rows: [] }));
+
+      const stageExists = await pool.query(`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' AND table_name = 'roadmap_stages'
+      `).catch(() => ({ rows: [] }));
+
+      if (stageExists.rows.length > 0 && colCheck.rows.length === 0) {
+        console.log('🔄 [PgAdapter] Phát hiện bảng roadmap cũ không tương thích. Đang tái cấu trúc theo schema chuẩn...');
+        await pool.query(`
+          DROP TABLE IF EXISTS roadmap_user_progress CASCADE;
+          DROP TABLE IF EXISTS roadmap_stage_progress CASCADE;
+          DROP TABLE IF EXISTS roadmap_lessons CASCADE;
+          DROP TABLE IF EXISTS roadmap_stages CASCADE;
+        `);
+      }
+
+      // 2. Chạy schema.sql để khởi tạo bảng roadmap_skills, roadmap_stages, roadmap_lessons, roadmap_lesson_reads nếu chưa có
+      const schemaPath = path.join(__dirname, 'schema.sql');
+      if (fs.existsSync(schemaPath)) {
+        const ddl = fs.readFileSync(schemaPath, 'utf8');
+        await pool.query(ddl);
+      }
+
+      // 3. Đảm bảo các cột mới trong bảng problems luôn tồn tại
+      await pool.query(`
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS skills JSONB DEFAULT '[]'::jsonb;
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS role VARCHAR(30) DEFAULT 'practice';
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS review_status VARCHAR(30) DEFAULT 'needs_admin_review';
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS lesson_id VARCHAR(50) DEFAULT '';
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS stage_id VARCHAR(50) DEFAULT '';
+      `).catch(err => {
+        console.warn('⚠️ [PgAdapter] Lỗi kiểm tra cột problems:', err.message);
+      });
+
+      // 4. Đảm bảo kích thước test_cases id và name phù hợp
+      await pool.query(`
+        ALTER TABLE test_cases ALTER COLUMN id TYPE VARCHAR(255);
+        ALTER TABLE test_cases ALTER COLUMN name TYPE VARCHAR(100);
+      `).catch(err => {
+        console.warn('⚠️ [PgAdapter] Lỗi kiểm tra cột test_cases:', err.message);
+      });
+
+      // 5. Nếu roadmap_stages chưa có dữ liệu, tự động đồng bộ seed vào PostgreSQL
+      const countRes = await pool.query('SELECT count(*) FROM roadmap_stages').catch(() => ({ rows: [{ count: '0' }] }));
+      const stageCount = parseInt(countRes.rows[0]?.count || '0', 10);
+      if (stageCount === 0) {
+        console.log('🌱 [PgAdapter] Bảng roadmap_stages trống. Đang tự động nạp seed chuẩn vào PostgreSQL...');
+        await roadmapRepo.syncCurriculumToPostgres({
+          skills: SKILLS_SEED,
+          stages: STAGES_SEED,
+          lessons: LESSONS_SEED,
+          allProblems: ALL_ROADMAP_PROBLEMS_SEED
+        }).catch(err => {
+          console.warn('⚠️ [PgAdapter] Lỗi đồng bộ seed roadmap vào PostgreSQL:', err.message);
+        });
+      }
+    } catch (e) {
+      console.error('⚠️ [PgAdapter] Lỗi trong quá trình đảm bảo schema PostgreSQL:', e.message);
     }
   }
 

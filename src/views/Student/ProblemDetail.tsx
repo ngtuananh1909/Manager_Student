@@ -1269,6 +1269,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         <StatementViewer 
                           url={docFileUrl}
                           fileName={docFileName}
+                          statementPdf={activeProblem.statementPdf || activeProblem.contestStatementPdf || contestInfo?.statementPdf}
                           title={activeProblem.title || problem.title}
                           serverUrl={serverUrl}
                           height="620px"

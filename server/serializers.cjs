@@ -33,6 +33,8 @@ function sanitizeProblemForStudent(problem) {
     contestDocUrl: problem.contestDocUrl,
     contestDocFileName: problem.contestDocFileName,
     contestStatementHtml: problem.contestStatementHtml,
+    statementPdf: problem.statementPdf,
+    contestStatementPdf: problem.contestStatementPdf || (problem.contestDocUrl ? problem.contestDocUrl.replace(/\/pdf$/, '/statement-pdf') : undefined),
     contests: problem.contests || [],
     samples,
     testCases: []
@@ -43,6 +45,7 @@ function sanitizeProblemForHost(problem) {
   if (!problem) return null;
   const safe = { ...problem };
   delete safe._pdfDiskPath;
+  delete safe._pdfConvertedDiskPath;
   const rawTcs = Array.isArray(problem.testCases) ? problem.testCases : [];
   safe.testCount = problem.testCount !== undefined ? problem.testCount : rawTcs.length;
   safe.hasSolution = !!(problem.solution && problem.solution.trim());
@@ -65,7 +68,9 @@ function sanitizeContestForStudent(contest, problems) {
   delete safe.pinCode;
   delete safe.candidateIds;
   delete safe._pdfDiskPath;
+  delete safe._pdfConvertedDiskPath;
   safe.requiresPin = !!contest.pinCode;
+  safe.statementPdf = contest.statementPdf || (contest.pdfUrl ? contest.pdfUrl.replace(/\/pdf$/, '/statement-pdf') : undefined);
   if (problems !== undefined) safe.problems = (problems || []).map(sanitizeProblemForStudent);
   else if (Array.isArray(safe.problems)) safe.problems = safe.problems.map(sanitizeProblemForStudent);
   return safe;
@@ -75,6 +80,7 @@ function sanitizeContestForHost(contest, problems) {
   if (!contest) return null;
   const safe = { ...contest };
   delete safe._pdfDiskPath;
+  delete safe._pdfConvertedDiskPath;
   if (problems !== undefined) safe.problems = (problems || []).map(sanitizeProblemForHost);
   else if (Array.isArray(safe.problems)) safe.problems = safe.problems.map(sanitizeProblemForHost);
   return safe;

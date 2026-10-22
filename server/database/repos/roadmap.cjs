@@ -436,15 +436,14 @@ async function syncCurriculumToPostgres({ skills, stages, lessons, allProblems }
   // 4. Đồng bộ problems và testcases vào PostgreSQL (chạy độc lập từng bài để tránh deadlock transaction)
   for (const prob of (allProblems || [])) {
     const probId = prob.id || `prob-rm-${prob.code.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-    await query(`
+    const res = await query(`
       INSERT INTO problems (
         id, code, title, difficulty, points, time_limit, memory_limit,
         category, description, statement, sample_code, samples,
         test_count, skills, role, review_status, lesson_id, stage_id
       )
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-      ON CONFLICT (id) DO UPDATE SET
-        code = EXCLUDED.code,
+      ON CONFLICT (code) DO UPDATE SET
         title = EXCLUDED.title,
         difficulty = EXCLUDED.difficulty,
         points = EXCLUDED.points,
@@ -459,6 +458,7 @@ async function syncCurriculumToPostgres({ skills, stages, lessons, allProblems }
         review_status = EXCLUDED.review_status,
         lesson_id = EXCLUDED.lesson_id,
         stage_id = EXCLUDED.stage_id
+      RETURNING id
     `, [
       probId,
       prob.code,
@@ -480,9 +480,10 @@ async function syncCurriculumToPostgres({ skills, stages, lessons, allProblems }
       prob.stageId || ''
     ]);
 
+    const actualProbId = (res && res.rows && res.rows[0]) ? res.rows[0].id : probId;
     // Lưu testcases vào storage và test_cases table
     if (Array.isArray(prob.testCases) && prob.testCases.length > 0) {
-      await problemsRepo.setProblemTestCases(probId, prob.testCases);
+      await problemsRepo.setProblemTestCases(actualProbId, prob.testCases);
     }
   }
 
