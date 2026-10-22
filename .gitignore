@@ -55,6 +55,7 @@ __pycache__/
 
 # Archives & Backups
 *.zip
+!.agents/sessions/*.zip
 
 # Word/Office temp lock files
 ~$*

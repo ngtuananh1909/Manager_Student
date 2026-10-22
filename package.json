@@ -23,7 +23,8 @@
     "tunnel": "node scripts/tunnel.cjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src server electron tests",
-    "sign:update": "node scripts/sign-update.cjs"
+    "sign:update": "node scripts/sign-update.cjs",
+    "ai:restore": "node scripts/restore-session.cjs"
   },
   "build": {
     "appId": "com.chaucaojudge.lan",
