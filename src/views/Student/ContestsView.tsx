@@ -1200,9 +1200,11 @@ export const ContestsView: React.FC = () => {
                 <StatementViewer
                   url={activeContest.pdfUrl}
                   fileName={activeContest.pdfFileName}
+                  statementPdf={activeContest.statementPdf}
                   title={activeContest.title}
                   serverUrl={serverUrl}
                   height="100%"
+                  fallbackHtml={activeContest.statementHtml}
                 />
               </div>
             </div>
@@ -1212,12 +1214,52 @@ export const ContestsView: React.FC = () => {
     );
   }
 
+  // Sắp xếp kỳ thi theo trạng thái (Ưu tiên đang thi) và ngày thi
+  const sortContestsList = (list: Contest[]) => {
+    const getTs = (val: any) => {
+      if (!val) return 0;
+      const t = new Date(val).getTime();
+      return isNaN(t) ? 0 : t;
+    };
+    const getContestDate = (c: Contest) => {
+      const s = getTs(c.startTime);
+      const cr = getTs(c.createdAt);
+      return s || cr || getTs(c.endTime);
+    };
+
+    return [...list].sort((a, b) => {
+      // 1. Ưu tiên cao nhất: Đang thi (running)
+      const isRunningA = a.status === 'running' ? 1 : 0;
+      const isRunningB = b.status === 'running' ? 1 : 0;
+      if (isRunningA !== isRunningB) {
+        return isRunningB - isRunningA;
+      }
+
+      // 2. Ưu tiên cái mới gần đây nhất (descending date)
+      const dateA = getContestDate(a);
+      const dateB = getContestDate(b);
+      if (dateA !== dateB) {
+        return dateB - dateA;
+      }
+
+      // 3. Fallback: createdAt hoặc ID
+      const crA = getTs(a.createdAt);
+      const crB = getTs(b.createdAt);
+      if (crA !== crB) {
+        return crB - crA;
+      }
+      return String(b.id || '').localeCompare(String(a.id || ''));
+    });
+  };
+
   // Default: Contest List View
-  const filteredContests = contests.filter(c => {
-    if (filterTab === 'running') return c.status === 'running';
-    if (filterTab === 'ended') return c.status === 'ended';
-    return true;
-  });
+  const filteredContests = sortContestsList(
+    contests.filter(c => {
+      if (filterTab === 'running') return c.status === 'running';
+      if (filterTab === 'ended') return c.status === 'ended';
+      return true;
+    })
+  );
 
   return (
     <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', position: 'relative' }}>

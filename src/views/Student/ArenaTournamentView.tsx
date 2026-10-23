@@ -457,9 +457,11 @@ export const ArenaTournamentView: React.FC = () => {
                 <StatementViewer
                   url={match.problem.pdfUrl}
                   fileName={match.problem.pdfFileName || `${match.problem.code}.pdf`}
+                  statementPdf={match.problem.statementPdf}
                   title={match.problem.title}
                   serverUrl={serverUrl}
                   height="580px"
+                  fallbackHtml={match.problem.statementHtml}
                 />
               </div>
             ) : match.problem.statementHtml ? (
@@ -544,6 +546,15 @@ export const ArenaTournamentView: React.FC = () => {
                 onChange={(val) => setCode(val || '')}
                 onMount={(editor, monaco) => {
                   if (monaco) registerCppSuggestions(monaco);
+                  editor.onKeyDown((e: any) => {
+                    if (e && e.browserEvent && e.browserEvent.key === ';') {
+                      setTimeout(() => {
+                        try {
+                          editor.trigger('keyboard', 'hideSuggestWidget', {});
+                        } catch (_) {}
+                      }, 10);
+                    }
+                  });
                 }}
                 options={{
                   fontSize: 14,
@@ -563,7 +574,7 @@ export const ArenaTournamentView: React.FC = () => {
                   wordBasedSuggestions: 'allDocuments',
                   tabCompletion: 'on',
                   snippetSuggestions: 'top',
-                  acceptSuggestionOnEnter: 'on',
+                  acceptSuggestionOnEnter: 'smart',
                   readOnly: submitting
                 }}
               />

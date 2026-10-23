@@ -324,20 +324,100 @@ function installUpdate(installerPath) {
   markPendingUpdate(installerPath);
 
   if (process.platform === 'win32') {
-    // Mở trực tiếp file Setup cài đặt có giao diện như bình thường
-    try {
-      shell.openPath(installerPath);
-    } catch {
-      spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref();
+    const pid = process.pid;
+    let targetExe = process.execPath;
+    let installDir = path.dirname(process.execPath);
+
+    if (!app.isPackaged || targetExe.toLowerCase().includes('node_modules') || targetExe.toLowerCase().includes('electron')) {
+      const customDExe = 'D:\\Software\\ChauCaoJudge\\ChauCaoJudge.exe';
+      const localAppExe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge', 'ChauCaoJudge.exe');
+      const progFilesExe = path.join(process.env.ProgramFiles || '', 'ChauCaoJudge', 'ChauCaoJudge.exe');
+      if (fs.existsSync(customDExe)) {
+        targetExe = customDExe;
+        installDir = path.dirname(customDExe);
+      } else if (fs.existsSync(localAppExe)) {
+        targetExe = localAppExe;
+        installDir = path.dirname(localAppExe);
+      } else if (fs.existsSync(progFilesExe)) {
+        targetExe = progFilesExe;
+        installDir = path.dirname(progFilesExe);
+      } else {
+        installDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'ChauCaoJudge');
+        targetExe = path.join(installDir, 'ChauCaoJudge.exe');
+      }
     }
 
-    // Đóng ứng dụng hiện tại sau 1 giây để trình cài đặt Setup có thể cài đè mà không bị lock file
-    if (app.isPackaged) {
-      setTimeout(() => {
-        app.quit();
-      }, 1000);
+    const tempDir = path.dirname(installerPath);
+    const vbsPath = path.join(tempDir, `chaucaojudge_update_${Date.now()}.vbs`);
+
+    // Kịch bản nâng cấp Windows hoàn toàn ẩn (Zero CMD / Console Window) dùng wscript.exe:
+    // 1. Chạy ngầm 100%, tuyệt đối không mở cửa sổ cmd đen
+    // 2. Chờ ứng dụng ChauCaoJudge cũ đóng hoàn toàn (qua WMI)
+    // 3. Chạy NSIS installer im lặng (/S) cài đè chính xác vào thư mục hiện tại (/D=<installDir>)
+    // 4. Nếu cài im lặng gặp sự cố (ví dụ quyền Administrator), tự mở installer có giao diện
+    // 5. Tự động khởi chạy lại ứng dụng kèm cờ --just-updated
+    const vbsContent = [
+      'Set WshShell = CreateObject("WScript.Shell")',
+      'Set fso = CreateObject("Scripting.FileSystemObject")',
+      '',
+      `targetPid = ${pid}`,
+      `installer = "${installerPath.replace(/"/g, '""')}"`,
+      `installDir = "${installDir.replace(/"/g, '""')}"`,
+      `targetExe = "${targetExe.replace(/"/g, '""')}"`,
+      '',
+      '\' 1. Cho ung dung cu dong hoan toan (toi da 15 giay)',
+      'Set wmi = GetObject("winmgmts:")',
+      'For i = 1 To 30',
+      '    Set procs = wmi.ExecQuery("Select * from Win32_Process where ProcessId = " & targetPid)',
+      '    If procs.Count = 0 Then Exit For',
+      '    WScript.Sleep 500',
+      'Next',
+      '',
+      '\' Dam bao tat sach tien trinh ChauCaoJudge de tranh lock file',
+      'WshShell.Run "taskkill /f /im ChauCaoJudge.exe", 0, True',
+      'WScript.Sleep 1000',
+      '',
+      '\' 2. Cai dat im lang vao dung thu muc cai dat hien tai (/D phai o cuoi va khong co dau ngoac kep)',
+      'cmdSilent = """" & installer & """ /S /D=" & installDir',
+      'errCode = WshShell.Run(cmdSilent, 0, True)',
+      '',
+      '\' 3. Neu cai im lang that bai, mo trinh cai dat co giao dien',
+      'If errCode <> 0 Then',
+      '    cmdGui = """" & installer & """ /D=" & installDir',
+      '    WshShell.Run cmdGui, 1, True',
+      'End If',
+      '',
+      'WScript.Sleep 1000',
+      '',
+      '\' 4. Tu dong khoi chay lai ChauCaoJudge da cap nhat kem co --just-updated',
+      'If fso.FileExists(targetExe) Then',
+      '    WshShell.Run """" & targetExe & """ --just-updated", 1, False',
+      'End If',
+      '',
+      '\' Xoa script tam',
+      'On Error Resume Next',
+      'fso.DeleteFile WScript.ScriptFullName, True'
+    ].join('\r\n');
+
+    try {
+      fs.writeFileSync(vbsPath, vbsContent, 'utf8');
+      const child = spawn('wscript.exe', [vbsPath], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      child.unref();
+      setTimeout(() => app.quit(), 500);
+      return;
+    } catch (err) {
+      console.error('Lỗi khi chạy wscript update script, fallback mở installer:', err);
+      try {
+        spawn(installerPath, [`/D=${installDir}`], { detached: true, stdio: 'ignore' }).unref();
+      } catch (e) {
+        shell.openPath(installerPath);
+      }
+      setTimeout(() => app.quit(), 500);
+      return;
     }
-    return;
   }
   if (process.platform === 'linux') {
     const pid = process.pid;
@@ -622,8 +702,20 @@ ipcMain.handle('update:open-installer', async (event) => {
     if (!installerPath) {
       return { success: false, error: 'Không tìm thấy file cài đặt đã tải về.' };
     }
-    // Mở trực tiếp file cài đặt để hiển thị cửa sổ setup
-    await shell.openPath(installerPath);
+    let installDir = path.dirname(process.execPath);
+    if (!app.isPackaged || installDir.toLowerCase().includes('electron')) {
+      const customDExe = 'D:\\Software\\ChauCaoJudge';
+      if (fs.existsSync(customDExe)) installDir = customDExe;
+    }
+    if (process.platform === 'win32') {
+      try {
+        spawn(installerPath, [`/D=${installDir}`], { detached: true, stdio: 'ignore' }).unref();
+      } catch {
+        await shell.openPath(installerPath);
+      }
+    } else {
+      await shell.openPath(installerPath);
+    }
     return { success: true, path: installerPath };
   } catch (err) {
     return { success: false, error: err.message };

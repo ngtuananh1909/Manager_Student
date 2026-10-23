@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { renderAsync } from 'docx-preview';
-import { RefreshCw, Download, FileText } from 'lucide-react';
+import { RefreshCw, Download, FileText, FileCode2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
 interface DocxDocumentViewerProps {
@@ -24,8 +24,8 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const docxTargetRef = useRef<HTMLDivElement | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [useFallback, setUseFallback] = useState<boolean>(false);
+  const [loadingDocx, setLoadingDocx] = useState<boolean>(!fallbackHtml);
+  const [useFallback, setUseFallback] = useState<boolean>(!!fallbackHtml);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,13 +38,12 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         } else {
           setErrorMsg('Không tìm thấy đường dẫn tài liệu Word.');
         }
-        setLoading(false);
+        setLoadingDocx(false);
         return;
       }
 
-      setLoading(true);
+      setLoadingDocx(true);
       setErrorMsg(null);
-      setUseFallback(false);
 
       try {
         let arrayBuffer: ArrayBuffer;
@@ -88,13 +87,19 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
             breakPages: true,
             ignoreLastRenderedPageBreak: true,
             experimental: false,
-            trimXmlDeclaration: true
+            trimXmlDeclaration: false
           });
+
+          // Check if rendered docx contains text content (using textContent which is style-independent)
+          const textLength = docxTargetRef.current?.textContent?.trim()?.length || 0;
+          if (textLength === 0 && fallbackHtml) {
+            console.warn('[DocxDocumentViewer] Docx rendered with 0 text length, falling back to HTML statement');
+            setUseFallback(true);
+          }
         }
 
         if (!isCancelled) {
-          setUseFallback(false);
-          setLoading(false);
+          setLoadingDocx(false);
         }
       } catch (err: any) {
         if (!isCancelled) {
@@ -104,7 +109,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           } else {
             setErrorMsg(err.message || 'Lỗi hiển thị tài liệu Word');
           }
-          setLoading(false);
+          setLoadingDocx(false);
         }
       }
     }
@@ -114,7 +119,15 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [url, serverUrl]);
+  }, [url, serverUrl, fallbackHtml]);
+
+  useEffect(() => {
+    if (fallbackHtml && (errorMsg || !url)) {
+      setUseFallback(true);
+      setErrorMsg(null);
+      setLoadingDocx(false);
+    }
+  }, [fallbackHtml, errorMsg, url]);
 
   return (
     <div
@@ -128,6 +141,61 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         overflow: 'hidden'
       }}
     >
+      {/* View Switcher Toolbar (When both docx and fallback HTML exist) */}
+      {fallbackHtml && url && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+          padding: '6px 14px',
+          background: '#e2e8f0',
+          borderBottom: '1px solid #cbd5e1',
+          zIndex: 5
+        }}>
+          <button
+            type="button"
+            onClick={() => setUseFallback(false)}
+            style={{
+              padding: '4px 12px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              borderRadius: '4px',
+              border: !useFallback ? '1px solid #0284c7' : '1px solid #cbd5e1',
+              background: !useFallback ? '#0284c7' : '#ffffff',
+              color: !useFallback ? '#ffffff' : '#334155',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              boxShadow: !useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+            }}
+          >
+            <FileText size={13} /> Bản in Word {loadingDocx ? '(Đang tải...)' : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => setUseFallback(true)}
+            style={{
+              padding: '4px 12px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              borderRadius: '4px',
+              border: useFallback ? '1px solid #0284c7' : '1px solid #cbd5e1',
+              background: useFallback ? '#0284c7' : '#ffffff',
+              color: useFallback ? '#ffffff' : '#334155',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              boxShadow: useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+            }}
+          >
+            <FileCode2 size={13} /> Bản chuẩn HTML (Đầy đủ bảng & công thức)
+          </button>
+        </div>
+      )}
+
       {/* Scrollable Canvas: Word Gray Background */}
       <div
         style={{
@@ -138,10 +206,11 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           padding: '24px 16px',
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center'
+          alignItems: 'center',
+          position: 'relative'
         }}
       >
-        {loading && (
+        {loadingDocx && !useFallback && (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: '#475569' }}>
             <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 12px', color: '#0284c7' }} />
             <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>Đang kết xuất đề thi Word chuẩn in ấn...</div>
@@ -157,7 +226,10 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
             transform: fitMode === 'fit-width' ? 'none' : `scale(${zoomLevel / 100})`,
             transformOrigin: 'top center',
             transition: 'transform 0.15s ease',
-            display: !loading && !useFallback && !errorMsg ? 'block' : 'none'
+            display: !useFallback && !errorMsg ? 'block' : 'none',
+            visibility: loadingDocx ? 'hidden' : 'visible',
+            height: loadingDocx ? 0 : 'auto',
+            overflow: loadingDocx ? 'hidden' : 'visible'
           }}
         >
           <div
@@ -166,8 +238,8 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           />
         </div>
 
-        {/* 2. FALLBACK HTML (Only when docx file is missing on server) */}
-        {!loading && useFallback && fallbackHtml && (
+        {/* 2. FALLBACK HTML (Sheet Format with high contrast readability) */}
+        {useFallback && fallbackHtml && (
           <div
             style={{
               transform: fitMode === 'fit-width' ? 'none' : `scale(${zoomLevel / 100})`,
@@ -182,7 +254,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         )}
 
         {/* 3. ERROR (Only when both docx and fallback fail) */}
-        {!loading && !useFallback && errorMsg && (
+        {!useFallback && errorMsg && (
           <div style={{
             maxWidth: '560px',
             margin: '40px auto',
@@ -216,22 +288,55 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
 
       <style>{`
         /* Giữ nguyên màu chữ, bảng biểu, in đậm của Word gốc do docx-preview tạo ra */
-        .docx-viewer-host .docx-preview-root {
+        .docx-viewer-host {
+          color: #0f172a !important;
+          font-family: 'Calibri', 'Times New Roman', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+
+        /* KHẮC PHỤC TRIỆT ĐỂ CHỮ TRẮNG TRÊN NỀN TRẮNG */
+        .docx-viewer-host,
+        .docx-viewer-host *,
+        .docx-viewer-host p,
+        .docx-viewer-host span,
+        .docx-viewer-host div,
+        .docx-viewer-host td,
+        .docx-viewer-host th,
+        .docx-viewer-host li,
+        .docx-viewer-host h1,
+        .docx-viewer-host h2,
+        .docx-viewer-host h3,
+        .docx-viewer-host h4,
+        .docx-viewer-host b,
+        .docx-viewer-host strong,
+        .docx-viewer-host em,
+        .docx-viewer-host i {
+          color: #0f172a !important;
+        }
+
+        .docx-viewer-host .docx-preview-root-wrapper {
           background: transparent !important;
           padding: 0 !important;
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: center !important;
         }
 
         .docx-viewer-host section.docx-preview-root,
-        .docx-viewer-host .docx-wrapper > section {
+        .docx-viewer-host section,
+        .docx-viewer-host .docx-preview-root-wrapper > section {
           margin: 18px auto 28px !important;
           box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14), 0 2px 4px rgba(0,0,0,0.06) !important;
           border-radius: 2px !important;
           border: 1px solid #cbd5e1 !important;
           background: #ffffff !important;
+          color: #0f172a !important;
+          padding: 40px 50px !important;
+          box-sizing: border-box !important;
         }
 
         /* 1. KHẮC PHỤC CHỮ QUÁ SÁT NHAU: Giãn dòng tự nhiên và thoáng đãng */
         .docx-viewer-host p {
+          color: #0f172a !important;
           line-height: 1.62 !important;
           margin-top: 0.25em !important;
           margin-bottom: 0.55em !important;
@@ -260,11 +365,15 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         /* Bảng biểu: Giữ nguyên kích thước cột gốc của Word, thêm padding ô và viền rõ nét */
         .docx-viewer-host table {
           border-collapse: collapse !important;
+          margin: 12px 0 !important;
+          color: #0f172a !important;
         }
 
         .docx-viewer-host table td,
         .docx-viewer-host table th {
-          padding: 6px 10px !important;
+          border: 1px solid #94a3b8 !important;
+          padding: 6px 12px !important;
+          color: #0f172a !important;
         }
 
         .docx-viewer-host table p {
@@ -272,6 +381,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           margin-top: 2px !important;
           margin-bottom: 2px !important;
           line-height: 1.38 !important;
+          color: #0f172a !important;
         }
 
         .docx-viewer-host tr {
@@ -280,34 +390,43 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
 
         /* Fallback Sheet */
         .word-fallback-sheet {
-          max-width: 840px;
+          max-width: 860px;
           min-height: 800px;
-          background: #ffffff;
-          padding: 50px 60px;
+          background: #ffffff !important;
+          color: #0f172a !important;
+          padding: 48px 56px;
           margin: 18px auto 28px;
           box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14);
           border: 1px solid #cbd5e1;
           font-family: 'Calibri', 'Times New Roman', sans-serif;
           font-size: 1rem;
           line-height: 1.65;
-          color: #0f172a;
+          box-sizing: border-box;
+        }
+        .word-fallback-sheet,
+        .word-fallback-sheet * {
+          color: #0f172a !important;
         }
         .word-fallback-sheet p {
           margin-bottom: 0.6em;
           text-indent: 1.8em;
+          color: #0f172a !important;
         }
-        .word-fallback-sheet p:has(strong:first-child) {
+        .word-fallback-sheet p:has(strong:first-child),
+        .word-fallback-sheet p:has(b:first-child) {
           text-indent: 0;
         }
         .word-fallback-sheet table {
           border-collapse: collapse;
           width: 100%;
           margin: 14px 0;
+          color: #0f172a !important;
         }
         .word-fallback-sheet td, .word-fallback-sheet th {
-          border: 1px solid #cbd5e1;
-          padding: 6px 10px;
+          border: 1px solid #94a3b8;
+          padding: 6px 12px;
           text-indent: 0;
+          color: #0f172a !important;
         }
       `}</style>
     </div>

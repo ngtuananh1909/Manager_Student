@@ -29,6 +29,7 @@ interface StatementViewerProps {
   serverUrl?: string;
   style?: React.CSSProperties;
   height?: string;
+  fallbackHtml?: string;
 }
 
 export const StatementViewer: React.FC<StatementViewerProps> = ({
@@ -39,7 +40,8 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   statementPdf = '',
   serverUrl = '',
   style = {},
-  height = '560px'
+  height = '560px',
+  fallbackHtml = ''
 }) => {
   const targetUrl = url || src || '';
   const fullUrl = !targetUrl 
@@ -52,11 +54,19 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   const lowerFile = (fileName || '').toLowerCase();
   const lowerName = (fileName || targetUrl || '').toLowerCase();
 
+  const [detectedDocType, setDetectedDocType] = useState<'word' | 'pdf' | 'text' | 'image' | null>(null);
+
   // Detect format
-  const isWord = /\.(docx?)$/i.test(lowerFile) || (/\.(docx?)$/i.test(lowerTarget) && !lowerTarget.includes('?'));
-  const isImage = /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerFile) || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerTarget);
-  const isText = /\.(txt|md)$/i.test(lowerFile) || /\.(txt|md)$/i.test(lowerTarget);
-  const isPdf = !isWord && !isImage && !isText && (
+  const isWord = detectedDocType === 'word' || (detectedDocType === null && (
+    /\.(docx?)$/i.test(lowerFile) || (/\.(docx?)$/i.test(lowerTarget) && !lowerTarget.includes('?'))
+  ));
+  const isImage = detectedDocType === 'image' || (detectedDocType === null && (
+    /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerFile) || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(lowerTarget)
+  ));
+  const isText = detectedDocType === 'text' || (detectedDocType === null && (
+    /\.(txt|md)$/i.test(lowerFile) || /\.(txt|md)$/i.test(lowerTarget)
+  ));
+  const isPdf = detectedDocType === 'pdf' || (!isWord && !isImage && !isText && (
     /\.pdf(\?.*)?$/i.test(lowerFile) ||
     /\.pdf(\?.*)?$/i.test(lowerTarget) ||
     lowerTarget.endsWith('/pdf') ||
@@ -64,7 +74,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
     lowerTarget.includes('/pdf/') ||
     lowerTarget.startsWith('data:application/pdf') ||
     lowerName.includes('.pdf')
-  );
+  ));
 
 
 
@@ -75,12 +85,20 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   const [textError, setTextError] = useState<string>('');
 
   // Word docx HTML content state
-  const [wordHtml, setWordHtml] = useState<string>('');
+  const [wordHtml, setWordHtml] = useState<string>(fallbackHtml || '');
   const [loadingWord, setLoadingWord] = useState<boolean>(false);
   const [wordError, setWordError] = useState<string>('');
   const [authenticatedFileUrl, setAuthenticatedFileUrl] = useState<string>('');
   const [serverStatementPdf, setServerStatementPdf] = useState<string>('');
   const [convertedPdfBlobUrl, setConvertedPdfBlobUrl] = useState<string>('');
+  const [loadingFile, setLoadingFile] = useState<boolean>(!!fullUrl);
+  const [fileFetchFailed, setFileFetchFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (fallbackHtml && !wordHtml) {
+      setWordHtml(fallbackHtml);
+    }
+  }, [fallbackHtml]);
 
   // Zoom & View state: 70% -> 200%, Fit Width, Fit Page, Fullscreen
   const [zoomLevel, setZoomLevel] = useState<number>(100);
@@ -101,18 +119,44 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
 
     let objectUrl = '';
     let cancelled = false;
+    setLoadingFile(true);
+    setFileFetchFailed(false);
     apiFetch(fullUrl)
       .then(response => {
         if (!response.ok) throw new Error('Không thể tải file đề bài');
+        const cType = (response.headers.get('content-type') || '').toLowerCase();
+        if (cType.includes('officedocument.wordprocessingml') || cType.includes('msword') || cType.includes('.document')) {
+          setDetectedDocType('word');
+        } else if (cType.includes('application/pdf')) {
+          setDetectedDocType('pdf');
+        } else if (cType.startsWith('image/')) {
+          setDetectedDocType('image');
+        } else if (cType.startsWith('text/')) {
+          setDetectedDocType('text');
+        }
         return response.blob();
       })
-      .then(blob => {
+      .then(async blob => {
         if (cancelled) return;
+        try {
+          const slice = await blob.slice(0, 4).arrayBuffer();
+          const bytes = new Uint8Array(slice);
+          if (bytes[0] === 0x50 && bytes[1] === 0x4B) { // PK.. => Word docx
+            setDetectedDocType('word');
+          } else if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) { // %PDF
+            setDetectedDocType('pdf');
+          }
+        } catch {}
         objectUrl = URL.createObjectURL(blob);
         setAuthenticatedFileUrl(objectUrl);
+        setLoadingFile(false);
       })
       .catch(() => {
-        if (!cancelled) setAuthenticatedFileUrl('');
+        if (!cancelled) {
+          setAuthenticatedFileUrl('');
+          setLoadingFile(false);
+          setFileFetchFailed(true);
+        }
       });
 
     return () => {
@@ -196,6 +240,23 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   }, [fullUrl, isText, isWord, fileName, serverUrl]);
 
 
+  // Auto-fetch statement-content fallback when file fetch failed and no HTML fallback yet
+  useEffect(() => {
+    if (fileFetchFailed && !wordHtml && !fallbackHtml && fullUrl) {
+      const contentApiUrl = fullUrl.replace(/\/pdf$/, '/statement-content');
+      apiFetch(contentApiUrl)
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.type === 'html' && data.content) {
+            setWordHtml(data.content);
+          } else if (data && data.type === 'text' && data.content) {
+            setTextContent(data.content);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [fileFetchFailed, wordHtml, fallbackHtml, fullUrl]);
+
   const effectiveStatementPdf = statementPdf || serverStatementPdf || (
     fullUrl.includes('/api/contests/') ? fullUrl.replace(/\/pdf$/, '/statement-pdf') :
     fullUrl.includes('/api/problems/') ? fullUrl.replace(/\/pdf$/, '/statement-pdf') : ''
@@ -221,12 +282,19 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
         if (!res.ok) throw new Error('No converted PDF available');
         return res.blob();
       })
-      .then(blob => {
+      .then(async blob => {
         if (cancelled) return;
-        if (blob.type.includes('pdf') || blob.size > 100) {
-          createdUrl = URL.createObjectURL(blob);
-          setConvertedPdfBlobUrl(createdUrl);
-        }
+        try {
+          const slice = await blob.slice(0, 4).arrayBuffer();
+          const bytes = new Uint8Array(slice);
+          // Strictly verify %PDF magic bytes (0x25, 0x50, 0x44, 0x46)
+          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+            createdUrl = URL.createObjectURL(blob);
+            setConvertedPdfBlobUrl(createdUrl);
+            return;
+          }
+        } catch {}
+        setConvertedPdfBlobUrl('');
       })
       .catch(() => {
         if (!cancelled) setConvertedPdfBlobUrl('');
@@ -550,16 +618,17 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fileName={fileName ? fileName.replace(/\.docx?$/i, '.pdf') : 'de_thi.pdf'}
               title={title}
               fallbackUrl={fullUrl}
+              fallbackHtml={fallbackHtml || wordHtml}
             />
           ) : (
             /* (2) Dự phòng 2: Chưa có PDF server -> Dùng docx-preview; nếu lỗi -> fallbackHtml Word Sheet; nếu lỗi -> Tải file */
             <DocxDocumentViewer
-              url={fullUrl}
+              url={renderUrl || fullUrl}
               zoomLevel={zoomLevel}
               fitMode={fitMode}
               fileName={fileName}
               title={title}
-              fallbackHtml={wordHtml}
+              fallbackHtml={fallbackHtml || wordHtml}
               serverUrl={serverUrl}
             />
           )
@@ -567,12 +636,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
 
         {/* PDF DOCUMENT PREVIEW */}
         {isPdf && (
-          !renderUrl ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-              <RefreshCw size={26} className="animate-spin" style={{ margin: '0 auto 12px', color: '#0284c7' }} />
-              <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>Đang tải file đề thi PDF...</div>
-            </div>
-          ) : (
+          renderUrl ? (
             <PdfDocumentViewer
               url={renderUrl}
               zoomLevel={zoomLevel}
@@ -580,7 +644,40 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fileName={fileName}
               title={title}
               fallbackUrl={renderUrl}
+              fallbackHtml={fallbackHtml || wordHtml}
             />
+          ) : (fallbackHtml || wordHtml) ? (
+            <DocxDocumentViewer
+              url=""
+              zoomLevel={zoomLevel}
+              fitMode={fitMode}
+              fileName={fileName}
+              title={title}
+              fallbackHtml={fallbackHtml || wordHtml}
+              serverUrl={serverUrl}
+            />
+          ) : loadingFile ? (
+            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
+              <RefreshCw size={26} className="animate-spin" style={{ margin: '0 auto 12px', color: '#0284c7' }} />
+              <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>Đang tải file đề thi PDF...</div>
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
+              <AlertCircle size={28} style={{ margin: '0 auto 12px', color: '#94a3b8' }} />
+              <div style={{ fontWeight: 600, fontSize: '0.94rem', color: '#475569' }}>Không tìm thấy file đề bài PDF trên hệ thống.</div>
+              {url && (
+                <div style={{ marginTop: '12px' }}>
+                  <a
+                    href={url.startsWith('http') ? url : (serverUrl ? `${serverUrl}${url}` : url)}
+                    download={fileName || `${title || 'de_thi'}.pdf`}
+                    className="btn btn-primary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
+                  >
+                    <Download size={14} /> Thử tải file gốc
+                  </a>
+                </div>
+              )}
+            </div>
           )
         )}
         {/* TEXT / MARKDOWN PREVIEW */}

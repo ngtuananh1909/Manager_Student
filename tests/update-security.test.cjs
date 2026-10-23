@@ -131,3 +131,13 @@ test('installer state never accepts a renderer-provided path and is single-use',
   });
   expectCode(() => state.consume(), 'UPDATE_NOT_VERIFIED');
 });
+
+test('Windows installer updater in electron/main.cjs uses silent wscript with target directory and avoids cmd.exe', () => {
+  const mainCode = fs.readFileSync(path.join(__dirname, '../electron/main.cjs'), 'utf8');
+  assert.equal(mainCode.includes('chaucaojudge_update_'), true);
+  assert.equal(mainCode.includes('.cmd'), false, 'Should not use .cmd batch scripts');
+  assert.equal(mainCode.includes('cmd.exe'), false, 'Should not spawn cmd.exe');
+  assert.equal(mainCode.includes('wscript.exe'), true, 'Should use wscript.exe for silent execution');
+  assert.equal(mainCode.includes('/D='), true, 'Should pass /D target directory to NSIS installer');
+  assert.equal(mainCode.includes('--just-updated'), true, 'Should relaunch with --just-updated');
+});

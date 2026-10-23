@@ -1,4 +1,4 @@
-# HƯỚNG DẪN TRIỂN KHAI HỆ THỐNG TRÊN VPS LINUX (UBUNTU / DEBIAN)
+# HƯỚNG DẪN TRIỂN KHAI HỆ THỐNG TRÊN VPS WINDOWS & LINUX
 
 Hệ thống **ChauCaoJudge (Manager_Student)** hỗ trợ tự động chuyển đổi file đề Word (`.docx`) sang PDF chuẩn in ấn vector bằng **LibreOffice Headless** trên máy chủ, đảm bảo hiển thị 100% chính xác:
 - Công thức toán học (MathType / Equation).
@@ -7,9 +7,33 @@ Hệ thống **ChauCaoJudge (Manager_Student)** hỗ trợ tự động chuyển
 
 ---
 
-## 1. Cài đặt các gói phụ thuộc trên VPS
+## 1. Triển khai trên VPS WINDOWS (Khuyến nghị cho lớp học)
 
-Trước khi khởi chạy hệ thống, hãy cài đặt **LibreOffice Writer** và các bộ font chuẩn tiếng Việt / toán học:
+Trên Windows (VPS Windows Server hoặc Windows 10/11), bạn **không cần cài thêm font** vì Windows đã tích hợp sẵn đầy đủ toàn bộ font chuẩn (Times New Roman, Arial, Calibri, Cambria, Segoe UI...).
+
+### Cách 1: Cài đặt tự động bằng Windows Package Manager (winget)
+Mở PowerShell (Run as Administrator) và chạy lệnh:
+```powershell
+winget install TheDocumentFoundation.LibreOffice
+```
+
+### Cách 2: Tải bản cài đặt trực tiếp
+1. Truy cập trang chủ LibreOffice: https://www.libreoffice.org/download/download-libreoffice/
+2. Tải bản cài đặt Windows (64-bit MSI) và cài đặt theo hướng dẫn mặc định.
+3. Thư mục cài đặt mặc định: `C:\Program Files\LibreOffice\program\soffice.exe` (Hệ thống ChauCaoJudge tự động tìm kiếm đường dẫn này mà không cần cấu hình thêm PATH).
+
+### Kiểm tra:
+Mở PowerShell hoặc Command Prompt:
+```powershell
+& "C:\Program Files\LibreOffice\program\soffice.exe" --version
+```
+Kết quả hiển thị: `LibreOffice 24.x.x` hoặc `7.x.x`.
+
+---
+
+## 2. Triển khai trên VPS LINUX (Ubuntu / Debian)
+
+Trước khi khởi chạy hệ thống trên Linux, hãy cài đặt **LibreOffice Writer** và các bộ font chuẩn tiếng Việt / toán học:
 
 ```bash
 # Cập nhật danh sách gói
@@ -25,7 +49,7 @@ sudo apt install -y libreoffice-writer fonts-liberation fonts-crosextra-carlito
 
 ---
 
-## 2. Kiểm tra công cụ LibreOffice
+## 3. Kiểm tra công cụ LibreOffice
 
 Chạy lệnh kiểm tra phiên bản trên VPS:
 

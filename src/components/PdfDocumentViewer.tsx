@@ -13,6 +13,7 @@ interface PdfDocumentViewerProps {
   fileName?: string;
   title?: string;
   fallbackUrl?: string;
+  fallbackHtml?: string;
 }
 
 interface PageMeta {
@@ -27,7 +28,8 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
   fitMode,
   fileName = '',
   title = '',
-  fallbackUrl = ''
+  fallbackUrl = '',
+  fallbackHtml = ''
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -149,10 +151,29 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
     }
   };
 
-  // If PDF.js fails completely, fallback to standard iframe
+  // If PDF.js fails completely, render fallback or graceful error card
   if (error) {
+    if (fallbackHtml) {
+      return (
+        <div style={{ flex: 1, width: '100%', height: '100%', overflowY: 'auto', background: '#cbd5e1', padding: '24px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <div className="word-fallback-sheet" style={{ maxWidth: '860px', width: '100%', minHeight: '800px', background: '#ffffff', color: '#0f172a', padding: '48px 56px', margin: '18px auto 28px', boxShadow: '0 8px 30px rgba(0, 0, 0, 0.14)', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}>
+            <div dangerouslySetInnerHTML={{ __html: fallbackHtml }} />
+          </div>
+        </div>
+      );
+    }
+    const isDocx = (fileName && /\.docx?$/i.test(fileName)) || (fallbackUrl && /\.docx?$/i.test(fallbackUrl));
+    if (isDocx) {
+      return (
+        <div style={{ padding: '40px 20px', textAlign: 'center', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+          <FileText size={36} color="#0284c7" style={{ margin: '0 auto 12px' }} />
+          <h4 style={{ color: '#1e293b', marginBottom: '8px', fontSize: '1rem', fontWeight: 600 }}>Tài liệu định dạng Word (.docx)</h4>
+          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '16px' }}>Đang kết xuất bản in đề thi...</p>
+        </div>
+      );
+    }
     return (
-      <div style={{ height: '100%', width: '100%', minHeight: '520px', background: '#ffffff', borderRadius: '4px', overflow: 'hidden' }}>
+      <div style={{ height: '100%', width: '100%', minHeight: '520px', background: '#f8fafc', borderRadius: '4px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <iframe
           src={`${fallbackUrl || url}#toolbar=1&navpanes=0&view=FitH`}
           title={title || fileName || 'Tài liệu đề thi'}

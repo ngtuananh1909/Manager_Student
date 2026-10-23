@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const argon2 = require('argon2');
 
@@ -71,6 +73,48 @@ function createAuthService(repository, options = {}) {
   const sessions = new Map();
   const dummyHashPromise = hashPassword('schooljudge-invalid-password');
 
+  const SESSION_FILE = path.join(__dirname, '..', 'storage', 'auth_sessions.json');
+  try {
+    if (fs.existsSync(SESSION_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          if (item && item.tokenHash && item.expiresAt > now()) {
+            sessions.set(item.tokenHash, {
+              userId: item.userId,
+              expiresAt: item.expiresAt,
+              joinedContests: new Set(Array.isArray(item.joinedContests) ? item.joinedContests : [])
+            });
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  let saveTimer = null;
+  function persistSessions() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      try {
+        const list = [];
+        for (const [tokenHash, session] of sessions.entries()) {
+          if (session.expiresAt > now()) {
+            list.push({
+              tokenHash,
+              userId: session.userId,
+              expiresAt: session.expiresAt,
+              joinedContests: Array.from(session.joinedContests || [])
+            });
+          }
+        }
+        const dir = path.dirname(SESSION_FILE);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(SESSION_FILE, JSON.stringify(list), 'utf8');
+      } catch (e) {}
+    }, 300);
+  }
+
   function createSession(userId) {
     const accessToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = hashAccessToken(accessToken);
@@ -80,6 +124,7 @@ function createAuthService(repository, options = {}) {
       expiresAt,
       joinedContests: new Set()
     });
+    persistSessions();
     return { accessToken, expiresAt };
   }
 
@@ -198,13 +243,17 @@ function createAuthService(repository, options = {}) {
   }
 
   function revokeAccessToken(accessToken) {
-    if (accessToken) sessions.delete(hashAccessToken(accessToken));
+    if (accessToken) {
+      sessions.delete(hashAccessToken(accessToken));
+      persistSessions();
+    }
   }
 
   function revokeUserSessions(userId) {
     for (const [tokenHash, session] of sessions.entries()) {
       if (session.userId === userId) sessions.delete(tokenHash);
     }
+    persistSessions();
   }
 
   async function changePassword(userId, currentPassword, newPassword) {
@@ -238,6 +287,11 @@ function createAuthService(repository, options = {}) {
     if (custom) return String(custom).trim();
     if (req.query?.token || req.query?.accessToken) {
       return String(req.query.token || req.query.accessToken).trim();
+    }
+    const cookieHeader = req.headers.cookie;
+    if (cookieHeader) {
+      const cMatch = cookieHeader.match(/(?:^|;\s*)schooljudge_access_token=([^;]+)/);
+      if (cMatch) return decodeURIComponent(cMatch[1]);
     }
     return authorization.trim();
   }

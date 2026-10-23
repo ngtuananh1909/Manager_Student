@@ -204,9 +204,10 @@ export const ContestManager: React.FC = () => {
   const [sampleImportMsg, setSampleImportMsg] = useState('');
 
   // In-App PDF Fullscreen / Modal Viewer
-  const [pdfViewerModal, setPdfViewerModal] = useState<{ title: string; url: string; fileName?: string } | null>(null);
+  const [pdfViewerModal, setPdfViewerModal] = useState<{ title: string; url: string; fileName?: string; statementHtml?: string } | null>(null);
 
   // Quick Problem Manager for a Contest directly from Main Cards
+  const [isSavingContest, setIsSavingContest] = useState(false);
   const [quickManageContest, setQuickManageContest] = useState<Contest | null>(null);
 
   // Modal Contest Leaderboard
@@ -363,9 +364,11 @@ export const ContestManager: React.FC = () => {
     if (!editingContestId && (formContest.title || importedFolderProblems.length > 0)) {
       if (confirm('Bản nháp của bạn đã được tự động lưu. Bạn có chắc muốn đóng cửa sổ? Khi mở lại, hệ thống sẽ khôi phục lại bản nháp này.')) {
         setIsModalOpen(false);
+        setEditingContestId(null);
       }
     } else {
       setIsModalOpen(false);
+      setEditingContestId(null);
     }
   };
 
@@ -453,13 +456,15 @@ export const ContestManager: React.FC = () => {
   };
 
   const handleOpenEditModal = (c: Contest) => {
-    const formatDT = (iso: string) => {
+    const formatDT = (iso: any) => {
       try {
+        if (!iso) return '';
         const d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
         const pad = (n: number) => n < 10 ? '0' + n : n;
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
       } catch (e) {
-        return iso;
+        return '';
       }
     };
 
@@ -495,25 +500,47 @@ export const ContestManager: React.FC = () => {
     setShowContestPdfPreview(false);
 
     // Map existing problems into importedFolderProblems for table display
-    const contestProbs = (c.problemIds || []).map(pId => problems.find(p => p.id === pId || p.code === pId)).filter(Boolean) as Problem[];
-    const mappedProblems = contestProbs.map(p => ({
-      code: p.code.toLowerCase(),
-      title: p.title || p.code,
-      points: p.points || Math.round(contestTotal / (contestProbs.length || 1)),
-      timeLimit: Math.round(((p.timeLimit || 1000) / 1000) * 10) / 10,
-      memoryLimit: p.memoryLimit || 256,
-      ioMode: p.ioMode || (c.requireFreopen ? 'freopen' : 'stdin'),
-      inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
-      outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
-      samples: Array.isArray(p.samples) ? p.samples : [],
-      testCases: (p.testCases || []).map((tc, idx) => ({
-        name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
-        input: tc.input || '',
-        expectedOutput: tc.expectedOutput || '',
-        points: tc.score || Math.round((p.points || 100) / (p.testCases?.length || 1))
-      })),
-      status: 'valid' as const
-    }));
+    const contestProbs = (c.problems && c.problems.length > 0)
+      ? c.problems
+      : (c.problemIds || []).map(pId => problems.find(p => p.id === pId || p.code === pId)).filter(Boolean) as Problem[];
+
+    const basePts = Math.floor(contestTotal / (contestProbs.length || 1));
+    const remPts = contestTotal - (basePts * (contestProbs.length || 1));
+
+    const mappedProblems = contestProbs.map((p, pIdx) => {
+      const rawCount = p.testCount !== undefined ? p.testCount : (p.testCases || []).length;
+      const tcs = (Array.isArray(p.testCases) && p.testCases.length > 0)
+        ? p.testCases.map((tc, idx) => ({
+            name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+            input: tc.input || '',
+            expectedOutput: tc.expectedOutput || '',
+            points: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : Math.round((p.points || 100) / (p.testCases?.length || 1)))
+          }))
+        : Array.from({ length: rawCount }, (_, idx) => ({
+            name: `test${String(idx + 1).padStart(2, '0')}`,
+            input: '',
+            expectedOutput: '',
+            points: Math.round((p.points || 100) / (rawCount || 1))
+          }));
+
+      const defaultPts = pIdx === contestProbs.length - 1 ? (basePts + remPts) : basePts;
+      return {
+        id: p.id,
+        code: p.code.toLowerCase(),
+        title: p.title || p.code,
+        points: p.points || defaultPts,
+        timeLimit: Math.round(((p.timeLimit || 1000) / 1000) * 10) / 10,
+        memoryLimit: p.memoryLimit || 256,
+        ioMode: p.ioMode || (c.requireFreopen ? 'freopen' : 'stdin'),
+        inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
+        outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
+        samples: Array.isArray(p.samples) ? p.samples : [],
+        testCases: tcs,
+        testCount: rawCount,
+        isExisting: true,
+        status: 'valid' as const
+      };
+    });
     setImportedFolderProblems(mappedProblems);
     setFolderErrors([]);
     setFolderSuccessMsg(null);
@@ -662,8 +689,12 @@ export const ContestManager: React.FC = () => {
       setExpandedProblemCodes(new Set(mappedProblems.map((p: any) => p.code)));
     }
 
-    setReformContestSuccess(`✓ Đã tự động bóc tách thành công ${data.problems?.length || 0} bài tập cho kỳ thi. Bạn có thể kiểm tra và chỉnh sửa lại từng bài bên dưới.`);
-    setTimeout(() => setReformContestSuccess(null), 8000);
+    const isPdfSource = data.source === 'pdf' || (fileName && /\.pdf$/i.test(fileName));
+    const msg = isPdfSource
+      ? `✓ Đã tự động bóc tách thành công ${data.problems?.length || 0} bài tập cho kỳ thi. ⚠️ Đề từ PDF: nên kiểm tra lại ví dụ, bảng và công thức.`
+      : `✓ Đã tự động bóc tách thành công ${data.problems?.length || 0} bài tập cho kỳ thi. Bạn có thể kiểm tra và chỉnh sửa lại từng bài bên dưới.`;
+    setReformContestSuccess(msg);
+    setTimeout(() => setReformContestSuccess(null), 10000);
   };
 
   const handleReformContestFile = async (file: File) => {
@@ -1126,12 +1157,20 @@ export const ContestManager: React.FC = () => {
       return;
     }
 
+    const isEdit = !!editingContestId;
+
     // 1. Validate total points matching
     const contestTotal = Number(formContest.totalScore) || 100;
     const currentSum = importedFolderProblems.reduce((s, p) => s + (Number(p.points) || 0), 0);
     if (currentSum !== contestTotal) {
-      alert(`❌ Không thể tạo kỳ thi:\nTổng điểm các bài (${currentSum}) chưa bằng tổng điểm kỳ thi (${contestTotal}).\n${currentSum < contestTotal ? `Còn thiếu: ${contestTotal - currentSum} điểm` : `Thừa: ${currentSum - contestTotal} điểm`}.\n\nVui lòng điều chỉnh điểm các bài hoặc bấm "Tự động chia đều điểm"!`);
-      return;
+      if (importedFolderProblems.length > 0 && Math.abs(currentSum - contestTotal) <= importedFolderProblems.length * 2) {
+        const diff = contestTotal - currentSum;
+        const lastProb = importedFolderProblems[importedFolderProblems.length - 1];
+        lastProb.points = (Number(lastProb.points) || 0) + diff;
+      } else {
+        alert(`❌ Không thể ${isEdit ? 'lưu thay đổi' : 'tạo kỳ thi'}:\nTổng điểm các bài (${currentSum}) chưa bằng tổng điểm kỳ thi (${contestTotal}).\n${currentSum < contestTotal ? `Còn thiếu: ${contestTotal - currentSum} điểm` : `Thừa: ${currentSum - contestTotal} điểm`}.\n\nVui lòng điều chỉnh điểm các bài hoặc bấm "Tự động chia đều điểm"!`);
+        return;
+      }
     }
 
     // Validate RAM Limit (up to 5120 MB / 5 GB, default 256 MB)
@@ -1155,7 +1194,8 @@ export const ContestManager: React.FC = () => {
         alert(`❌ Bài "${p.code}": Giới hạn bộ nhớ (Memory Limit) phải lớn hơn 0 MB`);
         return;
       }
-      if (!p.testCases || p.testCases.length === 0) {
+      const hasExistingTests = !!((p as any).isExisting || ((p as any).testCount && (p as any).testCount > 0));
+      if (!hasExistingTests && (!p.testCases || p.testCases.length === 0)) {
         alert(`❌ Bài "${p.code}": Phải có ít nhất 1 Test Case hợp lệ`);
         return;
       }
@@ -1167,13 +1207,13 @@ export const ContestManager: React.FC = () => {
     }
 
     if (folderErrors.length > 0) {
-      if (!confirm(`Phát hiện ${folderErrors.length} cảnh báo / lỗi trong thư mục Test Case. Bạn có chắc chắn muốn bỏ qua các test lỗi và tiếp tục tạo kỳ thi?`)) {
+      if (!confirm(`Phát hiện ${folderErrors.length} cảnh báo / lỗi trong thư mục Test Case. Bạn có chắc chắn muốn bỏ qua các test lỗi và tiếp tục ${isEdit ? 'lưu thay đổi' : 'tạo kỳ thi'}?`)) {
         return;
       }
     }
 
     try {
-      const isEdit = !!editingContestId;
+      setIsSavingContest(true);
       const url = isEdit ? `${serverUrl}/api/contests/${editingContestId}` : `${serverUrl}/api/contests`;
       const method = isEdit ? 'PUT' : 'POST';
 
@@ -1187,14 +1227,28 @@ export const ContestManager: React.FC = () => {
         }
       };
 
-      const payload = {
-        ...formContest,
-        totalScore: contestTotal,
-        importedProblems: importedFolderProblems.filter(p => p.testCases && p.testCases.length > 0).map(p => ({
+      const problemIds = importedFolderProblems.map(p => (p as any).id || p.code).filter(Boolean);
+
+      const problemConfigs: Record<string, any> = {};
+      for (const p of importedFolderProblems) {
+        const key = (p as any).id || p.code;
+        if (key) {
+          problemConfigs[key] = {
+            points: Number(p.points) || undefined,
+            timeLimit: Math.round((Number(p.timeLimit) || 1) * 1000), // convert seconds to ms
+            memoryLimit: Number(p.memoryLimit) || 256,
+            title: p.title || p.code
+          };
+        }
+      }
+
+      const newlyImportedProblems = importedFolderProblems
+        .filter(p => p.testCases && p.testCases.length > 0 && p.testCases.some(tc => (tc.input && tc.input.trim()) || (tc.expectedOutput && tc.expectedOutput.trim())))
+        .map(p => ({
           code: p.code,
           title: p.title || p.code,
           points: Number(p.points) || Math.round(contestTotal / importedFolderProblems.length),
-          timeLimit: Math.round((Number(p.timeLimit) || 1) * 1000), // convert seconds to ms
+          timeLimit: Math.round((Number(p.timeLimit) || 1) * 1000),
           memoryLimit: Number(p.memoryLimit) || 256,
           ioMode: p.ioMode || (formContest.requireFreopen ? 'freopen' : 'stdin'),
           inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
@@ -1207,10 +1261,39 @@ export const ContestManager: React.FC = () => {
           constraints: p.constraints,
           samples: Array.isArray(p.samples) ? p.samples : [],
           testCases: p.testCases
-        })),
+        }));
+
+      const payload: any = {
+        ...formContest,
+        totalScore: contestTotal,
+        problemIds,
+        problemConfigs,
         startTime: parseDateSafe(formContest.startTime, Date.now()),
         endTime: parseDateSafe(formContest.endTime, Date.now() + (Number(formContest.durationMinutes) || 45) * 60 * 1000)
       };
+
+      if (!isEdit || newlyImportedProblems.length > 0) {
+        payload.importedProblems = newlyImportedProblems.length > 0 ? newlyImportedProblems : (
+          !isEdit ? importedFolderProblems.map(p => ({
+            code: p.code,
+            title: p.title || p.code,
+            points: Number(p.points) || Math.round(contestTotal / importedFolderProblems.length),
+            timeLimit: Math.round((Number(p.timeLimit) || 1) * 1000),
+            memoryLimit: Number(p.memoryLimit) || 256,
+            ioMode: p.ioMode || (formContest.requireFreopen ? 'freopen' : 'stdin'),
+            inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
+            outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
+            statement: p.statement,
+            statementHtml: p.statementHtml,
+            description: p.description,
+            inputDescription: p.inputDescription,
+            outputDescription: p.outputDescription,
+            constraints: p.constraints,
+            samples: Array.isArray(p.samples) ? p.samples : [],
+            testCases: p.testCases
+          })) : []
+        );
+      }
 
       const res = await apiFetch(url, {
         method,
@@ -1245,6 +1328,7 @@ export const ContestManager: React.FC = () => {
         localStorage.removeItem('schooljudge_contest_draft');
         setHasRestoredDraft(false);
         setIsModalOpen(false);
+        setEditingContestId(null);
         setPendingContestPdf(null);
         setRemoveContestPdf(false);
         setImportedFolderProblems([]);
@@ -1264,6 +1348,8 @@ export const ContestManager: React.FC = () => {
       }
     } catch (e: any) {
       alert('Không thể kết nối máy chủ: ' + e.message);
+    } finally {
+      setIsSavingContest(false);
     }
   };
 
@@ -1719,19 +1805,59 @@ export const ContestManager: React.FC = () => {
     });
   };
 
+  // Sắp xếp kỳ thi: ưu tiên đang thi, sau đó đến ngày thi mới nhất (descending)
+  const sortTeacherContests = (list: Contest[]) => {
+    const getTs = (val: any) => {
+      if (!val) return 0;
+      const t = new Date(val).getTime();
+      return isNaN(t) ? 0 : t;
+    };
+    const getContestDate = (c: Contest) => {
+      const s = getTs(c.startTime);
+      const cr = getTs(c.createdAt);
+      return s || cr || getTs(c.endTime);
+    };
+
+    return [...list].sort((a, b) => {
+      // 1. Ưu tiên cao nhất: Đang thi (running)
+      const isRunningA = a.status === 'running' ? 1 : 0;
+      const isRunningB = b.status === 'running' ? 1 : 0;
+      if (isRunningA !== isRunningB) {
+        return isRunningB - isRunningA;
+      }
+
+      // 2. Ưu tiên cái mới gần đây nhất (descending date)
+      const dateA = getContestDate(a);
+      const dateB = getContestDate(b);
+      if (dateA !== dateB) {
+        return dateB - dateA;
+      }
+
+      // 3. Fallback: createdAt hoặc ID
+      const crA = getTs(a.createdAt);
+      const crB = getTs(b.createdAt);
+      if (crA !== crB) {
+        return crB - crA;
+      }
+      return String(b.id || '').localeCompare(String(a.id || ''));
+    });
+  };
+
   // Filtered contests
-  const filteredContests = contests.filter(c => {
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      if (!c.title.toLowerCase().includes(q) && !c.description.toLowerCase().includes(q)) return false;
-    }
-    if (filterMode === 'running') return c.status === 'running';
-    if (filterMode === 'upcoming') return c.status === 'upcoming';
-    if (filterMode === 'ended') return c.status === 'ended';
-    if (filterMode === 'offline') return c.mode === 'offline';
-    if (filterMode === 'online') return c.mode === 'online';
-    return true;
-  });
+  const filteredContests = sortTeacherContests(
+    contests.filter(c => {
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!c.title.toLowerCase().includes(q) && !c.description.toLowerCase().includes(q)) return false;
+      }
+      if (filterMode === 'running') return c.status === 'running';
+      if (filterMode === 'upcoming') return c.status === 'upcoming';
+      if (filterMode === 'ended') return c.status === 'ended';
+      if (filterMode === 'offline') return c.mode === 'offline';
+      if (filterMode === 'online') return c.mode === 'online';
+      return true;
+    })
+  );
 
   const runningCount = contests.filter(c => c.status === 'running').length;
   const offlineCount = contests.filter(c => c.mode === 'offline').length;
@@ -1922,7 +2048,7 @@ export const ContestManager: React.FC = () => {
                               type="button"
                               className="pdf-tag"
                               style={{ cursor: 'pointer', border: 'none' }}
-                              onClick={() => setPdfViewerModal({ title: c.title, url: `${serverUrl}${c.pdfUrl}`, fileName: c.pdfFileName })}
+                              onClick={() => setPdfViewerModal({ title: c.title, url: `${serverUrl}${c.pdfUrl}`, fileName: c.pdfFileName, statementHtml: c.statementHtml })}
                               title="Xem đề thi PDF"
                             >
                               <FileText size={10} /> PDF
@@ -2985,7 +3111,7 @@ export const ContestManager: React.FC = () => {
                         <tbody>
                           {importedFolderProblems.map((prob) => {
                             const isExpanded = expandedProblemCodes.has(prob.code);
-                            const testCount = (prob.testCases || []).length;
+                            const testCount = prob.testCount !== undefined ? prob.testCount : (prob.testCases || []).length;
 
                             return (
                               <React.Fragment key={prob.code}>
@@ -3827,8 +3953,8 @@ export const ContestManager: React.FC = () => {
                   <button type="button" className="btn btn-outline" onClick={handleCloseModalWithCheck}>
                     Huỷ Bỏ
                   </button>
-                  <button type="submit" className="btn btn-primary" style={{ padding: '8px 22px', fontWeight: 700 }}>
-                    {editingContestId ? 'Lưu Thay Đổi' : 'Tạo Kỳ Thi'}
+                  <button type="submit" className="btn btn-primary" style={{ padding: '8px 22px', fontWeight: 700 }} disabled={isSavingContest}>
+                    {isSavingContest ? 'Đang lưu...' : (editingContestId ? 'Lưu Thay Đổi' : 'Tạo Kỳ Thi')}
                   </button>
                 </div>
               </div>
@@ -3885,7 +4011,7 @@ export const ContestManager: React.FC = () => {
               {quickManageContest.pdfUrl && (
                 <button
                   className="btn btn-outline btn-sm"
-                  onClick={() => setPdfViewerModal({ title: quickManageContest.title, url: `${serverUrl}${quickManageContest.pdfUrl}`, fileName: quickManageContest.pdfFileName })}
+                  onClick={() => setPdfViewerModal({ title: quickManageContest.title, url: `${serverUrl}${quickManageContest.pdfUrl}`, fileName: quickManageContest.pdfFileName, statementHtml: quickManageContest.statementHtml })}
                 >
                   <FileText size={14} color="#f87171" /> Xem Đề Thi PDF
                 </button>
@@ -3926,7 +4052,7 @@ export const ContestManager: React.FC = () => {
                             )}
                           </div>
                           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                            Bộ test: <strong>{prob?.testCases?.length || 0} test cases</strong> • Điểm: {prob?.points || 100}đ • Time: {prob?.timeLimit || 1000}ms
+                            Bộ test: <strong>{prob?.testCount ?? prob?.testCases?.length ?? 0} test cases</strong> • Điểm: {prob?.points || 100}đ • Time: {prob?.timeLimit || 1000}ms
                           </div>
                         </div>
 
@@ -3937,7 +4063,7 @@ export const ContestManager: React.FC = () => {
                               onClick={() => openTcManager(prob)}
                               style={{ fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             >
-                              <Layers size={13} /> Test Cases ({prob.testCases?.length || 0})
+                              <Layers size={13} /> Test Cases ({prob?.testCount ?? prob?.testCases?.length ?? 0})
                             </button>
                           )}
                           {prob?.pdfUrl && (
@@ -4326,6 +4452,7 @@ export const ContestManager: React.FC = () => {
                 fileName={pdfViewerModal.fileName}
                 title={pdfViewerModal.title}
                 serverUrl={serverUrl}
+                fallbackHtml={pdfViewerModal.statementHtml}
               />
             </div>
           </div>

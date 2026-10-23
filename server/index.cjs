@@ -9,6 +9,14 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
   } catch (e) {}
 }
 
+// Bảo vệ tiến trình Server thi đấu không bị sập đột ngột (Crash Protection)
+process.on('uncaughtException', (err) => {
+  console.error('[CRITICAL UNCAUGHT EXCEPTION]:', err && (err.stack || err.message || err));
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[UNHANDLED PROMISE REJECTION]:', reason && (reason.stack || reason.message || reason));
+});
+
 const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
@@ -650,6 +658,8 @@ function enrichProblemWithContests(prob, contests) {
 
   return {
     ...prob,
+    testCases: prob.testCases,
+    testCount: prob.testCount !== undefined ? prob.testCount : (Array.isArray(prob.testCases) ? prob.testCases.length : 0),
     contestId: prob.contestId || (primaryContest ? primaryContest.id : undefined),
     contestTitle: prob.contestTitle || (primaryContest ? primaryContest.title : undefined),
     contestDocUrl: prob.contestDocUrl || (primaryContest ? primaryContest.pdfUrl : undefined),
@@ -766,6 +776,8 @@ function getPossibleUploadDirs() {
     uploadsDir,
     path.join(process.cwd(), 'uploads', 'pdfs'),
     path.join(process.cwd(), 'uploads'),
+    path.join(process.cwd(), 'storage', 'statements'),
+    path.join(process.cwd(), 'storage'),
     path.join(db.DATA_DIR || '', 'uploads', 'pdfs')
   ];
   if (process.env.APPDATA) {
@@ -784,12 +796,17 @@ function resolveStatementFilePath(preferredPath, idPrefix, safeFileName) {
     return preferredPath;
   }
   const searchDirs = getPossibleUploadDirs();
+  const reqExt = safeFileName ? path.extname(safeFileName).toLowerCase() : '';
   for (const dir of searchDirs) {
     if (!fs.existsSync(dir)) continue;
     try {
       const files = fs.readdirSync(dir);
       if (idPrefix) {
-        const match = files.find(f => f.startsWith(idPrefix));
+        const match = files.find(f => {
+          if (!f.startsWith(idPrefix)) return false;
+          if (reqExt && !f.toLowerCase().endsWith(reqExt)) return false;
+          return true;
+        });
         if (match) return path.join(dir, match);
       }
       if (safeFileName) {
@@ -1015,8 +1032,14 @@ app.post('/api/reform/parse-problem', requireHost, async (req, res) => {
     if (!problem) {
       return res.status(400).json({ error: 'Không thể nhận diện cấu trúc bài tập từ dữ liệu cung cấp.' });
     }
-    res.json({ success: true, problem });
+    res.json({ success: true, problem, source: problem.source || 'text' });
   } catch (err) {
+    if (err.code === 'PDF_NO_TEXT' || err.message?.includes('PDF_NO_TEXT')) {
+      return res.status(400).json({
+        code: 'PDF_NO_TEXT',
+        error: 'Không đọc được chữ từ file PDF (có thể là PDF scan hoặc ảnh chụp). Vui lòng upload bản .docx hoặc nhập trực tiếp đề thi.'
+      });
+    }
     res.status(500).json({ error: 'Lỗi parse bài tập: ' + err.message });
   }
 });
@@ -1034,8 +1057,14 @@ app.post('/api/reform/parse-contest', requireHost, async (req, res) => {
     if (!result || !result.problems || result.problems.length === 0) {
       return res.status(400).json({ error: 'Không tìm thấy bài tập nào trong đề thi cung cấp.' });
     }
-    res.json({ success: true, ...result });
+    res.json({ success: true, ...result, source: result.source || 'text' });
   } catch (err) {
+    if (err.code === 'PDF_NO_TEXT' || err.message?.includes('PDF_NO_TEXT')) {
+      return res.status(400).json({
+        code: 'PDF_NO_TEXT',
+        error: 'Không đọc được chữ từ file PDF (có thể là PDF scan hoặc ảnh chụp). Vui lòng upload bản .docx hoặc nhập trực tiếp đề thi.'
+      });
+    }
     res.status(500).json({ error: 'Lỗi parse đề thi: ' + err.message });
   }
 });
@@ -1098,10 +1127,10 @@ app.get('/api/problems/:id/statement-pdf', (req, res) => {
   if (!prob) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
 
   let filePath = prob._pdfConvertedDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     filePath = resolveStatementFilePath(null, `prob_${prob.id}_`, `${prob.code}.pdf`);
   }
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     const rawDoc = resolveStatementFilePath(prob._pdfDiskPath, `prob_${prob.id}_`, prob.pdfFileName);
     if (rawDoc) {
       const sibPdf = path.join(path.dirname(rawDoc), `${path.basename(rawDoc, path.extname(rawDoc))}.pdf`);
@@ -1109,7 +1138,7 @@ app.get('/api/problems/:id/statement-pdf', (req, res) => {
     }
   }
 
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     return res.status(404).json({ error: 'Chưa có file PDF chuyển đổi cho bài tập này' });
   }
 
@@ -1125,10 +1154,10 @@ app.get('/api/contests/:id/statement-pdf', (req, res) => {
   if (!contest) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
 
   let filePath = contest._pdfConvertedDiskPath;
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     filePath = resolveStatementFilePath(null, `contest_${contest.id}_`, `${contest.title}.pdf`);
   }
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     const rawDoc = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
     if (rawDoc) {
       const sibPdf = path.join(path.dirname(rawDoc), `${path.basename(rawDoc, path.extname(rawDoc))}.pdf`);
@@ -1136,7 +1165,7 @@ app.get('/api/contests/:id/statement-pdf', (req, res) => {
     }
   }
 
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
     return res.status(404).json({ error: 'Chưa có file PDF chuyển đổi cho kỳ thi này' });
   }
 
@@ -2030,6 +2059,26 @@ app.post('/api/contests/:id/calculate-ratings', requireHost, async (req, res) =>
   }
 });
 
+// RECALCULATE ALL CONTEST RATINGS (Tính toán lại toàn bộ Rating tăng dần qua các kỳ thi)
+app.post('/api/contests/recalculate-all-ratings', requireHost, async (req, res) => {
+  try {
+    const result = typeof db.recalculateAllContestRatings === 'function'
+      ? db.recalculateAllContestRatings()
+      : { success: false, error: 'Tính năng chưa hỗ trợ' };
+
+    const updatedLb = await db.getLeaderboard();
+    io.emit('leaderboard:update', updatedLb);
+    if (typeof db.getRatingLeaderboard === 'function') {
+      io.emit('leaderboard:rating:update', db.getRatingLeaderboard());
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error('Error recalculating all contest ratings:', err);
+    res.status(500).json({ error: err.message || 'Lỗi tính toán lại rating' });
+  }
+});
+
 // RECALCULATE & NORMALIZE SUBMISSION SCORES (Chuẩn hóa điểm số các bài nộp cũ)
 app.post('/api/submissions/recalculate-scores', requireHost, (req, res) => {
   try {
@@ -2211,6 +2260,44 @@ setInterval(() => {
   } catch (e) {}
 }, 15000);
 
+function sortContestsByStatusAndDate(contestList) {
+  const getTs = (val) => {
+    if (!val) return 0;
+    const t = new Date(val).getTime();
+    return isNaN(t) ? 0 : t;
+  };
+
+  const getContestDate = (c) => {
+    const s = getTs(c.startTime);
+    const cr = getTs(c.createdAt);
+    return s || cr || getTs(c.endTime);
+  };
+
+  return [...contestList].sort((a, b) => {
+    // 1. Ưu tiên cao nhất: Đang thi (running)
+    const isRunningA = a.status === 'running' ? 1 : 0;
+    const isRunningB = b.status === 'running' ? 1 : 0;
+    if (isRunningA !== isRunningB) {
+      return isRunningB - isRunningA;
+    }
+
+    // 2. Ưu tiên cái mới gần đây nhất (descending date)
+    const dateA = getContestDate(a);
+    const dateB = getContestDate(b);
+    if (dateA !== dateB) {
+      return dateB - dateA;
+    }
+
+    // 3. Fallback: createdAt or id
+    const crA = getTs(a.createdAt);
+    const crB = getTs(b.createdAt);
+    if (crA !== crB) {
+      return crB - crA;
+    }
+    return String(b.id || '').localeCompare(String(a.id || ''));
+  });
+}
+
 app.get('/api/contests', async (req, res) => {
   if (req.user && req.user.role === 'host' && (req.query.refresh === 'true' || req.query.refresh === '1')) {
     if (typeof db.reloadCache === 'function') {
@@ -2218,6 +2305,7 @@ app.get('/api/contests', async (req, res) => {
     }
   }
   let contests = db.getContests().map(contest => withDynamicContestStatus(contest));
+  contests = sortContestsByStatusAndDate(contests);
 
   if (req.user.role === 'host') {
     return res.json(contests.map(contest => {

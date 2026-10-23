@@ -52,13 +52,26 @@ function sanitizeProblemForHost(problem) {
   safe.solutionVisible = !!problem.solutionVisible;
   // Retain lightweight metadata (id, name, score, isSample, isTrap) for host UI
   // without sending large input/output contents over network
-  safe.testCases = rawTcs.map((tc, idx) => ({
-    id: tc.id || `tc-${idx + 1}`,
-    name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
-    score: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : 10),
-    isSample: !!tc.isSample,
-    isTrap: !!tc.isTrap
-  }));
+  if (rawTcs.length > 0) {
+    safe.testCases = rawTcs.map((tc, idx) => ({
+      id: tc.id || `tc-${idx + 1}`,
+      name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+      score: tc.score !== undefined ? tc.score : (tc.points !== undefined ? tc.points : 10),
+      isSample: !!tc.isSample,
+      isTrap: !!tc.isTrap
+    }));
+  } else if (safe.testCount > 0) {
+    const pts = Math.round((100 / safe.testCount) * 10) / 10;
+    safe.testCases = Array.from({ length: safe.testCount }, (_, idx) => ({
+      id: `tc-${idx + 1}`,
+      name: `test${String(idx + 1).padStart(2, '0')}`,
+      score: pts,
+      isSample: false,
+      isTrap: false
+    }));
+  } else {
+    safe.testCases = [];
+  }
   return safe;
 }
 
@@ -70,7 +83,7 @@ function sanitizeContestForStudent(contest, problems) {
   delete safe._pdfDiskPath;
   delete safe._pdfConvertedDiskPath;
   safe.requiresPin = !!contest.pinCode;
-  safe.statementPdf = contest.statementPdf || (contest.pdfUrl ? contest.pdfUrl.replace(/\/pdf$/, '/statement-pdf') : undefined);
+  safe.statementPdf = contest.statementPdf || undefined;
   if (problems !== undefined) safe.problems = (problems || []).map(sanitizeProblemForStudent);
   else if (Array.isArray(safe.problems)) safe.problems = safe.problems.map(sanitizeProblemForStudent);
   return safe;

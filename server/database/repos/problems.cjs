@@ -10,11 +10,32 @@ function newId(prefix) {
 }
 
 function getStorageDir() {
-  const dir = path.join(process.cwd(), 'storage', 'testcases');
-  if (!fs.existsSync(dir)) {
+  const candidates = [
+    path.join(__dirname, '..', '..', '..', 'storage', 'testcases'),
+    path.join('D:\\Manager_Student', 'storage', 'testcases'),
+    path.join(process.cwd(), 'storage', 'testcases')
+  ];
+  let dir = candidates.find(d => fs.existsSync(d));
+  if (!dir) {
+    dir = candidates[0];
     fs.mkdirSync(dir, { recursive: true });
   }
   return dir;
+}
+
+function resolveTestcasePath(relOrAbsPath) {
+  if (!relOrAbsPath) return '';
+  if (path.isAbsolute(relOrAbsPath) && fs.existsSync(relOrAbsPath)) {
+    return relOrAbsPath;
+  }
+  const cleanPath = relOrAbsPath.replace(/^[\\\/]+/, '');
+  const candidates = [
+    path.join(__dirname, '..', '..', '..', cleanPath),
+    path.join('D:\\Manager_Student', cleanPath),
+    path.join(process.cwd(), cleanPath)
+  ];
+  const found = candidates.find(c => fs.existsSync(c));
+  return found || candidates[0];
 }
 
 /**
@@ -36,12 +57,12 @@ async function getProblemTestCases(problemId) {
     let input = '';
     let expectedOutput = '';
     try {
-      const inPath = path.isAbsolute(tc.inputPath) ? tc.inputPath : path.join(process.cwd(), tc.inputPath);
+      const inPath = resolveTestcasePath(tc.inputPath);
       if (fs.existsSync(inPath)) input = fs.readFileSync(inPath, 'utf8');
     } catch (e) {}
 
     try {
-      const outPath = path.isAbsolute(tc.outputPath) ? tc.outputPath : path.join(process.cwd(), tc.outputPath);
+      const outPath = resolveTestcasePath(tc.outputPath);
       if (fs.existsSync(outPath)) expectedOutput = fs.readFileSync(outPath, 'utf8');
     } catch (e) {}
 

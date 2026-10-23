@@ -1,3 +1,4 @@
+const os = require('os');
 const db = require('./database/index.cjs');
 const judge = require('./judge.cjs');
 const { sanitizeSubmissionForStudent } = require('./serializers.cjs');
@@ -6,7 +7,8 @@ class SubmissionQueue {
   constructor() {
     this.queue = [];
     this.isProcessing = false;
-    this.concurrency = 2; // Process 2 submissions concurrently
+    const cpuCount = os.cpus()?.length || 4;
+    this.concurrency = Math.min(8, Math.max(4, Math.floor(cpuCount / 2))); // Adaptive parallel workers
     this.activeWorkers = 0;
     this.io = null;
   }

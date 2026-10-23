@@ -67,3 +67,14 @@ logs/
 # Local test data & external tools
 TEST_HSG_9_LAN_17_09.03.2026/
 ECC/
+
+*.rar
+*.7z
+*.tar.gz
+backups/
+TaiLieu/
+TaiLieu.rar
+DESO5.pdf
+debug_*.*
+scratch/
+public/uploads/

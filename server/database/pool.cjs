@@ -10,7 +10,7 @@ const poolConfig = {
   password: process.env.PG_PASSWORD || 'chaucaojudge_secret_2026',
   max: 20, // Tối đa 20 kết nối trong pool
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 3000,
+  connectionTimeoutMillis: 10000,
 };
 
 const pool = new Pool(poolConfig);

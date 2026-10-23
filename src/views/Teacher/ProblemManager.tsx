@@ -73,7 +73,7 @@ export const ProblemManager: React.FC = () => {
   const [pendingPdf, setPendingPdf] = useState<{ name: string; base64: string } | null>(null);
   const [removePdf, setRemovePdf] = useState<boolean>(false);
   const [showPdfPreview, setShowPdfPreview] = useState(true);
-  const [statementModal, setStatementModal] = useState<{ title: string; url: string; fileName?: string } | null>(null);
+  const [statementModal, setStatementModal] = useState<{ title: string; url: string; fileName?: string; statementHtml?: string } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sample Tests from 'TEST/' folder modal state
@@ -215,8 +215,12 @@ export const ProblemManager: React.FC = () => {
       setFormTestCases(sampleTests);
     }
 
-    setReformSuccess(`✓ Đã tự động điền thông tin bài [${p.code || 'BÀI'}] "${p.title || ''}". Bạn có thể chỉnh sửa lại các ô nếu cần.`);
-    setTimeout(() => setReformSuccess(null), 6000);
+    const isPdfSource = p.source === 'pdf' || (fileName && /\.pdf$/i.test(fileName));
+    const msg = isPdfSource
+      ? `✓ Đã tự động điền thông tin bài [${p.code || 'BÀI'}] "${p.title || ''}". ⚠️ Đề từ PDF: nên kiểm tra lại ví dụ, bảng và công thức.`
+      : `✓ Đã tự động điền thông tin bài [${p.code || 'BÀI'}] "${p.title || ''}". Bạn có thể chỉnh sửa lại các ô nếu cần.`;
+    setReformSuccess(msg);
+    setTimeout(() => setReformSuccess(null), 8000);
   };
 
   const handleReformFile = async (file: File) => {
@@ -910,7 +914,7 @@ export const ProblemManager: React.FC = () => {
                           type="button"
                           className="btn btn-outline btn-sm"
                           style={{ padding: '3px 7px', color: 'var(--accent-rose)' }}
-                          onClick={() => setStatementModal({ title: prob.title, url: `${serverUrl}${prob.pdfUrl}`, fileName: prob.pdfFileName })}
+                          onClick={() => setStatementModal({ title: prob.title, url: `${serverUrl}${prob.pdfUrl}`, fileName: prob.pdfFileName, statementHtml: prob.statementHtml })}
                           title="Xem Problem"
                         >
                           <Eye size={13} />
@@ -2250,6 +2254,8 @@ export const ProblemManager: React.FC = () => {
                 src={statementModal.url}
                 fileName={statementModal.fileName}
                 title={statementModal.title}
+                serverUrl={serverUrl}
+                fallbackHtml={statementModal.statementHtml}
               />
             </div>
           </div>

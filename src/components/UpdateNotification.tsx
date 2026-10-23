@@ -383,15 +383,15 @@ export const UpdateNotification: React.FC = () => {
               <div style={{ flex: 1 }}>
                 <h4 style={styles.cardTitle}>Đã tải xong bộ cài đặt mới!</h4>
                 <p style={styles.cardDesc}>
-                  Bấm cài đặt để mở file Setup như bình thường (tự mở sau <strong>{autoInstallCountdown ?? 4}s</strong>)...
+                  Hệ thống chuẩn bị cài đặt bản mới (tự động cập nhật sau <strong>{autoInstallCountdown ?? 4}s</strong>)...
                 </p>
               </div>
             </div>
 
             <div style={styles.actionRow}>
               <button style={styles.btnSuccess} onClick={handleInstall}>
-                <FolderOpen size={15} />
-                Mở Cài Đặt (Setup) Ngay ({autoInstallCountdown ?? 4}s)
+                <RefreshCw size={15} />
+                Cập nhật và khởi động lại ngay ({autoInstallCountdown ?? 4}s)
               </button>
               <button style={styles.btnSecondary} onClick={handleDismiss}>
                 Để sau
@@ -405,9 +405,9 @@ export const UpdateNotification: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <Loader2 size={28} style={{ color: '#fbbf24', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
             <div>
-              <h4 style={styles.cardTitle}>Đang mở trình cài đặt Setup...</h4>
+              <h4 style={styles.cardTitle}>Đang tiến hành cập nhật...</h4>
               <p style={{ ...styles.cardDesc, margin: 0 }}>
-                Hệ thống đang mở tệp cài đặt để bạn thao tác cài đặt như bình thường.
+                Hệ thống đang cài đặt bản mới trong nền và sẽ tự khởi động lại trong giây lát.
               </p>
             </div>
           </div>

@@ -26,7 +26,11 @@ async function getContests() {
       c.ratings_calculated_at AS "ratingsCalculatedAt",
       c.created_at AS "createdAt",
       COALESCE(
-        array_agg(DISTINCT cp.problem_id) FILTER (WHERE cp.problem_id IS NOT NULL),
+        (
+          SELECT array_agg(cp.problem_id ORDER BY cp.order_index ASC)
+          FROM contest_problems cp
+          WHERE cp.contest_id = c.id
+        ),
         ARRAY[]::VARCHAR[]
       ) AS "problemIds",
       COALESCE(
@@ -42,7 +46,6 @@ async function getContests() {
         ARRAY[]::INT[]
       ) AS "targetGrades"
     FROM contests c
-    LEFT JOIN contest_problems cp ON cp.contest_id = c.id
     LEFT JOIN contest_targets ct ON ct.contest_id = c.id
     GROUP BY c.id
     ORDER BY c.created_at DESC
@@ -75,7 +78,11 @@ async function getContest(id) {
       c.ratings_calculated_at AS "ratingsCalculatedAt",
       c.created_at AS "createdAt",
       COALESCE(
-        array_agg(DISTINCT cp.problem_id) FILTER (WHERE cp.problem_id IS NOT NULL),
+        (
+          SELECT array_agg(cp.problem_id ORDER BY cp.order_index ASC)
+          FROM contest_problems cp
+          WHERE cp.contest_id = c.id
+        ),
         ARRAY[]::VARCHAR[]
       ) AS "problemIds",
       COALESCE(
@@ -91,7 +98,6 @@ async function getContest(id) {
         ARRAY[]::INT[]
       ) AS "targetGrades"
     FROM contests c
-    LEFT JOIN contest_problems cp ON cp.contest_id = c.id
     LEFT JOIN contest_targets ct ON ct.contest_id = c.id
     WHERE c.id = $1
     GROUP BY c.id
@@ -331,7 +337,7 @@ async function updateContest(id, updates = {}) {
       for (let i = 0; i < updates.problemIds.length; i++) {
         await client.query(`
           INSERT INTO contest_problems (contest_id, problem_id, order_index, score_weight)
-          SELECT $1, id, $3, 100 FROM problems WHERE id = $2
+          SELECT $1, id, $3, 100 FROM problems WHERE id = $2 OR UPPER(code) = UPPER($2)
           ON CONFLICT DO NOTHING
         `, [id, updates.problemIds[i], i + 1]);
       }
@@ -345,9 +351,9 @@ async function updateContest(id, updates = {}) {
     if (targetClasses !== undefined || targetStudents !== undefined || targetGrades !== undefined) {
       await client.query('DELETE FROM contest_targets WHERE contest_id = $1', [id]);
 
-      const classesToInsert = targetClasses !== undefined ? targetClasses : current.targetClasses;
-      const studentsToInsert = targetStudents !== undefined ? targetStudents : current.targetStudents;
-      const gradesToInsert = targetGrades !== undefined ? targetGrades : current.targetGrades;
+      const classesToInsert = Array.isArray(targetClasses) ? targetClasses : (Array.isArray(current.targetClasses) ? current.targetClasses : []);
+      const studentsToInsert = Array.isArray(targetStudents) ? targetStudents : (Array.isArray(current.targetStudents) ? current.targetStudents : []);
+      const gradesToInsert = Array.isArray(targetGrades) ? targetGrades : (Array.isArray(current.targetGrades) ? current.targetGrades : []);
 
       for (const cId of classesToInsert) {
         await client.query("INSERT INTO contest_targets (contest_id, target_type, target_id) VALUES ($1, 'CLASS', $2)", [id, cId]);

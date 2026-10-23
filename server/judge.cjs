@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execSync, spawn } = require('child_process');
+const { execSync, spawn, spawnSync } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 
@@ -221,6 +221,215 @@ class JudgeEngine {
     return null;
   }
 
+  // ── Special Judge & Custom Checker Engine ────────────────────────────────
+
+  compareFloatOutput(actualStr, expectedStr, eps = 1e-6) {
+    const actTokens = (actualStr || '').trim().split(/\s+/).filter(Boolean);
+    const expTokens = (expectedStr || '').trim().split(/\s+/).filter(Boolean);
+
+    if (actTokens.length !== expTokens.length) {
+      return {
+        pass: false,
+        message: `Số lượng phần tử khác nhau (Nhận: ${actTokens.length}, Kỳ vọng: ${expTokens.length})`
+      };
+    }
+
+    for (let i = 0; i < actTokens.length; i++) {
+      const a = actTokens[i];
+      const e = expTokens[i];
+      const numA = Number(a);
+      const numB = Number(e);
+
+      if (!isNaN(numA) && !isNaN(numB)) {
+        const diff = Math.abs(numA - numB);
+        const relativeDiff = Math.abs(diff / (Math.abs(numB) > 1e-9 ? numB : 1));
+        if (diff > eps && relativeDiff > eps) {
+          return {
+            pass: false,
+            message: `Sai số tại phần tử thứ ${i + 1}: Nhận ${a}, Kỳ vọng ${e} (Sai số tuyệt đối: ${diff.toExponential(2)} > ${eps})`
+          };
+        }
+      } else {
+        if (a !== e) {
+          return {
+            pass: false,
+            message: `Khác biệt tại phần tử thứ ${i + 1}: Nhận '${a}', Kỳ vọng '${e}'`
+          };
+        }
+      }
+    }
+
+    return { pass: true, message: `Accepted (Special Judge: Sai số float trong giới hạn ±${eps})` };
+  }
+
+  compareUnorderedOutput(actualStr, expectedStr) {
+    const actTokens = (actualStr || '').trim().split(/\s+/).filter(Boolean).sort();
+    const expTokens = (expectedStr || '').trim().split(/\s+/).filter(Boolean).sort();
+
+    if (actTokens.length !== expTokens.length) {
+      return {
+        pass: false,
+        message: `Số lượng phần tử khác nhau (Nhận: ${actTokens.length}, Kỳ vọng: ${expTokens.length})`
+      };
+    }
+
+    for (let i = 0; i < actTokens.length; i++) {
+      if (actTokens[i] !== expTokens[i]) {
+        return {
+          pass: false,
+          message: `Tập hợp đáp án không khớp. Không tìm thấy phần tử '${expTokens[i]}'`
+        };
+      }
+    }
+
+    return { pass: true, message: 'Accepted (Special Judge: Khớp tập hợp không phân biệt thứ tự)' };
+  }
+
+  async prepareChecker(problem, workspaceFolder) {
+    if (!problem) return null;
+    let checkerFile = null;
+    const checkerType = String(problem.checkerType || '').toLowerCase();
+    const floatEps = Number(problem.floatTolerance) || 1e-6;
+
+    // 1. Dò tìm file checker trong thư mục testcase của bài tập
+    const candidates = [
+      path.join(__dirname, '..', 'storage', 'testcases', problem.id || ''),
+      path.join('D:\\Manager_Student', 'storage', 'testcases', problem.id || ''),
+      path.join(process.cwd(), 'storage', 'testcases', problem.id || '')
+    ];
+    const probStorageDir = candidates.find(d => fs.existsSync(d));
+    if (probStorageDir) {
+      const exts = ['.cpp', '.cc', '.py', '.pas'];
+      for (const ext of exts) {
+        const p = path.join(probStorageDir, `checker${ext}`);
+        if (fs.existsSync(p)) {
+          checkerFile = p;
+          break;
+        }
+      }
+    }
+
+    // 2. Nếu có mã nguồn checker trực tiếp trong problem object
+    if (!checkerFile && problem.checkerCode && typeof problem.checkerCode === 'string' && problem.checkerCode.trim()) {
+      checkerFile = path.join(workspaceFolder, 'checker.cpp');
+      fs.writeFileSync(checkerFile, problem.checkerCode, 'utf8');
+    }
+
+    // 3. Biên dịch hoặc cấu hình Checker thực thi
+    if (checkerFile) {
+      const ext = path.extname(checkerFile).toLowerCase();
+      if (ext === '.cpp' || ext === '.cc') {
+        const binExt = process.platform === 'win32' ? '.exe' : '';
+        const checkerBin = path.join(workspaceFolder, `checker${binExt}`);
+        const info = this._getCompilerInfo();
+        const compiler = info.nativeGppPath || 'g++';
+        try {
+          execSync(`"${compiler}" -O2 -std=c++17 -o "${checkerBin}" "${checkerFile}"`, {
+            timeout: 10000,
+            stdio: 'pipe'
+          });
+          return { type: 'executable', binary: checkerBin };
+        } catch (cErr) {
+          if (info.mode === 'docker') {
+            try {
+              fs.copyFileSync(checkerFile, path.join(workspaceFolder, 'checker_src.cpp'));
+              execSync(`docker run --rm --network=none -v "${workspaceFolder}:/work" -w /work ${DOCKER_IMAGE} g++ -O2 -std=c++17 -o /work/checker_bin /work/checker_src.cpp`, {
+                timeout: 10000,
+                stdio: 'pipe'
+              });
+              return { type: 'docker', binary: '/work/checker_bin', hostDir: workspaceFolder };
+            } catch (dErr) {}
+          }
+        }
+      } else if (ext === '.py') {
+        return { type: 'python', script: checkerFile };
+      }
+    }
+
+    if (checkerType === 'float' || problem.floatTolerance !== undefined) {
+      return { type: 'float', eps: floatEps };
+    }
+    if (checkerType === 'unordered') {
+      return { type: 'unordered' };
+    }
+
+    return null;
+  }
+
+  async runCustomChecker(checkerInfo, inputData, userOutput, expectedOutput, tempFolder) {
+    if (!checkerInfo) return null;
+
+    if (checkerInfo.type === 'float') {
+      return this.compareFloatOutput(userOutput, expectedOutput, checkerInfo.eps);
+    }
+    if (checkerInfo.type === 'unordered') {
+      return this.compareUnorderedOutput(userOutput, expectedOutput);
+    }
+
+    // Standard Testlib / Themis CLI: checker <input_file> <output_file> <answer_file>
+    const inPath = path.join(tempFolder, 'test_in.tmp');
+    const outPath = path.join(tempFolder, 'test_user_out.tmp');
+    const ansPath = path.join(tempFolder, 'test_ans.tmp');
+
+    try {
+      fs.writeFileSync(inPath, inputData || '', 'utf8');
+      fs.writeFileSync(outPath, userOutput || '', 'utf8');
+      fs.writeFileSync(ansPath, expectedOutput || '', 'utf8');
+
+      if (checkerInfo.type === 'executable') {
+        const res = spawnSync(checkerInfo.binary, [inPath, outPath, ansPath], {
+          timeout: 4000,
+          encoding: 'utf8',
+          windowsHide: true
+        });
+        const passed = res.status === 0;
+        const msg = (res.stderr || res.stdout || '').trim();
+        return {
+          pass: passed,
+          message: msg || (passed ? 'Accepted (Special Judge)' : 'Wrong Answer (Special Judge)')
+        };
+      } else if (checkerInfo.type === 'python') {
+        const res = spawnSync('python', [checkerInfo.script, inPath, outPath, ansPath], {
+          timeout: 4000,
+          encoding: 'utf8',
+          windowsHide: true
+        });
+        const passed = res.status === 0;
+        const msg = (res.stderr || res.stdout || '').trim();
+        return {
+          pass: passed,
+          message: msg || (passed ? 'Accepted (Special Judge Python)' : 'Wrong Answer (Special Judge Python)')
+        };
+      } else if (checkerInfo.type === 'docker') {
+        const res = spawnSync('docker', [
+          'run', '--rm', '--network=none',
+          '-v', `${checkerInfo.hostDir}:/work`,
+          '-w', '/work',
+          DOCKER_IMAGE,
+          checkerInfo.binary, '/work/test_in.tmp', '/work/test_user_out.tmp', '/work/test_ans.tmp'
+        ], {
+          timeout: 5000,
+          encoding: 'utf8',
+          windowsHide: true
+        });
+        const passed = res.status === 0;
+        const msg = (res.stderr || res.stdout || '').trim();
+        return {
+          pass: passed,
+          message: msg || (passed ? 'Accepted (Special Judge Docker)' : 'Wrong Answer (Special Judge Docker)')
+        };
+      }
+    } catch (e) {
+      return { pass: false, message: `Lỗi thực thi Special Judge: ${e.message}` };
+    } finally {
+      try { if (fs.existsSync(inPath)) fs.unlinkSync(inPath); } catch (e) {}
+      try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (e) {}
+      try { if (fs.existsSync(ansPath)) fs.unlinkSync(ansPath); } catch (e) {}
+    }
+
+    return null;
+  }
+
   // ── Unified Compile Code (Docker or Native G++) ──────────────────────────
 
   async compileCode(subId, code) {
@@ -297,8 +506,11 @@ class JudgeEngine {
     const sourcePath = path.join(subFolder, 'solution.cpp');
     fs.writeFileSync(sourcePath, code, 'utf8');
 
+    const containerName = `judge_cmp_${subId}_${crypto.randomBytes(4).toString('hex')}`;
     const compileArgs = [
       'run', '--rm',
+      '--name', containerName,
+      '--stop-timeout=1',
       '--network=none',
       '--read-only',
       `--tmpfs=/tmp:size=64m`,
@@ -323,6 +535,7 @@ class JudgeEngine {
 
       const timer = setTimeout(() => {
         try { child.kill('SIGKILL'); } catch (e) {}
+        try { execSync(`docker rm -f ${containerName}`, { stdio: 'ignore', timeout: 3000 }); } catch (e) {}
         fs.rmSync(subFolder, { recursive: true, force: true });
         resolve({ success: false, error: 'Compile timeout (10 000 ms)' });
       }, 10000);
@@ -590,8 +803,11 @@ class JudgeEngine {
       writeInp(`${name}.INP`);
     }
 
+    const containerName = `judge_run_${crypto.randomBytes(6).toString('hex')}`;
     const runArgs = [
       'run', '--rm', '-i',
+      '--name', containerName,
+      '--stop-timeout=1',
       '--network=none',
       '--read-only',
       `--tmpfs=/tmp:size=32m`,
@@ -621,6 +837,7 @@ class JudgeEngine {
       const timer = setTimeout(() => {
         isTimeout = true;
         try { child.kill('SIGKILL'); } catch (e) {}
+        try { execSync(`docker rm -f ${containerName}`, { stdio: 'ignore', timeout: 3000 }); } catch (e) {}
       }, timeLimitMs + 1000); // +1s for Docker overhead
 
       try {
@@ -780,6 +997,15 @@ class JudgeEngine {
       return sum + val;
     }, 0);
 
+    // Chuẩn bị Special Judge / Custom Checker nếu có
+    const checkerInfo = await this.prepareChecker(problem, compileRes.subFolder);
+    if (checkerInfo && onProgress) {
+      onProgress({
+        status: 'TESTING',
+        message: `Đang sử dụng Special Judge (${checkerInfo.type})...`
+      });
+    }
+
     for (let i = 0; i < testCases.length; i++) {
       const tc = testCases[i];
       let tcWeight;
@@ -827,19 +1053,37 @@ class JudgeEngine {
         testStatus = 'WA';
         errorMsg = runResult.message;
       } else {
-        const actualNorm = this.normalizeOutput(runResult.output);
-        const expectNorm = this.normalizeOutput(tc.expectedOutput);
+        let isAc = false;
+        let specialJudgeMsg = null;
 
-        if (actualNorm === expectNorm) {
+        if (checkerInfo) {
+          const checkRes = await this.runCustomChecker(checkerInfo, tc.input, runResult.output, tc.expectedOutput, compileRes.subFolder);
+          if (checkRes) {
+            isAc = checkRes.pass;
+            specialJudgeMsg = checkRes.message;
+          }
+        }
+
+        if (!checkerInfo || specialJudgeMsg === null) {
+          const actualNorm = this.normalizeOutput(runResult.output);
+          const expectNorm = this.normalizeOutput(tc.expectedOutput);
+          isAc = (actualNorm === expectNorm);
+          if (!isAc) {
+            diffResult = this.computeDiff(actualNorm, expectNorm, 150);
+            errorMsg = tc.isSample
+              ? `Kết quả sai. Đầu ra: "${actualNorm.slice(0, 50)}", Kỳ vọng: "${expectNorm.slice(0, 50)}"`
+              : 'Kết quả sai trên bộ test này.';
+          }
+        }
+
+        if (isAc) {
           testStatus = 'AC';
           passedCount++;
           earnedScore += tcWeight;
+          if (specialJudgeMsg) errorMsg = specialJudgeMsg;
         } else {
           testStatus = 'WA';
-          diffResult = this.computeDiff(actualNorm, expectNorm, 150);
-          errorMsg = tc.isSample
-            ? `Kết quả sai. Đầu ra: "${actualNorm.slice(0, 50)}", Kỳ vọng: "${expectNorm.slice(0, 50)}"`
-            : 'Kết quả sai trên bộ test này.';
+          if (specialJudgeMsg) errorMsg = specialJudgeMsg;
         }
       }
 

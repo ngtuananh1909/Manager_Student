@@ -2,7 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const os = require('os');
+const util = require('util');
+const { execFile, execFileSync } = require('child_process');
+const execFileAsync = util.promisify(execFile);
 
 let PDFParse;
 try {
@@ -81,9 +84,15 @@ function normalizeMath(text) {
   res = res.replace(/b₁/g, 'b_1');
   res = res.replace(/b₂/g, 'b_2');
 
-  // Fix common cases in raw text where powers lost superscript (e.g. "\le 105", "\le 106", "1018")
-  res = res.replace(/(\\le|\b)\s*10([4-9])\b/g, '$1 10^{$2}');
-  res = res.replace(/(\\le|\b)\s*1018\b/g, '$1 10^{18}');
+  // Fix common cases in raw text where powers lost superscript only when following math operators or constraint phrases
+  // e.g. "\le 105", "\ge 106", "< 105", "> 105", "không vượt quá 105", "tối đa 105", "nhỏ hơn 105"
+  // DO NOT match plain quantities like "105 học sinh" or "trong 105 ngày"
+  const constraintPrefixRegex = /((\\le|\\ge|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)10([4-9])\b/gi;
+  res = res.replace(constraintPrefixRegex, '$110^{$3}');
+
+  const constraint1018Regex = /((\\le|\\ge|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)1018\b/gi;
+  res = res.replace(constraint1018Regex, '$110^{18}');
+
   res = res.replace(/10\^(\d+)/g, '10^{$1}');
 
   return res;
@@ -137,13 +146,25 @@ function parseHtmlTables(html) {
 }
 
 /**
+ * Find pdftotext executable from env or PATH
+ */
+function findPdftotextCommand() {
+  if (process.env.PDFTOTEXT_PATH && fs.existsSync(process.env.PDFTOTEXT_PATH)) {
+    return process.env.PDFTOTEXT_PATH;
+  }
+  return 'pdftotext';
+}
+
+/**
  * Extract raw layout text, HTML, and structured tables from a file (PDF, DOCX, TXT)
  */
 async function extractRawData(options = {}) {
   const { filePath, buffer, rawText, fileName = '' } = options;
 
   if (rawText && typeof rawText === 'string') {
-    return { text: rawText, html: '', tables: [] };
+    let text = rawText.normalize('NFC').replace(/[\u0000\u00AD]/g, '');
+    text = text.replace(/([a-zA-ZÀ-ỹ0-9]+)-\r?\n\s*([a-zA-ZÀ-ỹ0-9]+)/g, '$1$2');
+    return { text, html: '', tables: [], source: 'text', spaceMap: null };
   }
 
   const effectiveName = fileName || (filePath ? path.basename(filePath) : '');
@@ -151,9 +172,10 @@ async function extractRawData(options = {}) {
   const fileBuf = buffer || (filePath && fs.existsSync(filePath) ? fs.readFileSync(filePath) : null);
 
   if (!fileBuf) {
-    return { text: '', html: '', tables: [] };
+    return { text: '', html: '', tables: [], source: 'none', spaceMap: null };
   }
 
+  // 1. DOCX / DOC: Primary structured source (Mammoth)
   if ((ext === '.docx' || ext === '.doc') && mammoth) {
     try {
       const [htmlRes, rawRes] = await Promise.all([
@@ -161,37 +183,113 @@ async function extractRawData(options = {}) {
         mammoth.extractRawText({ buffer: fileBuf })
       ]);
       const html = htmlRes?.value || '';
-      const text = rawRes?.value || '';
+      let text = (rawRes?.value || '').normalize('NFC');
+      text = text.replace(/[\u0000\u00AD]/g, '');
       const tables = parseHtmlTables(html);
-      return { text, html, tables };
+      return { text, html, tables, source: 'docx', spaceMap: null };
     } catch (e) {
       console.warn('Mammoth docx parse error:', e.message);
     }
   }
 
+  // 2. PDF: Fallback extraction (pdftotext -layout first, then pdf-parse library)
   if (ext === '.pdf') {
-    if (filePath && fs.existsSync(filePath)) {
-      try {
-        const txt = execFileSync('pdftotext', ['-layout', filePath, '-'], { encoding: 'utf8' });
-        if (txt && txt.trim().length > 50) {
-          return { text: txt, html: '', tables: [] };
-        }
-      } catch (e) {}
-    }
+    let rawPdfText = '';
 
-    if (PDFParse) {
-      try {
-        const parser = new PDFParse(new Uint8Array(fileBuf));
-        const res = await parser.getText();
-        return { text: res.text || '', html: '', tables: [] };
-      } catch (e) {
-        console.warn('PDFParse error:', e.message);
+    // Step 2a: Run pdftotext with -layout (preserves table column layout)
+    let tempPdfFile = null;
+    try {
+      let targetPdfPath = (filePath && fs.existsSync(filePath)) ? filePath : null;
+      if (!targetPdfPath && fileBuf) {
+        tempPdfFile = path.join(os.tmpdir(), `temp_pdf_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.pdf`);
+        fs.writeFileSync(tempPdfFile, fileBuf);
+        targetPdfPath = tempPdfFile;
+      }
+
+      if (targetPdfPath) {
+        const pdftotextCmd = findPdftotextCommand();
+        try {
+          const { stdout } = await execFileAsync(pdftotextCmd, ['-layout', targetPdfPath, '-'], {
+            encoding: 'utf8',
+            timeout: 30000,
+            maxBuffer: 20 * 1024 * 1024
+          });
+          if (stdout && stdout.trim().length >= 50) {
+            rawPdfText = stdout;
+          }
+        } catch (execErr) {
+          console.warn('[pdftotext warning]:', execErr.message);
+        }
+      }
+    } finally {
+      if (tempPdfFile && fs.existsSync(tempPdfFile)) {
+        try { fs.unlinkSync(tempPdfFile); } catch (e) {}
       }
     }
+
+    // Step 2b: pdf-parse library (used as fallback when pdftotext is missing,
+    // and to build spaceMap restoring dropped inter-digit spaces in table inputs)
+    let plainPdfText = '';
+    if (PDFParse) {
+      let parser = null;
+      try {
+        if (typeof PDFParse === 'function' && PDFParse.prototype && PDFParse.prototype.getText) {
+          // pdf-parse v2 API
+          parser = new PDFParse({ data: fileBuf });
+          const res = await parser.getText();
+          plainPdfText = res?.text || '';
+        } else if (typeof PDFParse === 'function') {
+          // pdf-parse v1 API
+          const res = await PDFParse(fileBuf);
+          plainPdfText = res?.text || '';
+        }
+      } catch (e) {
+        console.warn('[PDFParse warning]:', e.message);
+      } finally {
+        if (parser && typeof parser.destroy === 'function') {
+          try {
+            await parser.destroy();
+          } catch (dErr) {}
+        }
+      }
+    }
+
+    const spaceMap = new Map();
+    if (plainPdfText) {
+      for (const raw of plainPdfText.split(/\r?\n/)) {
+        const l = raw.trim();
+        if (/^\d+(?:\s+\d+)+$/.test(l)) {
+          spaceMap.set(l.replace(/\s+/g, ''), l);
+        }
+      }
+    }
+
+    if (!rawPdfText || rawPdfText.trim().length < 50) {
+      rawPdfText = plainPdfText;
+    }
+
+    // Step 2c: If no text was extracted or text is too short (< 50 chars), throw clear error
+    if (!rawPdfText || rawPdfText.trim().length < 50) {
+      const err = new Error('PDF_NO_TEXT: không đọc được chữ, có thể là PDF scan');
+      err.code = 'PDF_NO_TEXT';
+      throw err;
+    }
+
+    // Step 2d: Unicode normalize NFC, remove nulls/soft-hyphens, and rejoin end-of-line hyphens
+    let cleanText = rawPdfText.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\f/g, '\n');
+    cleanText = cleanText.replace(/[\u0000\u00AD]/g, '');
+    cleanText = cleanText.replace(/([a-zA-ZÀ-ỹ0-9]+)-\n\s*([a-zA-ZÀ-ỹ0-9]+)/g, '$1$2');
+    // Drop page-number lines (a lone 1-3 digit number pushed far right by -layout) and page markers
+    cleanText = cleanText.replace(/^[ \t]{30,}\d{1,3}[ \t]*$/gm, '');
+    cleanText = cleanText.replace(/^\s*--\s*\d+\s*of\s*\d+\s*--\s*$/gim, '');
+
+    return { text: cleanText, html: '', tables: [], source: 'pdf', spaceMap };
   }
 
-  const text = fileBuf.toString('utf8');
-  return { text, html: '', tables: [] };
+  // 3. Plain text / Markdown
+  let text = fileBuf.toString('utf8').normalize('NFC');
+  text = text.replace(/[\u0000\u00AD]/g, '');
+  return { text, html: '', tables: [], source: 'text' };
 }
 
 /**
@@ -235,7 +333,8 @@ function parseOverviewTable(normalizedText, tables = []) {
       const source = (colSource !== -1 ? row[colSource] : '').trim();
       const input = (colInput !== -1 ? row[colInput] : '').trim();
       const output = (colOutput !== -1 ? row[colOutput] : '').trim();
-      const points = colPoints !== -1 ? parseFloat(row[colPoints].replace(',', '.')) : 5.0;
+      const rawPoints = colPoints !== -1 ? parseFloat(row[colPoints].replace(',', '.')) : undefined;
+      const points = (rawPoints !== undefined && !isNaN(rawPoints)) ? rawPoints : undefined;
 
       let code = '';
       if (source) code = source.replace(/\.[a-zA-Z0-9*]+$/i, '').toUpperCase();
@@ -249,7 +348,7 @@ function parseOverviewTable(normalizedText, tables = []) {
         sourceFile: source,
         inputFile: input || `${code}.INP`,
         outputFile: output || `${code}.OUT`,
-        points: isNaN(points) ? 5.0 : points
+        points
       });
     }
   }
@@ -257,12 +356,13 @@ function parseOverviewTable(normalizedText, tables = []) {
   if (map.size > 0) return map;
 
   // 2. Fallback: Parse single-line overview table from raw text
-  const overviewRegex = /(\d+)\s+([^\n\r]+?)\s+([A-Za-z0-9_]+)\.(?:\*|CPP|PAS|PY)\s+([A-Za-z0-9_]+)\.INP\s+([A-Za-z0-9_]+)\.OUT(?:\s+([\d,\.]+))?/gi;
+  const overviewRegex = /(?:^|\n)[ \t]*(\d+)[ \t]+([^\n\r]*?)[ \t]+([A-Za-z0-9_]+)\.(?:\*|CPP|PAS|PY)[ \t]+([A-Za-z0-9_]+)\.INP[ \t]+([A-Za-z0-9_]+)\.OUT(?:[ \t]+([\d,\.]+))?/gi;
   let match;
   while ((match = overviewRegex.exec(normalizedText)) !== null) {
     const num = parseInt(match[1], 10);
     const code = match[3].trim().toUpperCase();
-    const points = match[6] ? parseFloat(match[6].replace(',', '.')) : 5.0;
+    const rawPoints = match[6] ? parseFloat(match[6].replace(',', '.')) : undefined;
+    const points = (rawPoints !== undefined && !isNaN(rawPoints)) ? rawPoints : undefined;
     map.set(num, {
       order: num,
       title: match[2].trim(),
@@ -270,7 +370,7 @@ function parseOverviewTable(normalizedText, tables = []) {
       sourceFile: `${code}.CPP`,
       inputFile: `${match[4].trim().toUpperCase()}.INP`,
       outputFile: `${match[5].trim().toUpperCase()}.OUT`,
-      points: isNaN(points) ? 5.0 : points
+      points
     });
   }
 
@@ -328,61 +428,163 @@ function findSampleTableForProblem(tables, code, inputFile, outputFile) {
 }
 
 /**
+ * Detect column split boundary (gutter) in layout text
+ */
+function detectColumnSplitIndex(lines) {
+  const gapCounts = new Map();
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const gapRegex = /\S(\s{2,})\S/g;
+    let m;
+    while ((m = gapRegex.exec(line)) !== null) {
+      const gapStart = m.index + 1;
+      const bucket = Math.round(gapStart / 2) * 2;
+      gapCounts.set(bucket, (gapCounts.get(bucket) || 0) + 1);
+    }
+  }
+
+  let bestIndex = -1;
+  let maxCount = 0;
+  for (const [idx, count] of gapCounts.entries()) {
+    if (count > maxCount && idx >= 4) {
+      maxCount = count;
+      bestIndex = idx;
+    }
+  }
+  return bestIndex;
+}
+
+/**
  * Parse sample tests from raw text when HTML table is not available
  */
-function parseSampleTestsFromText(exampleText, probCode) {
+function parseSampleTestsFromText(exampleText, probCode, spaceMap = null) {
   if (!exampleText || !exampleText.trim()) return [];
   const samples = [];
-  const lines = exampleText.split('\n').map(l => l.trimEnd());
+  const lines = exampleText.split(/\r?\n/).map(l => l.trimEnd());
 
   // Find header line of example table
   const headerIdx = lines.findIndex(l => 
-    l.includes('.INP') || l.includes('INP') || l.includes('Dữ liệu vào') || l.includes('Input')
+    /(?:\.INP\b|INP\b|Dữ\s*liệu\s*vào|Input)/i.test(l)
   );
 
   if (headerIdx === -1) {
     return samples;
   }
 
+  const headerLine = lines[headerIdx];
   const tableLines = lines.slice(headerIdx + 1);
+
+  // Detect column boundaries from header line first
+  const inpMatch = headerLine.match(/(?:[A-Za-z0-9_]+\.INP\b|\.INP\b|Dữ\s*liệu\s*vào|Input)/i);
+  const outMatch = headerLine.match(/(?:[A-Za-z0-9_]+\.OUT\b|\.OUT\b|Kết\s*quả|Dữ\s*liệu\s*ra|Output)/i);
+  const expMatch = headerLine.match(/(?:Giải\s*thích|Ghi\s*chú|Explanation)/i);
+
+  let outColIdx = -1;
+  let expColIdx = -1;
+
+  if (inpMatch && outMatch && outMatch.index > inpMatch.index) {
+    const inpEnd = inpMatch.index + inpMatch[0].length;
+    const outStart = outMatch.index;
+    outColIdx = Math.floor((inpEnd + outStart) / 2);
+    if (expMatch && expMatch.index > outStart) {
+      const outEnd = outStart + outMatch[0].length;
+      expColIdx = Math.floor((outEnd + expMatch.index) / 2);
+    }
+  } else {
+    // Detect column split from recurring gutters in table lines
+    outColIdx = detectColumnSplitIndex(tableLines);
+  }
+
   let currentInput = [];
   let currentOutput = [];
   let currentExplanation = [];
-  let inTest = false;
 
-  for (const line of tableLines) {
-    if (!line.trim()) continue;
-    if (/^(?:Subtask|Bài|Câu|Problem)/i.test(line.trim())) break;
+  const pushCurrentSample = () => {
+    if (currentInput.length > 0 || currentOutput.length > 0) {
+      samples.push({
+        input: currentInput.join('\n').trim(),
+        output: currentOutput.join('\n').trim(),
+        explanation: currentExplanation.join('\n').trim()
+      });
+      currentInput = [];
+      currentOutput = [];
+      currentExplanation = [];
+    }
+  };
 
-    const parts = line.trim().split(/\s{2,}|\t+|\|/);
-    if (parts.length >= 2) {
-      if (inTest && currentInput.length > 0 && currentOutput.length > 0) {
-        samples.push({
-          input: currentInput.join('\n').trim(),
-          output: currentOutput.join('\n').trim(),
-          explanation: currentExplanation.join('\n').trim()
-        });
-        currentInput = [];
-        currentOutput = [];
-        currentExplanation = [];
+  for (const rawLine of tableLines) {
+    const line = rawLine.replace(/\r$/, '');
+    if (!line.trim()) {
+      if (currentInput.length > 0 && currentOutput.length > 0) {
+        pushCurrentSample();
       }
-      inTest = true;
-      currentInput.push(parts[0].trim());
-      currentOutput.push(parts[1].trim());
-      if (parts[2]) currentExplanation.push(parts[2].trim());
-    } else if (inTest) {
-      const single = line.trim();
-      currentExplanation.push(single);
+      continue;
+    }
+
+    // Skip standalone page number lines
+    if (/^[ \t]{30,}\d{1,3}[ \t]*$/.test(line)) continue;
+
+    // Stop if next section starts
+    if (/^(?:###?\s*)?(?:Subtask|Bài|Câu|Problem|Ràng\s*buộc|Giới\s*hạn)/i.test(line.trim())) {
+      break;
+    }
+
+    // Divider line between tests (e.g. "----", "====", or "Ví dụ 2")
+    if (/^[=\-–—\s]{3,}$/.test(line.trim()) || /^(?:Ví\s*dụ|Example)\s*\d+/i.test(line.trim())) {
+      pushCurrentSample();
+      continue;
+    }
+
+    if (outColIdx > 0) {
+      let partInp = line.slice(0, outColIdx).trim();
+      let partOut = expColIdx > 0 
+        ? line.slice(outColIdx, expColIdx).trim() 
+        : (line.length >= outColIdx ? line.slice(outColIdx).trim() : '');
+      let partExp = expColIdx > 0 ? line.slice(expColIdx).trim() : '';
+
+      if (spaceMap && partInp) {
+        const key = partInp.replace(/\s+/g, '');
+        if (spaceMap.has(key)) partInp = spaceMap.get(key);
+      }
+
+      // If this line has output and previous sample is already complete, a new sample starts
+      if (partOut !== '' && currentInput.length > 0 && currentOutput.length > 0) {
+        pushCurrentSample();
+      }
+
+      if (partInp) currentInput.push(partInp);
+      if (partOut) currentOutput.push(partOut);
+      if (partExp) currentExplanation.push(partExp);
+    } else {
+      const parts = line.trim().split(/\s{2,}|\t+|\|/);
+      if (parts.length >= 2) {
+        if (currentInput.length > 0 && currentOutput.length > 0) {
+          pushCurrentSample();
+        }
+        let pInp = parts[0].trim();
+        if (spaceMap) {
+          const key = pInp.replace(/\s+/g, '');
+          if (spaceMap.has(key)) pInp = spaceMap.get(key);
+        }
+        currentInput.push(pInp);
+        currentOutput.push(parts[1].trim());
+        if (parts[2]) currentExplanation.push(parts[2].trim());
+      } else if (parts.length === 1 && line.trim()) {
+        let pInp = line.trim();
+        if (spaceMap && currentOutput.length === 0) {
+          const key = pInp.replace(/\s+/g, '');
+          if (spaceMap.has(key)) pInp = spaceMap.get(key);
+        }
+        if (currentOutput.length === 0) {
+          currentInput.push(pInp);
+        } else {
+          currentExplanation.push(pInp);
+        }
+      }
     }
   }
 
-  if (inTest && currentInput.length > 0) {
-    samples.push({
-      input: currentInput.join('\n').trim(),
-      output: currentOutput.join('\n').trim(),
-      explanation: currentExplanation.join('\n').trim()
-    });
-  }
+  pushCurrentSample();
 
   // Fallback for sequential single-cell lines (e.g. from plain text / PDF)
   if (samples.length === 0 && tableLines.length >= 2) {
@@ -552,31 +754,109 @@ function formatDescriptionMarkdown(desc, subtasksMd, samples, meta) {
 }
 
 /**
+ * Convert Roman numerals (I, II, III, IV, V, VI, VII, VIII, IX, X...) to integer
+ */
+function romanToInt(roman) {
+  if (!roman) return 1;
+  const s = String(roman).toUpperCase().trim();
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  const romanMap = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+  let total = 0;
+  for (let i = 0; i < s.length; i++) {
+    const current = romanMap[s[i]] || 0;
+    const next = romanMap[s[i + 1]] || 0;
+    if (current < next) {
+      total += (next - current);
+      i++;
+    } else {
+      total += current;
+    }
+  }
+  return total || 1;
+}
+
+/**
+ * Check if a title candidate is actually the first sentence of the problem description
+ */
+function isDescriptionOpening(str) {
+  if (!str) return false;
+  const s = str.trim();
+  if (s.length > 50) return true;
+  return /^(?:Cho\b|Xét\b|Một\b|Biết\b|Có\b|Hãy\b|Tìm\b|Trong\b|Để\b|Bạn\b|Giả\s*sử\b|Viết\s*chương\s*trình\b|Nhập\s*vào\b)/i.test(s);
+}
+
+/**
+ * Parse a problem header line (e.g. "Bài 1.", "Bài 1 - TỔNG", "Câu 1 (5 điểm)", "Problem 1", etc.)
+ */
+function extractProblemHeader(line) {
+  if (!line) return null;
+  const m = line.match(/(?:^|\n)\s*(?:###?\s*)?(?:(Bài|Câu|Problem)\s*([0-9]+|[IVXLCDM]+))\s*(?:\(([\d,\.]+)\s*(?:điểm|đ|pts?)\))?[\.:\-–—\s]*([^\n\r]*)/i);
+  if (!m) return null;
+
+  const rawNum = m[2];
+  const order = romanToInt(rawNum);
+  let points = m[3] ? parseFloat(m[3].replace(',', '.')) : undefined;
+  let rest = (m[4] || '').trim();
+
+  // If points are inside rest: e.g. "TÍNH TỔNG (5 điểm)" or "(5 điểm) TÍNH TỔNG"
+  const ptMatch = rest.match(/\(([\d,\.]+)\s*(?:điểm|đ|pts?)\)/i);
+  if (ptMatch) {
+    if (points === undefined) {
+      points = parseFloat(ptMatch[1].replace(',', '.'));
+    }
+    rest = rest.replace(/\(([\d,\.]+)\s*(?:điểm|đ|pts?)\)/i, '').trim();
+  }
+
+  // Strip leading punctuation like ":", "-", "."
+  rest = rest.replace(/^[\.:\-–—\s]+/, '').trim();
+
+  let isInlineDesc = false;
+  let title = rest;
+  if (!title || isDescriptionOpening(title)) {
+    isInlineDesc = Boolean(title && isDescriptionOpening(title));
+    title = `Bài ${order}`;
+  }
+
+  return {
+    order,
+    title,
+    points: (points !== undefined && !isNaN(points)) ? points : undefined,
+    isInlineDesc,
+    descLine: isInlineDesc ? rest : ''
+  };
+}
+
+/**
  * Parse inside a problem block
  */
 function parseProblemContent(block, meta = {}, docTables = []) {
   let text = block;
 
   // Header extraction if meta is incomplete
-  const pMatch = text.match(/(?:^|\n)\s*(?:###?\s*)?(?:Bài|Câu|Problem)\s*([0-9]+|[IVX]+)[\.:\-–—\s]*((?:\(([\d,\.]+)\s*(?:điểm|đ|pts?)\)[\s:\-–—]*([^\n\r]+))|([^\n\r\(\)]+?)(?:\s*\(([\d,\.]+)\s*(?:điểm|đ|pts?)\))?)\s*(?=\r?\n|$)/i);
+  const parsedHeader = extractProblemHeader(text);
   
   let order = meta.order;
-  if (!order && pMatch) {
-    const rawNum = pMatch[1];
-    order = /^\d+$/.test(rawNum) ? parseInt(rawNum, 10) : 1;
+  if (!order && parsedHeader) {
+    order = parsedHeader.order;
   }
   order = order || 1;
 
-  const rawTitle = meta.title || (pMatch ? (pMatch[4] || pMatch[5] || '').trim() : `Bài ${order}`);
+  const rawTitle = meta.title || (parsedHeader ? parsedHeader.title : `Bài ${order}`);
   let points = meta.points;
-  if (points === undefined && pMatch) {
-    const ptStr = pMatch[3] || pMatch[6];
-    points = ptStr ? parseFloat(ptStr.replace(',', '.')) : 5.0;
+  if (points === undefined && parsedHeader) {
+    points = parsedHeader.points;
   }
   points = (points !== undefined && !isNaN(points)) ? points : 5.0;
 
   // Strip header line
   text = text.replace(/^[^\n]*\n?/, '').trim();
+
+  // If the description started on the same line as the header, prepend it back
+  const isInline = meta.isInlineDesc !== undefined ? meta.isInlineDesc : (parsedHeader?.isInlineDesc);
+  const descLine = meta.descLine !== undefined ? meta.descLine : (parsedHeader?.descLine);
+  if (isInline && descLine) {
+    text = descLine + '\n' + text;
+  }
 
   // Detect code from file .INP/.OUT mention in text if meta.code is missing
   let detectedCode = meta.code;
@@ -593,8 +873,8 @@ function parseProblemContent(block, meta = {}, docTables = []) {
   const outputFile = meta.outputFile || `${detectedCode}.OUT`;
 
   // Find section indices: Subtasks and Examples
-  const subtaskMatch = text.match(/(?:^|\n)\s*(?:###?\s*)?(Subtasks?|Giới\s*hạn|Ràng\s*buộc|Thang\s*điểm|Điểm\s*và\s*thời\s*gian)[\s\.:\-–—]*/i);
-  const exampleMatch = text.match(/(?:^|\n)\s*(?:###?\s*)?(Ví\s*dụ|Example|Test\s*ví\s*dụ|Sample)[\s\.:\-–—]*/i);
+  const subtaskMatch = text.match(/(?:^|[\r\n\f])[ \t]*(?:###?[ \t]*)?(?:Subtasks?(?:\s*\d+)?|Giới\s*hạn|Ràng\s*buộc|Thang\s*điểm|Điểm\s*và\s*thời\s*gian)[ \t]*[:\-–—]?[ \t]*(?:\r?\n|$|\()/i);
+  const exampleMatch = text.match(/(?:^|[\r\n\f])[ \t]*(?:###?[ \t]*)?(?:Ví\s*dụ(?:\s*\d+)?|Example(?:\s*\d+)?|Test\s*ví\s*dụ|Sample|Bảng\s*ví\s*dụ)[ \t]*[:\-–—]?[ \t]*(?:\r?\n|$|[A-Za-z0-9_]+\.INP)/i);
 
   let subtaskIdx = subtaskMatch ? subtaskMatch.index : -1;
   let exampleIdx = exampleMatch ? exampleMatch.index : -1;
@@ -636,7 +916,7 @@ function parseProblemContent(block, meta = {}, docTables = []) {
   // Extract structured samples from HTML tables first, then fallback to text
   let samples = findSampleTableForProblem(docTables, detectedCode, inputFile, outputFile);
   if (samples.length === 0 && exampleArea) {
-    samples = parseSampleTestsFromText(exampleArea, detectedCode);
+    samples = parseSampleTestsFromText(exampleArea, detectedCode, meta.spaceMap);
   }
 
   // Extract structured subtasks and Markdown table
@@ -683,12 +963,12 @@ int main() {
  * Parse an entire exam file or text (Contest + Overview table + Problems)
  */
 async function parseExam(options = {}) {
-  const { text: rawText, tables } = await extractRawData(options);
+  const { text: rawText, tables, source = 'text', spaceMap = null } = await extractRawData(options);
   let normalizedText = normalizeMath(rawText);
 
-  // Preprocess: ensure every problem header (Bài/Câu/Problem X:) is on a clean newline,
+  // Preprocess: ensure every problem header (Bài/Câu/Problem X) is on a clean newline,
   // even if glued to the end of a previous sentence (e.g. "...NamL17”.Câu 1: Tìm cặp số")
-  normalizedText = normalizedText.replace(/([^\n])\s*(?=(?:Bài|Câu|Problem)\s*(?:[0-9]+|[IVX]+)\s*[\.:\-–—])/gi, '$1\n\n');
+  normalizedText = normalizedText.replace(/([^\n])\s*(?=(?:Bài|Câu|Problem)\s*(?:[0-9]+|[IVXLCDM]+)[\s\(\.\:\-–—])/gi, '$1\n\n');
 
   // 1. Contest info
   const contest = {
@@ -718,23 +998,23 @@ async function parseExam(options = {}) {
 
   // 3. Problem splits
   const problemSplits = [];
-  const probHeaderRegex = /(?:^|\n)\s*(?:###?\s*)?((?:Bài|Câu|Problem)\s*([0-9]+|[IVX]+)[\.:\-–—\s]*((?:\(([\d,\.]+)\s*(?:điểm|đ|pts?)\)[\s:\-–—]*([^\n\r]+))|([^\n\r\(\)]+?)(?:\s*\(([\d,\.]+)\s*(?:điểm|đ|pts?)\))?))\s*(?=\r?\n|$)/gi;
+  const probHeaderRegex = /(?:^|\n)\s*(?:###?\s*)?((?:Bài|Câu|Problem)\s*([0-9]+|[IVXLCDM]+))\s*(?:\(([\d,\.]+)\s*(?:điểm|đ|pts?)\))?[\.:\-–—\s]*([^\n\r]*)(?=\r?\n|$)/gi;
   let pMatch;
   const indices = [];
 
   while ((pMatch = probHeaderRegex.exec(normalizedText)) !== null) {
-    const rawNum = pMatch[2];
-    const orderNum = /^\d+$/.test(rawNum) ? parseInt(rawNum, 10) : indices.length + 1;
-    const ptStr = pMatch[4] || pMatch[7];
-    const points = ptStr ? parseFloat(ptStr.replace(',', '.')) : 5.0;
-    const rawTitle = (pMatch[5] || pMatch[6] || '').trim();
-
-    indices.push({
-      order: orderNum,
-      rawTitle: rawTitle || `Bài ${orderNum}`,
-      points: isNaN(points) ? 5.0 : points,
-      index: pMatch.index
-    });
+    const fullHeader = pMatch[0];
+    const parsed = extractProblemHeader(fullHeader);
+    if (parsed) {
+      indices.push({
+        order: parsed.order,
+        rawTitle: parsed.title,
+        points: parsed.points !== undefined ? parsed.points : 5.0,
+        isInlineDesc: parsed.isInlineDesc,
+        descLine: parsed.descLine,
+        index: pMatch.index
+      });
+    }
   }
 
   for (let i = 0; i < indices.length; i++) {
@@ -759,9 +1039,13 @@ async function parseExam(options = {}) {
       code,
       points,
       inputFile,
-      outputFile
+      outputFile,
+      isInlineDesc: current.isInlineDesc,
+      descLine: current.descLine,
+      spaceMap
     }, tables);
 
+    problem.source = source;
     problemSplits.push(problem);
   }
 
@@ -771,7 +1055,8 @@ async function parseExam(options = {}) {
 
   return {
     contest,
-    problems: problemSplits
+    problems: problemSplits,
+    source
   };
 }
 
@@ -779,20 +1064,22 @@ async function parseExam(options = {}) {
  * Parse a single problem (when user imports or pastes a single problem statement)
  */
 async function parseSingleProblem(options = {}) {
-  const { text: rawText, tables } = await extractRawData(options);
+  const { text: rawText, tables, source = 'text', spaceMap = null } = await extractRawData(options);
   let normalizedText = normalizeMath(rawText);
 
-  // Preprocess: ensure every problem header (Bài/Câu/Problem X:) is on a clean newline,
+  // Preprocess: ensure every problem header (Bài/Câu/Problem X) is on a clean newline,
   // even if glued to the end of a previous sentence (e.g. "...NamL17”.Câu 1: Tìm cặp số")
-  normalizedText = normalizedText.replace(/([^\n])\s*(?=(?:Bài|Câu|Problem)\s*(?:[0-9]+|[IVX]+)\s*[\.:\-–—])/gi, '$1\n\n');
+  normalizedText = normalizedText.replace(/([^\n])\s*(?=(?:Bài|Câu|Problem)\s*(?:[0-9]+|[IVXLCDM]+)[\s\(\.\:\-–—])/gi, '$1\n\n');
 
   // If text contains multiple problems or overview table, parse as exam and return the first one
-  if (/TỔNG QUAN ĐỀ THI/i.test(normalizedText) || (normalizedText.match(/(?:Bài|Câu|Problem)\s*[0-9IVX]+[\.:\-–—]?/gi) || []).length > 1) {
+  if (/TỔNG QUAN ĐỀ THI/i.test(normalizedText) || (normalizedText.match(/(?:Bài|Câu|Problem)\s*(?:[0-9]+|[IVXLCDM]+)[\s\(\.\:\-–—]/gi) || []).length > 1) {
     const exam = await parseExam(options);
     return exam.problems[0] || null;
   }
 
-  return parseProblemContent(normalizedText, {}, tables);
+  const problem = parseProblemContent(normalizedText, { spaceMap }, tables);
+  if (problem) problem.source = source;
+  return problem;
 }
 
 module.exports = {

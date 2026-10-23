@@ -26,6 +26,7 @@ import {
   Check, 
   Terminal, 
   ChevronLeft, 
+  ChevronRight, 
   ChevronDown,
   ChevronUp,
   AlertCircle, 
@@ -274,6 +275,15 @@ export const ProblemDetail: React.FC<Props> = ({
         setCursorPos({ line: e.position.lineNumber, col: e.position.column });
       }
     });
+    editor.onKeyDown((e: any) => {
+      if (e && e.browserEvent && e.browserEvent.key === ';') {
+        setTimeout(() => {
+          try {
+            editor.trigger('keyboard', 'hideSuggestWidget', {});
+          } catch (_) {}
+        }, 10);
+      }
+    });
   };
 
   // Immediate flush of draft code to localStorage (guarantees 0% draft loss on tab close, reload, or navigation)
@@ -359,6 +369,8 @@ export const ProblemDetail: React.FC<Props> = ({
     setCustomOutput('');
     setCustomError('');
     setCustomTime(null);
+    setIsSubmitting(false);
+    setJudgeProgress(null);
     // Populate customInput from first sample if available
     const firstSampleInput = (problem.samples && problem.samples.length > 0)
       ? problem.samples[0].input
@@ -411,6 +423,22 @@ export const ProblemDetail: React.FC<Props> = ({
   // Active problem object combining initial props and full fetched problem details
   const activeProblem = { ...problem, ...(fullProblem || {}) };
 
+  const tabsContainerRef = useRef<HTMLDivElement | null>(null);
+  const tabButtonRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
+
+  useEffect(() => {
+    const curId = activeProblem?.id || problem?.id;
+    if (curId && tabButtonRefs.current[curId]) {
+      tabButtonRefs.current[curId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [activeProblem?.id, problem?.id]);
+
+  const scrollTabs = (direction: 'left' | 'right') => {
+    if (tabsContainerRef.current) {
+      tabsContainerRef.current.scrollBy({ left: direction === 'left' ? -120 : 120, behavior: 'smooth' });
+    }
+  };
+
   const effectiveContestId = contestId || activeProblem.contestId;
 
   // Auto-fetch contest information if associated with a contest
@@ -440,7 +468,13 @@ export const ProblemDetail: React.FC<Props> = ({
   }, [problem.id, serverUrl]);
 
   const docFileUrl = activeProblem.pdfUrl || contestDocUrl || activeProblem.contestDocUrl || contestInfo?.pdfUrl;
-  const docFileName = activeProblem.pdfFileName || contestDocFileName || activeProblem.contestDocFileName || contestInfo?.pdfFileName || (activeProblem.title ? `${activeProblem.title}.pdf` : undefined);
+  const rawDocFileName = activeProblem.pdfFileName || contestDocFileName || activeProblem.contestDocFileName || contestInfo?.pdfFileName;
+  const isLikelyDocx = (rawDocFileName && /\.docx?$/i.test(rawDocFileName)) ||
+                       (contestDocFileName && /\.docx?$/i.test(contestDocFileName)) ||
+                       (docFileUrl && /\.docx?$/i.test(docFileUrl));
+  const docFileName = rawDocFileName || (isLikelyDocx
+    ? `${activeProblem.title || 'de_thi'}.docx`
+    : (activeProblem.title ? `${activeProblem.title}.pdf` : undefined));
   const hasDocFile = !!docFileUrl;
 
   const effectiveStatementHtml = activeProblem.statementHtml || contestStatementHtml || activeProblem.contestStatementHtml || contestInfo?.statementHtml;
@@ -563,10 +597,16 @@ export const ProblemDetail: React.FC<Props> = ({
       if (res.ok) {
         const sub = await res.json();
         setCurrentSubmission(sub);
+        fetchProblemHistory();
         if (sub.mode === 'batch') {
           setIsSubmitting(false);
           setJudgeProgress(null);
-          fetchProblemHistory();
+        } else {
+          // Non-blocking submission: 2s cooldown prevents accidental double-click,
+          // while judge progress updates live in the background without locking student
+          setTimeout(() => {
+            setIsSubmitting(false);
+          }, 2000);
         }
       } else {
         const errData = await res.json().catch(() => ({}));
@@ -831,135 +871,228 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
         gap: '8px',
         zIndex: 20
       }}>
-        {/* Left: Back & Problem Switcher Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+        {/* Left Section: Back button, Contest title badge, Scoring badges */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, minWidth: 0, maxWidth: contestProblems.length > 0 ? '28%' : '55%' }}>
           <button 
             type="button"
             className="btn btn-outline btn-sm" 
             onClick={onBack}
-            style={{ fontSize: '0.76rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+            style={{ fontSize: '0.74rem', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 600, flexShrink: 0 }}
+            title={backLabel || (contestId ? 'Danh sách bài thi' : 'Danh sách bài')}
           >
-            <ChevronLeft size={14} /> {backLabel || (contestId ? 'Danh sách bài thi' : 'Danh sách bài')}
+            <ChevronLeft size={13} /> 
+            <span style={{ whiteSpace: 'nowrap' }}>{backLabel || (contestId ? 'Kỳ thi' : 'Danh sách')}</span>
           </button>
 
           {(contestTitle || contestInfo?.title || currentSubmission?.contestTitle) && (
-            <span style={{ 
-              fontSize: '0.76rem', 
-              fontWeight: 700, 
-              color: 'var(--accent-cyan)', 
-              background: 'rgba(56, 189, 248, 0.1)', 
-              padding: '3px 9px', 
-              borderRadius: '6px',
-              border: '1px solid rgba(56, 189, 248, 0.25)',
-              whiteSpace: 'nowrap',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}>
-              <Trophy size={12} /> {contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
+            <span 
+              style={{ 
+                fontSize: '0.74rem', 
+                fontWeight: 700, 
+                color: 'var(--accent-cyan)', 
+                background: 'rgba(56, 189, 248, 0.1)', 
+                padding: '2px 7px', 
+                borderRadius: '6px',
+                border: '1px solid rgba(56, 189, 248, 0.25)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                maxWidth: '120px',
+                flexShrink: 1
+              }}
+              title={contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
+            >
+              <Trophy size={11} style={{ flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
+              </span>
             </span>
           )}
 
           {activeScoringMode === 'OLYMPIC_LATEST' ? (
             <span style={{ 
-              fontSize: '0.71rem', 
-              padding: '2px 8px', 
-              borderRadius: '12px', 
+              fontSize: '0.68rem', 
+              padding: '2px 5px', 
+              borderRadius: '8px', 
               background: 'rgba(168, 85, 247, 0.16)', 
               color: '#c084fc', 
               fontWeight: 700, 
               border: '1px solid rgba(168, 85, 247, 0.35)', 
               display: 'inline-flex', 
               alignItems: 'center', 
-              gap: '4px' 
+              gap: '2px',
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
             }} title="Olympic: Kết quả tính theo lần nộp gần nhất của bài">
               🟣 OLYMPIC
             </span>
           ) : activeScoringMode === 'PRETEST' ? (
             <span style={{ 
-              fontSize: '0.71rem', 
-              padding: '2px 8px', 
-              borderRadius: '12px', 
+              fontSize: '0.68rem', 
+              padding: '2px 5px', 
+              borderRadius: '8px', 
               background: 'rgba(234, 179, 8, 0.16)', 
               color: 'var(--accent-amber)', 
               fontWeight: 700, 
               border: '1px solid rgba(234, 179, 8, 0.35)', 
               display: 'inline-flex', 
               alignItems: 'center', 
-              gap: '4px' 
+              gap: '2px',
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
             }} title="Pretest: Bài kiểm tra thử, không tính điểm chính thức">
               🟡 PRETEST
             </span>
           ) : (
             <span style={{ 
-              fontSize: '0.71rem', 
-              padding: '2px 8px', 
-              borderRadius: '12px', 
+              fontSize: '0.68rem', 
+              padding: '2px 5px', 
+              borderRadius: '8px', 
               background: 'rgba(59, 130, 246, 0.15)', 
               color: 'var(--primary-light)', 
               fontWeight: 700, 
               border: '1px solid rgba(59, 130, 246, 0.35)', 
               display: 'inline-flex', 
               alignItems: 'center', 
-              gap: '4px' 
+              gap: '2px',
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
             }} title="Vừa chấm vừa nộp: Kết quả tính theo bài có điểm cao nhất">
-              🔵 LẤY ĐIỂM CAO NHẤT
+              🔵 ĐIỂM CAO
             </span>
           )}
 
           {isVirtualSession && (
             <span style={{ 
-              fontSize: '0.71rem', 
-              padding: '2px 8px', 
-              borderRadius: '12px', 
+              fontSize: '0.68rem', 
+              padding: '2px 5px', 
+              borderRadius: '8px', 
               background: 'rgba(99, 102, 241, 0.2)', 
               color: 'var(--primary-light)', 
               fontWeight: 700, 
               border: '1px solid rgba(129, 140, 248, 0.35)', 
               display: 'inline-flex', 
               alignItems: 'center', 
-              gap: '4px' 
+              gap: '2px',
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
             }}>
-              <Sparkles size={11} /> VIRTUAL CONTEST
+              <Sparkles size={10} /> VIRTUAL
             </span>
           )}
 
           {antiCheatWarning && (
             <span style={{ 
-              fontSize: '0.72rem', 
-              padding: '2px 8px', 
+              fontSize: '0.68rem', 
+              padding: '2px 5px', 
               borderRadius: '4px', 
               background: 'rgba(244,63,94,0.15)', 
               color: 'var(--accent-rose)', 
               fontWeight: 600,
               border: '1px solid rgba(244,63,94,0.3)',
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              flexShrink: 0
             }}>
               {antiCheatWarning}
             </span>
           )}
+        </div>
 
-          {/* Quick Problem Switcher Tabs if in a Contest */}
-          {contestProblems.length > 0 && (
-            <div className="linear-tabs" style={{ marginLeft: '4px' }}>
+        {/* Center Section: Dedicated Problem Switcher Tabs with navigation arrows */}
+        {contestProblems.length > 0 ? (
+          <div style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '0 4px',
+            overflow: 'hidden',
+            gap: '2px'
+          }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => scrollTabs('left')}
+              style={{ padding: '2px 4px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+              title="Cuộn danh sách bài sang trái"
+            >
+              <ChevronLeft size={13} />
+            </button>
+            <div 
+              ref={tabsContainerRef}
+              className="linear-tabs" 
+              style={{ 
+                maxWidth: '100%', 
+                overflowX: 'auto', 
+                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                gap: '3px',
+                padding: '2px 3px',
+                scrollbarWidth: 'none'
+              }}
+            >
               {contestProblems.map((cp, idx) => {
-                const isActive = cp.id === problem.id;
+                const isActive = cp.id === (activeProblem?.id || problem.id);
                 return (
                   <button
                     key={cp.id}
+                    ref={el => { tabButtonRefs.current[cp.id] = el; }}
                     type="button"
                     className={`linear-tab ${isActive ? 'active' : ''}`}
                     onClick={() => onSelectProblem && onSelectProblem(cp)}
-                    style={{ padding: '3px 9px', fontSize: '0.74rem' }}
+                    style={{ 
+                      padding: '3px 7px', 
+                      fontSize: '0.73rem',
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontWeight: isActive ? 700 : 500
+                    }}
+                    title={`${cp.title || cp.name || cp.code} (${cp.points || 0}đ)`}
                   >
-                    <span>Bài {idx + 1}: {cp.code}</span>
-                    <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>({cp.points || 0}đ)</span>
+                    <span>Bài {idx + 1}</span>
+                    {cp.code && (
+                      <span style={{ 
+                        opacity: isActive ? 0.95 : 0.75, 
+                        fontSize: '0.67rem', 
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 600
+                      }}>
+                        {cp.code}
+                      </span>
+                    )}
+                    <span style={{ 
+                      fontSize: '0.64rem', 
+                      opacity: isActive ? 0.95 : 0.7, 
+                      background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.06)',
+                      padding: '0 4px',
+                      borderRadius: '3px'
+                    }}>
+                      {cp.points || 0}đ
+                    </span>
                   </button>
                 );
               })}
             </div>
-          )}
-        </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => scrollTabs('right')}
+              style={{ padding: '2px 4px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+              title="Cuộn danh sách bài sang phải"
+            >
+              <ChevronRight size={13} />
+            </button>
+          </div>
+        ) : (
+          <div style={{ flex: 1 }} />
+        )}
 
         {/* Right: Presets, Timer & Finish Exam Button */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
@@ -1273,6 +1406,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           title={activeProblem.title || problem.title}
                           serverUrl={serverUrl}
                           height="620px"
+                          fallbackHtml={effectiveStatementHtml}
                         />
                       </div>
                     ) : (
@@ -1878,8 +2012,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     wordBasedSuggestions: 'allDocuments',
                     tabCompletion: 'on',
                     snippetSuggestions: 'top',
-                    acceptSuggestionOnEnter: 'on',
-                    readOnly: isExamLocked || isSubmitting
+                    acceptSuggestionOnEnter: 'smart',
+                    readOnly: isExamLocked
                   }}
                 />
               </div>

@@ -12,7 +12,29 @@ export function registerCppSuggestions(monaco: any) {
   monaco.languages.registerCompletionItemProvider('cpp', {
     triggerCharacters: ['#', '<', '.', ':', '>', '"', '/'],
     provideCompletionItems: (model: any, position: any) => {
+      const lineContent = model.getLineContent(position.lineNumber);
+      const textBefore = lineContent.substring(0, position.column - 1);
+
+      // 1. Không gợi ý sau các ký tự kết thúc câu lệnh hoặc dấu câu ngắt (; , { } ) ] = ...)
+      if (/[;{}(),=\]]\s*$/.test(textBefore)) {
+        return { suggestions: [] };
+      }
+
+      // 2. Không gợi ý bên trong comment 1 dòng //
+      const commentIdx = lineContent.indexOf('//');
+      if (commentIdx !== -1 && position.column - 1 > commentIdx) {
+        return { suggestions: [] };
+      }
+
       const word = model.getWordUntilPosition(position);
+
+      // 3. Nếu chưa gõ chữ cái nào (word.word rỗng) và ký tự trước đó không phải trigger (#, ., :, <, >, ")
+      // thì KHÔNG hiển thị popup gợi ý tràn lan gây cản trở khi xuống dòng
+      const isTriggerChar = /[#.<>:"/]$/.test(textBefore.trim());
+      if (!word.word && !isTriggerChar) {
+        return { suggestions: [] };
+      }
+
       const range = {
         startLineNumber: position.lineNumber,
         endLineNumber: position.lineNumber,
