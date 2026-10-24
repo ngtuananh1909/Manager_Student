@@ -762,16 +762,17 @@ async function createSpacedReviewSchedules(userId, topicId) {
 async function scanInactiveStudents() {
   const config = await settingsRepo.getAntiRoteConfig();
   const inactivityDays = Number(config.red_flag_inactivity_days) || 7;
+  const startDateStr = config.anti_rote_start_date || '2026-10-24';
 
   // Chỉ quét tài khoản role 'user' (không phải host) đã có ít nhất 1 bài nộp thuộc roadmap.
   // Tính số ngày không nộp bài theo múi giờ Asia/Ho_Chi_Minh:
-  // Khi máy chuyển qua nửa đêm ở VN, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date tự động tăng lên ngày mới.
+  // GREATEST để không phạt học sinh về khoảng thời gian trước khi tính năng anti-rote bắt đầu (anti_rote_start_date).
   const sql = `
     SELECT 
       u.id, u.username, u.full_name,
       MAX(s.submitted_at) AS last_submitted_at,
       ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 
-       (MAX(s.submitted_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS days_inactive
+       GREATEST((MAX(s.submitted_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, $2::date)) AS days_inactive
     FROM users u
     JOIN submissions s ON s.user_id = u.id
     LEFT JOIN problems p ON p.id = s.problem_id
@@ -779,10 +780,10 @@ async function scanInactiveStudents() {
       AND (s.topic_id IS NOT NULL OR p.topic_id IS NOT NULL)
     GROUP BY u.id, u.username, u.full_name
     HAVING ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 
-            (MAX(s.submitted_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) >= $1
+            GREATEST((MAX(s.submitted_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, $2::date)) >= $1
   `;
 
-  const res = await pool.query(sql, [inactivityDays]);
+  const res = await pool.query(sql, [inactivityDays, startDateStr]);
   let flaggedCount = 0;
 
   for (const row of res.rows) {

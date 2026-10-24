@@ -104,10 +104,12 @@ class SubmissionQueue {
 
     // ─── 4A. ANTI-ROTE POST-GRADING HOOK (BẤT ĐỒNG BỘ, TRY/CATCH) ─────────
     // Chạy bất đồng bộ, bọc try/catch; lỗi hoặc chậm ở hook tuyệt đối không ảnh hưởng việc chấm bài hay trả kết quả
-    setImmediate(() => {
-      runPostGradingAntiRoteHook({ sub, updatedSubmission: updated, problem }).catch(err => {
+    setImmediate(async () => {
+      try {
+        await runPostGradingAntiRoteHook({ sub, updatedSubmission: updated, problem });
+      } catch (err) {
         console.warn('⚠️ [AntiRoteHook non-blocking error]:', err.message);
-      });
+      }
     });
   }
 

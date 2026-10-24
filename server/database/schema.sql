@@ -362,6 +362,8 @@ ALTER TABLE submissions ADD COLUMN IF NOT EXISTS so_lan_nop INT DEFAULT 1;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS thoi_gian_den_ac INT DEFAULT NULL;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS muc_goi_y_da_dung INT DEFAULT 0;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS code_hash VARCHAR(64) DEFAULT NULL;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS code_hash_raw VARCHAR(64) DEFAULT NULL;
+CREATE INDEX IF NOT EXISTS idx_submissions_code_hash ON submissions(problem_id, code_hash) WHERE status = 'AC';
 
 CREATE TABLE IF NOT EXISTS problem_open (
     id SERIAL PRIMARY KEY,
@@ -457,5 +459,8 @@ CREATE TABLE IF NOT EXISTS flag (
     ly_do TEXT NOT NULL,
     chi_tiet JSONB DEFAULT '{}'::jsonb,
     tao_luc TIMESTAMPTZ DEFAULT NOW(),
-    da_xem BOOLEAN DEFAULT FALSE
+    da_xem BOOLEAN DEFAULT FALSE,
+    trang_thai VARCHAR(20) DEFAULT 'mo'
 );
+
+CREATE INDEX IF NOT EXISTS idx_flag_user_topic_trang_thai ON flag(user_id, topic_id, loai_co, trang_thai);

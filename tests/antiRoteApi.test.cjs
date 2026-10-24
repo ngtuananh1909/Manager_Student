@@ -202,6 +202,10 @@ async function runIntegrationTestSuite() {
     console.log('✅ INT-13: Scanner cờ đỏ chỉ quét học sinh role \'user\' có >= 1 bài nộp roadmap');
 
     // ─── INT-14: Scanner quét 2 lần liên tiếp KHÔNG TẠO CỜ TRÙNG ───────────────
+    // Cài đặt anti_rote_start_date về 15 ngày trước để tính năng scanner hoạt động trong môi trường test
+    const settingsRepo = require('../server/database/repos/settings.cjs');
+    await settingsRepo.updateAntiRoteConfig({ anti_rote_start_date: '2026-10-01' });
+
     // Đặt thời gian nộp bài của testUserId về 9 ngày trước
     await pool.query(`
       UPDATE submissions SET submitted_at = NOW() - INTERVAL '9 days' WHERE user_id = $1
