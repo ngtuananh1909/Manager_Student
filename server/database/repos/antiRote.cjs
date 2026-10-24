@@ -400,7 +400,7 @@ async function updateReviewResult(arg1, arg2, arg3) {
  * 7. BẢNG FLAG (CỜ CẢNH BÁO)
  * ----------------------------------------------------------------------------
  */
-async function getFlags({ userId, topicId, daXem = null, trangThai = null } = {}) {
+async function getFlags({ userId, topicId, loaiCo = null, mau = null, daXem = null, trangThai = null } = {}) {
   const conditions = [];
   const params = [];
   let idx = 1;
@@ -412,6 +412,14 @@ async function getFlags({ userId, topicId, daXem = null, trangThai = null } = {}
   if (topicId) {
     conditions.push(`f.topic_id = $${idx++}`);
     params.push(topicId);
+  }
+  if (loaiCo) {
+    conditions.push(`f.loai_co = $${idx++}`);
+    params.push(loaiCo);
+  }
+  if (mau) {
+    conditions.push(`f.mau = $${idx++}`);
+    params.push(mau);
   }
   if (daXem !== null) {
     conditions.push(`f.da_xem = $${idx++}`);
@@ -458,8 +466,18 @@ async function createFlag({ userId, topicId, loaiCo, mau, lyDo, chiTiet = {} }) 
 }
 
 async function markFlagSeen(flagId) {
-  const sql = `UPDATE flag SET da_xem = true, trang_thai = 'da_xem' WHERE id = $1 RETURNING id, da_xem AS "daXem", trang_thai AS "trangThai"`;
-  const res = await pool.query(sql, [flagId]);
+  return updateFlagStatus(flagId, 'da_xem');
+}
+
+async function updateFlagStatus(flagId, trangThai) {
+  const daXem = trangThai !== 'mo';
+  const sql = `
+    UPDATE flag 
+    SET trang_thai = $2, da_xem = $3
+    WHERE id = $1 
+    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo", da_xem AS "daXem", trang_thai AS "trangThai"
+  `;
+  const res = await pool.query(sql, [flagId, trangThai, daXem]);
   return res.rows[0] || null;
 }
 
@@ -499,5 +517,6 @@ module.exports = {
   updateReviewResult,
   getFlags,
   createFlag,
-  markFlagSeen
+  markFlagSeen,
+  updateFlagStatus
 };

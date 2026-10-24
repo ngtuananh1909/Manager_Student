@@ -19,6 +19,7 @@ const DEFAULT_ANTI_ROTE_CONFIG = {
   review_wait_days: 7,
   review_pass_score: 100, // Điểm tối thiểu bài ôn phải đạt (mặc định 100 = AC)
   min_token_threshold_for_hash: 25,
+  canonical_hash_ratio: 0.30,
   red_flag_consecutive_fails: 8,
   red_flag_inactivity_days: 7,
   anti_rote_start_date: '2026-10-24'

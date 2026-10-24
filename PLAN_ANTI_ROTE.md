@@ -92,6 +92,12 @@
 - `dat`: Điểm $\ge 70$, đã AC ít nhất 1 bài biến thể, VÀ bài ôn lại mốc +7 đã đạt (AC = 100).
 - `can_on`: Đã từng `dat` hoặc `tam_dat`, nhưng làm sai bài ôn mốc +7.
 
+### 3.4. Nguyên tắc Chuẩn hóa và So khớp Mã Hash (Phát hiện Trùng Lặp Cấu Trúc)
+- **Cơ chế chuẩn hóa:** Bỏ comment (`//`, `/* */`), bỏ khoảng trắng thừa, bỏ chỉ thị tiền xử lý (`#include`, `#define`, `#pragma`), chỉ đổi tên những định danh **do học sinh khai báo** (biến, hàm, struct, tham số). Giữ nguyên tuyệt đối từ khóa, toán tử, hằng số và toàn bộ hàm/kiểu của thư viện chuẩn (`lower_bound`, `upper_bound`, `sqrt`, `abs`, `swap`, `reverse`, `memset`, `getline`, `INT_MAX`, `LLONG_MAX`, v.v.).
+- **Ngưỡng lọc token:** Chỉ sinh `code_hash` khi số lượng token $\ge \text{min\_token\_threshold}$ (mặc định 25, hoặc cấu hình riêng theo bài tập qua `problems.min_token_hash`) để tránh báo nhầm các đoạn code quá ngắn.
+- **Lời giải chuẩn (Canonical Solution):** Bỏ qua không báo trùng nếu mã hash có $\ge 30\%$ học sinh đạt AC trong cùng bài tập (`canonical_hash_ratio`).
+- **LƯU Ý PHÁP LÝ & SƯ PHẠM QUAN TRỌNG:** Việc so khớp mã hash chỉ mang tính chất **tín hiệu cảnh báo kỹ thuật hỗ trợ giáo viên theo dõi và định hướng**, **tuyệt đối không phải bằng chứng kết luận** hành vi gian lận hay xử phạt học sinh. Giáo viên luôn xem xét trực tiếp bài làm và trao đổi cùng học sinh.
+
 ---
 
 ## 4. DỮ LIỆU SEED & BỘ KIỂM THỬ

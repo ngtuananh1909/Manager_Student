@@ -4,7 +4,7 @@ const pool = require('./database/pool.cjs');
 const antiRoteRepo = require('./database/repos/antiRote.cjs');
 const antiRoteEngine = require('./antiRoteEngine.cjs');
 const settingsRepo = require('./database/repos/settings.cjs');
-const { normalizeCppCode } = require('./codeNormalizer.cjs');
+const { normalizeCppCode, detectDuplicateAcHash } = require('./codeNormalizer.cjs');
 
 /**
  * Trả về ngày theo định dạng YYYY-MM-DD theo múi giờ Việt Nam (Asia/Ho_Chi_Minh)
@@ -46,7 +46,7 @@ const pendingQueue = [];         // danh sách key chờ
 /**
  * Xử lý đơn lẻ cho một bài nộp
  */
-async function processSingleSubmission(item, minTokens = 25) {
+async function processSingleSubmission(item, config = {}) {
   const { sub, updatedSubmission, problem } = item;
   if (!sub || !problem) return null;
 
@@ -55,6 +55,9 @@ async function processSingleSubmission(item, minTokens = 25) {
   const problemId = problem.id || sub.problemId;
   const topicId = problem.topicId || problem.topic_id || sub.topicId || sub.topic_id || null;
   const loaiBai = problem.loaiBai || problem.loai_bai || 'goc';
+
+  // Lấy ngưỡng token tối thiểu: ưu tiên min_token_hash riêng của từng problem do giáo viên cấu hình
+  const minTokens = Number(problem.minTokenHash || problem.min_token_hash) || Number(config.min_token_threshold_for_hash) || 25;
 
   // 1. Số lần nộp
   let soLanNop = 1;
@@ -148,6 +151,105 @@ async function processSingleSubmission(item, minTokens = 25) {
     }
   }
 
+  // 7. PHÁT HIỆN CỜ HỌC VẸT VÀ GHI NHẬN VÀO BẢNG FLAG (4C)
+  try {
+    // A. Cờ đỏ: Nộp sai liên tiếp >= red_flag_consecutive_fails (mặc định 8 lần)
+    if (!isAc) {
+      const failThreshold = Number(config.red_flag_consecutive_fails) || 8;
+      const recentSubsSql = `
+        SELECT status FROM submissions
+        WHERE user_id = $1 AND problem_id = $2
+        ORDER BY submitted_at DESC
+        LIMIT 30
+      `;
+      const recentRes = await pool.query(recentSubsSql, [userId, problemId]);
+      let consecutiveFails = 0;
+      for (const r of recentRes.rows) {
+        if (r.status !== 'AC') consecutiveFails++;
+        else break;
+      }
+      if (consecutiveFails >= failThreshold) {
+        await antiRoteRepo.createFlag({
+          userId,
+          topicId: topicId || 'general',
+          loaiCo: 'sai_lien_tiep',
+          mau: 'do',
+          lyDo: `Nộp sai liên tiếp ${consecutiveFails} lần ở bài "${problem.title || problemId}" (Nguy cơ bế tắc/học vẹt)`,
+          chiTiet: {
+            problemId,
+            problemTitle: problem.title,
+            consecutiveFails,
+            threshold: failThreshold
+          }
+        });
+      }
+    }
+
+    // B. Các cờ vàng khi bài nộp đạt AC
+    if (isAc) {
+      const minSeconds = Number(problem.thoiGianToiThieuGiay || problem.thoi_gian_toi_thieu_giay) || 60;
+
+      // B1. Cờ vàng: Thời gian đến AC < thoi_gian_toi_thieu_giay
+      if (thoiGianDenAc !== null && thoiGianDenAc < minSeconds) {
+        await antiRoteRepo.createFlag({
+          userId,
+          topicId: topicId || 'general',
+          loaiCo: 'ac_qua_nhanh',
+          mau: 'vang',
+          lyDo: `Đạt AC quá nhanh (${thoiGianDenAc} giây) dưới ngưỡng thời gian tối thiểu (${minSeconds} giây)`,
+          chiTiet: {
+            problemId,
+            problemTitle: problem.title,
+            thoiGianDenAc,
+            minSeconds
+          }
+        });
+      }
+
+      // B2. Cờ vàng: Dùng gợi ý mức 3 (lời giải) mà vẫn AC trong thời gian bất thường (< minSeconds)
+      if (mucGoiYDaDung === 3 && thoiGianDenAc !== null && thoiGianDenAc < minSeconds) {
+        await antiRoteRepo.createFlag({
+          userId,
+          topicId: topicId || 'general',
+          loaiCo: 'goi_y_muc_3_ac_nhanh',
+          mau: 'vang',
+          lyDo: `Sử dụng gợi ý mức 3 (lời giải đầy đủ) và nộp AC trong thời gian quá nhanh (${thoiGianDenAc}s)`,
+          chiTiet: {
+            problemId,
+            problemTitle: problem.title,
+            mucGoiYDaDung: 3,
+            thoiGianDenAc,
+            minSeconds
+          }
+        });
+      }
+
+      // B3. Cờ vàng: Trùng mã hash chuẩn hóa với học sinh khác (trừ lời giải chuẩn >= 30%)
+      if (codeHash) {
+        const dupMatch = await detectDuplicateAcHash(problemId, userId, codeHash, config);
+        if (dupMatch) {
+          await antiRoteRepo.createFlag({
+            userId,
+            topicId: topicId || 'general',
+            loaiCo: 'trung_code_hash',
+            mau: 'vang',
+            lyDo: `Mã nguồn trùng khớp với bài AC của học sinh khác trên cùng bài tập (khác lời giải chuẩn)`,
+            chiTiet: {
+              problemId,
+              problemTitle: problem.title,
+              matchedSubmissionId: dupMatch.id,
+              matchedUserId: dupMatch.userId,
+              codeHash,
+              note: 'Tín hiệu tham khảo cấu trúc code chuẩn hóa, không phải kết luận vi phạm'
+            }
+          });
+        }
+      }
+    }
+  } catch (flagErr) {
+    console.warn('[AntiRoteHook] Lỗi kiểm tra cờ học vẹt:', flagErr.message);
+  }
+
   return {
     submissionId,
     topicId,
@@ -166,10 +268,9 @@ async function processSingleSubmission(item, minTokens = 25) {
 async function executeHookBatch(batch) {
   const { userId, topicId, items } = batch;
 
-  let minTokens = 25;
+  let config = {};
   try {
-    const config = await settingsRepo.getAntiRoteConfig();
-    minTokens = Number(config.min_token_threshold_for_hash) || 25;
+    config = await settingsRepo.getAntiRoteConfig();
   } catch (e) {
     // ignore
   }
@@ -178,7 +279,7 @@ async function executeHookBatch(batch) {
 
   for (const item of items) {
     try {
-      const res = await processSingleSubmission(item, minTokens);
+      const res = await processSingleSubmission(item, config);
       results.push(res);
     } catch (err) {
       console.warn('[AntiRoteHook] Lỗi xử lý submission trong batch:', err.message);

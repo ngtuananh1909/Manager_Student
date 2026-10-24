@@ -34,10 +34,12 @@ async function runBackfill() {
   // Lưu ý: code_hash có thể là NULL hợp lệ đối với bài dưới ngưỡng token (< 25),
   // do đó chỉ dùng code_hash_raw IS NULL để xác định các dòng chưa từng được tính toán.
   const selectSql = `
-    SELECT id, code, code_hash AS "codeHash", code_hash_raw AS "codeHashRaw"
-    FROM submissions
-    WHERE code_hash_raw IS NULL
-    ORDER BY submitted_at ASC
+    SELECT s.id, s.code, s.problem_id AS "problemId", s.code_hash AS "codeHash", s.code_hash_raw AS "codeHashRaw",
+           p.min_token_hash AS "problemMinToken"
+    FROM submissions s
+    LEFT JOIN problems p ON p.id = s.problem_id
+    WHERE s.code_hash_raw IS NULL
+    ORDER BY s.submitted_at ASC
   `;
   const res = await pool.query(selectSql);
   const pending = res.rows;
@@ -52,7 +54,8 @@ async function runBackfill() {
   let belowThresholdCount = 0;
 
   for (const row of pending) {
-    const { normalizedCode, tokenCount, isBelowThreshold, codeHash, codeHashRaw } = normalizeCppCode(row.code, minTokens);
+    const effectiveMinTokens = Number(row.problemMinToken) || minTokens;
+    const { normalizedCode, tokenCount, isBelowThreshold, codeHash, codeHashRaw } = normalizeCppCode(row.code, effectiveMinTokens);
 
     if (isBelowThreshold) {
       belowThresholdCount++;

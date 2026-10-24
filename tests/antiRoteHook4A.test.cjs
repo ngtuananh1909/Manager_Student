@@ -143,7 +143,7 @@ async function runHookTestSuite() {
     const checkEarly = await pool.query(`SELECT da_lam, ket_qua FROM review_schedule WHERE id = $1`, [futureSchedule.id]);
     assert.strictEqual(checkEarly.rows[0].ket_qua, null, 'Làm bài ôn trước hạn thì review_schedule.ket_qua KHÔNG được ghi');
     assert.strictEqual(checkEarly.rows[0].da_lam, false, 'da_lam vẫn phải là false khi làm trước hạn');
-    console.log('✅ TEST-4A-03a: Nộp bài ôn tập trước hạn (today < ngay_den_han) không được ghi nhận kết quả');
+    console.log('✅ TEST-4A-03: Nộp bài ôn tập trước hạn (today < ngay_den_han) không được ghi nhận kết quả');
 
     // Tạo lịch ôn đã ĐẾN HẠN (daysFromNow: 0 -> ngay_den_han = hôm nay theo giờ VN)
     const dueSchedule = await antiRoteRepo.createReviewSchedule({
@@ -202,9 +202,9 @@ async function runHookTestSuite() {
 
     const checkDueStillAc = await pool.query(`SELECT da_lam, ket_qua FROM review_schedule WHERE id = $1`, [dueSchedule.id]);
     assert.strictEqual(checkDueStillAc.rows[0].ket_qua, 'AC', 'AC đã đạt không bao giờ bị ghi đè bởi WA sau đó');
-    console.log('✅ TEST-4A-03b: Khi đến hạn, ghi nhận kết quả và luôn ưu tiên kết quả tốt nhất (AC thắng WA, AC không bị ghi đè)');
+    console.log('✅ TEST-4A-04: Khi đến hạn, ghi nhận kết quả và luôn ưu tiên kết quả tốt nhất (AC thắng WA, AC không bị ghi đè)');
 
-    // ─── TEST-4A-04: Topic 'can_on' làm lại bài ôn đạt AC -> quay lại 'dat' ───
+    // ─── TEST-4A-05: Topic 'can_on' làm lại bài ôn đạt AC -> quay lại 'dat' ───
     // Cài đặt trạng thái can_on cho topic
     await antiRoteRepo.saveMastery(testUserId, testTopicId, {
       diem: 75,
@@ -236,9 +236,9 @@ async function runHookTestSuite() {
     await antiRoteEngine.computeMastery(testUserId, testTopicId);
     const masteryCanOnRevert = await antiRoteRepo.getMastery(testUserId, testTopicId);
     assert.strictEqual(masteryCanOnRevert.trangThai, 'dat', 'Chủ đề từ can_on phải quay lại trạng thái "dat" khi bài ôn đạt AC');
-    console.log('✅ TEST-4A-04: Topic can_on, học sinh làm lại bài ôn đạt AC -> Khôi phục về trạng thái "dat"');
+    console.log('✅ TEST-4A-05: Topic can_on, học sinh làm lại bài ôn đạt AC -> Khôi phục về trạng thái "dat"');
 
-    // ─── TEST-4A-05: Lỗi đồng bộ trong hook không làm crash server, chấm bài bình thường ───
+    // ─── TEST-4A-06: Lỗi đồng bộ trong hook không làm crash server, chấm bài bình thường ───
     const faultySyncHook = () => {
       throw new Error('LỖI ĐỒNG BỘ NÉM TRỰC TIẾP TRONG HOOK!');
     };
@@ -264,9 +264,9 @@ async function runHookTestSuite() {
 
     assert.strictEqual(serverCrashed, false, 'Server không được crash khi hook ném lỗi đồng bộ');
     assert.strictEqual(gradingCompletedNormally, true, 'Quá trình chấm bài hoàn tất bình thường');
-    console.log('✅ TEST-4A-05: Hook ném lỗi đồng bộ -> Server không bị crash (uncaughtException), việc chấm bài vẫn bình thường');
+    console.log('✅ TEST-4A-06: Hook ném lỗi đồng bộ -> Server không bị crash (uncaughtException), việc chấm bài vẫn bình thường');
 
-    // ─── TEST-4A-06: 50 bài nộp đồng thời không làm hết pool kết nối, tối đa 2 workers ───
+    // ─── TEST-4A-07: 50 bài nộp đồng thời không làm hết pool kết nối, tối đa 2 workers ───
     console.log('🔄 Đang gửi 50 bài nộp đồng thời vào Hook...');
     const bulkPromises = [];
     const bulkSubIds = [];
@@ -297,7 +297,7 @@ async function runHookTestSuite() {
       WHERE id = ANY($1) AND code_hash IS NOT NULL
     `, [bulkSubIds]);
     assert.strictEqual(checkBulkRes.rows[0].count, 50, 'Tất cả 50 bài nộp đều đã cập nhật code_hash');
-    console.log('✅ TEST-4A-06: 50 bài nộp đồng thời được xử lý qua hàng đợi 2 worker tuần tự, gộp yêu cầu thành công không làm cạn kiệt pool DB');
+    console.log('✅ TEST-4A-07: 50 bài nộp đồng thời được xử lý qua hàng đợi 2 worker tuần tự, gộp yêu cầu thành công không làm cạn kiệt pool DB');
 
   } finally {
     // Dọn dẹp dữ liệu test trên chaucaojudge_test

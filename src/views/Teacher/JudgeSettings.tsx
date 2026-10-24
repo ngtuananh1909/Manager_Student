@@ -16,7 +16,8 @@ import {
   Wifi,
   ArrowUpCircle,
   FolderOpen,
-  UploadCloud
+  UploadCloud,
+  ShieldAlert
 } from 'lucide-react';
 
 export const JudgeSettings: React.FC = () => {
@@ -36,13 +37,59 @@ export const JudgeSettings: React.FC = () => {
   const [updateServerInfo, setUpdateServerInfo] = useState<any>(null);
   const [publishMessage, setPublishMessage] = useState<string>('');
 
+  // Anti-Rote Config States
+  const [antiRoteStartDate, setAntiRoteStartDate] = useState('2026-10-24');
+  const [canonicalHashRatio, setCanonicalHashRatio] = useState(0.30);
+  const [minTokenThreshold, setMinTokenThreshold] = useState(25);
+  const [consecutiveFails, setConsecutiveFails] = useState(8);
+  const [inactivityDays, setInactivityDays] = useState(7);
+  const [antiRoteSavedSuccess, setAntiRoteSavedSuccess] = useState(false);
+
   useEffect(() => {
     fetchDiagnostics();
     fetchUpdateInfo();
+    fetchAntiRoteConfig();
     if ((window as any).electronAPI?.getAppVersion) {
       (window as any).electronAPI.getAppVersion().then((v: string) => setCurrentAppVersion(v));
     }
   }, [serverUrl]);
+
+  const fetchAntiRoteConfig = async () => {
+    try {
+      const res = await apiFetch(`${serverUrl}/api/anti-rote/config`);
+      if (res.ok) {
+        const cfg = await res.json();
+        if (cfg.anti_rote_start_date) setAntiRoteStartDate(cfg.anti_rote_start_date);
+        if (cfg.canonical_hash_ratio !== undefined) setCanonicalHashRatio(cfg.canonical_hash_ratio);
+        if (cfg.min_token_threshold_for_hash) setMinTokenThreshold(cfg.min_token_threshold_for_hash);
+        if (cfg.red_flag_consecutive_fails) setConsecutiveFails(cfg.red_flag_consecutive_fails);
+        if (cfg.red_flag_inactivity_days) setInactivityDays(cfg.red_flag_inactivity_days);
+      }
+    } catch (e) {}
+  };
+
+  const handleSaveAntiRoteConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch(`${serverUrl}/api/anti-rote/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anti_rote_start_date: antiRoteStartDate,
+          canonical_hash_ratio: Number(canonicalHashRatio),
+          min_token_threshold_for_hash: Number(minTokenThreshold),
+          red_flag_consecutive_fails: Number(consecutiveFails),
+          red_flag_inactivity_days: Number(inactivityDays)
+        })
+      });
+      if (res.ok) {
+        setAntiRoteSavedSuccess(true);
+        setTimeout(() => setAntiRoteSavedSuccess(false), 2500);
+      }
+    } catch (err: any) {
+      alert('Lỗi lưu cấu hình Anti-Rote: ' + err.message);
+    }
+  };
 
   const fetchUpdateInfo = async () => {
     try {
@@ -294,6 +341,122 @@ export const JudgeSettings: React.FC = () => {
               </div>
               <button type="submit" className="btn btn-primary">
                 <Save size={16} /> Lưu Thay Đổi Cấu Hình
+              </button>
+            </div>
+                    </form>
+
+          {/* ======================================================== */}
+          {/* ANTI-ROTE LEARNING SYSTEM CONFIGURATION (HỌC THẬT)       */}
+          {/* ======================================================== */}
+          <form onSubmit={handleSaveAntiRoteConfig} className="glass-panel" style={{ padding: '24px', marginTop: '16px', borderLeft: '4px solid #f59e0b' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div>
+                <h3 style={{ fontSize: '1.15rem', margin: 0, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ShieldAlert size={20} /> Cấu Hình Hệ Thống "Học Thật, Không Học Vẹt" (Anti-Rote)
+                </h3>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '4px 0 0 0' }}>
+                  Thiết lập các ngưỡng phát hiện gian lận, cờ cảnh báo bế tắc và bảo vệ chuẩn độ thành thạo (Mastery)
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  NGÀY BẮT ĐẦU DẠY THỰC TẾ VỚI LỚP (START DATE)
+                </label>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={antiRoteStartDate}
+                  onChange={(e) => setAntiRoteStartDate(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+                <p style={{ fontSize: '0.78rem', color: '#fbbf24', marginTop: '4px', fontStyle: 'italic' }}>
+                  📌 <strong>Ghi chú quan trọng:</strong> Hãy đặt lại ngày này khi bắt đầu dạy thật với lớp để hệ thống bắt đầu tính ngày hoạt động chuẩn xác, tránh phạt thời gian trước đó.
+                </p>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  NGƯỠNG LỜI GIẢI CHUẨN PHỔ BIẾN (CANONICAL HASH RATIO)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  max="0.9"
+                  className="input-field"
+                  value={canonicalHashRatio}
+                  onChange={(e) => setCanonicalHashRatio(Number(e.target.value))}
+                />
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Mặc định 0.30 (30%). Nếu ≥ 30% học sinh đạt AC có cùng hash chuẩn hóa thì coi là lời giải chuẩn ngắn, không tính là chép bài.
+                </p>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  NGƯỠNG TOKEN TỐI THIỂU ĐỂ SO HASH (TOKEN THRESHOLD)
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  max="200"
+                  className="input-field"
+                  value={minTokenThreshold}
+                  onChange={(e) => setMinTokenThreshold(Number(e.target.value))}
+                />
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Mặc định 25 tokens. Code dưới ngưỡng này không so hash để tránh báo động giả trên code mẫu ngắn.
+                </p>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  NGƯỠNG NỘP SAI LIÊN TIẾP KÍCH HOẠT CỜ ĐỎ
+                </label>
+                <input
+                  type="number"
+                  min="3"
+                  max="30"
+                  className="input-field"
+                  value={consecutiveFails}
+                  onChange={(e) => setConsecutiveFails(Number(e.target.value))}
+                />
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Mặc định 8 lần nộp sai liên tiếp không đạt AC sẽ ghi nhận Cờ Đỏ cảnh báo bế tắc cho giáo viên.
+                </p>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                  NGƯỠNG NGÀY KHÔNG NỘP BÀI KÍCH HOẠT CỜ ĐỎ
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="60"
+                  className="input-field"
+                  value={inactivityDays}
+                  onChange={(e) => setInactivityDays(Number(e.target.value))}
+                />
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Mặc định 7 ngày. Tính từ ngày nộp gần nhất hoặc từ ngày bắt đầu dạy (tùy mốc nào mới hơn).
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                {antiRoteSavedSuccess && (
+                  <span style={{ color: 'var(--accent-emerald)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <CheckCircle size={15} /> Đã lưu cấu hình Hệ thống Học thật thành công!
+                  </span>
+                )}
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ background: '#d97706', borderColor: '#b45309' }}>
+                <Save size={16} /> Lưu Cấu Hình Anti-Rote
               </button>
             </div>
           </form>

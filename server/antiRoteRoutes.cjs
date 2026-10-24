@@ -335,4 +335,70 @@ router.post('/topics/:topicId/recalculate-mastery', requireAuth, async (req, res
   }
 });
 
+/**
+ * ----------------------------------------------------------------------------
+ * 4C. QUẢN TRỊ CỜ CẢNH BÁO & CẤU HÌNH DÀNH CHO GIÁO VIÊN (HOST)
+ * ----------------------------------------------------------------------------
+ */
+function requireHost(req, res, next) {
+  if (!req.user || req.user.role !== 'host') {
+    return res.status(403).json({ error: 'Chỉ giáo viên (host) mới có quyền thực hiện thao tác này' });
+  }
+  next();
+}
+
+// Lấy cấu hình anti-rote
+router.get('/config', requireHost, async (req, res) => {
+  try {
+    const config = await settingsRepo.getAntiRoteConfig();
+    res.json(config);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cập nhật cấu hình anti-rote (vd: anti_rote_start_date, canonical_hash_ratio...)
+router.put('/config', requireHost, async (req, res) => {
+  try {
+    const updated = await settingsRepo.updateAntiRoteConfig(req.body);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Lấy danh sách cờ cảnh báo (hỗ trợ lọc theo userId, topicId, loaiCo, mau, trangThai)
+router.get('/flags', requireHost, async (req, res) => {
+  try {
+    const { userId, topicId, loaiCo, mau, trangThai } = req.query;
+    const flags = await antiRoteRepo.getFlags({
+      userId: userId || undefined,
+      topicId: topicId || undefined,
+      loaiCo: loaiCo || undefined,
+      mau: mau || undefined,
+      trangThai: trangThai || undefined
+    });
+    res.json(flags);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cập nhật trạng thái cờ ('da_xem', 'tu_dong_dong', 'mo')
+router.put('/flags/:id/status', requireHost, async (req, res) => {
+  try {
+    const { trangThai } = req.body;
+    if (!trangThai) {
+      return res.status(400).json({ error: 'Thiếu trangThai' });
+    }
+    const updated = await antiRoteRepo.updateFlagStatus(req.params.id, trangThai);
+    if (!updated) {
+      return res.status(404).json({ error: 'Không tìm thấy cờ' });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
