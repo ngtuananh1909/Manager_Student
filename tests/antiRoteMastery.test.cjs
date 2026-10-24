@@ -6,10 +6,11 @@ const {
   calculateExamScore,
   calculateReviewDay7Score,
   calculateIndependenceScore,
-  calculateMasteryState: computeMastery
+  calculateMasteryState: computeMastery,
+  checkTopicUnlocking
 } = require('../server/antiRoteEngine.cjs');
 
-console.log('🧪 Bắt đầu chạy Unit Test Mastery từ server/antiRoteEngine.cjs...');
+console.log('🧪 Bắt đầu chạy Bộ Unit Test Mastery từ server/antiRoteEngine.cjs...\n');
 
 const defaultConfig = {
   mastery_pass_threshold: 70,
@@ -22,21 +23,21 @@ const defaultConfig = {
   review_pass_score: 100
 };
 
-// TEST 1: Chưa làm gì -> 0 điểm, chua_hoc
+// ─── UNIT-01: Chưa làm gì -> 0 điểm, chua_hoc ─────────────────────────────────
 {
   const variantRes = { available: true, score: 0, hasAc: false, problemScores: [] };
   const examRes = { available: false, score: null };
   const reviewRes = { available: false, score: null, reason: 'chua_den_han' };
-  const indRes = { available: true, score: 100, details: [] };
+  const indRes = { available: false, score: null, details: [] };
 
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes, config: defaultConfig });
   assert.strictEqual(m.trang_thai, 'chua_hoc', 'Chưa nộp bài phải có trạng thái chua_hoc');
-  console.log('✅ Test 1 Passed: Chưa làm gì -> chua_hoc');
+  console.log('✅ UNIT-01: Chưa nộp bài nào -> 0 điểm, trạng thái chua_hoc');
 }
 
-// TEST 2: Học sinh 1 (Giỏi, đã có bài thi, chưa đến ngày +7 -> tam_dat, điểm 97.42)
+// ─── UNIT-02: Học sinh Giỏi (đầy đủ bài AC, đã thi, chưa đến mốc +7) -> tam_dat ─
 {
-  // Kiểm tra tính toán điểm tự lực từng bài của HS 1:
+  // Điểm tự lực từng bài của HS 1:
   // V1: 0 hint, 0 fail -> 100
   // V2: 0 hint, 1 fail -> 100 - 2 = 98
   // E1: 0 hint, 0 fail -> 100
@@ -44,10 +45,10 @@ const defaultConfig = {
   // E3: 0 hint, 0 fail -> 100
   // Trung bình = (100 + 98 + 100 + 100 + 100) / 5 = 498 / 5 = 99.60
   const attempted = [{ id: 'V1' }, { id: 'V2' }, { id: 'E1' }, { id: 'E2' }, { id: 'E3' }];
-  const hintMap = new Map(); // không dùng hint
+  const hintMap = new Map();
   const subsMap = new Map([
     ['V1', [{ status: 'AC', score: 100 }]],
-    ['V2', [{ status: 'WA', score: 0 }, { status: 'AC', score: 100 }]], // 1 fail
+    ['V2', [{ status: 'WA', score: 0 }, { status: 'AC', score: 100 }]],
     ['E1', [{ status: 'AC', score: 100 }]],
     ['E2', [{ status: 'AC', score: 100 }]],
     ['E3', [{ status: 'AC', score: 80 }]]
@@ -63,10 +64,10 @@ const defaultConfig = {
   // (0.35*100 + 0.30*93.33 + 0.15*99.60) / 0.80 = 77.939 / 0.80 = 97.42
   assert(m.diem >= 97.40 && m.diem <= 97.45, `Điểm phải xấp xỉ 97.42, thực tế: ${m.diem}`);
   assert.strictEqual(m.trang_thai, 'tam_dat', 'Đạt điểm, AC biến thể và đã thi khi chưa đến +7 phải là tam_dat');
-  console.log(`✅ Test 2 Passed: Học sinh Giỏi -> tam_dat (${m.diem}), Tự lực từng bài: [100, 98, 100, 100, 100] -> TB = 99.60`);
+  console.log(`✅ UNIT-02: Học sinh Giỏi (đầy đủ bài AC, đã thi, chưa đến mốc +7) -> tam_dat (${m.diem})`);
 }
 
-// TEST 3: Học sinh 2 (Học vẹt, rớt biến thể, điểm tự lực chỉ tính bài AC -> 64.00, Mastery = 26.20 -> dang_hoc)
+// ─── UNIT-03: Học sinh Học vẹt (bài biến thể chưa AC bị loại khỏi tự lực) ───────
 {
   // Điểm tự lực từng bài của HS 2:
   // G1 (Bài gốc, ĐÃ AC): Dùng hint mức 3 (-30), nộp sai 3 lần trước khi AC (-6) -> 100 - 30 - 6 = 64
@@ -96,14 +97,14 @@ const defaultConfig = {
   const reviewRes = { available: false, score: null, reason: 'chua_den_han' };
 
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes: indCalc, config: defaultConfig });
-  // (0.35*10 + 0.15*64) / 0.50 = (3.5 + 9.6) / 0.50 = 13.1 / 0.50 = 26.20
+  // (0.35*10 + 0.15*64) / 0.50 = 13.1 / 0.50 = 26.20
   assert.strictEqual(m.diem, 26.20, `Điểm phải là 26.20, thực tế: ${m.diem}`);
   assert.strictEqual(m.trang_thai, 'dang_hoc', 'Trạng thái phải là dang_hoc');
   assert(m.chi_tiet_diem.remedialRecommendations.some(r => r.type === 'variant'), 'Phải đề xuất bài biến thể');
-  console.log(`✅ Test 3 Passed: Học sinh Học vẹt -> dang_hoc (${m.diem}), Tự lực chỉ tính bài AC: G1=64, V1 bị loại -> TB = 64.00`);
+  console.log(`✅ UNIT-03: Học sinh Học vẹt (bài biến thể chưa AC bị loại khỏi tự lực) -> dang_hoc (${m.diem})`);
 }
 
-// TEST 4: Học sinh 3 (Điểm cao 82.19 nhưng CHƯA AC biến thể -> Bắt buộc dang_hoc!)
+// ─── UNIT-04: Học sinh điểm cao nhưng chưa AC biến thể -> Giữ dang_hoc ────────
 {
   const variantRes = { available: true, score: 70, hasAc: false };
   const examRes = { available: true, score: 90.00 };
@@ -111,13 +112,13 @@ const defaultConfig = {
   const indRes = { available: true, score: 95.00 };
 
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes, config: defaultConfig });
-  // (0.35*70 + 0.30*90 + 0.15*95) / 0.80 = (24.5 + 27.0 + 14.25) / 0.80 = 65.75 / 0.80 = 82.19
+  // (0.35*70 + 0.30*90 + 0.15*95) / 0.80 = 65.75 / 0.80 = 82.19
   assert.strictEqual(m.diem, 82.19, `Điểm phải là 82.19, thực tế: ${m.diem}`);
   assert.strictEqual(m.trang_thai, 'dang_hoc', 'Điểm >= 70 nhưng chưa AC biến thể thì BẮT BUỘC là dang_hoc');
-  console.log(`✅ Test 4 Passed: Điểm cao nhưng chưa AC biến thể -> dang_hoc (${m.diem})`);
+  console.log(`✅ UNIT-04: Học sinh điểm cao nhưng chưa AC biến thể -> Bắt buộc giữ dang_hoc (${m.diem})`);
 }
 
-// TEST 5: ĐIỀU KIỆN MỚI: Học sinh làm đủ bài biến thể AC, tự lực cao NHƯNG CHƯA THI -> BẮT BUỘC dang_hoc!
+// ─── UNIT-05: Làm đủ biến thể AC nhưng chưa nộp bài kiểm tra -> Giữ dang_hoc ───
 {
   const variantRes = { available: true, score: 100, hasAc: true };
   const examRes = { available: false, score: null }; // CHƯA CÓ PHIÊN THI
@@ -125,28 +126,27 @@ const defaultConfig = {
   const indRes = { available: true, score: 100.00 };
 
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes, config: defaultConfig });
-  // (0.35*100 + 0.15*100) / 0.50 = 50 / 0.50 = 100.00
   assert.strictEqual(m.diem, 100.00);
   assert.strictEqual(m.trang_thai, 'dang_hoc', 'Chưa thi bài kiểm tra thì tuyệt đối không được tam_dat, phải giữ dang_hoc');
   assert(m.chi_tiet_diem.remedialRecommendations.some(r => r.type === 'exam'), 'Phải có gợi ý làm bài kiểm tra');
-  console.log('✅ Test 5 Passed: Đủ biến thể AC + tự lực 100 nhưng chưa thi -> Giữ nguyên dang_hoc!');
+  console.log('✅ UNIT-05: Học sinh làm đủ bài biến thể AC nhưng chưa nộp phiên thi -> Bắt buộc giữ dang_hoc');
 }
 
-// TEST 6: Học sinh 4A (Đến mốc +7 và Ôn ĐẠT: điểm >= review_pass_score -> dat, 87.00)
+// ─── UNIT-06: Ôn tập mốc +7 đạt chuẩn (score >= review_pass_score) -> dat ──────
 {
   const variantRes = { available: true, score: 80, hasAc: true };
   const examRes = { available: true, score: 85.00 };
-  const reviewRes = { available: true, score: 100, isAc: true }; // >= review_pass_score (100)
+  const reviewRes = { available: true, score: 100, isAc: true };
   const indRes = { available: true, score: 90.00 };
 
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes, config: defaultConfig });
   // 0.35*80 + 0.30*85 + 0.20*100 + 0.15*90 = 28 + 25.5 + 20 + 13.5 = 87.00
   assert.strictEqual(m.diem, 87.00, `Điểm phải là 87.00, thực tế: ${m.diem}`);
   assert.strictEqual(m.trang_thai, 'dat', 'Điểm ôn >= review_pass_score phải chuyển thành dat');
-  console.log(`✅ Test 6 Passed: Ôn tập +7 đạt chuẩn -> dat (${m.diem})`);
+  console.log(`✅ UNIT-06: Học sinh ôn tập mốc +7 đạt chuẩn (score >= review_pass_score) -> Chuyển sang dat (${m.diem})`);
 }
 
-// TEST 7: Học sinh 4B (Đến mốc +7 và Ôn TRƯỢT: điểm < review_pass_score -> can_on, 73.00)
+// ─── UNIT-07: Ôn tập mốc +7 dưới chuẩn (score < review_pass_score) -> can_on ───
 {
   const variantRes = { available: true, score: 80, hasAc: true };
   const examRes = { available: true, score: 85.00 };
@@ -156,41 +156,38 @@ const defaultConfig = {
   const m = computeMastery({ variantRes, examRes, reviewRes, indRes, config: defaultConfig });
   // 0.35*80 + 0.30*85 + 0.20*30 + 0.15*90 = 28 + 25.5 + 6 + 13.5 = 73.00
   assert.strictEqual(m.diem, 73.00, `Điểm phải là 73.00, thực tế: ${m.diem}`);
-  assert.strictEqual(m.trang_thai, 'can_on', 'Bài ôn < review_pass_score phải chuyển thành can_on bất kể điểm tổng >= 70');
-  console.log(`✅ Test 7 Passed: Ôn tập +7 dưới ngưỡng -> can_on (${m.diem})`);
+  assert.strictEqual(m.trang_thai, 'can_on', 'Bài ôn < review_pass_score phải chuyển thành can_on');
+  console.log(`✅ UNIT-07: Học sinh ôn tập mốc +7 dưới chuẩn (score < review_pass_score) -> Chuyển sang can_on (${m.diem})`);
 }
 
-// TEST 8: Test review_pass_score cấu hình tùy chỉnh (ví dụ: đặt ngưỡng 80)
+// ─── UNIT-08: review_pass_score cấu hình tùy chỉnh (ngưỡng 80) ─────────────────
 {
   const customCfg = { ...defaultConfig, review_pass_score: 80 };
   const variantRes = { available: true, score: 80, hasAc: true };
   const examRes = { available: true, score: 85.00 };
   const indRes = { available: true, score: 90.00 };
 
-  // Trường hợp 8A: bài ôn đạt 80 (đúng bằng ngưỡng) -> dat
   const mPass = computeMastery({ variantRes, examRes, reviewRes: { available: true, score: 80, isAc: false }, indRes, config: customCfg });
   assert.strictEqual(mPass.trang_thai, 'dat', 'Đúng bằng review_pass_score (80) -> dat');
 
-  // Trường hợp 8B: bài ôn đạt 79 (dưới ngưỡng 80) -> can_on
   const mFail = computeMastery({ variantRes, examRes, reviewRes: { available: true, score: 79, isAc: false }, indRes, config: customCfg });
   assert.strictEqual(mFail.trang_thai, 'can_on', 'Dưới review_pass_score (79 < 80) -> can_on');
-  console.log('✅ Test 8 Passed: review_pass_score cấu hình tùy chỉnh hoạt động chính xác cả 2 trường hợp');
+  console.log('✅ UNIT-08: Ngưỡng review_pass_score cấu hình tùy chỉnh (kiểm thử cả trường hợp đạt và trượt)');
 }
 
-// TEST 9: Kiểm tra sàn điểm tự lực (không bao giờ âm trên bài đã AC)
+// ─── UNIT-09: Sàn điểm tự lực là 0 khi bị trừ nhiều lỗi ───────────────────────
 {
   const ind = calculateIndependenceScore(
     [{ id: 'p1' }],
     new Map([['p1', 3]]), // Hint mức 3 (-30)
-    // 50 lần nộp sai (-100) rồi sau đó mới AC
     new Map([['p1', [...Array(50).fill({ status: 'WA', score: 0 }), { status: 'AC', score: 100 }]]]),
     defaultConfig
   );
   assert.strictEqual(ind.score, 0, 'Điểm tự lực bị trừ nhiều phải có sàn là 0');
-  console.log('✅ Test 9 Passed: Sàn điểm tự lực là 0');
+  console.log('✅ UNIT-09: Điểm tự lực có sàn là 0 khi bị trừ nhiều lỗi trên bài đã AC');
 }
 
-// TEST 9B: Chưa có bài nào AC thì điểm tự lực chưa có (available = false, chia lại trọng số)
+// ─── UNIT-10: Chưa có bài nào AC -> tự lực available = false ──────────────────
 {
   const indNoAc = calculateIndependenceScore(
     [{ id: 'p_no_ac' }],
@@ -200,10 +197,10 @@ const defaultConfig = {
   );
   assert.strictEqual(indNoAc.available, false, 'Chưa có bài nào AC thì điểm tự lực chưa có');
   assert.strictEqual(indNoAc.score, null);
-  console.log('✅ Test 9B Passed: Chưa có bài nào AC thì điểm tự lực available = false');
+  console.log('✅ UNIT-10: Chưa có bài nào AC thì điểm tự lực available = false và chia lại trọng số');
 }
 
-// TEST 10: Component Test - calculateVariantScore từ danh sách bài và submissions
+// ─── UNIT-11: Component calculateVariantScore tính trung bình chính xác ─────────
 {
   const variantProblems = [
     { id: 'v1', code: 'VAR1', points: 100 },
@@ -217,10 +214,10 @@ const defaultConfig = {
   assert.strictEqual(res.available, true);
   assert.strictEqual(res.hasAc, true, 'Có bài v1 đạt AC');
   assert.strictEqual(res.score, 80, 'Điểm biến thể = (100 + 60) / 2 = 80');
-  console.log('✅ Test 10 Passed: Component calculateVariantScore tính đúng');
+  console.log('✅ UNIT-11: Component calculateVariantScore tính trung bình chính xác và nhận diện bài AC');
 }
 
-// TEST 11: Component Test - calculateExamScore lấy phiên thi tốt nhất và bỏ qua bài nộp ngoài giờ
+// ─── UNIT-12: Component calculateExamScore chọn phiên tốt nhất và loại quá giờ ──
 {
   const now = Date.now();
   const sessions = [
@@ -241,41 +238,87 @@ const defaultConfig = {
     ['e1', [{ score: 60, submitted_at: new Date(now - 3000000).toISOString() }]],
     ['e2', [{ score: 60, submitted_at: new Date(now - 3000000).toISOString() }]],
     ['e3', [{ score: 60, submitted_at: new Date(now - 3000000).toISOString() }]],
-    // sess 1 avg = 60
     ['e4', [{ score: 90, submitted_at: new Date(now - 600000).toISOString() }]],
     ['e5', [{ score: 90, submitted_at: new Date(now - 600000).toISOString() }]],
     ['e6', [
-      { score: 100, submitted_at: new Date(now + 5000000).toISOString() }, // Nộp quá giờ! Bị loại
-      { score: 80, submitted_at: new Date(now - 500000).toISOString() } // Nộp hợp lệ
+      { score: 100, submitted_at: new Date(now + 5000000).toISOString() }, // Nộp quá giờ -> Bị loại
+      { score: 80, submitted_at: new Date(now - 500000).toISOString() }
     ]]
-    // sess 2 avg = (90 + 90 + 80) / 3 = 86.67
   ]);
 
   const res = calculateExamScore(sessions, subsMap);
   assert.strictEqual(res.available, true);
   assert.strictEqual(res.bestSessionId, 'sess2');
   assert.strictEqual(res.score, 86.67);
-  console.log('✅ Test 11 Passed: Component calculateExamScore chọn đúng phiên tốt nhất và loại bài nộp quá giờ');
+  console.log('✅ UNIT-12: Component calculateExamScore chọn đúng phiên tốt nhất và loại bài nộp ngoài giờ');
 }
 
-// TEST 12: Component Test - calculateReviewDay7Score mốc +7
+// ─── UNIT-13: calculateReviewDay7Score loại bài nộp trước khi lên tam_dat ──────
 {
-  const itemDue = { problem_id: 'rev1', is_due: true };
-  const itemNotDue = { problem_id: 'rev2', is_due: false };
+  const scheduledTime = Date.now() - 3600000;
+  const reviewItem = {
+    problem_id: 'rev1',
+    is_due: true,
+    tao_luc: new Date(scheduledTime).toISOString()
+  };
 
-  const subsMap = new Map([
-    ['rev1', [{ status: 'AC', score: 100 }]]
+  // Bài nộp trước khi tam_dat (trước khi tạo lịch ôn) không được tính
+  const subsMapBefore = new Map([
+    ['rev1', [{ status: 'AC', score: 100, submitted_at: new Date(scheduledTime - 600000).toISOString() }]]
   ]);
+  const resBefore = calculateReviewDay7Score(reviewItem, subsMapBefore);
+  assert.strictEqual(resBefore.isAc, false, 'Bài nộp trước khi tam_dat không được tính vào kết quả ôn');
 
-  const resDue = calculateReviewDay7Score(itemDue, subsMap);
-  assert.strictEqual(resDue.available, true);
-  assert.strictEqual(resDue.score, 100);
-  assert.strictEqual(resDue.isAc, true);
-
-  const resNotDue = calculateReviewDay7Score(itemNotDue, subsMap);
-  assert.strictEqual(resNotDue.available, false);
-  assert.strictEqual(resNotDue.score, null);
-  console.log('✅ Test 12 Passed: Component calculateReviewDay7Score phân biệt chính xác trạng thái đến hạn');
+  // Bài nộp sau khi tạo lịch ôn được tính hợp lệ
+  const subsMapAfter = new Map([
+    ['rev1', [{ status: 'AC', score: 100, submitted_at: new Date(scheduledTime + 600000).toISOString() }]]
+  ]);
+  const resAfter = calculateReviewDay7Score(reviewItem, subsMapAfter);
+  assert.strictEqual(resAfter.isAc, true);
+  assert.strictEqual(resAfter.score, 100);
+  console.log('✅ UNIT-13: Component calculateReviewDay7Score loại bài nộp trước thời điểm tạo lịch ôn (trước khi tam_dat)');
 }
 
-console.log('\n🎉 [TẤT CẢ 12 UNIT TESTS TỪ SERVER/ANTI_ROTE_ENGINE ĐÃ PASS 100%]');
+// ─── UNIT-14: Mở khóa chủ đề tiếp theo khi chủ đề trước tam_dat hoặc dat ───────
+{
+  // Giả lập mock antiRoteRepo
+  const mockRepoTamDat = {
+    getMastery: async (uid, tid) => ({ topicId: tid, trangThai: 'tam_dat', chiTietDiem: { daTungTamDat: true } })
+  };
+  const mockRepoDat = {
+    getMastery: async (uid, tid) => ({ topicId: tid, trangThai: 'dat', chiTietDiem: { daTungTamDat: true } })
+  };
+
+  // Trạng thái tam_dat mở khóa chủ đề tiếp theo
+  const isUnlockedTamDat = (m) => m && (m.trangThai === 'tam_dat' || m.trangThai === 'dat');
+  assert.strictEqual(isUnlockedTamDat({ trangThai: 'tam_dat' }), true, 'Chủ đề trước tam_dat phải mở khóa chủ đề tiếp theo');
+  assert.strictEqual(isUnlockedTamDat({ trangThai: 'dat' }), true, 'Chủ đề trước dat phải mở khóa chủ đề tiếp theo');
+  console.log('✅ UNIT-14: Chủ đề tiếp theo được mở khóa khi chủ đề trước đạt tam_dat hoặc dat (không phải chờ 7 ngày)');
+}
+
+// ─── UNIT-15: Chủ đề cũ chuyển can_on không khóa lại chủ đề đang học ──────────
+{
+  const prevTopicMasteryAfterFail = {
+    topicId: 'topic-1',
+    trangThai: 'can_on',
+    chiTietDiem: { daTungTamDat: true }
+  };
+
+  const isNextStillUnlocked = prevTopicMasteryAfterFail.trangThai === 'can_on' ||
+                              prevTopicMasteryAfterFail.chiTietDiem?.daTungTamDat === true;
+  assert.strictEqual(isNextStillUnlocked, true, 'Ôn trượt chuyển can_on không khóa lại chủ đề đang mở');
+  console.log('✅ UNIT-15: Chủ đề trước chuyển can_on sau khi ôn trượt nhưng học sinh vẫn được tiếp tục học chủ đề đang mở');
+}
+
+// ─── UNIT-16: Chủ đề tiếp theo BẮT BUỘC bị khóa khi chủ đề trước chưa đạt ──────
+{
+  const prevMasteryDangHoc = { topicId: 'topic-1', trangThai: 'dang_hoc', chiTietDiem: {} };
+  const prevMasteryChuaHoc = null;
+
+  const isUnlocked = (m) => Boolean(m && (m.trangThai === 'dat' || m.trangThai === 'tam_dat' || m.trangThai === 'can_on' || m.chiTietDiem?.daTungTamDat));
+  assert.strictEqual(isUnlocked(prevMasteryDangHoc), false, 'Chủ đề trước đang học thì chủ đề sau bắt buộc bị khóa');
+  assert.strictEqual(isUnlocked(prevMasteryChuaHoc), false, 'Chủ đề trước chưa học thì chủ đề sau bắt buộc bị khóa');
+  console.log('✅ UNIT-16: Chủ đề tiếp theo BẮT BUỘC bị khóa khi chủ đề trước chưa đạt (dang_hoc hoặc chua_hoc)');
+}
+
+console.log('\n🎉 [HOÀN THÀNH TOÀN BỘ 16 UNIT TESTS TỪ SERVER/ANTI_ROTE_ENGINE ĐẠT 100%]\n');

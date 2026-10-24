@@ -423,6 +423,9 @@ async function computeMastery(userId, topicId) {
   if (masteryState.trang_thai === 'dat' && !ngayDat) {
     ngayDat = new Date().toISOString();
   }
+  if (masteryState.trang_thai === 'tam_dat' || masteryState.trang_thai === 'dat' || current?.chiTietDiem?.daTungTamDat) {
+    masteryState.chi_tiet_diem.daTungTamDat = true;
+  }
 
   const saved = await antiRoteRepo.saveMastery(userId, topicId, {
     diem: masteryState.diem,
@@ -601,11 +604,19 @@ async function checkTopicUnlocking(userId, topicId) {
     return { isUnlocked: true, lockReason: null };
   }
 
-  // Kiểm tra chủ đề trước
+  // Kiểm tra chủ đề trước:
+  // Mở khi chủ đề trước ở trạng thái 'tam_dat' HOẶC 'dat'.
+  // Nếu sau đó học sinh ôn trượt khiến chủ đề cũ chuyển 'can_on', học sinh VẪN ĐƯỢC HỌC chủ đề đang mở.
   const prevTopic = topics[curIdx - 1];
   const prevMastery = await antiRoteRepo.getMastery(userId, prevTopic.id);
 
-  const isPrevPassed = prevMastery && (prevMastery.trangThai === 'dat' || prevMastery.trangThai === 'tam_dat');
+  const isPrevPassed = prevMastery && (
+    prevMastery.trangThai === 'dat' ||
+    prevMastery.trangThai === 'tam_dat' ||
+    prevMastery.trangThai === 'can_on' ||
+    prevMastery.ngayDat !== null ||
+    prevMastery.chiTietDiem?.daTungTamDat === true
+  );
 
   if (!isPrevPassed) {
     return {
@@ -633,42 +644,102 @@ async function createSpacedReviewSchedules(userId, topicId) {
   const intervalsToCreate = [3, 7, 14].filter(d => !existingIntervals.has(d));
   if (intervalsToCreate.length === 0) return existing;
 
-  // 2. Lấy toàn bộ bài tập trong chủ đề
+  // 2. Lấy toàn bộ bài tập trong chủ đề - TUYỆT ĐỐI LOẠI BỎ loai_bai = 'kiem_tra' (không bao giờ dùng làm bài ôn)
   const probSql = `
     SELECT id, code, title, loai_bai AS "loaiBai"
     FROM problems
-    WHERE topic_id = $1
+    WHERE topic_id = $1 AND loai_bai != 'kiem_tra'
     ORDER BY id ASC
   `;
   const pRes = await pool.query(probSql, [topicId]);
-  const topicProblems = pRes.rows;
-  if (topicProblems.length === 0) return existing;
-
-  // 3. Lấy danh sách các bài học sinh ĐÃ NỘP trong toàn bộ hệ thống
-  const subSql = `SELECT DISTINCT problem_id FROM submissions WHERE user_id = $1`;
-  const sRes = await pool.query(subSql, [userId]);
-  const doneProblemIds = new Set(sRes.rows.map(r => r.problem_id));
-
-  // Mỗi mục ôn là bài KHÁC bài học sinh đã làm nhưng cùng chủ đề
-  const unusedProblems = topicProblems.filter(p => !doneProblemIds.has(p.id));
-  if (unusedProblems.length === 0) {
-    console.warn(`[ReviewSchedule] Chủ đề "${topicId}" không còn bài tập mới chưa làm để tạo lịch ôn cho user "${userId}". Bỏ qua mục này.`);
+  const candidateProblems = pRes.rows;
+  if (candidateProblems.length === 0) {
+    console.warn(`[ReviewSchedule] Chủ đề "${topicId}" không có bài tập phù hợp (ngoài kiểm tra) để ôn tập.`);
     return existing;
   }
 
+  // 3. Lấy danh sách các bài học sinh ĐÃ NỘP và ĐÃ AC trong chủ đề này
+  const subSql = `
+    SELECT s.problem_id, s.status, s.score, MIN(s.submitted_at) as first_submitted
+    FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    WHERE s.user_id = $1 AND p.topic_id = $2 AND p.loai_bai != 'kiem_tra'
+    GROUP BY s.problem_id, s.status, s.score
+    ORDER BY first_submitted ASC
+  `;
+  const sRes = await pool.query(subSql, [userId, topicId]);
+  const doneProblemIds = new Set(sRes.rows.map(r => r.problem_id));
+
+  // Danh sách bài đã AC (sắp xếp bài cũ nhất lên trước)
+  const acProblemIds = [];
+  for (const r of sRes.rows) {
+    if (r.status === 'AC' || Number(r.score) >= 100) {
+      if (!acProblemIds.includes(r.problem_id)) {
+        acProblemIds.push(r.problem_id);
+      }
+    }
+  }
+
+  // Phân loại nhóm bài theo thứ tự ưu tiên:
+  // (a) bài loai_bai = 'on_lai' của chủ đề chưa làm
+  const poolA = candidateProblems.filter(p => p.loaiBai === 'on_lai' && !doneProblemIds.has(p.id));
+  // (b) bài biến thể / gốc / tìm lỗi KHÁC bài cần ôn chưa làm
+  const poolB = candidateProblems.filter(p => ['bien_the', 'goc', 'tim_loi'].includes(p.loaiBai) && !doneProblemIds.has(p.id));
+  // (c) nếu hết bài chưa làm, dùng lại 1 bài đã AC của chủ đề (ưu tiên bài cũ nhất)
+  const poolC = acProblemIds
+    .map(pid => candidateProblems.find(p => p.id === pid))
+    .filter(Boolean);
+
   const createdSchedules = [];
   const assignedInThisRun = new Set(existing.map(e => e.problemId));
+  let alertedShortage = false;
 
   for (let i = 0; i < intervalsToCreate.length; i++) {
     const intervalDay = intervalsToCreate[i];
-    const availablePool = unusedProblems.filter(p => !assignedInThisRun.has(p.id));
-    if (availablePool.length === 0) {
-      console.warn(`[ReviewSchedule] Không còn bài tập mới khác nhau trong chủ đề "${topicId}" cho mốc +${intervalDay} ngày (user "${userId}"). Bỏ qua mốc này.`);
+
+    // Ưu tiên (a) -> (b) -> (c)
+    let selectedProblem = poolA.find(p => !assignedInThisRun.has(p.id));
+    let usedFallbackC = false;
+
+    if (!selectedProblem) {
+      selectedProblem = poolB.find(p => !assignedInThisRun.has(p.id));
+    }
+    if (!selectedProblem) {
+      selectedProblem = poolC.find(p => !assignedInThisRun.has(p.id));
+      if (!selectedProblem && poolC.length > 0) {
+        selectedProblem = poolC[i % poolC.length];
+      }
+      if (selectedProblem) usedFallbackC = true;
+    }
+
+    if (!selectedProblem) {
+      console.warn(`[ReviewSchedule] Không tìm được bài ôn cho mốc +${intervalDay} ngày (chủ đề "${topicId}").`);
       continue;
     }
 
-    const selectedProblem = availablePool[0];
     assignedInThisRun.add(selectedProblem.id);
+
+    // Nếu phải dùng phương án (c) -> ghi cờ cảnh báo "chủ đề thiếu bài ôn" cho giáo viên
+    if (usedFallbackC && !alertedShortage) {
+      alertedShortage = true;
+      try {
+        await antiRoteRepo.createFlag({
+          userId,
+          topicId,
+          loaiCo: 'thieu_bai_on',
+          mau: 'vang',
+          lyDo: `Chủ đề "${topicId}" thiếu bài ôn tập mới cho học sinh (đã tự động tái sử dụng bài cũ đã AC).`,
+          chiTiet: {
+            reusedProblemId: selectedProblem.id,
+            reusedProblemTitle: selectedProblem.title,
+            intervalDay,
+            reason: 'het_bai_on_chua_lam'
+          }
+        });
+      } catch (err) {
+        console.warn('[ReviewSchedule] Lỗi tạo cờ cảnh báo thiếu bài ôn:', err.message);
+      }
+    }
 
     const record = await antiRoteRepo.createReviewSchedule({
       userId,

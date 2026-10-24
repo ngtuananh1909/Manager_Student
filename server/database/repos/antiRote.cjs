@@ -386,7 +386,7 @@ async function updateReviewResult(userId, problemId, ketQua) {
  * 7. BẢNG FLAG (CỜ CẢNH BÁO)
  * ----------------------------------------------------------------------------
  */
-async function getFlags({ userId, topicId, daXem = null } = {}) {
+async function getFlags({ userId, topicId, daXem = null, trangThai = null } = {}) {
   const conditions = [];
   const params = [];
   let idx = 1;
@@ -403,12 +403,16 @@ async function getFlags({ userId, topicId, daXem = null } = {}) {
     conditions.push(`f.da_xem = $${idx++}`);
     params.push(Boolean(daXem));
   }
+  if (trangThai) {
+    conditions.push(`f.trang_thai = $${idx++}`);
+    params.push(trangThai);
+  }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const sql = `
     SELECT f.id, f.user_id AS "userId", f.topic_id AS "topicId",
            f.loai_co AS "loaiCo", f.mau, f.ly_do AS "lyDo", f.chi_tiet AS "chiTiet",
-           f.tao_luc AS "taoLuc", f.da_xem AS "daXem",
+           f.tao_luc AS "taoLuc", f.da_xem AS "daXem", f.trang_thai AS "trangThai",
            u.full_name AS "fullName", u.username
     FROM flag f
     JOIN users u ON u.id = f.user_id
@@ -420,26 +424,27 @@ async function getFlags({ userId, topicId, daXem = null } = {}) {
 }
 
 async function createFlag({ userId, topicId, loaiCo, mau, lyDo, chiTiet = {} }) {
-  // Mỗi (user, topic, loai_co) chỉ có tối đa 1 cờ đang mở (da_xem = false), không tạo trùng khi quét lại
+  // Mỗi (user, topic, loai_co) chỉ có tối đa 1 cờ đang mở (trang_thai = 'mo'), không tạo trùng khi quét lại
   const checkSql = `
     SELECT id FROM flag
-    WHERE user_id = $1 AND topic_id = $2 AND loai_co = $3 AND da_xem = false
+    WHERE user_id = $1 AND topic_id = $2 AND loai_co = $3 AND trang_thai = 'mo'
     LIMIT 1
   `;
   const checkRes = await pool.query(checkSql, [userId, topicId, loaiCo]);
   if (checkRes.rows.length > 0) return null;
 
   const sql = `
-    INSERT INTO flag (user_id, topic_id, loai_co, mau, ly_do, chi_tiet, tao_luc, da_xem)
-    VALUES ($1, $2, $3, $4, $5, $6, NOW(), false)
-    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo"
+    INSERT INTO flag (user_id, topic_id, loai_co, mau, ly_do, chi_tiet, tao_luc, da_xem, trang_thai)
+    VALUES ($1, $2, $3, $4, $5, $6, NOW(), false, 'mo')
+    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo",
+              da_xem AS "daXem", trang_thai AS "trangThai"
   `;
   const res = await pool.query(sql, [userId, topicId, loaiCo, mau, lyDo, JSON.stringify(chiTiet)]);
   return res.rows[0];
 }
 
 async function markFlagSeen(flagId) {
-  const sql = `UPDATE flag SET da_xem = true WHERE id = $1 RETURNING id, da_xem AS "daXem"`;
+  const sql = `UPDATE flag SET da_xem = true, trang_thai = 'da_xem' WHERE id = $1 RETURNING id, da_xem AS "daXem", trang_thai AS "trangThai"`;
   const res = await pool.query(sql, [flagId]);
   return res.rows[0] || null;
 }
@@ -447,9 +452,9 @@ async function markFlagSeen(flagId) {
 async function autoResolveInactivityFlags(userId) {
   const sql = `
     UPDATE flag
-    SET da_xem = true
-    WHERE user_id = $1 AND loai_co = 'co_do' AND da_xem = false
-    RETURNING id
+    SET trang_thai = 'tu_dong_dong'
+    WHERE user_id = $1 AND loai_co = 'co_do' AND trang_thai = 'mo'
+    RETURNING id, trang_thai AS "trangThai"
   `;
   const res = await pool.query(sql, [userId]);
   return res.rows;

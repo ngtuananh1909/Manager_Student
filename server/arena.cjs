@@ -185,7 +185,9 @@ class ArenaManager {
   }
 
   startMatch(player1, player2) {
-    const problems = this.db.getProblems();
+    const allProbs = this.db.getProblems();
+    // TUYỆT ĐỐI LOẠI BỎ bài kiểm tra (loai_bai = 'kiem_tra') khỏi Arena 1v1
+    const problems = (allProbs || []).filter(p => (p.loaiBai || p.loai_bai) !== 'kiem_tra');
     if (!problems || problems.length === 0) {
       if (this.io) {
         this.io.to(`user:${player1.userId}`).emit('arena:error', 'Ngân hàng bài tập hiện chưa có bài nào để thi đấu.');
@@ -198,7 +200,7 @@ class ArenaManager {
 
     // Pick a random problem with testcases
     const fullProblems = problems.map(p => this.db.getProblem(p.id)).filter(Boolean);
-    const eligibleProblems = fullProblems.filter(p => p.testCases && p.testCases.length > 0);
+    const eligibleProblems = fullProblems.filter(p => p.testCases && p.testCases.length > 0 && (p.loaiBai || p.loai_bai) !== 'kiem_tra');
     const pool = eligibleProblems.length > 0 ? eligibleProblems : fullProblems;
     const selectedProblem = pool[Math.floor(Math.random() * pool.length)];
 
