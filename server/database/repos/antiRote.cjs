@@ -363,21 +363,35 @@ async function createReviewSchedule({ userId, topicId, problemId, intervalDay, d
       $1, $2, $3, $4, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + ($5 || ' days')::INTERVAL, false, NOW(), NOW()
     )
     RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
-              interval_day AS "intervalDay", ngay_den_han AS "ngayDenHan", da_lam AS "daLam"
+              interval_day AS "intervalDay", ngay_den_han AS "ngayDenHan", da_lam AS "daLam", ket_qua AS "ketQua"
   `;
   const res = await pool.query(sql, [userId, topicId, problemId, intervalDay, daysFromNow]);
   return res.rows[0];
 }
 
-async function updateReviewResult(userId, problemId, ketQua) {
-  const isAc = ketQua === 'AC';
-  const sql = `
-    UPDATE review_schedule
-    SET da_lam = true, ket_qua = $3, cap_nhat_luc = NOW()
-    WHERE user_id = $1 AND problem_id = $2
-    RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId", da_lam AS "daLam", ket_qua AS "ketQua"
-  `;
-  const res = await pool.query(sql, [userId, problemId, ketQua]);
+async function updateReviewResult(arg1, arg2, arg3) {
+  let sql;
+  let params;
+  if (arg3 !== undefined) {
+    // updateReviewResult(userId, problemId, ketQua)
+    sql = `
+      UPDATE review_schedule
+      SET da_lam = true, ket_qua = $3, cap_nhat_luc = NOW()
+      WHERE user_id = $1 AND problem_id = $2
+      RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId", da_lam AS "daLam", ket_qua AS "ketQua"
+    `;
+    params = [arg1, arg2, arg3];
+  } else {
+    // updateReviewResult(scheduleId, ketQua)
+    sql = `
+      UPDATE review_schedule
+      SET da_lam = true, ket_qua = $2, cap_nhat_luc = NOW()
+      WHERE id = $1
+      RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId", da_lam AS "daLam", ket_qua AS "ketQua"
+    `;
+    params = [arg1, arg2];
+  }
+  const res = await pool.query(sql, params);
   return res.rows;
 }
 

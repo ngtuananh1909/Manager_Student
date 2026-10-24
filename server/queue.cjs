@@ -2,6 +2,7 @@ const os = require('os');
 const db = require('./database/index.cjs');
 const judge = require('./judge.cjs');
 const { sanitizeSubmissionForStudent } = require('./serializers.cjs');
+const { runPostGradingAntiRoteHook } = require('./antiRoteHook.cjs');
 
 class SubmissionQueue {
   constructor() {
@@ -100,6 +101,14 @@ class SubmissionQueue {
       this.io.to('role:host').emit('submission:finished', updated);
       this.io.to('role:user').to('role:host').emit('leaderboard:update', db.getLeaderboard());
     }
+
+    // ─── 4A. ANTI-ROTE POST-GRADING HOOK (BẤT ĐỒNG BỘ, TRY/CATCH) ─────────
+    // Chạy bất đồng bộ, bọc try/catch; lỗi hoặc chậm ở hook tuyệt đối không ảnh hưởng việc chấm bài hay trả kết quả
+    setImmediate(() => {
+      runPostGradingAntiRoteHook({ sub, updatedSubmission: updated, problem }).catch(err => {
+        console.warn('⚠️ [AntiRoteHook non-blocking error]:', err.message);
+      });
+    });
   }
 
   checkGamification(userId, submission, problem) {
