@@ -143,7 +143,7 @@ async function getProblems(options = {}) {
       memory_limit AS "memoryLimit", category, description, statement,
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-      samples, test_count AS "testCount", created_at AS "createdAt"
+      samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
     FROM problems
     ORDER BY created_at DESC
   `;
@@ -175,7 +175,7 @@ async function getProblem(idOrCode, options = {}) {
       memory_limit AS "memoryLimit", category, description, statement,
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-      samples, test_count AS "testCount", created_at AS "createdAt"
+      samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
     FROM problems
     WHERE id = $1 OR UPPER(code) = UPPER($1)
   `;
@@ -223,7 +223,7 @@ async function createProblem(prob) {
               memory_limit AS "memoryLimit", category, description, statement,
               statement_html AS "statementHtml", sample_code AS "sampleCode",
               pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-              samples, test_count AS "testCount", created_at AS "createdAt"
+              samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
   `;
 
   const res = await query(sql, [

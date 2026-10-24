@@ -41,6 +41,9 @@ const antiCheat = require('./antiCheat.cjs');
 const duckdns = require('./duckdns.cjs');
 const mammoth = require('mammoth');
 const arena = require('./arena.cjs');
+const antiRoteRepo = require('./database/repos/antiRote.cjs');
+const antiRoteRoutes = require('./antiRoteRoutes.cjs');
+const antiRoteEngine = require('./antiRoteEngine.cjs');
 const reformParser = require('./reformParser.cjs');
 const auditLogger = require('./auditLogger.cjs');
 
@@ -669,6 +672,29 @@ function enrichProblemWithContests(prob, contests) {
   };
 }
 
+
+async function canStudentAccessProblem(userId, userRole, prob) {
+  if (userRole === 'host') return true;
+  if (!prob) return false;
+  const loaiBai = prob.loaiBai || prob.loai_bai;
+  if (loaiBai !== 'kiem_tra') return true;
+
+  const topicId = prob.topicId || prob.topic_id;
+  if (!topicId) return false;
+
+  const activeSession = await antiRoteRepo.getActiveExamSession(userId, topicId);
+  if (!activeSession) return false;
+
+  const pids = activeSession.selectedProblemIds || activeSession.selected_problem_ids || [];
+  const isInSession = pids.includes(prob.id) || pids.includes(prob.code);
+  if (!isInSession) return false;
+
+  const endMs = new Date(activeSession.ketThucLuc || activeSession.ket_thuc_luc).getTime();
+  if (Date.now() > endMs) return false;
+
+  return true;
+}
+
 // PROBLEMS
 app.get('/api/problems', async (req, res) => {
   if (req.user && req.user.role === 'host' && (req.query.refresh === 'true' || req.query.refresh === '1')) {
@@ -676,16 +702,30 @@ app.get('/api/problems', async (req, res) => {
       try { await db.reloadCache(); } catch (e) {}
     }
   }
-  const problems = db.getProblems();
+  let problems = db.getProblems();
+  // Đề kiểm tra không được hiện trong danh sách bài thường của học sinh
+  if (req.user && req.user.role !== 'host') {
+    problems = problems.filter(p => (p.loaiBai || p.loai_bai) !== 'kiem_tra');
+  }
   const allContests = typeof db.getContests === 'function' ? db.getContests() : [];
   const enriched = problems.map(p => enrichProblemWithContests(p, allContests));
   const serializer = req.user.role === 'host' ? sanitizeProblemForHost : sanitizeProblemForStudent;
   res.json(enriched.map(serializer));
 });
 
-app.get('/api/problems/:id', (req, res) => {
+app.get('/api/problems/:id', async (req, res) => {
   const prob = db.getProblem(req.params.id);
   if (!prob) return res.status(404).json({ error: 'Bài tập không tồn tại' });
+
+  if (req.user && req.user.role !== 'host') {
+    const canAccess = await canStudentAccessProblem(req.user.id, req.user.role, prob);
+    if (!canAccess) {
+      return res.status(403).json({
+        code: 'EXAM_PROBLEM_PROTECTED',
+        error: 'Đề kiểm tra không thể xem ngoài phiên thi hợp lệ.'
+      });
+    }
+  }
 
   const allContests = typeof db.getContests === 'function' ? db.getContests() : [];
   const enrichedProb = enrichProblemWithContests(prob, allContests);
@@ -1073,6 +1113,16 @@ app.post('/api/reform/parse-contest', requireHost, async (req, res) => {
 app.get('/api/problems/:id/statement-content', async (req, res) => {
   const prob = db.getProblem(req.params.id);
   if (!prob) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
+
+  if (req.user && req.user.role !== 'host') {
+    const canAccess = await canStudentAccessProblem(req.user.id, req.user.role, prob);
+    if (!canAccess) {
+      return res.status(403).json({
+        code: 'EXAM_PROBLEM_PROTECTED',
+        error: 'Đề kiểm tra không thể xem ngoài phiên thi hợp lệ.'
+      });
+    }
+  }
 
   let filePath = resolveStatementFilePath(prob._pdfDiskPath, `prob_${prob.id}_`, prob.pdfFileName);
 
@@ -1794,7 +1844,7 @@ app.get('/api/student/exam-lock-status', (req, res) => {
   return res.json({ isLocked: false });
 });
 
-app.post('/api/submissions', submissionRateLimiter, (req, res) => {
+app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
   const { problemId, code, contestId, virtualSessionId } = req.body;
   if (!code || !code.trim()) {
     return res.status(400).json({ error: 'Mã nguồn không được để trống' });
@@ -1875,6 +1925,42 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     return res.status(404).json({ error: 'Không tìm thấy bài tập tương ứng để chấm (Tên bài không khớp với đề thi)' });
   }
 
+  // Kiểm tra bài tập loại 'kiem_tra': từ chối nếu không có phiên thi đang chạy, không thuộc phiên, hoặc hết giờ
+  const loaiBaiSub = prob.loaiBai || prob.loai_bai;
+  if (loaiBaiSub === 'kiem_tra') {
+    const topicIdSub = prob.topicId || prob.topic_id;
+    if (!topicIdSub) {
+      return res.status(403).json({
+        code: 'EXAM_SESSION_INVALID',
+        error: 'Bài kiểm tra không hợp lệ (chưa gắn chủ đề).'
+      });
+    }
+
+    const activeSession = await antiRoteRepo.getActiveExamSession(req.user.id, topicIdSub);
+    if (!activeSession) {
+      return res.status(403).json({
+        code: 'NO_ACTIVE_EXAM_SESSION',
+        error: 'Chưa có phiên thi đang hoạt động cho chủ đề này hoặc phiên thi đã kết thúc.'
+      });
+    }
+
+    const pids = activeSession.selectedProblemIds || activeSession.selected_problem_ids || [];
+    if (!pids.includes(prob.id) && !pids.includes(prob.code)) {
+      return res.status(403).json({
+        code: 'PROBLEM_NOT_IN_EXAM_SESSION',
+        error: 'Bài tập không nằm trong danh sách đề thi của phiên làm bài hiện tại.'
+      });
+    }
+
+    const endMs = new Date(activeSession.ketThucLuc || activeSession.ket_thuc_luc).getTime();
+    if (Date.now() > endMs) {
+      return res.status(403).json({
+        code: 'EXAM_SESSION_TIMEOUT',
+        error: 'Phiên kiểm tra đã hết thời gian làm bài.'
+      });
+    }
+  }
+
   if (contest && !isVirtualSubmission) {
     try {
       assertSubmissionAllowed({
@@ -1925,6 +2011,11 @@ app.post('/api/submissions', submissionRateLimiter, (req, res) => {
     virtualSessionId: virtualSessionId || null,
     requireFreopen: !!contest?.requireFreopen
   });
+
+  // Tự động đóng cờ cảnh báo không nộp bài khi học sinh nộp bài mới
+  try {
+    antiRoteRepo.autoResolveInactivityFlags(req.user.id).catch(() => {});
+  } catch (e) {}
 
   // Check submission mode: direct vs batch (chế độ nộp bài)
   // 1. Chỉ có kỳ thi được cài đặt chế độ Olympic (OLYMPIC_LATEST hoặc batch_after_deadline) VÀ kỳ thi đang diễn ra:
@@ -4075,6 +4166,9 @@ app.get('/api/arena/active-match', (req, res) => {
   }
 });
 
+// ANTI-ROTE LEARNING SYSTEM ROUTES
+app.use('/api/anti-rote', antiRoteRoutes);
+
 // JSON 404 fallback for all unmatched API endpoints (prevents returning HTML)
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API endpoint không tồn tại: ${req.method} ${req.originalUrl}` });
@@ -4137,6 +4231,9 @@ function startServer(port = 4000) {
         name: settings.serverName,
         port
       });
+      try {
+        antiRoteEngine.initInactiveScanner();
+      } catch (e) {}
       duckdns.startAutoUpdate(settings.duckdns || {});
 
       // Tự động chuẩn hóa điểm các bài nộp cũ bị phồng/sai thang điểm bài

@@ -2,6 +2,27 @@
 
 const { query } = require('../pool.cjs');
 
+const DEFAULT_ANTI_ROTE_CONFIG = {
+  mastery_pass_threshold: 70,
+  weight_variant: 0.35,
+  weight_exam: 0.30,
+  weight_review_day7: 0.20,
+  weight_independence: 0.15,
+  hint_penalties: {
+    "1": 5,
+    "2": 15,
+    "3": 30
+  },
+  wrong_submit_penalty: 2,
+  submission_error_penalty: 2, // alias tương thích
+  variant_fail_threshold: 3,
+  review_wait_days: 7,
+  review_pass_score: 100, // Điểm tối thiểu bài ôn phải đạt (mặc định 100 = AC)
+  min_token_threshold_for_hash: 25,
+  red_flag_consecutive_fails: 8,
+  red_flag_inactivity_days: 7
+};
+
 const DEFAULT_SETTINGS = {
   serverName: "ChauCaoJudge LAN - Máy Chủ Chấm Bài C++",
   port: 4000,
@@ -14,7 +35,8 @@ const DEFAULT_SETTINGS = {
   freezeScoreboard: false,
   allowCustomRun: true,
   submissionMode: 'direct',
-  submissionsClosed: false
+  submissionsClosed: false,
+  anti_rote_config: DEFAULT_ANTI_ROTE_CONFIG
 };
 
 /**
@@ -32,6 +54,17 @@ async function getSettings() {
 }
 
 /**
+ * Lấy riêng cấu hình Anti-Rote
+ */
+async function getAntiRoteConfig() {
+  const all = await getSettings();
+  return {
+    ...DEFAULT_ANTI_ROTE_CONFIG,
+    ...(all.anti_rote_config || {})
+  };
+}
+
+/**
  * Cập nhật cấu hình hệ thống
  */
 async function updateSettings(newSettings = {}) {
@@ -45,8 +78,21 @@ async function updateSettings(newSettings = {}) {
   return await getSettings();
 }
 
+/**
+ * Cập nhật riêng cấu hình Anti-Rote
+ */
+async function updateAntiRoteConfig(newConfig = {}) {
+  const current = await getAntiRoteConfig();
+  const merged = { ...current, ...newConfig };
+  await updateSettings({ anti_rote_config: merged });
+  return merged;
+}
+
 module.exports = {
   getSettings,
   updateSettings,
-  DEFAULT_SETTINGS
+  getAntiRoteConfig,
+  updateAntiRoteConfig,
+  DEFAULT_SETTINGS,
+  DEFAULT_ANTI_ROTE_CONFIG
 };

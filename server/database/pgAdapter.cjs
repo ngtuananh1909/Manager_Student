@@ -48,7 +48,7 @@ class PgAdapter {
         isConnected = await pool.testConnection();
       }
       if (!isConnected.ok) {
-        console.warn('⚠️ [PgAdapter] PostgreSQL chưa chạy (Docker offline). Tự động nạp dữ liệu từ schooljudge_data.json để tiếp tục hoạt động.');
+            console.warn('⚠️ [PgAdapter] Lỗi chạy migration:', mf, mErr.message);
         try {
           const fallbackDb = require('../db.cjs');
           const fbData = fallbackDb.load();
@@ -163,6 +163,14 @@ class PgAdapter {
       if (fs.existsSync(schemaPath)) {
         const ddl = fs.readFileSync(schemaPath, 'utf8');
         await pool.query(ddl);
+      }
+
+      // 2.1. Tự động áp dụng migrations có kiểm tra schema_migrations & backup
+      try {
+        const { runMigrations } = require('./migrator.cjs');
+        await runMigrations();
+      } catch (mErr) {
+        console.warn('⚠️ [PgAdapter] Lỗi chạy migrator:', mErr.message);
       }
 
       // 3. Đảm bảo các cột mới trong bảng problems luôn tồn tại

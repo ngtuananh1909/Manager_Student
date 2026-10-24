@@ -344,3 +344,118 @@ CREATE TABLE IF NOT EXISTS roadmap_lesson_reads (
     read_at TIMESTAMPTZ DEFAULT NOW(),
     PRIMARY KEY (user_id, lesson_id)
 );
+
+
+-- ----------------------------------------------------------------------------
+-- 16. Anti-Rote Learning System ("Học thật, không học vẹt")
+-- ----------------------------------------------------------------------------
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT 'goc';
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS bai_goc_id VARCHAR(50) REFERENCES problems(id) ON DELETE SET NULL;
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS code_loi TEXT DEFAULT NULL;
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS gioi_han_phut INT DEFAULT NULL;
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS thoi_gian_toi_thieu_giay INT DEFAULT 60;
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS topic_id VARCHAR(50) DEFAULT NULL;
+
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS topic_id VARCHAR(50) DEFAULT NULL;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT 'goc';
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS so_lan_nop INT DEFAULT 1;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS thoi_gian_den_ac INT DEFAULT NULL;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS muc_goi_y_da_dung INT DEFAULT 0;
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS code_hash VARCHAR(64) DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS problem_open (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
+    opened_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (user_id, problem_id)
+);
+
+CREATE TABLE IF NOT EXISTS mastery (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    topic_id VARCHAR(50) NOT NULL,
+    diem NUMERIC(5, 2) DEFAULT 0,
+    trang_thai VARCHAR(20) DEFAULT 'chua_hoc',
+    chi_tiet_diem JSONB DEFAULT '{}'::jsonb,
+    ngay_dat TIMESTAMPTZ DEFAULT NULL,
+    cap_nhat_luc TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (user_id, topic_id)
+);
+
+CREATE TABLE IF NOT EXISTS prediction_question (
+    id VARCHAR(50) PRIMARY KEY,
+    topic_id VARCHAR(50) NOT NULL,
+    code TEXT NOT NULL,
+    cau_hoi TEXT NOT NULL,
+    dap_an JSONB NOT NULL,
+    dap_an_dung INT NOT NULL,
+    giai_thich TEXT NOT NULL,
+    thu_tu INT DEFAULT 1,
+    tao_luc TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS prediction_answer (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    question_id VARCHAR(50) REFERENCES prediction_question(id) ON DELETE CASCADE,
+    lan_thu INT NOT NULL DEFAULT 1,
+    chon INT NOT NULL,
+    dung BOOLEAN NOT NULL,
+    luc TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS exam_session (
+    id VARCHAR(50) PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    topic_id VARCHAR(50) NOT NULL,
+    selected_problem_ids JSONB NOT NULL,
+    gioi_han_phut INT DEFAULT 45,
+    bat_dau_luc TIMESTAMPTZ DEFAULT NOW(),
+    ket_thuc_luc TIMESTAMPTZ NOT NULL,
+    trang_thai VARCHAR(20) DEFAULT 'dang_lam',
+    diem NUMERIC(5, 2) DEFAULT 0,
+    tao_luc TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS hint (
+    id SERIAL PRIMARY KEY,
+    problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
+    muc INT NOT NULL,
+    noi_dung TEXT NOT NULL,
+    UNIQUE (problem_id, muc)
+);
+
+CREATE TABLE IF NOT EXISTS user_hint_usage (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
+    muc_cao_nhat INT NOT NULL DEFAULT 1,
+    mo_luc TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (user_id, problem_id)
+);
+
+CREATE TABLE IF NOT EXISTS review_schedule (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    topic_id VARCHAR(50) NOT NULL,
+    problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
+    interval_day INT NOT NULL,
+    ngay_den_han DATE NOT NULL,
+    da_lam BOOLEAN DEFAULT FALSE,
+    ket_qua VARCHAR(20) DEFAULT NULL,
+    tao_luc TIMESTAMPTZ DEFAULT NOW(),
+    cap_nhat_luc TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS flag (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    topic_id VARCHAR(50) NOT NULL,
+    loai_co VARCHAR(50) NOT NULL,
+    mau VARCHAR(20) NOT NULL,
+    ly_do TEXT NOT NULL,
+    chi_tiet JSONB DEFAULT '{}'::jsonb,
+    tao_luc TIMESTAMPTZ DEFAULT NOW(),
+    da_xem BOOLEAN DEFAULT FALSE
+);
