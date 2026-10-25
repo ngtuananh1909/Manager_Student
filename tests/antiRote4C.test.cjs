@@ -540,14 +540,22 @@ async function runTestSuite4C() {
 
       const res1 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
       assert(res1 && res1.flag, 'Lần đầu phải tạo cờ vàng');
-      const flagId = res1.flag.id;
+      const flagId1 = res1.flag.id;
 
-      // Giáo viên đóng cờ (đã xem / đã xử lý)
-      await antiRoteRepo.updateFlagStatus(flagId, 'da_xem');
+      // Giả lập học sinh tự nộp bài khiến cờ chuyển sang tu_dong_dong
+      await pool.query(`UPDATE flag SET trang_thai = 'tu_dong_dong' WHERE id = $1`, [flagId1]);
 
-      // Hook quét lại với các tín hiệu cũ
+      // Khi cờ là tu_dong_dong: tín hiệu cũ VẪN CÒN HIỆU LỰC (last_resolved KHÔNG tính tu_dong_dong)
+      const resAutoClose = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert(resAutoClose && resAutoClose.flag, 'Cờ tự động đóng thì tín hiệu cũ vẫn còn hiệu lực, check lại vẫn kích hoạt cờ');
+      const flagId2 = resAutoClose.flag.id;
+
+      // Giáo viên bấm "Đã xử lý" (trang_thai = 'da_xem')
+      await antiRoteRepo.updateFlagStatus(flagId2, 'da_xem');
+
+      // Hook quét lại với các tín hiệu cũ -> lúc này tín hiệu cũ BỊ BỎ QUA
       const res2 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
-      assert.strictEqual(res2, null, 'Sau khi giáo viên đóng cờ, các tín hiệu cũ KHÔNG được tạo lại cờ');
+      assert.strictEqual(res2, null, 'Sau khi giáo viên bấm Đã xử lý (da_xem), các tín hiệu cũ KHÔNG được tạo lại cờ');
 
       // Bây giờ học sinh tái phạm: sinh thêm 2 tín hiệu mạnh MỚI sau khi cờ đã đóng
       await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'bien_the_rot', chiTiet: { fail: 3 } });
@@ -555,8 +563,8 @@ async function runTestSuite4C() {
 
       const res3 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
       assert(res3 && res3.flag && res3.action === 'created', 'Khi có tín hiệu mới sau khi cờ đóng -> phải tạo cờ vàng mới');
-      assert.notStrictEqual(res3.flag.id, flagId, 'Cờ mới phải có id khác cờ đã đóng');
-      console.log('✅ TEST-4C-15: Giáo viên đóng cờ -> Không tạo trùng cho tín hiệu cũ; chỉ tạo cờ mới khi có vi phạm mới sau ngày đóng');
+      assert.notStrictEqual(res3.flag.id, flagId2, 'Cờ mới phải có id khác cờ đã đóng');
+      console.log('✅ TEST-4C-15: tu_dong_dong giữ nguyên tín hiệu; giáo viên bấm Đã xử lý (da_xem) bỏ qua tín hiệu cũ, chỉ kích hoạt khi có vi phạm mới sau ngày đóng');
     }
 
     // =========================================================================

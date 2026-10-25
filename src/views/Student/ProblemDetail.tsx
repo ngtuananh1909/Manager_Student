@@ -361,8 +361,14 @@ export const ProblemDetail: React.FC<Props> = ({
 
   // When switching problem, load the appropriate draft
   useEffect(() => {
+    // Record problem open for Anti-Rote metric
+    apiFetch(`${serverUrl}/api/anti-rote/problems/${problem.id}/open`, { method: 'POST' }).catch(() => {});
+
     const saved = localStorage.getItem(`schooljudge_draft_${contestId || 'free'}_${problem.id}`);
-    const initialCode = saved !== null ? saved : (problem.sampleCode || defaultTemplate);
+    const defaultCode = (problem.loai_bai === 'tim_loi' && problem.code_loi)
+      ? problem.code_loi
+      : (problem.sampleCode || defaultTemplate);
+    const initialCode = saved !== null ? saved : defaultCode;
     setCode(initialCode);
     codeRef.current = initialCode;
     // Reset custom run output
@@ -717,8 +723,51 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
   const handleResetCode = () => {
     if (window.confirm('Khôi phục code về mặc định ban đầu? Code nháp hiện tại sẽ bị xóa.')) {
-      const initial = problem.sampleCode || defaultTemplate;
+      const initial = (problem.loai_bai === 'tim_loi' && problem.code_loi)
+        ? problem.code_loi
+        : (problem.sampleCode || defaultTemplate);
       handleCodeChange(initial);
+    }
+  };
+
+  const fetchHintInfo = async () => {
+    setLoadingHints(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/anti-rote/problems/${problem.id}/hint-info`);
+      if (res.ok) {
+        setHintInfo(await res.json());
+      }
+    } catch (e) {} finally {
+      setLoadingHints(false);
+    }
+  };
+
+  const handleOpenHintModal = () => {
+    fetchHintInfo();
+    setShowHintsModal(true);
+  };
+
+  const handleUnlockHint = async (muc: number, diemTru: number) => {
+    if (!window.confirm(`Mở gợi ý mức ${muc} sẽ trừ ${diemTru} điểm tự lực của bài này. Bạn có chắc chắn muốn mở không?`)) {
+      return;
+    }
+    setUnlockingHintMuc(muc);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/anti-rote/problems/${problem.id}/hints`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ muc })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        fetchHintInfo();
+      } else {
+        alert(data.error || 'Không thể mở gợi ý');
+      }
+    } catch (err: any) {
+      alert('Lỗi: ' + err.message);
+    } finally {
+      setUnlockingHintMuc(null);
     }
   };
 
@@ -2698,6 +2747,25 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           <button
             type="button"
             className="btn btn-secondary btn-sm"
+            onClick={handleOpenHintModal}
+            title="Xem các gợi ý giải pháp (mỗi mức trừ điểm tự lực tương ứng)"
+            style={{
+              padding: '6px 14px',
+              fontWeight: 600,
+              fontSize: '0.78rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              color: '#fbbf24',
+              borderColor: 'rgba(245, 158, 11, 0.4)'
+            }}
+          >
+            <HelpCircle size={13} /> Gợi Ý Giải Pháp
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
             onClick={() => handleRunCustom()}
             disabled={isRunningCustom || isSubmitting || isExamLocked}
             title="Biên dịch và chạy thử với Input tùy ý (Ctrl + Enter)"
@@ -2736,6 +2804,151 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           </button>
         </div>
       </div>
+
+      {/* ======================================================== */}
+      {/* MODAL GỢI Ý CÓ "GIÁ" (ANTI-ROTE HINTS)                    */}
+      {/* ======================================================== */}
+      {showHintsModal && (
+        <div 
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px'
+          }}
+          onClick={() => setShowHintsModal(false)}
+        >
+          <div
+            className="glass-card"
+            style={{
+              width: '100%',
+              maxWidth: '620px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              padding: '24px',
+              border: '1.5px solid rgba(245, 158, 11, 0.4)',
+              background: 'var(--bg-surface-elevated)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <HelpCircle size={22} color="#fbbf24" />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                  Gợi Ý Giải Pháp - [{problem.code}]
+                </h3>
+              </div>
+              <button
+                className="btn btn-outline btn-xs"
+                onClick={() => setShowHintsModal(false)}
+                style={{ padding: '4px 8px' }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '18px', lineHeight: 1.5 }}>
+              Hệ thống cung cấp 3 mức gợi ý tăng dần. Mở gợi ý sẽ trừ điểm tự lực của bài tập này để đánh giá trung thực mức độ tự giải của học sinh.
+            </p>
+
+            {loadingHints ? (
+              <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                <RefreshCw size={20} className="spin" style={{ marginBottom: '8px' }} />
+                <div>Đang tải thông tin gợi ý...</div>
+              </div>
+            ) : !hintInfo || !hintInfo.levels || hintInfo.levels.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                Bài tập này hiện chưa có gợi ý từ giáo viên.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {hintInfo.levels.map((lvl: any) => {
+                  const getLvlTitle = (m: number) => {
+                    switch (m) {
+                      case 1: return 'Mức 1: Hướng suy nghĩ ban đầu';
+                      case 2: return 'Mức 2: Ý tưởng thuật toán chi tiết';
+                      case 3: return 'Mức 3: Khung code mẫu (Template)';
+                      default: return `Mức ${m}`;
+                    }
+                  };
+
+                  return (
+                    <div
+                      key={lvl.muc}
+                      style={{
+                        padding: '14px 18px',
+                        borderRadius: '8px',
+                        background: 'var(--bg-app)',
+                        border: `1px solid ${lvl.isOpened ? 'rgba(16, 185, 129, 0.4)' : 'var(--border-subtle)'}`
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.9rem', color: '#f8fafc' }}>
+                            {getLvlTitle(lvl.muc)}
+                          </span>
+                          <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', fontSize: '0.72rem' }}>
+                            Trừ {lvl.diemTru} điểm tự lực
+                          </span>
+                        </div>
+
+                        {lvl.isOpened ? (
+                          <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.72rem' }}>
+                            ✅ Đã mở
+                          </span>
+                        ) : !lvl.canUnlock ? (
+                          <span style={{ fontSize: '0.72rem', color: '#f87171', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <Lock size={12} /> Cần nộp sai ≥ 3 lần
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {lvl.isOpened ? (
+                        <div style={{
+                          background: 'rgba(0,0,0,0.3)',
+                          padding: '12px 14px',
+                          borderRadius: '6px',
+                          fontSize: '0.84rem',
+                          color: '#cbd5e1',
+                          whiteSpace: 'pre-wrap',
+                          fontFamily: lvl.muc === 3 ? 'var(--font-mono)' : 'inherit',
+                          border: '1px solid rgba(16, 185, 129, 0.2)'
+                        }}>
+                          {lvl.noiDung}
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }}>
+                          <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                            {lvl.lockReason || 'Nội dung đang được ẩn.'}
+                          </span>
+                          <button
+                            className="btn btn-primary btn-xs"
+                            disabled={!lvl.canUnlock || unlockingHintMuc === lvl.muc}
+                            onClick={() => handleUnlockHint(lvl.muc, lvl.diemTru)}
+                            style={{
+                              background: '#d97706',
+                              borderColor: '#b45309',
+                              padding: '4px 12px',
+                              fontWeight: 700
+                            }}
+                          >
+                            {unlockingHintMuc === lvl.muc ? 'Đang mở...' : `Mở Mức ${lvl.muc} (-${lvl.diemTru}đ)`}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

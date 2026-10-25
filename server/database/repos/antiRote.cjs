@@ -618,7 +618,8 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
     ) AS last_resolved
     FROM flag
     WHERE user_id = $1 AND topic_id = $2 AND loai_co = 'nghi_hoc_vet'
-      AND (trang_thai = 'da_xem' OR trang_thai = 'da_xu_ly' OR da_xem = true)
+      AND (trang_thai = 'da_xem' OR trang_thai = 'da_xu_ly')
+      AND trang_thai != 'tu_dong_dong'
   `;
   const resolvedRes = await pool.query(lastResolvedSql, [userId, topicId]);
   const lastResolvedAt = resolvedRes.rows[0]?.last_resolved || null;

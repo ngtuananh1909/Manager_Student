@@ -1,3 +1,26 @@
+const ROADMAP_TOPICS_LIST = [
+  { id: 'topic-1', title: 'Khái niệm biến & Nhập/Xuất cơ bản (Phase 0)' },
+  { id: 'topic-2', title: 'Cấu trúc rẽ nhánh if-else (Phase 0)' },
+  { id: 'topic-3', title: 'Vòng lặp cơ bản for/while (Phase 0)' },
+  { id: 'topic-4', title: 'Lý thuyết số cơ bản & Toán nhập môn (Phase 1)' },
+  { id: 'topic-5', title: 'Mảng 1 chiều & Đếm phân phối (Phase 2)' },
+  { id: 'topic-6', title: 'Mảng cộng dồn Prefix Sum (Phase 2)' },
+  { id: 'topic-7', title: 'Mảng 2 chiều & Ma trận (Phase 2)' },
+  { id: 'topic-8', title: 'Xử lý chuỗi ký tự cơ bản (Phase 2)' },
+  { id: 'topic-9', title: 'Thuật toán sắp xếp & Tìm kiếm (Phase 3)' },
+  { id: 'topic-10', title: 'Hai con trỏ & Sliding Window (Phase 3)' },
+  { id: 'topic-11', title: 'Thuật toán tham lam Greedy (Phase 3)' },
+  { id: 'topic-12', title: 'Đệ quy & Quay lui Backtracking (Phase 4)' },
+  { id: 'topic-13', title: 'Cấu trúc dữ liệu Vector, Stack, Queue, Set, Map (Phase 5)' },
+  { id: 'topic-14', title: 'Chặt nhị phân kết quả & Sàng số nguyên tố (Phase 6)' },
+  { id: 'topic-15', title: 'Quy hoạch động 1 chiều cơ bản (Phase 7)' },
+  { id: 'topic-16', title: 'Quy hoạch động Balo & Dãy con tăng dài nhất (Phase 7)' },
+  { id: 'topic-17', title: 'Quy hoạch động trên lưới & Tiling (Phase 7)' },
+  { id: 'topic-18', title: 'Đồ thị cơ bản BFS / DFS & Đường đi ngắn nhất (Phase 8)' },
+  { id: 'topic-19', title: 'Cây khung nhỏ nhất MST (Phase 8)' },
+  { id: 'topic-20', title: 'Cấu trúc dữ liệu nâng cao Segment Tree (Phase 9)' }
+];
+
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
 import { DiagnosticsInfo } from '../../types';
@@ -44,6 +67,7 @@ export const JudgeSettings: React.FC = () => {
   const [consecutiveFails, setConsecutiveFails] = useState(8);
   const [inactivityDays, setInactivityDays] = useState(7);
   const [antiRoteSavedSuccess, setAntiRoteSavedSuccess] = useState(false);
+  const [topicAntiRoteEnabled, setTopicAntiRoteEnabled] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     fetchDiagnostics();
@@ -64,6 +88,7 @@ export const JudgeSettings: React.FC = () => {
         if (cfg.min_token_threshold_for_hash) setMinTokenThreshold(cfg.min_token_threshold_for_hash);
         if (cfg.red_flag_consecutive_fails) setConsecutiveFails(cfg.red_flag_consecutive_fails);
         if (cfg.red_flag_inactivity_days) setInactivityDays(cfg.red_flag_inactivity_days);
+        if (cfg.topic_anti_rote_enabled) setTopicAntiRoteEnabled(cfg.topic_anti_rote_enabled);
       }
     } catch (e) {}
   };
@@ -79,7 +104,8 @@ export const JudgeSettings: React.FC = () => {
           canonical_hash_ratio: Number(canonicalHashRatio),
           min_token_threshold_for_hash: Number(minTokenThreshold),
           red_flag_consecutive_fails: Number(consecutiveFails),
-          red_flag_inactivity_days: Number(inactivityDays)
+          red_flag_inactivity_days: Number(inactivityDays),
+          topic_anti_rote_enabled: topicAntiRoteEnabled
         })
       });
       if (res.ok) {
@@ -444,6 +470,80 @@ export const JudgeSettings: React.FC = () => {
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
                   Mặc định 7 ngày. Tính từ ngày nộp gần nhất hoặc từ ngày bắt đầu dạy (tùy mốc nào mới hơn).
                 </p>
+              </div>
+            </div>
+
+            {/* Bật / Tắt theo từng chủ đề Roadmap */}
+            <div style={{ marginTop: '20px', borderTop: '1px solid var(--border-subtle)', paddingTop: '16px', marginBottom: '20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#fbbf24', display: 'block' }}>
+                    BẬT / TẮT TÍNH NĂNG ANTI-ROTE THEO CHỦ ĐỀ ROADMAP
+                  </label>
+                  <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
+                    Chủ đề được BẬT sẽ áp dụng 6 bước, thanh điểm Mastery, bài biến thể, tìm lỗi, kiểm tra. Chủ đề TẮT sẽ hiển thị tự do như roadmap cũ (không khóa học sinh).
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      const allTrue: Record<string, boolean> = {};
+                      ROADMAP_TOPICS_LIST.forEach(t => allTrue[t.id] = true);
+                      setTopicAntiRoteEnabled(allTrue);
+                    }}
+                  >
+                    Bật tất cả
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      const phase03: Record<string, boolean> = {};
+                      ROADMAP_TOPICS_LIST.forEach((t, idx) => phase03[t.id] = idx < 11);
+                      setTopicAntiRoteEnabled(phase03);
+                    }}
+                  >
+                    Mặc định (Phase 0-3)
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px', maxHeight: '250px', overflowY: 'auto', padding: '6px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px' }}>
+                {ROADMAP_TOPICS_LIST.map((topic, idx) => {
+                  const isEnabled = topicAntiRoteEnabled[topic.id] !== undefined ? !!topicAntiRoteEnabled[topic.id] : (idx < 11);
+                  return (
+                    <label
+                      key={topic.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        background: isEnabled ? 'rgba(245, 158, 11, 0.12)' : 'rgba(255, 255, 255, 0.02)',
+                        border: `1px solid ${isEnabled ? 'rgba(245, 158, 11, 0.35)' : 'var(--border-subtle)'}`,
+                        cursor: 'pointer',
+                        fontSize: '0.78rem'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isEnabled}
+                        onChange={(e) => {
+                          setTopicAntiRoteEnabled(prev => ({
+                            ...prev,
+                            [topic.id]: e.target.checked
+                          }));
+                        }}
+                      />
+                      <span style={{ color: isEnabled ? '#f8fafc' : 'var(--text-muted)' }}>
+                        <strong style={{ color: isEnabled ? '#fbbf24' : 'inherit' }}>[{topic.id}]</strong> {topic.title}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
 

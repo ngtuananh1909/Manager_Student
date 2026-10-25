@@ -1,3 +1,4 @@
+import { AntiRoteTopicDetail } from '../../components/AntiRoteTopicDetail';
 import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -80,6 +81,10 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
   const [markingRead, setMarkingRead] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
+  // Anti-Rote State (Reviews today & Topic toggles)
+  const [todayReviews, setTodayReviews] = useState<any[]>([]);
+  const [antiRoteConfig, setAntiRoteConfig] = useState<any>(null);
+
   // Legacy topics expansion state
   const [expandedLegacyTopicId, setExpandedLegacyTopicId] = useState<string | null>(null);
 
@@ -90,7 +95,12 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
   const fetchAllData = async () => {
     try {
       // High-speed path: fetch progress immediately without blocking on other endpoints
-      const resProgress = await apiFetch(`${serverUrl}/api/roadmap/progress`);
+      const [resProgress, resReviews, resConfig] = await Promise.all([
+        apiFetch(`${serverUrl}/api/roadmap/progress`),
+        apiFetch(`${serverUrl}/api/anti-rote/reviews/today`).catch(() => null),
+        apiFetch(`${serverUrl}/api/anti-rote/config`).catch(() => null)
+      ]);
+
       if (resProgress.ok) {
         const prog: RoadmapStudentProgressResponse = await resProgress.json();
         setProgressData(prog);
@@ -100,6 +110,13 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
         } else if (prog.stages?.length > 0) {
           setSelectedStageId(prog.stages[0].id);
         }
+      }
+
+      if (resReviews && resReviews.ok) {
+        setTodayReviews(await resReviews.json());
+      }
+      if (resConfig && resConfig.ok) {
+        setAntiRoteConfig(await resConfig.json());
       }
     } catch (err) {
       console.error('Failed to load roadmap progress:', err);
@@ -220,6 +237,19 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
     }
   };
 
+  // Helper check if topic has Anti-Rote enabled
+  const isTopicAntiRote = (tId: string) => {
+    if (!tId) return false;
+    if (antiRoteConfig?.topic_anti_rote_enabled?.[tId] !== undefined) {
+      return !!antiRoteConfig.topic_anti_rote_enabled[tId];
+    }
+    const defaultEnabled = [
+      'topic-1', 'topic-2', 'topic-3', 'topic-4', 'topic-5',
+      'topic-6', 'topic-7', 'topic-8', 'topic-9', 'topic-10', 'topic-11'
+    ];
+    return defaultEnabled.includes(tId);
+  };
+
   // Rank title and color helper
   const rankInfo = useMemo(() => {
     const percent = progressData?.summary?.overallProgressPercent || 0;
@@ -300,6 +330,61 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
           </button>
         </div>
       </div>
+
+      {/* ── Banner: CẦN ÔN HÔM NAY (SPACED REVIEW) ── */}
+      {todayReviews && todayReviews.length > 0 && (
+        <div 
+          className="glass-card" 
+          style={{ 
+            marginBottom: '20px', 
+            padding: '16px 20px', 
+            borderLeft: '5px solid #f59e0b', 
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(30, 41, 59, 0.7) 100%)' 
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: '8px',
+                background: 'rgba(245, 158, 11, 0.2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fbbf24'
+              }}>
+                <Clock size={20} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#fbbf24' }}>
+                  HÔM NAY CÓ {todayReviews.length} BÀI ÔN TẬP ĐẾN HẠN (SPACED REVIEW)
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Ôn tập ngắt quãng đúng hạn để củng cố trí nhớ dài hạn và đưa điểm thành thạo của chủ đề lên ĐẠT CHUẨN!
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {todayReviews.map((rev: any) => (
+                <button
+                  key={rev.id}
+                  className="btn btn-primary btn-sm"
+                  style={{ background: '#d97706', borderColor: '#b45309', fontSize: '0.78rem', padding: '6px 14px', fontWeight: 700 }}
+                  onClick={() => {
+                    if (onSelectProblem) {
+                      onSelectProblem({ id: rev.problemId, code: rev.problemCode || rev.problemId, title: rev.problemTitle || 'Bài ôn tập' } as any, `Ôn tập mốc +${rev.intervalDay} ngày`);
+                    }
+                  }}
+                >
+                  🚀 Ôn Mốc +${rev.intervalDay} Ngày: [{rev.problemCode || rev.problemId}]
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Hero KPI Banner ── */}
       <div 
@@ -977,66 +1062,81 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                 {isExpanded && (
                   <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-app)' }}>
-                    {topic.guide && (
-                      <div style={{ 
-                        marginBottom: '16px', 
-                        padding: '14px 18px', 
-                        borderRadius: '10px', 
-                        background: 'rgba(56, 189, 248, 0.06)', 
-                        border: '1px solid rgba(56, 189, 248, 0.22)' 
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 700, fontSize: '0.88rem' }}>
-                          <BookOpen size={16} /> Hướng Dẫn & Lý Thuyết Trọng Tâm
-                        </div>
-                        <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                          {topic.guide}
-                        </div>
-                      </div>
-                    )}
-
-                    {exercises.length === 0 ? (
-                      <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                        Chủ đề này chưa có bài tập đính kèm.
-                      </div>
+                    {isTopicAntiRote(topic.id) ? (
+                      <AntiRoteTopicDetail
+                        topicId={topic.id}
+                        topicTitle={topic.title}
+                        onSelectProblem={(prob, pTitle) => {
+                          const matched = problems.find(p => p.id === prob.id || p.code === prob.code);
+                          if (matched && onSelectProblem) onSelectProblem(matched, pTitle);
+                          else if (onSelectProblem) onSelectProblem(prob, pTitle);
+                        }}
+                        serverUrl={serverUrl}
+                      />
                     ) : (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
-                        {exercises.map((ex, exIdx) => (
-                          <div 
-                            key={ex.code || exIdx}
-                            className="glass-card"
-                            style={{ 
-                              padding: '12px 14px', 
-                              borderLeft: ex.isPassed ? '4px solid var(--accent-emerald)' : '4px solid var(--border-medium)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              background: 'var(--bg-surface)'
-                            }}
-                          >
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.86rem', color: 'var(--accent-cyan)' }}>
-                                  {ex.code}
-                                </span>
-                                <span className="badge diff-tag-easy" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
-                                  {ex.difficulty}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '2px' }}>
-                                {ex.title}
-                              </div>
+                      <>
+                        {topic.guide && (
+                          <div style={{ 
+                            marginBottom: '16px', 
+                            padding: '14px 18px', 
+                            borderRadius: '10px', 
+                            background: 'rgba(56, 189, 248, 0.06)', 
+                            border: '1px solid rgba(56, 189, 248, 0.22)' 
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 700, fontSize: '0.88rem' }}>
+                              <BookOpen size={16} /> Hướng Dẫn & Lý Thuyết Trọng Tâm
                             </div>
-
-                            <button 
-                              className="btn btn-primary btn-sm"
-                              style={{ padding: '4px 12px', fontSize: '0.78rem' }}
-                              onClick={() => handleStartExercise(ex)}
-                            >
-                              Làm Bài
-                            </button>
+                            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                              {topic.guide}
+                            </div>
                           </div>
-                        ))}
-                      </div>
+                        )}
+
+                        {exercises.length === 0 ? (
+                          <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                            Chủ đề này chưa có bài tập đính kèm.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+                            {exercises.map((ex, exIdx) => (
+                              <div 
+                                key={ex.code || exIdx}
+                                className="glass-card"
+                                style={{ 
+                                  padding: '12px 14px', 
+                                  borderLeft: ex.isPassed ? '4px solid var(--accent-emerald)' : '4px solid var(--border-medium)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  background: 'var(--bg-surface)'
+                                }}
+                              >
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.86rem', color: 'var(--accent-cyan)' }}>
+                                      {ex.code}
+                                    </span>
+                                    <span className="badge diff-tag-easy" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                                      {ex.difficulty}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '2px' }}>
+                                    {ex.title}
+                                  </div>
+                                </div>
+
+                                <button 
+                                  className="btn btn-primary btn-sm"
+                                  style={{ padding: '4px 12px', fontSize: '0.78rem' }}
+                                  onClick={() => handleStartExercise(ex)}
+                                >
+                                  Làm Bài
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
