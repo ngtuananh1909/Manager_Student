@@ -151,103 +151,221 @@ async function processSingleSubmission(item, config = {}) {
     }
   }
 
-  // 7. PHÁT HIỆN CỜ HỌC VẸT VÀ GHI NHẬN VÀO BẢNG FLAG (4C)
-  try {
-    // A. Cờ đỏ: Nộp sai liên tiếp >= red_flag_consecutive_fails (mặc định 8 lần)
-    if (!isAc) {
-      const failThreshold = Number(config.red_flag_consecutive_fails) || 8;
-      const recentSubsSql = `
-        SELECT status FROM submissions
-        WHERE user_id = $1 AND problem_id = $2
-        ORDER BY submitted_at DESC
-        LIMIT 30
-      `;
-      const recentRes = await pool.query(recentSubsSql, [userId, problemId]);
-      let consecutiveFails = 0;
-      for (const r of recentRes.rows) {
-        if (r.status !== 'AC') consecutiveFails++;
-        else break;
-      }
-      if (consecutiveFails >= failThreshold) {
-        await antiRoteRepo.createFlag({
-          userId,
-          topicId: topicId || 'general',
-          loaiCo: 'sai_lien_tiep',
-          mau: 'do',
-          lyDo: `Nộp sai liên tiếp ${consecutiveFails} lần ở bài "${problem.title || problemId}" (Nguy cơ bế tắc/học vẹt)`,
-          chiTiet: {
-            problemId,
-            problemTitle: problem.title,
-            consecutiveFails,
-            threshold: failThreshold
-          }
-        });
-      }
-    }
+  // 7. PHÁT HIỆN TÍN HIỆU VÀ CỜ HỌC VẸT (4C)
+  // Chỉ áp dụng cho bài thuộc lộ trình (topicId khác NULL/rỗng). Bài contest/Arena bỏ qua.
+  if (topicId) {
+    try {
+      // Tự động đóng cờ đỏ vắng mặt (co_do) nếu học sinh vừa nộp bài thuộc lộ trình
+      await antiRoteRepo.autoResolveInactivityFlags(userId);
 
-    // B. Các cờ vàng khi bài nộp đạt AC
-    if (isAc) {
-      const minSeconds = Number(problem.thoiGianToiThieuGiay || problem.thoi_gian_toi_thieu_giay) || 60;
-
-      // B1. Cờ vàng: Thời gian đến AC < thoi_gian_toi_thieu_giay
-      if (thoiGianDenAc !== null && thoiGianDenAc < minSeconds) {
-        await antiRoteRepo.createFlag({
-          userId,
-          topicId: topicId || 'general',
-          loaiCo: 'ac_qua_nhanh',
-          mau: 'vang',
-          lyDo: `Đạt AC quá nhanh (${thoiGianDenAc} giây) dưới ngưỡng thời gian tối thiểu (${minSeconds} giây)`,
-          chiTiet: {
-            problemId,
-            problemTitle: problem.title,
-            thoiGianDenAc,
-            minSeconds
-          }
-        });
-      }
-
-      // B2. Cờ vàng: Dùng gợi ý mức 3 (lời giải) mà vẫn AC trong thời gian bất thường (< minSeconds)
-      if (mucGoiYDaDung === 3 && thoiGianDenAc !== null && thoiGianDenAc < minSeconds) {
-        await antiRoteRepo.createFlag({
-          userId,
-          topicId: topicId || 'general',
-          loaiCo: 'goi_y_muc_3_ac_nhanh',
-          mau: 'vang',
-          lyDo: `Sử dụng gợi ý mức 3 (lời giải đầy đủ) và nộp AC trong thời gian quá nhanh (${thoiGianDenAc}s)`,
-          chiTiet: {
-            problemId,
-            problemTitle: problem.title,
-            mucGoiYDaDung: 3,
-            thoiGianDenAc,
-            minSeconds
-          }
-        });
-      }
-
-      // B3. Cờ vàng: Trùng mã hash chuẩn hóa với học sinh khác (trừ lời giải chuẩn >= 30%)
-      if (codeHash) {
-        const dupMatch = await detectDuplicateAcHash(problemId, userId, codeHash, config);
-        if (dupMatch) {
+      // A. CỜ ĐỎ: Nộp sai liên tiếp >= red_flag_consecutive_fails (mặc định 8 lần)
+      if (!isAc) {
+        const failThreshold = Number(config.red_flag_consecutive_fails) || 8;
+        const recentSubsSql = `
+          SELECT status FROM submissions
+          WHERE user_id = $1 AND problem_id = $2
+          ORDER BY submitted_at DESC
+          LIMIT 30
+        `;
+        const recentRes = await pool.query(recentSubsSql, [userId, problemId]);
+        let consecutiveFails = 0;
+        for (const r of recentRes.rows) {
+          if (r.status !== 'AC') consecutiveFails++;
+          else break;
+        }
+        if (consecutiveFails >= failThreshold) {
           await antiRoteRepo.createFlag({
             userId,
-            topicId: topicId || 'general',
-            loaiCo: 'trung_code_hash',
-            mau: 'vang',
-            lyDo: `Mã nguồn trùng khớp với bài AC của học sinh khác trên cùng bài tập (khác lời giải chuẩn)`,
+            topicId,
+            loaiCo: 'sai_lien_tiep',
+            mau: 'do',
+            lyDo: `Nộp sai liên tiếp ${consecutiveFails} lần ở bài "${problem.title || problemId}" (Nguy cơ bế tắc/học vẹt)`,
             chiTiet: {
               problemId,
               problemTitle: problem.title,
-              matchedSubmissionId: dupMatch.id,
-              matchedUserId: dupMatch.userId,
-              codeHash,
-              note: 'Tín hiệu tham khảo cấu trúc code chuẩn hóa, không phải kết luận vi phạm'
+              consecutiveFails,
+              threshold: failThreshold,
+              submissionId
+            }
+          });
+        }
+      } else {
+        // Nếu đã AC -> Tự động đóng cờ sai liên tiếp (nếu có đang mở cho bài này)
+        await antiRoteRepo.autoResolveConsecutiveFailFlags(userId, problemId);
+      }
+
+      // B. THU THẬP CÁC TÍN HIỆU NGHI VẤN HỌC VẸT (FLAG SIGNALS)
+      // 1. bien_the_rot: Đã AC ít nhất 1 bài gốc của chủ đề nhưng nộp sai >= variant_fail_threshold lần ở bài biến thể (chưa AC)
+      if (!isAc && loaiBai === 'bien_the') {
+        const variantThreshold = Number(config.variant_fail_threshold) || 3;
+        
+        // Kiểm tra xem đã từng AC bài biến thể này chưa
+        const curAcRes = await pool.query(
+          `SELECT 1 FROM submissions WHERE user_id = $1 AND problem_id = $2 AND (status = 'AC' OR score >= 100) LIMIT 1`,
+          [userId, problemId]
+        );
+        const hasAcVariant = curAcRes.rows.length > 0;
+
+        if (!hasAcVariant) {
+          // Kiểm tra xem đã AC bài gốc nào của topic chưa
+          const gocAcRes = await pool.query(
+            `SELECT 1 FROM submissions s 
+             JOIN problems p ON p.id = s.problem_id
+             WHERE s.user_id = $1 AND p.topic_id = $2 AND p.loai_bai = 'goc' AND (s.status = 'AC' OR s.score >= p.points)
+             LIMIT 1`,
+            [userId, topicId]
+          );
+          const hasAcGoc = gocAcRes.rows.length > 0;
+
+          if (hasAcGoc) {
+            // Đếm số lần nộp sai ở bài biến thể này
+            const failRes = await pool.query(
+              `SELECT count(*)::int AS fails FROM submissions WHERE user_id = $1 AND problem_id = $2 AND status != 'AC'`,
+              [userId, problemId]
+            );
+            const variantFails = failRes.rows[0]?.fails || 0;
+            if (variantFails >= variantThreshold) {
+              await antiRoteRepo.createFlagSignal({
+                userId,
+                topicId,
+                problemId,
+                loaiTinHieu: 'bien_the_rot',
+                chiTiet: {
+                  problemTitle: problem.title,
+                  variantFails,
+                  threshold: variantThreshold,
+                  submissionId
+                }
+              });
+            }
+          }
+        }
+      }
+
+      // 2. ac_qua_nhanh: AC với thoi_gian_den_ac < thoi_gian_toi_thieu_giay CỦA BÀI (thoi_gian_den_ac khác NULL)
+      if (isAc && thoiGianDenAc !== null) {
+        const minSeconds = Number(problem.thoiGianToiThieuGiay || problem.thoi_gian_toi_thieu_giay) || 60;
+        if (thoiGianDenAc < minSeconds) {
+          await antiRoteRepo.createFlagSignal({
+            userId,
+            topicId,
+            problemId,
+            loaiTinHieu: 'ac_qua_nhanh',
+            chiTiet: {
+              problemTitle: problem.title,
+              thoiGianDenAc,
+              minSeconds,
+              submissionId
             }
           });
         }
       }
+
+      // 3. trung_code_hash: code_hash chuẩn hóa trùng bài AC của học sinh khác và không phải lời giải chuẩn (< canonical_hash_ratio)
+      if (isAc && codeHash) {
+        const dupMatch = await detectDuplicateAcHash(problemId, userId, codeHash, config);
+        if (dupMatch) {
+          await antiRoteRepo.createFlagSignal({
+            userId,
+            topicId,
+            problemId,
+            loaiTinHieu: 'trung_code_hash',
+            chiTiet: {
+              problemTitle: problem.title,
+              matchedSubmissionId: dupMatch.id,
+              matchedUserId: dupMatch.userId,
+              codeHash,
+              submissionId
+            }
+          });
+        }
+      }
+
+      // 4. goi_y_muc_3: AC sau khi đã mở gợi ý mức 3 của bài đó
+      if (isAc && mucGoiYDaDung === 3) {
+        await antiRoteRepo.createFlagSignal({
+          userId,
+          topicId,
+          problemId,
+          loaiTinHieu: 'goi_y_muc_3',
+          chiTiet: {
+            problemTitle: problem.title,
+            mucGoiYDaDung: 3,
+            submissionId
+          }
+        });
+      }
+
+      // 5. on_lai_sai: bài ôn +7 làm sai sau khi chủ đề đã tam_dat/dat
+      if (!isAc) {
+        // Kiểm tra xem bài này có phải bài ôn +7 của chủ đề không
+        const revRes = await pool.query(
+          `SELECT rs.id, rs.interval_day, m.trang_thai AS mastery_status
+           FROM review_schedule rs
+           LEFT JOIN mastery m ON m.user_id = rs.user_id AND m.topic_id = rs.topic_id
+           WHERE rs.user_id = $1 AND rs.topic_id = $2 AND rs.problem_id = $3
+           LIMIT 1`,
+          [userId, topicId, problemId]
+        );
+        if (revRes.rows.length > 0) {
+          const rev = revRes.rows[0];
+          const mStatus = rev.mastery_status;
+          if ((mStatus === 'tam_dat' || mStatus === 'dat') && (Number(rev.interval_day) === 7 || loaiBai === 'on_lai')) {
+            await antiRoteRepo.createFlagSignal({
+              userId,
+              topicId,
+              problemId,
+              loaiTinHieu: 'on_lai_sai',
+              chiTiet: {
+                problemTitle: problem.title,
+                intervalDay: rev.interval_day,
+                masteryStatus: mStatus,
+                submissionId
+              }
+            });
+          }
+        }
+      }
+
+      // 6. loi_lap_lai: nộp cùng verdict và cùng testcase hỏng >= 3 lần liên tiếp ở 1 bài
+      if (!isAc) {
+        const subSeqSql = `
+          SELECT s.id, s.status,
+                 (SELECT sd.test_index FROM submission_details sd WHERE sd.submission_id = s.id AND sd.status != 'AC' ORDER BY sd.test_index ASC LIMIT 1) AS first_fail_test
+          FROM submissions s
+          WHERE s.user_id = $1 AND s.problem_id = $2
+          ORDER BY s.submitted_at DESC
+          LIMIT 3
+        `;
+        const seqRes = await pool.query(subSeqSql, [userId, problemId]);
+        if (seqRes.rows.length >= 3) {
+          const firstVerdict = seqRes.rows[0].status;
+          const firstTest = seqRes.rows[0].first_fail_test;
+          const allSame = seqRes.rows.every(r => r.status !== 'AC' && r.status === firstVerdict && r.first_fail_test !== null && r.first_fail_test === firstTest);
+          if (allSame) {
+            await antiRoteRepo.createFlagSignal({
+              userId,
+              topicId,
+              problemId,
+              loaiTinHieu: 'loi_lap_lai',
+              chiTiet: {
+                problemTitle: problem.title,
+                verdict: firstVerdict,
+                failingTestIndex: firstTest,
+                consecutiveCount: 3,
+                submissionId
+              }
+            });
+          }
+        }
+      }
+
+      // C. KIỂM TRA ĐIỀU KIỆN KẾT HỢP: >= 2 LOẠI TÍN HIỆU KHÁC NHAU ĐỂ GẮN/CẬP NHẬT CỜ VÀNG
+      await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+
+    } catch (flagErr) {
+      console.warn('[AntiRoteHook] Lỗi kiểm tra tín hiệu/cờ học vẹt:', flagErr.message);
     }
-  } catch (flagErr) {
-    console.warn('[AntiRoteHook] Lỗi kiểm tra cờ học vẹt:', flagErr.message);
   }
 
   return {
@@ -330,7 +448,17 @@ function processHookQueue() {
  * 2. Gộp các yêu cầu cùng (user, topic) đang chờ để tránh bão kết nối DB.
  * 3. Không để bất kỳ lỗi nào làm gián đoạn hay ảnh hưởng tiến trình chấm bài.
  */
-async function runPostGradingAntiRoteHook({ sub, updatedSubmission, problem }) {
+async function runPostGradingAntiRoteHook(arg1, arg2, arg3) {
+  let sub, updatedSubmission, problem;
+  if (arg1 && (arg1.sub !== undefined || arg1.updatedSubmission !== undefined || arg1.problem !== undefined)) {
+    sub = arg1.sub;
+    updatedSubmission = arg1.updatedSubmission || {};
+    problem = arg1.problem;
+  } else {
+    sub = arg1;
+    updatedSubmission = arg2 || {};
+    problem = arg3;
+  }
   if (!sub || !problem) return null;
 
   return new Promise((resolve, reject) => {

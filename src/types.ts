@@ -58,6 +58,21 @@ export interface Problem {
   reviewStatus?: ReviewStatus;
   lessonId?: string;
   stageId?: string;
+  // Anti-Rote & Roadmap fields
+  loai_bai?: 'goc' | 'bien_the' | 'tim_loi' | 'kiem_tra' | 'dem';
+  loaiBai?: 'goc' | 'bien_the' | 'tim_loi' | 'kiem_tra' | 'dem';
+  bai_goc_id?: string | null;
+  baiGocId?: string | null;
+  topic_id?: string | null;
+  topicId?: string | null;
+  thoi_gian_toi_thieu_giay?: number | null;
+  thoiGianToiThieuGiay?: number | null;
+  min_token_hash?: number | null;
+  minTokenHash?: number | null;
+  code_loi?: string | null;
+  codeLoi?: string | null;
+  gioi_han_phut?: number | null;
+  gioiHanPhut?: number | null;
 }
 
 export interface DiffLine {
@@ -455,6 +470,21 @@ export interface RoadmapTopic {
   prerequisites?: string[];
   estimatedMinutes?: number;
   stageId?: string;
+  // Anti-Rote & Roadmap fields
+  loai_bai?: 'goc' | 'bien_the' | 'tim_loi' | 'kiem_tra' | 'dem';
+  loaiBai?: 'goc' | 'bien_the' | 'tim_loi' | 'kiem_tra' | 'dem';
+  bai_goc_id?: string | null;
+  baiGocId?: string | null;
+  topic_id?: string | null;
+  topicId?: string | null;
+  thoi_gian_toi_thieu_giay?: number | null;
+  thoiGianToiThieuGiay?: number | null;
+  min_token_hash?: number | null;
+  minTokenHash?: number | null;
+  code_loi?: string | null;
+  codeLoi?: string | null;
+  gioi_han_phut?: number | null;
+  gioiHanPhut?: number | null;
 }
 
 export type ProblemRole = 'practice' | 'combined' | 'review' | 'checkpoint';

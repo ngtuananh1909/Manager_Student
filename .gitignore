@@ -41,6 +41,7 @@ storage/testcases/*
 !storage/testcases/.gitkeep
 storage/statements/*
 !storage/statements/.gitkeep
+storage/*.json
 
 # Sample test files and reform test data
 test/

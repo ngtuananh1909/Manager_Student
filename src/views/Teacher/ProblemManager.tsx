@@ -34,6 +34,30 @@ import {
 } from 'lucide-react';
 import { Contest } from '../../types';
 
+const ROADMAP_TOPIC_OPTIONS = [
+  { id: '', title: '-- Không thuộc lộ trình (Luyện tập tự do) --' },
+  { id: 'topic-1', title: 'Chủ đề 1: Khái niệm biến & Nhập/Xuất cơ bản' },
+  { id: 'topic-2', title: 'Chủ đề 2: Cấu trúc rẽ nhánh (if - else / switch)' },
+  { id: 'topic-3', title: 'Chủ đề 3: Vòng lặp cơ bản (for, while, do-while)' },
+  { id: 'topic-4', title: 'Chủ đề 4: Mảng 1 chiều cơ bản & Thao tác duyệt' },
+  { id: 'topic-5', title: 'Chủ đề 5: Xử lý chuỗi ký tự cơ bản' },
+  { id: 'topic-6', title: 'Chủ đề 6: Hàm & Phạm vi biến (Scope)' },
+  { id: 'topic-7', title: 'Chủ đề 7: Mảng 2 chiều (Ma trận cơ bản)' },
+  { id: 'topic-8', title: 'Chủ đề 8: Đệ quy cơ bản & Đệ quy có nhớ' },
+  { id: 'topic-9', title: 'Chủ đề 9: Thuật toán sắp xếp & Tìm kiếm cơ bản' },
+  { id: 'topic-10', title: 'Chủ đề 10: Kỹ thuật Hai con trỏ (Two Pointers)' },
+  { id: 'topic-11', title: 'Chủ đề 11: Mảng cộng dồn & Mảng hiệu (Prefix Sum)' },
+  { id: 'topic-12', title: 'Chủ đề 12: Tìm kiếm nhị phân (Binary Search)' },
+  { id: 'topic-13', title: 'Chủ đề 13: Lý thuyết số cơ bản & Số nguyên tố' },
+  { id: 'topic-14', title: 'Chủ đề 14: Ngăn xếp & Hàng đợi (Stack / Queue)' },
+  { id: 'topic-15', title: 'Chủ đề 15: Cấu trúc dữ liệu nâng cao (Map / Set)' },
+  { id: 'topic-16', title: 'Chủ đề 16: Thuật toán Tham lam (Greedy Algorithm)' },
+  { id: 'topic-17', title: 'Chủ đề 17: Quay lui & Nhánh cận (Backtracking)' },
+  { id: 'topic-18', title: 'Chủ đề 18: Quy hoạch động 1 chiều cơ bản' },
+  { id: 'topic-19', title: 'Chủ đề 19: Quy hoạch động 2 chiều & Bài toán balo' },
+  { id: 'topic-20', title: 'Chủ đề 20: Đồ thị cơ bản (Duyệt BFS / DFS)' },
+];
+
 export const ProblemManager: React.FC = () => {
   const { serverUrl } = useNetwork();
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -58,7 +82,21 @@ export const ProblemManager: React.FC = () => {
     solution: '',
     solutionVisible: false,
     samples: [],
-    testCases: []
+    testCases: [],
+    loai_bai: 'goc',
+    loaiBai: 'goc',
+    bai_goc_id: '',
+    baiGocId: '',
+    topic_id: '',
+    topicId: '',
+    thoi_gian_toi_thieu_giay: 60,
+    thoiGianToiThieuGiay: 60,
+    min_token_hash: null,
+    minTokenHash: null,
+    code_loi: '',
+    codeLoi: '',
+    gioi_han_phut: null,
+    gioiHanPhut: null
   });
 
   // Samples (Test mẫu giáo viên tự nhập)
@@ -730,7 +768,21 @@ export const ProblemManager: React.FC = () => {
                 solution: '',
                 solutionVisible: false,
                 samples: [],
-                testCases: []
+                testCases: [],
+    loai_bai: 'goc',
+    loaiBai: 'goc',
+    bai_goc_id: '',
+    baiGocId: '',
+    topic_id: '',
+    topicId: '',
+    thoi_gian_toi_thieu_giay: 60,
+    thoiGianToiThieuGiay: 60,
+    min_token_hash: null,
+    minTokenHash: null,
+    code_loi: '',
+    codeLoi: '',
+    gioi_han_phut: null,
+    gioiHanPhut: null
               });
               setFormSamples([]);
               setFormTestCases([]);
@@ -1149,6 +1201,142 @@ export const ProblemManager: React.FC = () => {
                       value={currentProb.memoryLimit || 256}
                       onChange={(e) => setCurrentProb({ ...currentProb, memoryLimit: Number(e.target.value) })}
                     />
+                  </div>
+                </div>
+              </div>
+
+              {/* PHẦN 1B: CẤU HÌNH LỘ TRÌNH & PHÒNG CHỐNG HỌC VẸT (ANTI-ROTE) */}
+              <div style={{
+                marginBottom: '22px',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '16px'
+              }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                  <Sparkles size={17} color="var(--accent-primary)" />
+                  🏷️ CẤU HÌNH LỘ TRÌNH & PHÒNG CHỐNG HỌC VẸT (ANTI-ROTE)
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      CHỦ ĐỀ LỘ TRÌNH (TOPIC ID)
+                    </label>
+                    <select
+                      className="input-field"
+                      value={currentProb.topic_id || currentProb.topicId || ''}
+                      onChange={(e) => setCurrentProb({ ...currentProb, topic_id: e.target.value || null, topicId: e.target.value || null })}
+                    >
+                      {ROADMAP_TOPIC_OPTIONS.map(opt => (
+                        <option key={opt.id} value={opt.id}>{opt.title}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      LOẠI BÀI TẬP (LOẠI BÀI)
+                    </label>
+                    <select
+                      className="input-field"
+                      value={currentProb.loai_bai || currentProb.loaiBai || 'goc'}
+                      onChange={(e: any) => setCurrentProb({ ...currentProb, loai_bai: e.target.value, loaiBai: e.target.value })}
+                    >
+                      <option value="goc">Bài gốc (Bản chất)</option>
+                      <option value="bien_the">Bài biến thể (Ngữ cảnh/Tham số)</option>
+                      <option value="tim_loi">Tìm lỗi sai (Debug)</option>
+                      <option value="dem">Bài đệm (Củng cố điểm yếu)</option>
+                      <option value="kiem_tra">Kiểm tra cuối chủ đề</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Khi loai_bai là bien_the, tim_loi hoặc dem -> Cho chọn bài gốc liên kết (bai_goc_id) */}
+                {['bien_the', 'tim_loi', 'dem'].includes(currentProb.loai_bai || currentProb.loaiBai || '') && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      BÀI TẬP GỐC LIÊN KẾT (BÀI GỐC ID)
+                    </label>
+                    <select
+                      className="input-field"
+                      value={currentProb.bai_goc_id || currentProb.baiGocId || ''}
+                      onChange={(e) => setCurrentProb({ ...currentProb, bai_goc_id: e.target.value || null, baiGocId: e.target.value || null })}
+                    >
+                      <option value="">-- Chọn bài gốc liên kết --</option>
+                      {problems
+                        .filter(p => p.id !== currentProb.id && (p.loai_bai === 'goc' || !p.loai_bai || p.loaiBai === 'goc'))
+                        .map(p => (
+                          <option key={p.id} value={p.id}>[{p.code}] {p.title}</option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Khi loai_bai là tim_loi -> Hiển thị khung nhập code có lỗi (code_loi) */}
+                {(currentProb.loai_bai === 'tim_loi' || currentProb.loaiBai === 'tim_loi') && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      MÃ NGUỒN CÓ LỖI (CODE LỖI MẪU CHO HỌC SINH TÌM VÀ SỬA)
+                    </label>
+                    <textarea
+                      className="input-field"
+                      rows={5}
+                      style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}
+                      placeholder="Dán mã nguồn C++ có lỗi logic/cú pháp để học sinh tìm và sửa..."
+                      value={currentProb.code_loi || currentProb.codeLoi || ''}
+                      onChange={(e) => setCurrentProb({ ...currentProb, code_loi: e.target.value, codeLoi: e.target.value })}
+                    />
+                  </div>
+                )}
+
+                {/* Khi loai_bai là kiem_tra -> Hiển thị trường giới hạn phút (gioi_han_phut) */}
+                {(currentProb.loai_bai === 'kiem_tra' || currentProb.loaiBai === 'kiem_tra') && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      GIỚI HẠN THỜI GIAN LÀM BÀI (PHÚT)
+                    </label>
+                    <input
+                      type="number"
+                      className="input-field"
+                      placeholder="VD: 45 (để trống = dùng mặc định 45 phút của phiên thi)"
+                      value={currentProb.gioi_han_phut !== null && currentProb.gioi_han_phut !== undefined ? currentProb.gioi_han_phut : (currentProb.gioiHanPhut ?? '')}
+                      onChange={(e) => setCurrentProb({ ...currentProb, gioi_han_phut: e.target.value ? Number(e.target.value) : null, gioiHanPhut: e.target.value ? Number(e.target.value) : null })}
+                    />
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      THỜI GIAN GIẢI TỐI THIỂU (GIÂY)
+                    </label>
+                    <input
+                      type="number"
+                      className="input-field"
+                      placeholder="Mặc định: 60"
+                      value={currentProb.thoi_gian_toi_thieu_giay !== null && currentProb.thoi_gian_toi_thieu_giay !== undefined ? currentProb.thoi_gian_toi_thieu_giay : (currentProb.thoiGianToiThieuGiay ?? 60)}
+                      onChange={(e) => setCurrentProb({ ...currentProb, thoi_gian_toi_thieu_giay: Number(e.target.value) || 0, thoiGianToiThieuGiay: Number(e.target.value) || 0 })}
+                    />
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                      Nộp AC nhanh hơn số giây này tính từ lúc mở đề sẽ kích hoạt tín hiệu "AC quá nhanh".
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      NGƯỠNG TOKEN BẮT HASH (MIN TOKEN HASH)
+                    </label>
+                    <input
+                      type="number"
+                      className="input-field"
+                      placeholder="Để trống = cấu hình chung (25)"
+                      value={currentProb.min_token_hash !== null && currentProb.min_token_hash !== undefined ? currentProb.min_token_hash : (currentProb.minTokenHash ?? '')}
+                      onChange={(e) => setCurrentProb({ ...currentProb, min_token_hash: e.target.value ? Number(e.target.value) : null, minTokenHash: e.target.value ? Number(e.target.value) : null })}
+                    />
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                      Độ dài token tối thiểu để so khớp mã băm. Nâng cao hơn cho các bài dễ / code quá ngắn.
+                    </div>
                   </div>
                 </div>
               </div>

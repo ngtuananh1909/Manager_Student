@@ -492,8 +492,160 @@ async function autoResolveInactivityFlags(userId) {
   return res.rows;
 }
 
+async function autoResolveConsecutiveFailFlags(userId, problemId) {
+  const sql = `
+    UPDATE flag
+    SET trang_thai = 'tu_dong_dong'
+    WHERE user_id = $1 AND loai_co = 'sai_lien_tiep' AND trang_thai = 'mo' 
+      AND (chi_tiet->>'problemId' = $2 OR (chi_tiet IS NULL AND $2 IS NULL))
+    RETURNING id, trang_thai AS "trangThai"
+  `;
+  const res = await pool.query(sql, [userId, problemId]);
+  return res.rows;
+}
+
+/**
+ * ============================================================================
+ * FLAG SIGNALS & MULTI-SIGNAL YELLOW FLAG TRIGGER
+ * ============================================================================
+ */
+
+/**
+ * Ghi nhận một tín hiệu nghi vấn học vẹt (idempotent theo submissionId nếu có)
+ */
+async function createFlagSignal({ userId, topicId, problemId = null, loaiTinHieu, chiTiet = {} }) {
+  if (!userId || !topicId || !loaiTinHieu) return null;
+
+  // Nếu có submissionId trong chiTiet, đảm bảo không ghi trùng tín hiệu cho cùng 1 bài nộp
+  if (chiTiet && chiTiet.submissionId) {
+    const checkSql = `
+      SELECT id FROM flag_signal
+      WHERE user_id = $1 AND topic_id = $2 AND loai_tin_hieu = $3 
+        AND (chi_tiet->>'submissionId') = $4
+      LIMIT 1
+    `;
+    const checkRes = await pool.query(checkSql, [userId, topicId, loaiTinHieu, String(chiTiet.submissionId)]);
+    if (checkRes.rows.length > 0) {
+      return checkRes.rows[0];
+    }
+  }
+
+  const sql = `
+    INSERT INTO flag_signal (user_id, topic_id, problem_id, loai_tin_hieu, chi_tiet, tao_luc)
+    VALUES ($1, $2, $3, $4, $5, NOW())
+    RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
+              loai_tin_hieu AS "loaiTinHieu", chi_tiet AS "chiTiet", tao_luc AS "taoLuc"
+  `;
+  const res = await pool.query(sql, [userId, topicId, problemId, loaiTinHieu, JSON.stringify(chiTiet)]);
+  return res.rows[0];
+}
+
+/**
+ * Lấy danh sách các tín hiệu của một học sinh trong chủ đề
+ */
+async function getFlagSignals({ userId, topicId = null, loaiTinHieu = null }) {
+  const conditions = [];
+  const params = [];
+  let idx = 1;
+
+  if (userId) {
+    conditions.push(`user_id = $${idx++}`);
+    params.push(userId);
+  }
+  if (topicId) {
+    conditions.push(`topic_id = $${idx++}`);
+    params.push(topicId);
+  }
+  if (loaiTinHieu) {
+    conditions.push(`loai_tin_hieu = $${idx++}`);
+    params.push(loaiTinHieu);
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const sql = `
+    SELECT id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
+           loai_tin_hieu AS "loaiTinHieu", chi_tiet AS "chiTiet", tao_luc AS "taoLuc"
+    FROM flag_signal
+    ${where}
+    ORDER BY tao_luc DESC
+  `;
+  const res = await pool.query(sql, params);
+  return res.rows;
+}
+
+/**
+ * Kiểm tra các tín hiệu tích lũy trong chủ đề và kích hoạt cờ vàng 'nghi_hoc_vet'
+ * LUẬT: Chỉ gắn cờ vàng khi có >= 2 LOẠI TÍN HIỆU KHÁC NHAU.
+ * Nếu đã có cờ vàng đang mở, cập nhật chi_tiet của cờ đó chứ KHÔNG tạo cờ mới.
+ */
+async function checkAndTriggerYellowFlag(userId, topicId) {
+  if (!userId || !topicId || topicId === 'general') return null;
+
+  // 1. Đếm số loại tín hiệu khác nhau đã xuất hiện
+  const distinctSql = `
+    SELECT DISTINCT loai_tin_hieu
+    FROM flag_signal
+    WHERE user_id = $1 AND topic_id = $2
+  `;
+  const distRes = await pool.query(distinctSql, [userId, topicId]);
+  const distinctTypes = distRes.rows.map(r => r.loai_tin_hieu);
+
+  // Nếu chưa đủ 2 loại tín hiệu khác nhau -> Không tạo hoặc cập nhật cờ vàng
+  if (distinctTypes.length < 2) {
+    return null;
+  }
+
+  // 2. Lấy danh sách tất cả tín hiệu để tổng hợp chi tiết
+  const allSignals = await getFlagSignals({ userId, topicId });
+
+  // 3. Kiểm tra xem đã có cờ vàng 'nghi_hoc_vet' đang mở (trang_thai = 'mo') hay chưa
+  const existingSql = `
+    SELECT id, chi_tiet
+    FROM flag
+    WHERE user_id = $1 AND topic_id = $2 AND loai_co = 'nghi_hoc_vet' AND trang_thai = 'mo'
+    LIMIT 1
+  `;
+  const existingRes = await pool.query(existingSql, [userId, topicId]);
+
+  const updatedChiTiet = {
+    distinctSignals: distinctTypes,
+    distinctCount: distinctTypes.length,
+    totalSignalsCount: allSignals.length,
+    signals: allSignals.slice(0, 10),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (existingRes.rows.length > 0) {
+    // Đã có cờ mở -> CẬP NHẬT chi_tiet của cờ hiện có, KHÔNG tạo cờ mới
+    const existingFlagId = existingRes.rows[0].id;
+    const updateSql = `
+      UPDATE flag
+      SET chi_tiet = $2, tao_luc = NOW()
+      WHERE id = $1
+      RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo",
+                mau, ly_do AS "lyDo", chi_tiet AS "chiTiet", da_xem AS "daXem", trang_thai AS "trangThai"
+    `;
+    const updateRes = await pool.query(updateSql, [existingFlagId, JSON.stringify(updatedChiTiet)]);
+    return { flag: updateRes.rows[0], action: 'updated' };
+  }
+
+  // Chưa có cờ mở -> TẠO CỜ VÀNG MỚI
+  const insertSql = `
+    INSERT INTO flag (user_id, topic_id, loai_co, mau, ly_do, chi_tiet, tao_luc, da_xem, trang_thai)
+    VALUES ($1, $2, 'nghi_hoc_vet', 'vang', 'Phát hiện ≥ 2 tín hiệu nghi vấn học vẹt trong chủ đề', $3, NOW(), false, 'mo')
+    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo",
+              mau, ly_do AS "lyDo", chi_tiet AS "chiTiet", da_xem AS "daXem", trang_thai AS "trangThai"
+  `;
+  const insertRes = await pool.query(insertSql, [userId, topicId, JSON.stringify(updatedChiTiet)]);
+  return { flag: insertRes.rows[0], action: 'created' };
+}
+
 module.exports = {
   autoResolveInactivityFlags,
+  autoResolveConsecutiveFailFlags,
+  createFlagSignal,
+  getFlagSignals,
+  checkAndTriggerYellowFlag,
   getMastery,
   getAllMasteryForUser,
   getAllMasteryForClass,

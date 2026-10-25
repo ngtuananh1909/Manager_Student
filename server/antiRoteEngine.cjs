@@ -777,6 +777,9 @@ async function scanInactiveStudents() {
     JOIN submissions s ON s.user_id = u.id
     LEFT JOIN problems p ON p.id = s.problem_id
     WHERE u.role = 'user' AND u.is_locked = false
+      AND u.username NOT IN ('test', 'demo', 'guest', 'testuser')
+      AND u.username NOT ILIKE 'test_acc%'
+      AND u.username NOT ILIKE 'mock_%'
       AND (s.topic_id IS NOT NULL OR p.topic_id IS NOT NULL)
     GROUP BY u.id, u.username, u.full_name
     HAVING ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 

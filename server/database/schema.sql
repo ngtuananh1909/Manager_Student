@@ -465,3 +465,16 @@ CREATE TABLE IF NOT EXISTS flag (
 );
 
 CREATE INDEX IF NOT EXISTS idx_flag_user_topic_trang_thai ON flag(user_id, topic_id, loai_co, trang_thai);
+
+CREATE TABLE IF NOT EXISTS flag_signal (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(50) REFERENCES users(id) ON DELETE CASCADE,
+    topic_id VARCHAR(50) NOT NULL,
+    problem_id VARCHAR(50) REFERENCES problems(id) ON DELETE CASCADE,
+    loai_tin_hieu VARCHAR(50) NOT NULL,
+    chi_tiet JSONB DEFAULT '{}'::jsonb,
+    tao_luc TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_flag_signal_user_topic ON flag_signal(user_id, topic_id);
+CREATE INDEX IF NOT EXISTS idx_flag_signal_type ON flag_signal(user_id, topic_id, loai_tin_hieu);

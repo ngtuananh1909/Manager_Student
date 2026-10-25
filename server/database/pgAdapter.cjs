@@ -410,7 +410,21 @@ class PgAdapter {
       sampleCode: probData.sampleCode || `#include <iostream>\nusing namespace std;\n\nint main() {\n    // Code C++\n    return 0;\n}\n`,
       pdfUrl: probData.pdfUrl || "",
       pdfFileName: probData.pdfFileName || "",
-      testCount: Array.isArray(probData.testCases) ? probData.testCases.length : 0
+      testCount: Array.isArray(probData.testCases) ? probData.testCases.length : 0,
+      topic_id: probData.topic_id || probData.topicId || null,
+      topicId: probData.topic_id || probData.topicId || null,
+      loai_bai: probData.loai_bai || probData.loaiBai || 'goc',
+      loaiBai: probData.loai_bai || probData.loaiBai || 'goc',
+      bai_goc_id: probData.bai_goc_id || probData.baiGocId || null,
+      baiGocId: probData.bai_goc_id || probData.baiGocId || null,
+      code_loi: probData.code_loi || probData.codeLoi || null,
+      codeLoi: probData.code_loi || probData.codeLoi || null,
+      gioi_han_phut: probData.gioi_han_phut !== undefined ? probData.gioi_han_phut : (probData.gioiHanPhut !== undefined ? probData.gioiHanPhut : null),
+      gioiHanPhut: probData.gioi_han_phut !== undefined ? probData.gioi_han_phut : (probData.gioiHanPhut !== undefined ? probData.gioiHanPhut : null),
+      thoi_gian_toi_thieu_giay: probData.thoi_gian_toi_thieu_giay !== undefined ? Number(probData.thoi_gian_toi_thieu_giay) : (probData.thoiGianToiThieuGiay !== undefined ? Number(probData.thoiGianToiThieuGiay) : 60),
+      thoiGianToiThieuGiay: probData.thoi_gian_toi_thieu_giay !== undefined ? Number(probData.thoi_gian_toi_thieu_giay) : (probData.thoiGianToiThieuGiay !== undefined ? Number(probData.thoiGianToiThieuGiay) : 60),
+      min_token_hash: probData.min_token_hash !== undefined && probData.min_token_hash !== null && probData.min_token_hash !== '' ? Number(probData.min_token_hash) : (probData.minTokenHash !== undefined && probData.minTokenHash !== null && probData.minTokenHash !== '' ? Number(probData.minTokenHash) : null),
+      minTokenHash: probData.min_token_hash !== undefined && probData.min_token_hash !== null && probData.min_token_hash !== '' ? Number(probData.min_token_hash) : (probData.minTokenHash !== undefined && probData.minTokenHash !== null && probData.minTokenHash !== '' ? Number(probData.minTokenHash) : null)
     };
 
     this.cache.problems.unshift(newProb);

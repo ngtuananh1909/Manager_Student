@@ -515,7 +515,21 @@ class Database {
       role: prob.role || "practice",
       reviewStatus: prob.reviewStatus || "needs_admin_review",
       lessonId: prob.lessonId || "",
-      stageId: prob.stageId || ""
+      stageId: prob.stageId || "",
+      topic_id: prob.topic_id || prob.topicId || null,
+      topicId: prob.topic_id || prob.topicId || null,
+      loai_bai: prob.loai_bai || prob.loaiBai || 'goc',
+      loaiBai: prob.loai_bai || prob.loaiBai || 'goc',
+      bai_goc_id: prob.bai_goc_id || prob.baiGocId || null,
+      baiGocId: prob.bai_goc_id || prob.baiGocId || null,
+      code_loi: prob.code_loi || prob.codeLoi || null,
+      codeLoi: prob.code_loi || prob.codeLoi || null,
+      gioi_han_phut: prob.gioi_han_phut !== undefined ? prob.gioi_han_phut : (prob.gioiHanPhut !== undefined ? prob.gioiHanPhut : null),
+      gioiHanPhut: prob.gioi_han_phut !== undefined ? prob.gioi_han_phut : (prob.gioiHanPhut !== undefined ? prob.gioiHanPhut : null),
+      thoi_gian_toi_thieu_giay: prob.thoi_gian_toi_thieu_giay !== undefined ? Number(prob.thoi_gian_toi_thieu_giay) : (prob.thoiGianToiThieuGiay !== undefined ? Number(prob.thoiGianToiThieuGiay) : 60),
+      thoiGianToiThieuGiay: prob.thoi_gian_toi_thieu_giay !== undefined ? Number(prob.thoi_gian_toi_thieu_giay) : (prob.thoiGianToiThieuGiay !== undefined ? Number(prob.thoiGianToiThieuGiay) : 60),
+      min_token_hash: prob.min_token_hash !== undefined && prob.min_token_hash !== null && prob.min_token_hash !== '' ? Number(prob.min_token_hash) : (prob.minTokenHash !== undefined && prob.minTokenHash !== null && prob.minTokenHash !== '' ? Number(prob.minTokenHash) : null),
+      minTokenHash: prob.min_token_hash !== undefined && prob.min_token_hash !== null && prob.min_token_hash !== '' ? Number(prob.min_token_hash) : (prob.minTokenHash !== undefined && prob.minTokenHash !== null && prob.minTokenHash !== '' ? Number(prob.minTokenHash) : null)
     };
 
     this.attachTestCaseProperty(newProb);

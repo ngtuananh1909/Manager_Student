@@ -143,7 +143,14 @@ async function getProblems(options = {}) {
       memory_limit AS "memoryLimit", category, description, statement,
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-      samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
+      samples, test_count AS "testCount", created_at AS "createdAt",
+      topic_id AS "topicId", topic_id,
+      loai_bai AS "loaiBai", loai_bai,
+      bai_goc_id AS "baiGocId", bai_goc_id,
+      code_loi AS "codeLoi", code_loi,
+      gioi_han_phut AS "gioiHanPhut", gioi_han_phut,
+      thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay", thoi_gian_toi_thieu_giay,
+      min_token_hash AS "minTokenHash", min_token_hash
     FROM problems
     ORDER BY created_at DESC
   `;
@@ -175,7 +182,14 @@ async function getProblem(idOrCode, options = {}) {
       memory_limit AS "memoryLimit", category, description, statement,
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-      samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
+      samples, test_count AS "testCount", created_at AS "createdAt",
+      topic_id AS "topicId", topic_id,
+      loai_bai AS "loaiBai", loai_bai,
+      bai_goc_id AS "baiGocId", bai_goc_id,
+      code_loi AS "codeLoi", code_loi,
+      gioi_han_phut AS "gioiHanPhut", gioi_han_phut,
+      thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay", thoi_gian_toi_thieu_giay,
+      min_token_hash AS "minTokenHash", min_token_hash
     FROM problems
     WHERE id = $1 OR UPPER(code) = UPPER($1)
   `;
@@ -212,24 +226,47 @@ async function createProblem(prob) {
   const samples = Array.isArray(prob.samples) ? prob.samples : [];
   const rawTestCases = Array.isArray(prob.testCases) ? prob.testCases : [];
 
+  const topicId = prob.topicId || prob.topic_id || null;
+  const loaiBai = prob.loaiBai || prob.loai_bai || 'goc';
+  const baiGocId = prob.baiGocId || prob.bai_goc_id || null;
+  const codeLoi = prob.codeLoi || prob.code_loi || null;
+  const gioiHanPhut = (prob.gioiHanPhut !== undefined && prob.gioiHanPhut !== null && prob.gioiHanPhut !== '')
+    ? Number(prob.gioiHanPhut)
+    : ((prob.gioi_han_phut !== undefined && prob.gioi_han_phut !== null && prob.gioi_han_phut !== '') ? Number(prob.gioi_han_phut) : null);
+  const thoiGianToiThieuGiay = (prob.thoiGianToiThieuGiay !== undefined && prob.thoiGianToiThieuGiay !== null && prob.thoiGianToiThieuGiay !== '')
+    ? Number(prob.thoiGianToiThieuGiay)
+    : ((prob.thoi_gian_toi_thieu_giay !== undefined && prob.thoi_gian_toi_thieu_giay !== null && prob.thoi_gian_toi_thieu_giay !== '') ? Number(prob.thoi_gian_toi_thieu_giay) : 60);
+  const minTokenHash = (prob.minTokenHash !== undefined && prob.minTokenHash !== null && prob.minTokenHash !== '')
+    ? Number(prob.minTokenHash)
+    : ((prob.min_token_hash !== undefined && prob.min_token_hash !== null && prob.min_token_hash !== '') ? Number(prob.min_token_hash) : null);
+
   const sql = `
     INSERT INTO problems (
       id, code, title, difficulty, points, time_limit, memory_limit,
       category, description, statement, statement_html, sample_code,
-      pdf_url, pdf_file_name, samples, test_count
+      pdf_url, pdf_file_name, samples, test_count,
+      topic_id, loai_bai, bai_goc_id, code_loi, gioi_han_phut, thoi_gian_toi_thieu_giay, min_token_hash
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
     RETURNING id, code, title, difficulty, points, time_limit AS "timeLimit",
               memory_limit AS "memoryLimit", category, description, statement,
               statement_html AS "statementHtml", sample_code AS "sampleCode",
               pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
-              samples, test_count AS "testCount", created_at AS "createdAt", topic_id AS "topicId", loai_bai AS "loaiBai", bai_goc_id AS "baiGocId", code_loi AS "codeLoi", gioi_han_phut AS "gioiHanPhut", thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay"
+              samples, test_count AS "testCount", created_at AS "createdAt",
+      topic_id AS "topicId", topic_id,
+      loai_bai AS "loaiBai", loai_bai,
+      bai_goc_id AS "baiGocId", bai_goc_id,
+      code_loi AS "codeLoi", code_loi,
+      gioi_han_phut AS "gioiHanPhut", gioi_han_phut,
+      thoi_gian_toi_thieu_giay AS "thoiGianToiThieuGiay", thoi_gian_toi_thieu_giay,
+      min_token_hash AS "minTokenHash", min_token_hash
   `;
 
   const res = await query(sql, [
     id, code, title, difficulty, points, timeLimit, memoryLimit,
     category, description, statement, statementHtml, sampleCode,
-    pdfUrl, pdfFileName, JSON.stringify(samples), rawTestCases.length
+    pdfUrl, pdfFileName, JSON.stringify(samples), rawTestCases.length,
+    topicId, loaiBai, baiGocId, codeLoi, gioiHanPhut, thoiGianToiThieuGiay, minTokenHash
   ]);
   const created = res.rows[0];
 
@@ -307,6 +344,39 @@ async function updateProblem(id, updates = {}) {
   if (updates.samples !== undefined) {
     fields.push(`samples = $${idx++}`);
     values.push(JSON.stringify(Array.isArray(updates.samples) ? updates.samples : []));
+  }
+
+  // Anti-Rote & Roadmap fields
+  if (updates.topicId !== undefined || updates.topic_id !== undefined) {
+    fields.push(`topic_id = $${idx++}`);
+    values.push((updates.topicId !== undefined ? updates.topicId : updates.topic_id) || null);
+  }
+  if (updates.loaiBai !== undefined || updates.loai_bai !== undefined) {
+    fields.push(`loai_bai = $${idx++}`);
+    values.push((updates.loaiBai !== undefined ? updates.loaiBai : updates.loai_bai) || 'goc');
+  }
+  if (updates.baiGocId !== undefined || updates.bai_goc_id !== undefined) {
+    fields.push(`bai_goc_id = $${idx++}`);
+    values.push((updates.baiGocId !== undefined ? updates.baiGocId : updates.bai_goc_id) || null);
+  }
+  if (updates.codeLoi !== undefined || updates.code_loi !== undefined) {
+    fields.push(`code_loi = $${idx++}`);
+    values.push((updates.codeLoi !== undefined ? updates.codeLoi : updates.code_loi) || null);
+  }
+  if (updates.gioiHanPhut !== undefined || updates.gioi_han_phut !== undefined) {
+    const val = updates.gioiHanPhut !== undefined ? updates.gioiHanPhut : updates.gioi_han_phut;
+    fields.push(`gioi_han_phut = $${idx++}`);
+    values.push(val !== null && val !== '' && !isNaN(val) ? Number(val) : null);
+  }
+  if (updates.thoiGianToiThieuGiay !== undefined || updates.thoi_gian_toi_thieu_giay !== undefined) {
+    const val = updates.thoiGianToiThieuGiay !== undefined ? updates.thoiGianToiThieuGiay : updates.thoi_gian_toi_thieu_giay;
+    fields.push(`thoi_gian_toi_thieu_giay = $${idx++}`);
+    values.push(val !== null && val !== '' && !isNaN(val) ? Number(val) : 60);
+  }
+  if (updates.minTokenHash !== undefined || updates.min_token_hash !== undefined) {
+    const val = updates.minTokenHash !== undefined ? updates.minTokenHash : updates.min_token_hash;
+    fields.push(`min_token_hash = $${idx++}`);
+    values.push(val !== null && val !== '' && !isNaN(val) ? Number(val) : null);
   }
 
   if (fields.length > 0) {
