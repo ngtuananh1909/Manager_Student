@@ -62,12 +62,12 @@ async function runStep5Tests() {
       // 1. Tạo user và các bài tập đủ 4 loại
       await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Học Sinh Flow', 'user')`, [userId, `u_flow_${now}`]);
       await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai, points, gioi_han_phut) VALUES 
-        ($1, 'PGOC', 'Bài Gốc', $2, 'goc', 100, 15),
-        ($3, 'PBT', 'Bài Biến Thể', $2, 'bien_the', 100, 20),
-        ($4, 'PTL', 'Bài Tìm Lỗi', $2, 'tim_loi', 100, 20),
-        ($5, 'PKT1', 'Bài Kiểm Tra 1', $2, 'kiem_tra', 100, 30),
-        ($6, 'PKT2', 'Bài Kiểm Tra 2', $2, 'kiem_tra', 100, 30),
-        ($7, 'PKT3', 'Bài Kiểm Tra 3', $2, 'kiem_tra', 100, 30)
+        ($1, 'PGOC_${now}', 'Bài Gốc', $2, 'goc', 100, 15),
+        ($3, 'PBT_${now}', 'Bài Biến Thể', $2, 'bien_the', 100, 20),
+        ($4, 'PTL_${now}', 'Bài Tìm Lỗi', $2, 'tim_loi', 100, 20),
+        ($5, 'PKT1_${now}', 'Bài Kiểm Tra 1', $2, 'kiem_tra', 100, 30),
+        ($6, 'PKT2_${now}', 'Bài Kiểm Tra 2', $2, 'kiem_tra', 100, 30),
+        ($7, 'PKT3_${now}', 'Bài Kiểm Tra 3', $2, 'kiem_tra', 100, 30)
       `, [probGoc, topicId, probBienThe, probTimLoi, probKiemTra1, probKiemTra2, probKiemTra3]);
 
       // 2. Tạo câu hỏi trắc nghiệm tư duy Bước 2
@@ -284,9 +284,9 @@ async function runStep5Tests() {
       await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Student Timer', 'user')`, [userId, `u_timer_${now}`]);
       // Cấu hình bài kiểm tra với giới hạn thời gian cụ thể: 25 phút
       await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai, points, gioi_han_phut) VALUES 
-        ($1, 'PT1', 'Bài Thi 1', $2, 'kiem_tra', 100, 25),
-        ($3, 'PT2', 'Bài Thi 2', $2, 'kiem_tra', 100, 25),
-        ($4, 'PT3', 'Bài Thi 3', $2, 'kiem_tra', 100, 25)
+        ($1, 'PT1_${now}', 'Bài Thi 1', $2, 'kiem_tra', 100, 25),
+        ($3, 'PT2_${now}', 'Bài Thi 2', $2, 'kiem_tra', 100, 25),
+        ($4, 'PT3_${now}', 'Bài Thi 3', $2, 'kiem_tra', 100, 25)
       `, [prob1, topicId, prob2, prob3]);
 
       // 1. Kiểm tra API GET exam-info trả đúng 25 phút

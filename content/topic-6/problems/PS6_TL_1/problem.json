@@ -1,0 +1,19 @@
+{
+  "code": "PS6_TL_1",
+  "title": "Sửa Lỗi Code: Tổng Doanh Thu Siêu Thị",
+  "topic_id": "topic-6",
+  "loai_bai": "tim_loi",
+  "bai_goc_id": "PS6_GOC_1",
+  "code_loi": "#include <iostream>\n#include <vector>\nusing namespace std;\n\n// ĐOẠN CODE CỦA HỌC SINH MẮC LỖI\nint main() {\n    int n, q;\n    cin >> n >> q;\n    vector<int> a(n); // Lỗi 1: dùng kiểu int gây tràn số khi doanh thu lớn\n    for (int i = 0; i < n; i++) cin >> a[i];\n\n    vector<int> pref(n);\n    pref[0] = a[0];\n    for (int i = 1; i < n; i++) pref[i] = pref[i - 1] + a[i];\n\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        // Lỗi 2: đề bài đánh số 1-indexed nhưng mảng 0-indexed\n        // Lỗi 3: pref[r] - pref[l] làm mất phần tử a[l] và sai biên\n        cout << pref[r] - pref[l] << \"\\n\";\n    }\n    return 0;\n}\n",
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Xem xét kỹ kiểu dữ liệu của biến lưu tổng và mảng pref: doanh thu mỗi ngày có thể lên tới 10^9, 10^5 ngày sẽ là 10^14. Kiểu int chỉ chứa được đến 2*10^9.",
+    "Xem lại công thức truy vấn: Đề bài cho L, R từ 1 đến N. Nếu truy vấn đoạn [L, R] thì công thức đúng phải là pref[R] - pref[L - 1].",
+    "Đổi sang mảng 1-based index (kích thước N + 1) với pref[0] = 0 và dùng long long. Khung sửa:\nvector<long long> pref(n + 1, 0);\nfor (int i = 1; i <= n; i++) { cin >> a[i]; pref[i] = pref[i - 1] + a[i]; }\ncout << pref[r] - pref[l - 1] << \"\\n\";"
+  ]
+}

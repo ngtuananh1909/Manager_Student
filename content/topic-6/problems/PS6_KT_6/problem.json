@@ -1,0 +1,19 @@
+{
+  "code": "PS6_KT_6",
+  "title": "Tổng Đoạn Con Có Trọng Số (Weighted Range Sum)",
+  "topic_id": "topic-6",
+  "loai_bai": "kiem_tra",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Medium-Hard",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 90,
+  "gioi_han_phut": 45,
+  "hints": [
+    "Khai triển biểu thức (i - L + 1) * A[i] = i * A[i] - (L - 1) * A[i].",
+    "Ta cần 2 mảng tiền tố: P1[i] = sum(A[1..i]) và P2[i] = sum(j * A[j] for j=1..i). Khi đó tổng cần tính trong đoạn [L, R] là (P2[R] - P2[L - 1]) - (L - 1) * (P1[R] - P1[L - 1]). Cả hai mảng tiền tố đều tính được trong O(1).",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<long long> p1(n + 1, 0), p2(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        p1[i] = p1[i - 1] + x;\n        p2[i] = p2[i - 1] + 1LL * i * x;\n    }\n    while (q--) {\n        long long l, r;\n        cin >> l >> r;\n        long long sum2 = p2[r] - p2[l - 1];\n        long long sum1 = p1[r] - p1[l - 1];\n        cout << sum2 - (l - 1) * sum1 << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}

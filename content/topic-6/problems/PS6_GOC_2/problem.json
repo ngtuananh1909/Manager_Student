@@ -1,0 +1,19 @@
+{
+  "code": "PS6_GOC_2",
+  "title": "Đếm Ký Tự Trong Đoạn (Range Character Count)",
+  "topic_id": "topic-6",
+  "loai_bai": "goc",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy-Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 60,
+  "gioi_han_phut": null,
+  "hints": [
+    "Có tất cả bao nhiêu chữ cái tiếng Anh? Chỉ có 26 chữ cái từ 'a' đến 'z'. Ta có thể chuẩn bị mảng tiền tố riêng cho từng chữ cái không?",
+    "Tạo mảng 2 chiều pref[26][N + 1], trong đó pref[c][i] lưu số lần xuất hiện của chữ cái c trong xâu con S[1..i]. Khi truy vấn (c, L, R), kết quả là pref[c][R] - pref[c][L - 1].",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint pref[26][200005];\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    string s; cin >> s;\n    for (int i = 1; i <= n; i++) {\n        for (int c = 0; c < 26; c++) pref[c][i] = pref[c][i - 1];\n        pref[s[i - 1] - 'a'][i]++;\n    }\n    while (q--) {\n        char ch; int l, r;\n        cin >> ch >> l >> r;\n        cout << pref[ch - 'a'][r] - pref[ch - 'a'][l - 1] << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}

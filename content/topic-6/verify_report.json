@@ -1,0 +1,211 @@
+[
+  {
+    "code": "PS6_BT_1",
+    "title": "Đếm Số Lượng Số Chẵn Trong Đoạn (Range Even Count)",
+    "loai_bai": "bien_the",
+    "difficulty": "Easy-Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "51ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_BT_2",
+    "title": "Đoạn Con Độ Dài K Có Tổng Lớn Nhất (Max Sum Subarray of Length K)",
+    "loai_bai": "bien_the",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "26ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_DEM_1",
+    "title": "Xây Dựng Mảng Tiền Tố (Prefix Sum Array Construction)",
+    "loai_bai": "dem",
+    "difficulty": "Very Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "28ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_DEM_2",
+    "title": "Đếm Số Dương Trong Đoạn (Range Positive Count)",
+    "loai_bai": "dem",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "37ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_DEM_3",
+    "title": "Tính Tổng Từ Đầu Đến R (Prefix Range Sum From 1 to R)",
+    "loai_bai": "dem",
+    "difficulty": "Very Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "38ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_GOC_1",
+    "title": "Tổng Đoạn Con Liên Tiếp (Range Sum Query)",
+    "loai_bai": "goc",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "41ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_GOC_2",
+    "title": "Đếm Ký Tự Trong Đoạn (Range Character Count)",
+    "loai_bai": "goc",
+    "difficulty": "Easy-Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "48ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_GOC_3",
+    "title": "Đoạn Con Có Tổng Bằng K (Subarray Sum Equals K)",
+    "loai_bai": "goc",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "30ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_1",
+    "title": "Tổng Vùng Chữ Nhật 2D (2D Range Sum Query)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "48ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_2",
+    "title": "Cập Nhật Đoạn Bằng Mảng Hiệu (Difference Array Range Update)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "42ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_3",
+    "title": "Chỉ Số Cân Bằng (Equilibrium Pivot Index)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Easy-Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "27ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_4",
+    "title": "Đoạn Con Chia Hết Cho K (Subarray Divisible by K)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "20ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_5",
+    "title": "Đoạn Con Nhị Phân Cân Bằng Dài Nhất (Longest Balanced Subarray)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "30ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_KT_6",
+    "title": "Tổng Đoạn Con Có Trọng Số (Weighted Range Sum)",
+    "loai_bai": "kiem_tra",
+    "difficulty": "Medium-Hard",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "40ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_ON_1",
+    "title": "Kiểm Tra Đoạn Toàn Số Một (Range All Ones Check)",
+    "loai_bai": "on_lai",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "31ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_ON_2",
+    "title": "Tồn Tại Đoạn Con Tổng Bằng Không (Zero Sum Subarray Exists)",
+    "loai_bai": "on_lai",
+    "difficulty": "Easy-Medium",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "31ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_ON_3",
+    "title": "Điểm Chia Đôi Cân Bằng (Equal Split Point)",
+    "loai_bai": "on_lai",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "17ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_ON_4",
+    "title": "Đếm Ký Tự Nguyên Âm Trong Đoạn (Range Vowel Count)",
+    "loai_bai": "on_lai",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "60ms",
+    "status": "PASS",
+    "error": null
+  },
+  {
+    "code": "PS6_TL_1",
+    "title": "Sửa Lỗi Code: Tổng Doanh Thu Siêu Thị",
+    "loai_bai": "tim_loi",
+    "difficulty": "Easy",
+    "smallMatchCount": "8/8",
+    "tleConfirmed": "✅ TLE",
+    "solTimeMs": "42ms",
+    "status": "PASS",
+    "error": null
+  }
+]

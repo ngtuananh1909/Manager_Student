@@ -1,0 +1,19 @@
+{
+  "code": "PS6_DEM_3",
+  "title": "Tính Tổng Từ Đầu Đến R (Prefix Range Sum From 1 to R)",
+  "topic_id": "topic-6",
+  "loai_bai": "dem",
+  "bai_goc_id": "PS6_GOC_1",
+  "code_loi": null,
+  "difficulty": "Very Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 30,
+  "gioi_han_phut": null,
+  "hints": [
+    "Mỗi câu hỏi chỉ hỏi tổng từ 1 đến R, không có L! Giá trị này chính là gì trong mảng tiền tố?",
+    "Tổng từ 1 đến R chính là pref[R]. Bạn không cần trừ bất cứ thứ gì!",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<long long> pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        pref[i] = pref[i - 1] + x;\n    }\n    while (q--) {\n        int r; cin >> r;\n        cout << pref[r] << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}

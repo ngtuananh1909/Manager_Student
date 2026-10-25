@@ -1,0 +1,32 @@
+104 30
+abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
+k 1 66
+b 55 61
+k 29 45
+v 30 93
+c 81 87
+a 9 24
+l 3 47
+x 26 31
+p 82 85
+r 9 24
+r 37 66
+f 28 103
+h 82 97
+g 69 70
+g 19 50
+i 35 83
+u 7 68
+n 72 92
+o 3 40
+u 67 90
+i 7 91
+x 43 101
+g 80 81
+n 24 56
+t 33 52
+e 89 104
+r 9 52
+q 33 65
+q 67 68
+b 13 93

@@ -1,0 +1,19 @@
+{
+  "code": "PS6_KT_3",
+  "title": "Chỉ Số Cân Bằng (Equilibrium Pivot Index)",
+  "topic_id": "topic-6",
+  "loai_bai": "kiem_tra",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy-Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 60,
+  "gioi_han_phut": 30,
+  "hints": [
+    "Tại mỗi vị trí i, tổng các số bên trái là gì và tổng các số bên phải là gì?",
+    "Gọi S là tổng toàn bộ mảng. Duyệt i từ 1 đến N và duy trì left_sum là tổng các phần tử trước i. Khi đó, tổng bên phải chính là (S - left_sum - A[i]). Ta chỉ cần kiểm tra xem left_sum == S - left_sum - A[i].",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n; cin >> n;\n    vector<long long> a(n + 1);\n    long long total = 0;\n    for (int i = 1; i <= n; i++) { cin >> a[i]; total += a[i]; }\n    long long left_sum = 0;\n    for (int i = 1; i <= n; i++) {\n        long long right_sum = total - left_sum - a[i];\n        if (left_sum == right_sum) { cout << i << \"\\n\"; return 0; }\n        left_sum += a[i];\n    }\n    cout << -1 << \"\\n\";\n    return 0;\n}"
+  ]
+}

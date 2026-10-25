@@ -1,0 +1,19 @@
+{
+  "code": "PS6_BT_2",
+  "title": "Đoạn Con Độ Dài K Có Tổng Lớn Nhất (Max Sum Subarray of Length K)",
+  "topic_id": "topic-6",
+  "loai_bai": "bien_the",
+  "bai_goc_id": "PS6_GOC_1",
+  "code_loi": null,
+  "difficulty": "Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 60,
+  "gioi_han_phut": null,
+  "hints": [
+    "Bài toán không có truy vấn Q, mà yêu cầu tìm max tổng đoạn con có độ dài đúng bằng K. Đoạn con kết thúc tại i có độ dài K sẽ bắt đầu từ vị trí nào?",
+    "Đoạn con kết thúc tại i có độ dài K bắt đầu từ i - K + 1. Tổng của nó là pref[i] - pref[i - K]. Chỉ cần duyệt i từ K đến N và lấy max.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\n#include <algorithm>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, k; cin >> n >> k;\n    vector<long long> pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        pref[i] = pref[i - 1] + x;\n    }\n    long long maxVal = -1e18; // Khởi tạo âm vô cùng vì phần tử có thể âm\n    for (int i = k; i <= n; i++) {\n        long long cur = pref[i] - pref[i - k];\n        maxVal = max(maxVal, cur);\n    }\n    cout << maxVal << \"\\n\";\n    return 0;\n}"
+  ]
+}

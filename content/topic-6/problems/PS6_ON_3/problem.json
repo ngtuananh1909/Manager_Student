@@ -1,0 +1,19 @@
+{
+  "code": "PS6_ON_3",
+  "title": "Điểm Chia Đôi Cân Bằng (Equal Split Point)",
+  "topic_id": "topic-6",
+  "loai_bai": "on_lai",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Nếu tổng toàn bộ mảng là một số lẻ thì có thể chia thành hai nửa có tổng bằng nhau được không? Chắc chắn không!",
+    "Tính tổng toàn mảng là S. Nếu S lẻ, in -1. Nếu S chẵn, mục tiêu là tìm chỉ số k nhỏ nhất sao cho pref[k] == S / 2.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n; cin >> n;\n    vector<long long> a(n + 1);\n    long long total = 0;\n    for (int i = 1; i <= n; i++) { cin >> a[i]; total += a[i]; }\n    if (total % 2 != 0) { cout << -1 << \"\\n\"; return 0; }\n    long long target = total / 2, cur = 0;\n    for (int i = 1; i < n; i++) {\n        cur += a[i];\n        if (cur == target) { cout << i << \"\\n\"; return 0; }\n    }\n    cout << -1 << \"\\n\";\n    return 0;\n}"
+  ]
+}

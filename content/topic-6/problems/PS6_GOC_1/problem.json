@@ -1,0 +1,19 @@
+{
+  "code": "PS6_GOC_1",
+  "title": "Tổng Đoạn Con Liên Tiếp (Range Sum Query)",
+  "topic_id": "topic-6",
+  "loai_bai": "goc",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Đừng dùng vòng lặp for mỗi khi nhận một câu hỏi vì N, Q lên tới 10^5 (tổng phép tính sẽ là 10^10 gây TLE). Hãy nghĩ cách tiền xử lý mảng.",
+    "Xây dựng mảng tiền tố pref[i] = pref[i-1] + a[i] với pref[0] = 0. Tổng các phần tử từ L đến R chính là pref[R] - pref[L-1]. Chú ý dùng kiểu dữ liệu long long để tránh tràn số.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<long long> a(n + 1), pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        cin >> a[i];\n        pref[i] = /* TODO: pref[i - 1] + a[i] */;\n    }\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        cout << /* TODO: pref[r] - pref[l - 1] */ << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}

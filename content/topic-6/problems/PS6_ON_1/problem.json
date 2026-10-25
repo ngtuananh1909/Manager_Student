@@ -1,0 +1,19 @@
+{
+  "code": "PS6_ON_1",
+  "title": "Kiểm Tra Đoạn Toàn Số Một (Range All Ones Check)",
+  "topic_id": "topic-6",
+  "loai_bai": "on_lai",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Đoạn [L, R] có độ dài là bao nhiêu? Độ dài là (R - L + 1). Nếu tất cả các phần tử trong đoạn đều là số 1 thì tổng của đoạn đó phải bằng bao nhiêu?",
+    "Tổng của đoạn [L, R] toàn số 1 phải bằng đúng độ dài (R - L + 1). Tính tổng đoạn bằng pref[R] - pref[L-1]. Nếu pref[R] - pref[L-1] == R - L + 1 thì in YES, ngược lại in NO.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<int> pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        int x; cin >> x;\n        pref[i] = pref[i - 1] + x;\n    }\n    while (q--) {\n        int l, r; cin >> l >> r;\n        if (pref[r] - pref[l - 1] == r - l + 1) cout << \"YES\\n\";\n        else cout << \"NO\\n\";\n    }\n    return 0;\n}"
+  ]
+}

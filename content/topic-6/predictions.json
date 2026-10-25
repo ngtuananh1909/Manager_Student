@@ -1,0 +1,54 @@
+[
+  {
+    "thuTu": 1,
+    "code": "int a[] = {0, 3, 1, 4, 1, 5};\nvector<int> pref(6, 0);\nfor (int i = 1; i <= 5; i++) pref[i] = pref[i - 1] + a[i];\ncout << pref[4] - pref[1];",
+    "cauHoi": "Đoạn mã C++ trên sẽ in ra màn hình giá trị là bao nhiêu?",
+    "dapAn": [
+      "5",
+      "6",
+      "8",
+      "9"
+    ],
+    "dapAnDung": 1,
+    "giaiThich": "Mảng tiền tố pref = [0, 3, 4, 8, 9, 14]. Phép tính pref[4] - pref[1] = 9 - 3 = 6. Giá trị này tương ứng với tổng các phần tử a[2] + a[3] + a[4] = 1 + 4 + 1 = 6."
+  },
+  {
+    "thuTu": 2,
+    "code": "// Học sinh muốn tính tổng các phần tử từ vị trí L đến R (bao gồm cả L và R)\nlong long sumRange = pref[R] - pref[L];",
+    "cauHoi": "Đoạn code trên mắc phải lỗi gì khi tính tổng đoạn [L, R]?",
+    "dapAn": [
+      "Code hoàn toàn chính xác không có lỗi.",
+      "Bị thiếu (mất) phần tử a[L] do trừ nhầm pref[L] thay vì pref[L - 1].",
+      "Bị cộng thừa phần tử a[L] hai lần.",
+      "Lỗi tràn bộ nhớ khi truy cập mảng."
+    ],
+    "dapAnDung": 1,
+    "giaiThich": "Công thức đúng là pref[R] - pref[L - 1]. Nếu trừ pref[L], bạn đã trừ đi toàn bộ các phần tử từ 1 đến L, dẫn tới kết quả chỉ còn từ a[L + 1] đến a[R], làm mất phần tử a[L]."
+  },
+  {
+    "thuTu": 3,
+    "code": "// N = 100,000; Q = 100,000;\n// Tiền xử lý mảng pref mất O(N)\n// Mỗi truy vấn tính: pref[R] - pref[L - 1]",
+    "cauHoi": "Độ phức tạp thời gian tổng cộng của thuật toán Prefix Sum để trả lời Q truy vấn là bao nhiêu?",
+    "dapAn": [
+      "O(N * Q)",
+      "O(N + Q)",
+      "O(Q * log N)",
+      "O(N^2)"
+    ],
+    "dapAnDung": 1,
+    "giaiThich": "Bước tiền xử lý mảng tiền tố pref mất O(N). Sau đó, mỗi câu hỏi trong số Q câu hỏi chỉ thực hiện đúng 1 phép trừ trong O(1). Do đó, tổng độ phức tạp là O(N + Q), chạy trong dưới 0.1 giây đối với N = 10^5, Q = 10^5."
+  },
+  {
+    "thuTu": 4,
+    "code": "int n = 100000;\nvector<int> a(n + 1, 1000000000); // 10^5 phần tử, mỗi phần tử là 10^9\nvector<int> pref(n + 1, 0);\nfor (int i = 1; i <= n; i++) pref[i] = pref[i - 1] + a[i];",
+    "cauHoi": "Khi chạy đoạn code trên, hiện tượng gì sẽ xảy ra với mảng pref?",
+    "dapAn": [
+      "Mảng pref lưu chính xác tổng 10^14.",
+      "Tràn số nguyên 32-bit (Integer Overflow) khiến pref chứa các số âm hoặc sai lệch.",
+      "Chương trình bị lỗi quá giới hạn bộ nhớ (Memory Limit Exceeded).",
+      "Chương trình bị lỗi vòng lặp vô tận (Time Limit Exceeded)."
+    ],
+    "dapAnDung": 1,
+    "giaiThich": "Tổng lớn nhất của mảng là 10^5 * 10^9 = 10^14. Trong khi đó, kiểu dữ liệu int (32-bit có dấu) chỉ lưu được tối đa khoảng 2 * 10^9. Vì vậy, phép cộng dồn sẽ gây tràn số (Integer Overflow) và biến thành các số âm. Cần phải đổi sang vector<long long> để lưu trữ an toàn."
+  }
+]

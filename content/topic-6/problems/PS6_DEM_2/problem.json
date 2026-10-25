@@ -1,0 +1,19 @@
+{
+  "code": "PS6_DEM_2",
+  "title": "Đếm Số Dương Trong Đoạn (Range Positive Count)",
+  "topic_id": "topic-6",
+  "loai_bai": "dem",
+  "bai_goc_id": "PS6_GOC_1",
+  "code_loi": null,
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Chuyển đổi mỗi phần tử A[i] thành 1 nếu A[i] > 0, và thành 0 nếu A[i] <= 0.",
+    "Tạo mảng tiền tố đếm số dương: pref[i] = pref[i-1] + (A[i] > 0). Kết quả truy vấn [L, R] là pref[R] - pref[L-1].",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<int> pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        pref[i] = pref[i - 1] + (x > 0 ? 1 : 0);\n    }\n    while (q--) {\n        int l, r; cin >> l >> r;\n        cout << pref[r] - pref[l - 1] << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}

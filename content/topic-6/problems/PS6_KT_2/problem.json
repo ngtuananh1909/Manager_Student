@@ -1,0 +1,19 @@
+{
+  "code": "PS6_KT_2",
+  "title": "Cập Nhật Đoạn Bằng Mảng Hiệu (Difference Array Range Update)",
+  "topic_id": "topic-6",
+  "loai_bai": "kiem_tra",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 75,
+  "gioi_han_phut": 35,
+  "hints": [
+    "Nếu mỗi truy vấn cộng V vào đoạn [L, R] bạn dùng vòng lặp for thì sẽ bị TLE. Mảng hiệu (Difference Array) là phép biến đổi ngược của Mảng cộng dồn.",
+    "Tạo mảng diff có kích thước N + 2 ban đầu toàn 0. Mỗi thao tác cộng V vào [L, R], ta chỉ cần: diff[L] += V và diff[R + 1] -= V. Sau khi xong toàn bộ Q thao tác, mảng kết quả chính là mảng cộng dồn của diff!",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    vector<long long> diff(n + 2, 0);\n    while (q--) {\n        int l, r; long long v;\n        cin >> l >> r >> v;\n        diff[l] += v;\n        diff[r + 1] -= v;\n    }\n    long long cur = 0;\n    for (int i = 1; i <= n; i++) {\n        cur += diff[i];\n        cout << cur << (i == n ? \"\" : \" \");\n    }\n    cout << \"\\n\";\n    return 0;\n}"
+  ]
+}

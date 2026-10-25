@@ -1,0 +1,19 @@
+{
+  "code": "PS6_GOC_3",
+  "title": "Đoạn Con Có Tổng Bằng K (Subarray Sum Equals K)",
+  "topic_id": "topic-6",
+  "loai_bai": "goc",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 90,
+  "gioi_han_phut": null,
+  "hints": [
+    "Tổng đoạn con [L, R] bằng K tương đương với biểu thức gì theo mảng tiền tố? pref[R] - pref[L - 1] = K <=> pref[L - 1] = pref[R] - K.",
+    "Khi duyệt qua từng vị trí i từ 1 đến N, ta cần biết trước đó đã có bao nhiêu vị trí có giá trị tiền tố bằng (pref[i] - K). Dùng std::map hoặc bảng băm để đếm số lần xuất hiện của các giá trị tiền tố đã đi qua.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\n#include <map>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n; long long k; cin >> n >> k;\n    map<long long, int> freq;\n    freq[0] = 1; // Khởi tạo tiền tố rỗng pref[0] = 0\n    long long pref = 0, ans = 0;\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        pref += x;\n        if (freq.count(pref - k)) ans += freq[pref - k];\n        freq[pref]++;\n    }\n    cout << ans << \"\\n\";\n    return 0;\n}"
+  ]
+}

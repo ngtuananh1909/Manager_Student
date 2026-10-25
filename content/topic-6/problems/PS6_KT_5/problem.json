@@ -1,0 +1,19 @@
+{
+  "code": "PS6_KT_5",
+  "title": "Đoạn Con Nhị Phân Cân Bằng Dài Nhất (Longest Balanced Subarray)",
+  "topic_id": "topic-6",
+  "loai_bai": "kiem_tra",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 75,
+  "gioi_han_phut": 35,
+  "hints": [
+    "Số lượng số 0 bằng số lượng số 1 nghĩa là: nếu ta coi số 0 là -1 và số 1 là +1, thì tổng của đoạn con đó bằng 0!",
+    "Khi mảng chuyển thành -1 và +1, bài toán quy về: Tìm đoạn con có tổng bằng 0 dài nhất. Đoạn [L, R] có tổng bằng 0 khi pref[R] == pref[L-1]. Ghi nhớ vị trí xuất hiện ĐẦU TIÊN của mỗi giá trị pref.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\n#include <map>\n#include <algorithm>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n; cin >> n;\n    map<int, int> first_idx;\n    first_idx[0] = 0; // pref[0] xuất hiện tại vị trí 0\n    int pref = 0, maxLen = 0;\n    for (int i = 1; i <= n; i++) {\n        int x; cin >> x;\n        pref += (x == 1 ? 1 : -1);\n        if (first_idx.count(pref)) maxLen = max(maxLen, i - first_idx[pref]);\n        else first_idx[pref] = i;\n    }\n    cout << maxLen << \"\\n\";\n    return 0;\n}"
+  ]
+}

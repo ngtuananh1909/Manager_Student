@@ -1,0 +1,19 @@
+{
+  "code": "PS6_KT_4",
+  "title": "Đoạn Con Chia Hết Cho K (Subarray Divisible by K)",
+  "topic_id": "topic-6",
+  "loai_bai": "kiem_tra",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Medium",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 90,
+  "gioi_han_phut": 40,
+  "hints": [
+    "Tổng đoạn [L, R] chia hết cho K khi và chỉ khi hai giá trị tiền tố pref[R] và pref[L-1] có cùng số dư khi chia cho K: pref[R] ≡ pref[L-1] (mod K).",
+    "Đếm số lần xuất hiện của mỗi số dư rem (từ 0 đến K - 1). Chú ý khi tính số dư của số âm: dùng công thức ((pref % K) + K) % K để số dư luôn không âm.",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n; long long k; cin >> n >> k;\n    vector<long long> cnt(k, 0);\n    cnt[0] = 1; // pref[0] = 0 chia K dư 0\n    long long pref = 0, ans = 0;\n    for (int i = 1; i <= n; i++) {\n        long long x; cin >> x;\n        pref += x;\n        long long rem = ((pref % k) + k) % k;\n        ans += cnt[rem];\n        cnt[rem]++;\n    }\n    cout << ans << \"\\n\";\n    return 0;\n}"
+  ]
+}

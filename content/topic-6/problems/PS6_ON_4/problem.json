@@ -1,0 +1,19 @@
+{
+  "code": "PS6_ON_4",
+  "title": "Đếm Ký Tự Nguyên Âm Trong Đoạn (Range Vowel Count)",
+  "topic_id": "topic-6",
+  "loai_bai": "on_lai",
+  "bai_goc_id": null,
+  "code_loi": null,
+  "difficulty": "Easy",
+  "points": 100,
+  "time_limit": 1000,
+  "memory_limit": 256,
+  "thoi_gian_toi_thieu_giay": 45,
+  "gioi_han_phut": null,
+  "hints": [
+    "Các ký tự nguyên âm trong bảng chữ cái tiếng Anh là: 'a', 'e', 'i', 'o', 'u'.",
+    "Tạo một hàm kiểm tra xem ký tự có phải nguyên âm không: bool isVowel(char c). Tạo mảng tiền tố pref[i] = pref[i-1] + isVowel(S[i-1]). Kết quả truy vấn [L, R] là pref[R] - pref[L-1].",
+    "// Khung code gợi ý:\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\nbool isVowel(char c) {\n    return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';\n}\nint main() {\n    ios_base::sync_with_stdio(false); cin.tie(NULL);\n    int n, q; cin >> n >> q;\n    string s; cin >> s;\n    vector<int> pref(n + 1, 0);\n    for (int i = 1; i <= n; i++) pref[i] = pref[i - 1] + (isVowel(s[i - 1]) ? 1 : 0);\n    while (q--) {\n        int l, r; cin >> l >> r;\n        cout << pref[r] - pref[l - 1] << \"\\n\";\n    }\n    return 0;\n}"
+  ]
+}
