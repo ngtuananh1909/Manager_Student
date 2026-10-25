@@ -726,6 +726,39 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
   return { flag: insertRes.rows[0], action: 'created' };
 }
 
+/**
+ * Lấy bài học lý thuyết Bước 1 của chủ đề
+ */
+async function getTopicLesson(topicId) {
+  if (!topicId) return null;
+  const sql = `
+    SELECT id, topic_id AS "topicId", tieu_de AS "tieuDe", noi_dung_markdown AS "noiDungMarkdown",
+           tao_luc AS "taoLuc", cap_nhat_luc AS "capNhatLuc"
+    FROM topic_lesson
+    WHERE topic_id = $1
+    LIMIT 1
+  `;
+  const res = await pool.query(sql, [topicId]);
+  return res.rows[0] || null;
+}
+
+/**
+ * Thêm mới hoặc cập nhật bài học lý thuyết Bước 1
+ */
+async function upsertTopicLesson(topicId, tieuDe, noiDungMarkdown) {
+  const sql = `
+    INSERT INTO topic_lesson (topic_id, tieu_de, noi_dung_markdown, tao_luc, cap_nhat_luc)
+    VALUES ($1, $2, $3, NOW(), NOW())
+    ON CONFLICT (topic_id)
+    DO UPDATE SET tieu_de = EXCLUDED.tieu_de,
+                  noi_dung_markdown = EXCLUDED.noi_dung_markdown,
+                  cap_nhat_luc = NOW()
+    RETURNING id, topic_id AS "topicId", tieu_de AS "tieuDe", noi_dung_markdown AS "noiDungMarkdown"
+  `;
+  const res = await pool.query(sql, [topicId, tieuDe, noiDungMarkdown]);
+  return res.rows[0];
+}
+
 module.exports = {
   autoResolveInactivityFlags,
   autoResolveConsecutiveFailFlags,
@@ -758,5 +791,7 @@ module.exports = {
   getFlags,
   createFlag,
   markFlagSeen,
-  updateFlagStatus
+  updateFlagStatus,
+  getTopicLesson,
+  upsertTopicLesson
 };

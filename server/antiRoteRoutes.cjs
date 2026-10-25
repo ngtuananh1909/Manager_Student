@@ -6,6 +6,7 @@ const pool = require('./database/pool.cjs');
 const antiRoteRepo = require('./database/repos/antiRote.cjs');
 const antiRoteEngine = require('./antiRoteEngine.cjs');
 const settingsRepo = require('./database/repos/settings.cjs');
+const { ALGORITHM_ROADMAP_TOPICS } = require('./roadmapData.cjs');
 
 // Middleware xác thực học sinh
 function requireAuth(req, res, next) {
@@ -14,6 +15,36 @@ function requireAuth(req, res, next) {
   }
   next();
 }
+
+/**
+ * ----------------------------------------------------------------------------
+ * 3B.0. BÀI HỌC LÝ THUYẾT BƯỚC 1 (HỌC NGẮN)
+ * ----------------------------------------------------------------------------
+ */
+
+// Lấy bài học lý thuyết Bước 1 của chủ đề (Học sinh & Giáo viên đều có quyền xem)
+router.get('/topics/:topicId/lesson', requireAuth, async (req, res) => {
+  try {
+    const topicId = req.params.topicId;
+    let lesson = await antiRoteRepo.getTopicLesson(topicId);
+    if (!lesson) {
+      const topicMeta = (ALGORITHM_ROADMAP_TOPICS || []).find(t => t.id === topicId);
+      if (topicMeta) {
+        lesson = {
+          topicId: topicMeta.id,
+          tieuDe: topicMeta.title,
+          noiDungMarkdown: topicMeta.guide || topicMeta.description || ''
+        };
+      }
+    }
+    if (!lesson) {
+      return res.status(404).json({ error: 'Chưa có bài học lý thuyết cho chủ đề này' });
+    }
+    res.json(lesson);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 /**
  * ----------------------------------------------------------------------------
@@ -237,6 +268,51 @@ router.post('/problems/:problemId/hints', requireAuth, async (req, res) => {
  * ----------------------------------------------------------------------------
  */
 
+// Lấy thông tin chuẩn bị thi kiểm tra (số bài, thời gian giới hạn, trạng thái phiên)
+router.get('/topics/:topicId/exam-info', requireAuth, async (req, res) => {
+  try {
+    const topicId = req.params.topicId;
+    const config = await settingsRepo.getAntiRoteConfig();
+    const topicMeta = (ALGORITHM_ROADMAP_TOPICS || []).find(t => t.id === topicId);
+
+    const pSql = `
+      SELECT id, code, title, points, time_limit, memory_limit, gioi_han_phut
+      FROM problems
+      WHERE topic_id = $1 AND loai_bai = 'kiem_tra'
+    `;
+    const pRes = await pool.query(pSql, [topicId]);
+    const examPool = pRes.rows;
+
+    const limits = examPool.map(p => Number(p.gioi_han_phut)).filter(n => !isNaN(n) && n > 0);
+    let durationMinutes = 45;
+    if (limits.length > 0) {
+      durationMinutes = Math.max(...limits);
+    } else if (topicMeta && (topicMeta.gioiHanPhut || topicMeta.estimatedMinutes)) {
+      durationMinutes = Number(topicMeta.gioiHanPhut || topicMeta.estimatedMinutes);
+    } else if (config && config.exam_duration_minutes) {
+      durationMinutes = Number(config.exam_duration_minutes);
+    }
+
+    const active = await antiRoteRepo.getActiveExamSession(req.user.id, topicId);
+    let remainingSeconds = 0;
+    if (active) {
+      const end = new Date(active.ketThucLuc || active.ket_thuc_luc).getTime();
+      remainingSeconds = Math.max(0, Math.round((end - Date.now()) / 1000));
+    }
+
+    res.json({
+      topicId,
+      totalExamProblemsInPool: examPool.length,
+      problemsPerExam: Math.min(3, examPool.length),
+      gioiHanPhut: durationMinutes,
+      hasActiveSession: Boolean(active && remainingSeconds > 0),
+      remainingSeconds
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Bắt đầu hoặc lấy phiên kiểm tra cuối chủ đề
 router.post('/topics/:topicId/exam-session', requireAuth, async (req, res) => {
   try {
@@ -248,13 +324,14 @@ router.post('/topics/:topicId/exam-session', requireAuth, async (req, res) => {
       const now = Date.now();
       const end = new Date(active.ketThucLuc || active.ket_thuc_luc).getTime();
       if (now <= end) {
-        // Vẫn còn trong thời gian thi
+        // Vẫn còn trong thời gian thi -> trả về phiên hiện tại và số giây còn lại chính xác từ server ket_thuc_luc
         const probIds = active.selectedProblemIds || active.selected_problem_ids;
-        const pSql = `SELECT id, code, title, points, time_limit, memory_limit FROM problems WHERE id = ANY($1)`;
+        const pSql = `SELECT id, code, title, points, time_limit, memory_limit, gioi_han_phut FROM problems WHERE id = ANY($1)`;
         const pRes = await pool.query(pSql, [probIds]);
         return res.json({
           session: active,
           problems: pRes.rows,
+          gioiHanPhut: active.gioiHanPhut || active.gioi_han_phut || 45,
           remainingSeconds: Math.max(0, Math.round((end - now) / 1000))
         });
       } else {
@@ -263,9 +340,9 @@ router.post('/topics/:topicId/exam-session', requireAuth, async (req, res) => {
       }
     }
 
-    // 2. Lấy kho bài kiểm tra của chủ đề (yêu cầu kho >= 6 bài)
+    // 2. Lấy kho bài kiểm tra của chủ đề (yêu cầu kho >= 3 bài)
     const pSql = `
-      SELECT id, code, title, points, time_limit, memory_limit, loai_bai
+      SELECT id, code, title, points, time_limit, memory_limit, loai_bai, gioi_han_phut
       FROM problems
       WHERE topic_id = $1 AND loai_bai = 'kiem_tra'
     `;
@@ -294,13 +371,27 @@ router.post('/topics/:topicId/exam-session', requireAuth, async (req, res) => {
     const selected = shuffled.slice(0, 3);
     const selectedProblemIds = selected.map(p => p.id);
 
-    const sessionId = `exam-${req.user.id}-${topicId}-${Date.now()}`;
+    // Tính thời gian thi động từ giới hạn của bài/chủ đề/cấu hình (không dùng số cứng)
+    const config = await settingsRepo.getAntiRoteConfig();
+    const topicMeta = (ALGORITHM_ROADMAP_TOPICS || []).find(t => t.id === topicId);
+    const problemLimits = selected.map(p => Number(p.gioi_han_phut)).filter(n => !isNaN(n) && n > 0);
+
+    let durationMinutes = 45;
+    if (problemLimits.length > 0) {
+      durationMinutes = Math.max(...problemLimits);
+    } else if (topicMeta && (topicMeta.gioiHanPhut || topicMeta.estimatedMinutes)) {
+      durationMinutes = Number(topicMeta.gioiHanPhut || topicMeta.estimatedMinutes);
+    } else if (config && config.exam_duration_minutes) {
+      durationMinutes = Number(config.exam_duration_minutes);
+    }
+
+    const sessionId = `es_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const newSession = await antiRoteRepo.createExamSession({
       id: sessionId,
       userId: req.user.id,
       topicId,
       selectedProblemIds,
-      gioiHanPhut: 45
+      gioiHanPhut: durationMinutes
     });
 
     const endMs = new Date(newSession.ketThucLuc || newSession.ket_thuc_luc).getTime();
@@ -308,6 +399,7 @@ router.post('/topics/:topicId/exam-session', requireAuth, async (req, res) => {
     res.json({
       session: newSession,
       problems: selected,
+      gioiHanPhut: durationMinutes,
       remainingSeconds: Math.max(0, Math.round((endMs - Date.now()) / 1000))
     });
   } catch (err) {
@@ -397,6 +489,95 @@ router.put('/flags/:id/status', requireHost, async (req, res) => {
       return res.status(404).json({ error: 'Không tìm thấy cờ' });
     }
     res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cập nhật bài học lý thuyết Bước 1 (chỉ giáo viên)
+router.put('/topics/:topicId/lesson', requireHost, async (req, res) => {
+  try {
+    const { tieuDe, noiDungMarkdown } = req.body;
+    if (!tieuDe || !noiDungMarkdown) {
+      return res.status(400).json({ error: 'Tiêu đề và nội dung markdown không được để trống' });
+    }
+    const updated = await antiRoteRepo.upsertTopicLesson(req.params.topicId, tieuDe, noiDungMarkdown);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Lấy danh sách tín hiệu học vẹt flag_signal (chỉ giáo viên)
+router.get('/flag-signals', requireHost, async (req, res) => {
+  try {
+    const { userId, topicId, loaiTinHieu } = req.query;
+    const signals = await antiRoteRepo.getFlagSignals({
+      userId: userId || undefined,
+      topicId: topicId || undefined,
+      loaiTinHieu: loaiTinHieu || undefined
+    });
+    res.json(signals);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Quét học sinh không hoạt động để gắn cờ đỏ (chỉ giáo viên)
+router.post('/scan-inactive', requireHost, async (req, res) => {
+  try {
+    const result = await antiRoteEngine.scanInactiveFlags();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Tra cứu thống kê mã băm code đã chuẩn hóa (chỉ giáo viên)
+router.get('/code-hashes', requireHost, async (req, res) => {
+  try {
+    const { problemId } = req.query;
+    let sql = `
+      SELECT code_hash, count(*) AS count, count(DISTINCT user_id) AS distinct_users
+      FROM submissions
+      WHERE code_hash IS NOT NULL AND status = 'AC'
+    `;
+    const params = [];
+    if (problemId) {
+      sql += ` AND problem_id = $1`;
+      params.push(problemId);
+    }
+    sql += ` GROUP BY code_hash ORDER BY count DESC LIMIT 100`;
+    const result = await pool.query(sql, params);
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Xem mastery của học sinh (Học sinh chỉ được xem của chính mình, Giáo viên xem được tất cả)
+router.get('/mastery/:userId', requireAuth, async (req, res) => {
+  try {
+    const targetUserId = req.params.userId;
+    if (req.user.role !== 'host' && req.user.id !== targetUserId) {
+      return res.status(403).json({ error: 'Bạn không có quyền xem Mastery của học sinh khác' });
+    }
+    const masteries = await antiRoteRepo.getAllMasteryForUser(targetUserId);
+    res.json(masteries);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Xem mastery của một chủ đề cụ thể
+router.get('/topics/:topicId/mastery/:userId', requireAuth, async (req, res) => {
+  try {
+    const targetUserId = req.params.userId;
+    if (req.user.role !== 'host' && req.user.id !== targetUserId) {
+      return res.status(403).json({ error: 'Bạn không có quyền xem Mastery của học sinh khác' });
+    }
+    const mastery = await antiRoteRepo.getMastery(targetUserId, req.params.topicId);
+    res.json(mastery);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

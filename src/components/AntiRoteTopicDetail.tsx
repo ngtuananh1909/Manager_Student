@@ -50,10 +50,25 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
       return localStorage.getItem(`chaucao_theory_read_${topicId}`) === 'true';
     } catch { return false; }
   });
+  const [topicLesson, setTopicLesson] = useState<{ tieuDe?: string; noiDungMarkdown?: string } | null>(null);
+  const [lessonTimerSeconds, setLessonTimerSeconds] = useState<number>(20);
+  const [hasScrolledToBottom, setHasScrolledToBottom] = useState<boolean>(false);
+  const [showExamConfirmModal, setShowExamConfirmModal] = useState<boolean>(false);
+  const [examInfo, setExamInfo] = useState<{ totalExamProblemsInPool?: number; problemsPerExam?: number; gioiHanPhut?: number } | null>(null);
 
   useEffect(() => {
     fetchTopicData();
   }, [topicId, serverUrl]);
+
+  // Đếm ngược 20 giây tối thiểu cho Bước 1 đọc lý thuyết
+  useEffect(() => {
+    if (activeStepTab !== 1 || theoryRead) return;
+    if (lessonTimerSeconds <= 0) return;
+    const interval = setInterval(() => {
+      setLessonTimerSeconds(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeStepTab, theoryRead, lessonTimerSeconds]);
 
   // Exam countdown timer
   useEffect(() => {
@@ -74,9 +89,11 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
   const fetchTopicData = async () => {
     setLoading(true);
     try {
-      const [stepRes, predRes] = await Promise.all([
+      const [stepRes, predRes, lessonRes, examInfoRes] = await Promise.all([
         apiFetch(`${serverUrl}/api/anti-rote/topics/${topicId}/steps`),
-        apiFetch(`${serverUrl}/api/anti-rote/topics/${topicId}/predictions`)
+        apiFetch(`${serverUrl}/api/anti-rote/topics/${topicId}/predictions`),
+        apiFetch(`${serverUrl}/api/anti-rote/topics/${topicId}/lesson`),
+        apiFetch(`${serverUrl}/api/anti-rote/topics/${topicId}/exam-info`)
       ]);
 
       if (stepRes.ok) {
@@ -103,6 +120,16 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
       if (predRes.ok) {
         const predData = await predRes.json();
         setPredictions(predData.questions || []);
+      }
+
+      if (lessonRes.ok) {
+        const lData = await lessonRes.json();
+        setTopicLesson(lData);
+      }
+
+      if (examInfoRes.ok) {
+        const eData = await examInfoRes.json();
+        setExamInfo(eData);
       }
     } catch (e) {
       console.error('Lỗi tải dữ liệu chủ đề anti-rote:', e);
@@ -359,35 +386,78 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
       {/* BƯỚC 1: HỌC NGẮN (LÝ THUYẾT CỐT LÕI) */}
       {activeStepTab === 1 && (
         <div className="glass-card" style={{ padding: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-            <BookOpen size={20} color="var(--accent-cyan)" />
-            <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-              Bước 1: Lý Thuyết Cốt Lõi (Đọc Dưới 10 Phút)
-            </h4>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <BookOpen size={20} color="var(--accent-cyan)" />
+              <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                Bước 1: {topicLesson?.tieuDe || 'Lý Thuyết Cốt Lõi (Đọc Dưới 10 Phút)'}
+              </h4>
+            </div>
+            {!theoryRead && (
+              <span className="badge" style={{
+                background: (hasScrolledToBottom || lessonTimerSeconds <= 0) ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                color: (hasScrolledToBottom || lessonTimerSeconds <= 0) ? '#10b981' : '#f59e0b',
+                fontWeight: 700
+              }}>
+                {(hasScrolledToBottom || lessonTimerSeconds <= 0) ? '✅ Đã đủ điều kiện xác nhận' : `⏳ Vui lòng đọc kỹ (${lessonTimerSeconds}s hoặc cuộn hết)`}
+              </span>
+            )}
           </div>
 
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.6 }}>
-            Nắm chắc nguyên lý bản chất của chủ đề <strong>{topicTitle}</strong> trước khi bắt tay vào giải bài tập và bài biến thể.
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: '14px' }}>
+            Nắm chắc nguyên lý bản chất của chủ đề <strong>{topicTitle}</strong> trước khi bước vào câu hỏi tư duy và giải các bài tập biến thể.
           </p>
 
-          <div style={{ background: 'var(--bg-app)', padding: '16px 20px', borderRadius: '8px', border: '1px solid var(--border-medium)', marginTop: '14px' }}>
-            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#fbbf24', marginBottom: '8px' }}>
-              💡 NGUYÊN LÝ & KỸ THUẬT QUAN TRỌNG:
-            </div>
-            <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
-              <li>Hiểu rõ mục đích bài toán và điều kiện áp dụng thuật toán.</li>
-              <li>Chú ý chỉ số mảng (1-based index vs 0-based index) để tránh lỗi lệch biên.</li>
-              <li>Kiểm soát kiểu dữ liệu (tránh tràn số <code>int</code> 32-bit khi tổng đạt $\ge 2 \times 10^9$).</li>
-            </ul>
+          <div
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 30) {
+                setHasScrolledToBottom(true);
+              }
+            }}
+            style={{
+              background: 'var(--bg-app)',
+              padding: '20px',
+              borderRadius: '8px',
+              border: '1px solid var(--border-medium)',
+              maxHeight: '460px',
+              overflowY: 'auto'
+            }}
+          >
+            {topicLesson?.noiDungMarkdown ? (
+              <MathText content={topicLesson.noiDungMarkdown} />
+            ) : (
+              <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '24px' }}>
+                Đang nạp bài học lý thuyết từ hệ thống...
+              </div>
+            )}
           </div>
 
-          <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              {!theoryRead && (
+                hasScrolledToBottom ? '✅ Bạn đã cuộn đến cuối trang lý thuyết.' :
+                lessonTimerSeconds > 0 ? `⏱️ Thời gian đọc tối thiểu: còn ${lessonTimerSeconds} giây.` : '✅ Đã đủ 20 giây đọc lý thuyết.'
+              )}
+            </div>
             <button
               className="btn btn-primary"
               onClick={handleMarkTheoryRead}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 20px', fontWeight: 700 }}
+              disabled={!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 20px',
+                fontWeight: 700,
+                opacity: (!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0) ? 0.6 : 1,
+                cursor: (!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0) ? 'not-allowed' : 'pointer'
+              }}
             >
-              <Check size={16} /> Đã Đọc Xong & Chuyển Sang Bước 2 (Đoán Trước)
+              <Check size={16} />
+              {(!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0)
+                ? `Vui Lòng Đọc Kỹ (Còn ${lessonTimerSeconds}s)`
+                : 'Đã Đọc Xong & Chuyển Sang Bước 2 (Đoán Trước)'}
             </button>
           </div>
         </div>
@@ -649,7 +719,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                   Bài Kiểm Tra Cuối Chủ Đề (3 Bài Chưa Từng Gặp)
                 </h4>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                  Thời gian làm bài: 45 phút. Hệ thống sẽ bốc ngẫu nhiên 3 bài từ kho đề kiểm tra.
+                  Thời gian làm bài: {examInfo?.gioiHanPhut || 45} phút. Hệ thống sẽ bốc ngẫu nhiên 3 bài từ kho đề kiểm tra.
                 </div>
               </div>
             </div>
@@ -676,15 +746,15 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           {!examSession || remainingExamSeconds <= 0 ? (
             <div style={{ textAlign: 'center', padding: '30px' }}>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '500px', margin: '0 auto 20px auto' }}>
-                Khi bấm bắt đầu, đồng hồ 45 phút sẽ chạy. Sau khi hết giờ, hệ thống sẽ tự động khóa nộp bài và tính điểm kiểm tra vào Mastery.
+                Khi bấm bắt đầu, đồng hồ {examInfo?.gioiHanPhut || 45} phút sẽ chạy. Sau khi hết giờ, hệ thống sẽ tự động khóa nộp bài và tính điểm kiểm tra vào Mastery.
               </p>
               <button
                 className="btn btn-primary"
-                onClick={handleStartExam}
+                onClick={() => setShowExamConfirmModal(true)}
                 disabled={startingExam}
                 style={{ padding: '10px 24px', fontSize: '0.9rem', fontWeight: 800, background: '#d97706', borderColor: '#b45309' }}
               >
-                {startingExam ? 'Đang tạo đề thi...' : '🚀 Bắt Đầu Làm Bài Kiểm Tra (45 Phút)'}
+                {startingExam ? 'Đang tạo đề thi...' : `🚀 Bắt Đầu Làm Bài Kiểm Tra (${examInfo?.gioiHanPhut || 45} Phút)`}
               </button>
             </div>
           ) : (
@@ -727,6 +797,97 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN BẮT ĐẦU BÀI KIỂM TRA */}
+      {showExamConfirmModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          backdropFilter: 'blur(4px)'
+        }}>
+          <div className="glass-card" style={{
+            maxWidth: '520px',
+            width: '90%',
+            padding: '24px',
+            borderRadius: '12px',
+            border: '1px solid var(--border-medium)',
+            background: 'var(--bg-surface)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+              <Trophy size={24} color="#fbbf24" />
+              <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                Xác Nhận Bắt Đầu Bài Kiểm Tra Cuối Chủ Đề
+              </h3>
+            </div>
+
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: '16px' }}>
+              Bạn chuẩn bị bắt đầu phiên kiểm tra đánh giá năng lực độc lập cho chủ đề <strong>{topicTitle}</strong>.
+            </p>
+
+            <div style={{ background: 'var(--bg-app)', padding: '14px 18px', borderRadius: '8px', border: '1px solid var(--border-subtle)', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.86rem' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Số lượng bài tập:</span>
+                <strong style={{ color: 'var(--text-main)' }}>3 bài tập ngẫu nhiên</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Thời gian làm bài:</span>
+                <strong style={{ color: '#38bdf8' }}>{examInfo?.gioiHanPhut || 45} phút</strong>
+              </div>
+            </div>
+
+            <div style={{
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              padding: '12px 16px',
+              borderRadius: '8px',
+              marginBottom: '20px',
+              color: '#f87171',
+              fontSize: '0.84rem',
+              lineHeight: 1.5
+            }}>
+              <strong>⚠️ CẢNH BÁO QUAN TRỌNG:</strong>
+              <ul style={{ margin: '6px 0 0 0', paddingLeft: '18px' }}>
+                <li>Đồng hồ đếm ngược sẽ chạy liên tục và <strong>KHÔNG THỂ TẠM DỪNG</strong> một khi đã bắt đầu.</li>
+                <li>Hết giờ, hệ thống sẽ tự động khóa nộp bài và tính điểm vào chỉ số Đạt Chuẩn (Mastery).</li>
+              </ul>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                className="btn btn-outline"
+                onClick={() => setShowExamConfirmModal(false)}
+                style={{ padding: '8px 18px', fontWeight: 600 }}
+              >
+                Hủy / Xem lại bài
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setShowExamConfirmModal(false);
+                  handleStartExam();
+                }}
+                disabled={startingExam}
+                style={{
+                  padding: '8px 20px',
+                  fontWeight: 800,
+                  background: '#d97706',
+                  borderColor: '#b45309'
+                }}
+              >
+                {startingExam ? 'Đang tạo đề thi...' : 'Tôi Đã Sẵn Sàng — Bắt Đầu Ngay'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
