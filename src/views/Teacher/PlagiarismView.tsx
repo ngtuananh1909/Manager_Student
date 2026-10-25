@@ -52,6 +52,7 @@ export const PlagiarismView: React.FC = () => {
   const [filterMau, setFilterMau] = useState<'ALL' | 'do' | 'vang'>('ALL');
   const [filterTrangThai, setFilterTrangThai] = useState<'ALL' | 'mo' | 'da_xem' | 'tu_dong_dong'>('mo');
   const [filterLoaiCo, setFilterLoaiCo] = useState<string>('ALL');
+  const [filterLoaiTinHieu, setFilterLoaiTinHieu] = useState<string>('ALL');
 
   // Plagiarism Scanner State
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -89,6 +90,7 @@ export const PlagiarismView: React.FC = () => {
       if (filterMau !== 'ALL') params.append('mau', filterMau);
       if (filterTrangThai !== 'ALL') params.append('trangThai', filterTrangThai);
       if (filterLoaiCo !== 'ALL') params.append('loaiCo', filterLoaiCo);
+      if (filterLoaiTinHieu !== 'ALL') params.append('loaiTinHieu', filterLoaiTinHieu);
 
       if (params.toString()) {
         url += `?${params.toString()}`;
@@ -110,7 +112,7 @@ export const PlagiarismView: React.FC = () => {
     if (activeTab === 'flags') {
       fetchFlags();
     }
-  }, [filterMau, filterTrangThai, filterLoaiCo, activeTab]);
+  }, [filterMau, filterTrangThai, filterLoaiCo, filterLoaiTinHieu, activeTab]);
 
   const handleMarkResolved = async (flagId: number) => {
     try {
@@ -147,7 +149,8 @@ export const PlagiarismView: React.FC = () => {
 
   const getLoaiCoTitle = (loaiCo: string) => {
     switch (loaiCo) {
-      case 'sai_lien_tiep': return 'Nộp sai liên tiếp (≥ 8 lần)';
+      case 'nghi_hoc_vet': return 'Nghi vấn học vẹt (≥ 2 tín hiệu)';
+      case 'sai_lien_tiep': return 'Nộp sai liên tiếp (Bế tắc)';
       case 'ac_qua_nhanh': return 'AC quá nhanh dưới thời gian tối thiểu';
       case 'goi_y_muc_3_ac_nhanh': return 'Dùng gợi ý giải pháp & AC nhanh';
       case 'trung_code_hash': return 'Trùng mã hash chuẩn hóa';
@@ -243,12 +246,30 @@ export const PlagiarismView: React.FC = () => {
                   style={{ minWidth: '180px' }}
                 >
                   <option value="ALL">Tất cả loại cờ</option>
-                  <option value="sai_lien_tiep">Nộp sai liên tiếp</option>
-                  <option value="ac_qua_nhanh">AC quá nhanh</option>
-                  <option value="goi_y_muc_3_ac_nhanh">Dùng gợi ý giải pháp</option>
-                  <option value="trung_code_hash">Trùng mã hash</option>
-                  <option value="co_do">Không hoạt động 7 ngày</option>
+                  <option value="nghi_hoc_vet">🟡 Nghi vấn học vẹt</option>
+                  <option value="sai_lien_tiep">Nộp sai liên tiếp (Bế tắc)</option>
+                  <option value="co_do">🔴 Cờ đỏ (Không nộp bài 7 ngày)</option>
                   <option value="thieu_bai_on">Thiếu bài ôn</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                  LỌC TÍN HIỆU
+                </label>
+                <select 
+                  className="input-field" 
+                  value={filterLoaiTinHieu} 
+                  onChange={(e) => setFilterLoaiTinHieu(e.target.value)}
+                  style={{ minWidth: '170px' }}
+                >
+                  <option value="ALL">Tất cả tín hiệu</option>
+                  <option value="ac_qua_nhanh">⚡ AC quá nhanh</option>
+                  <option value="trung_code_hash">📋 Trùng mã hash</option>
+                  <option value="bien_the_rot">⚠️ Rớt biến thể</option>
+                  <option value="on_lai_sai">🔄 Ôn lại sai</option>
+                  <option value="loi_lap_lai">🔁 Lỗi lặp lại</option>
+                  <option value="goi_y_muc_3">💡 Gợi ý mức 3</option>
                 </select>
               </div>
             </div>
@@ -341,6 +362,52 @@ export const PlagiarismView: React.FC = () => {
                           </span>
                         )}
                       </div>
+
+                      {flag.loaiCo === 'nghi_hoc_vet' && flag.chiTiet?.signals && flag.chiTiet.signals.length > 0 && (
+                        <div style={{ marginTop: '10px', background: 'rgba(0,0,0,0.2)', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#fbbf24', marginBottom: '6px' }}>
+                            CHI TIẾT CÁC TÍN HIỆU NGHI VẤN ({flag.chiTiet.signals.length} tín hiệu, {flag.chiTiet.distinctCount || 0} loại):
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                            {flag.chiTiet.signals.map((sig: any, idx: number) => {
+                              const getSigBadge = (type: string) => {
+                                switch (type) {
+                                  case 'ac_qua_nhanh': return { label: '⚡ AC quá nhanh', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)' };
+                                  case 'trung_code_hash': return { label: '📋 Trùng mã hash', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.15)' };
+                                  case 'bien_the_rot': return { label: '⚠️ Rớt biến thể', color: '#f97316', bg: 'rgba(249, 115, 22, 0.15)' };
+                                  case 'on_lai_sai': return { label: '🔄 Ôn lại sai', color: '#ec4899', bg: 'rgba(236, 72, 153, 0.15)' };
+                                  case 'loi_lap_lai': return { label: '🔁 Lỗi lặp lại', color: '#eab308', bg: 'rgba(234, 179, 8, 0.15)' };
+                                  case 'goi_y_muc_3': return { label: '💡 Dùng gợi ý mức 3', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.15)' };
+                                  default: return { label: type, color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.15)' };
+                                }
+                              };
+                              const badge = getSigBadge(sig.loai || sig.loaiTinHieu);
+                              return (
+                                <div key={idx} style={{
+                                  fontSize: '0.74rem',
+                                  padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  background: badge.bg,
+                                  border: `1px solid ${badge.color}40`,
+                                  color: badge.color,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '6px'
+                                }}>
+                                  <strong>{badge.label}</strong>
+                                  {sig.problemId && <span style={{ color: '#cbd5e1' }}>[{sig.problemId}]</span>}
+                                  {sig.detail?.matchedUsername && (
+                                    <span style={{ color: '#f87171' }}>chép từ @{sig.detail.matchedUsername}</span>
+                                  )}
+                                  <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
+                                    {sig.taoLuc ? new Date(sig.taoLuc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 

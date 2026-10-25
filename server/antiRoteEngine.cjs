@@ -340,6 +340,9 @@ async function computeMastery(userId, topicId) {
   if (!userId || !topicId) throw new Error('Thiếu userId hoặc topicId');
 
   const config = await settingsRepo.getAntiRoteConfig();
+  if (!settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
+    return null;
+  }
 
   // 1. Lấy toàn bộ bài tập thuộc chủ đề
   const probSql = `
@@ -452,6 +455,18 @@ async function computeMastery(userId, topicId) {
  * ----------------------------------------------------------------------------
  */
 async function getTopicStepProgress(userId, topicId) {
+  const config = await settingsRepo.getAntiRoteConfig();
+  const antiRoteEnabled = settingsRepo.isTopicAntiRoteEnabled(topicId, config);
+  if (!antiRoteEnabled) {
+    return {
+      topicId,
+      antiRoteEnabled: false,
+      isUnlocked: true,
+      currentStep: 6,
+      message: 'Chủ đề này không áp dụng 6 bước anti-rote'
+    };
+  }
+
   // Lấy các bài thuộc topic
   const probSql = `
     SELECT id, code, title, loai_bai AS "loaiBai", bai_goc_id AS "baiGocId",
@@ -592,6 +607,11 @@ async function getTopicStepProgress(userId, topicId) {
  * ----------------------------------------------------------------------------
  */
 async function checkTopicUnlocking(userId, topicId) {
+  const config = await settingsRepo.getAntiRoteConfig();
+  if (!settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
+    return { isUnlocked: true, lockReason: null, antiRoteEnabled: false };
+  }
+
   // Lấy danh sách 11 chủ đề Phase 0-3
   const topics = ALGORITHM_ROADMAP_TOPICS.slice(0, 11);
   const curIdx = topics.findIndex(t => t.id === topicId);

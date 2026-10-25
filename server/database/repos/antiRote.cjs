@@ -1,6 +1,10 @@
 'use strict';
 
 const pool = require('../pool.cjs');
+const settingsRepo = require('./settings.cjs');
+
+const STRONG_SIGNALS = ['trung_code_hash', 'ac_qua_nhanh', 'bien_the_rot', 'on_lai_sai'];
+const STUCK_SIGNALS = ['loi_lap_lai', 'goi_y_muc_3'];
 
 /**
  * ----------------------------------------------------------------------------
@@ -400,7 +404,7 @@ async function updateReviewResult(arg1, arg2, arg3) {
  * 7. BẢNG FLAG (CỜ CẢNH BÁO)
  * ----------------------------------------------------------------------------
  */
-async function getFlags({ userId, topicId, loaiCo = null, mau = null, daXem = null, trangThai = null } = {}) {
+async function getFlags({ userId, topicId, loaiCo = null, mau = null, daXem = null, trangThai = null, loaiTinHieu = null } = {}) {
   const conditions = [];
   const params = [];
   let idx = 1;
@@ -428,6 +432,10 @@ async function getFlags({ userId, topicId, loaiCo = null, mau = null, daXem = nu
   if (trangThai) {
     conditions.push(`f.trang_thai = $${idx++}`);
     params.push(trangThai);
+  }
+  if (loaiTinHieu) {
+    conditions.push(`f.chi_tiet::text LIKE $${idx++}`);
+    params.push(`%"${loaiTinHieu}"%`);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -473,9 +481,10 @@ async function updateFlagStatus(flagId, trangThai) {
   const daXem = trangThai !== 'mo';
   const sql = `
     UPDATE flag 
-    SET trang_thai = $2, da_xem = $3
+    SET trang_thai = $2, da_xem = $3,
+        chi_tiet = jsonb_set(COALESCE(chi_tiet, '{}'::jsonb), '{resolvedAt}', to_jsonb(NOW()::text))
     WHERE id = $1 
-    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo", da_xem AS "daXem", trang_thai AS "trangThai"
+    RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo", chi_tiet AS "chiTiet", da_xem AS "daXem", trang_thai AS "trangThai"
   `;
   const res = await pool.query(sql, [flagId, trangThai, daXem]);
   return res.rows[0] || null;
@@ -574,31 +583,104 @@ async function getFlagSignals({ userId, topicId = null, loaiTinHieu = null }) {
 }
 
 /**
- * Kiểm tra các tín hiệu tích lũy trong chủ đề và kích hoạt cờ vàng 'nghi_hoc_vet'
- * LUẬT: Chỉ gắn cờ vàng khi có >= 2 LOẠI TÍN HIỆU KHÁC NHAU.
- * Nếu đã có cờ vàng đang mở, cập nhật chi_tiet của cờ đó chứ KHÔNG tạo cờ mới.
+ * Kiểm tra các tín hiệu tích lũy trong chủ đề và kích hoạt/cập nhật cờ vàng 'nghi_hoc_vet'
+ * 
+ * QUY TẮC CỜ VÀNG (MỚI):
+ * 1. Chủ đề phải được bật anti-rote (isTopicAntiRoteEnabled).
+ * 2. Chỉ đếm tín hiệu trong signal_window_days (mặc định 14 ngày) gần nhất.
+ * 3. Chỉ đếm tín hiệu tạo SAU thời điểm cờ 'nghi_hoc_vet' gần nhất được giáo viên đóng (da_xem = true / trang_thai != 'mo').
+ * 4. Chia tín hiệu thành 2 nhóm:
+ *    - Nhóm "bí bài": loi_lap_lai, goi_y_muc_3.
+ *    - Nhóm "bằng chứng mạnh": trung_code_hash, ac_qua_nhanh, bien_the_rot, on_lai_sai.
+ * 5. Cờ vàng 'nghi_hoc_vet' cần:
+ *    - >= 2 loại tín hiệu khác nhau.
+ *    - Có ÍT NHẤT 1 tín hiệu thuộc nhóm mạnh.
+ *    - Hai tín hiệu "bí bài" trên cùng một bài chỉ tính là 1 loại và KHÔNG tự tạo cờ vàng.
+ * 6. Mỗi (user, topic, loai_co) chỉ có 1 cờ đang mở; nếu đã có cờ mở thì cập nhật chi_tiet chứ không tạo cờ mới.
  */
 async function checkAndTriggerYellowFlag(userId, topicId) {
   if (!userId || !topicId || topicId === 'general') return null;
 
-  // 1. Đếm số loại tín hiệu khác nhau đã xuất hiện
-  const distinctSql = `
-    SELECT DISTINCT loai_tin_hieu
-    FROM flag_signal
-    WHERE user_id = $1 AND topic_id = $2
-  `;
-  const distRes = await pool.query(distinctSql, [userId, topicId]);
-  const distinctTypes = distRes.rows.map(r => r.loai_tin_hieu);
-
-  // Nếu chưa đủ 2 loại tín hiệu khác nhau -> Không tạo hoặc cập nhật cờ vàng
-  if (distinctTypes.length < 2) {
+  const config = await settingsRepo.getAntiRoteConfig();
+  if (!settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
     return null;
   }
 
-  // 2. Lấy danh sách tất cả tín hiệu để tổng hợp chi tiết
-  const allSignals = await getFlagSignals({ userId, topicId });
+  const windowDays = Number(config.signal_window_days) || 14;
 
-  // 3. Kiểm tra xem đã có cờ vàng 'nghi_hoc_vet' đang mở (trang_thai = 'mo') hay chưa
+  // 1. Tìm thời điểm cờ 'nghi_hoc_vet' gần nhất được giáo viên đóng (nếu có)
+  const lastResolvedSql = `
+    SELECT MAX(
+      COALESCE(
+        NULLIF((chi_tiet->>'resolvedAt')::timestamptz, NULL),
+        tao_luc
+      )
+    ) AS last_resolved
+    FROM flag
+    WHERE user_id = $1 AND topic_id = $2 AND loai_co = 'nghi_hoc_vet'
+      AND (trang_thai = 'da_xem' OR trang_thai = 'da_xu_ly' OR da_xem = true)
+  `;
+  const resolvedRes = await pool.query(lastResolvedSql, [userId, topicId]);
+  const lastResolvedAt = resolvedRes.rows[0]?.last_resolved || null;
+
+  // 2. Lấy các tín hiệu trong cửa sổ thời gian và SAU lần đóng cờ gần nhất
+  const signalsSql = `
+    SELECT id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
+           loai_tin_hieu AS "loaiTinHieu", chi_tiet AS "chiTiet", tao_luc AS "taoLuc"
+    FROM flag_signal
+    WHERE user_id = $1 AND topic_id = $2
+      AND tao_luc >= (NOW() - ($3 || ' days')::interval)
+      AND ($4::timestamptz IS NULL OR tao_luc > $4)
+    ORDER BY tao_luc DESC
+  `;
+  const sRes = await pool.query(signalsSql, [userId, topicId, windowDays, lastResolvedAt]);
+  const activeSignals = sRes.rows;
+
+  if (activeSignals.length === 0) {
+    return null;
+  }
+
+  // 3. Phân loại và tính số loại tín hiệu hợp lệ
+  const strongTypes = new Set();
+  const stuckProblems = new Map(); // problemId -> Set of stuck types on this problem
+
+  for (const s of activeSignals) {
+    if (STRONG_SIGNALS.includes(s.loaiTinHieu)) {
+      strongTypes.add(s.loaiTinHieu);
+    } else if (STUCK_SIGNALS.includes(s.loaiTinHieu)) {
+      const pid = s.problemId || 'unknown';
+      if (!stuckProblems.has(pid)) stuckProblems.set(pid, new Set());
+      stuckProblems.get(pid).add(s.loaiTinHieu);
+    }
+  }
+
+  // Điều kiện tiên quyết: BẮT BUỘC có ít nhất 1 tín hiệu thuộc nhóm mạnh
+  if (strongTypes.size === 0) {
+    return null; // Không có tín hiệu nhóm mạnh -> KHÔNG bao giờ tạo cờ vàng
+  }
+
+  // Tính số lượng loại tín hiệu:
+  // - Mỗi strong signal type là 1 loại riêng biệt.
+  // - Hai tín hiệu "bí bài" cùng bài chỉ tính là 1 loại (stuck type).
+  let distinctStuckTypes = new Set();
+  for (const [pid, types] of stuckProblems.entries()) {
+    if (types.has('loi_lap_lai') && types.has('goi_y_muc_3')) {
+      distinctStuckTypes.add('bi_bai_ket_hop'); // gom 2 tín hiệu bí bài trên cùng 1 bài thành 1
+    } else {
+      for (const t of types) distinctStuckTypes.add(t);
+    }
+  }
+
+  const effectiveTypesCount = strongTypes.size + distinctStuckTypes.size;
+
+  if (effectiveTypesCount < 2) {
+    return null;
+  }
+
+  // Gom danh sách tên các loại tín hiệu để lưu vào chi_tiet
+  const distinctSignalNames = [...strongTypes, ...distinctStuckTypes];
+
+  // 4. Kiểm tra xem đã có cờ vàng 'nghi_hoc_vet' đang mở (trang_thai = 'mo') hay chưa
   const existingSql = `
     SELECT id, chi_tiet
     FROM flag
@@ -608,10 +690,13 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
   const existingRes = await pool.query(existingSql, [userId, topicId]);
 
   const updatedChiTiet = {
-    distinctSignals: distinctTypes,
-    distinctCount: distinctTypes.length,
-    totalSignalsCount: allSignals.length,
-    signals: allSignals.slice(0, 10),
+    distinctSignals: distinctSignalNames,
+    distinctCount: effectiveTypesCount,
+    strongSignalsCount: strongTypes.size,
+    totalSignalsCount: activeSignals.length,
+    signals: activeSignals.slice(0, 15),
+    windowDays,
+    lastResolvedAt,
     updatedAt: new Date().toISOString()
   };
 
@@ -632,7 +717,7 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
   // Chưa có cờ mở -> TẠO CỜ VÀNG MỚI
   const insertSql = `
     INSERT INTO flag (user_id, topic_id, loai_co, mau, ly_do, chi_tiet, tao_luc, da_xem, trang_thai)
-    VALUES ($1, $2, 'nghi_hoc_vet', 'vang', 'Phát hiện ≥ 2 tín hiệu nghi vấn học vẹt trong chủ đề', $3, NOW(), false, 'mo')
+    VALUES ($1, $2, 'nghi_hoc_vet', 'vang', 'Phát hiện ≥ 2 tín hiệu nghi vấn học vẹt (kèm bằng chứng mạnh) trong chủ đề', $3, NOW(), false, 'mo')
     RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo",
               mau, ly_do AS "lyDo", chi_tiet AS "chiTiet", da_xem AS "daXem", trang_thai AS "trangThai"
   `;
@@ -643,6 +728,8 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
 module.exports = {
   autoResolveInactivityFlags,
   autoResolveConsecutiveFailFlags,
+  STRONG_SIGNALS,
+  STUCK_SIGNALS,
   createFlagSignal,
   getFlagSignals,
   checkAndTriggerYellowFlag,

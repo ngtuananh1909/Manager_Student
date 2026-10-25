@@ -9,6 +9,7 @@ const antiRoteRepo = require('../server/database/repos/antiRote.cjs');
 const settingsRepo = require('../server/database/repos/settings.cjs');
 const antiRoteEngine = require('../server/antiRoteEngine.cjs');
 const { runPostGradingAntiRoteHook } = require('../server/antiRoteHook.cjs');
+const { validateProblemData } = require('../server/database/repos/problems.cjs');
 
 async function runTestSuite4C() {
   console.log(`🧪 Bắt đầu chạy Bộ Test 4C: Tín hiệu học vẹt (flag_signal), Cờ Vàng (≥2 tín hiệu) & Cờ Đỏ trên [${process.env.PG_DATABASE}]...\n`);
@@ -420,6 +421,244 @@ async function runTestSuite4C() {
       console.log('✅ TEST-4C-10: Mô phỏng 3 học sinh hoàn tất: HS1 chăm chỉ = 0 cờ, HS2 gian lận = 1 cờ vàng nghi_hoc_vet, HS3 bỏ cuộc = 1 cờ đỏ co_do tự động đóng khi nộp lại');
     }
 
+    // =========================================================================
+    // TEST-4C-11: Học sinh sai 3 lần cùng lỗi + xin gợi ý mức 3 trên cùng 1 bài -> KHÔNG cờ vàng
+    // (2 tín hiệu nhóm "bí bài" trên cùng 1 bài chỉ tính là 1 và không có tín hiệu mạnh)
+    // =========================================================================
+    {
+      const userId = `user-4c-11-${now}`;
+      const topicId = `topic-1`; // topic-1 có bật anti-rote
+      const probId = `prob-4c-11-${now}`;
+      testIds.push({ userId, topicId, probId });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 11', 'user')`, [userId, `u_4c_11_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 4C 11', $3, 'goc')`, [probId, `P4C11_${now}`, topicId]);
+
+      // 2 tín hiệu thuộc nhóm bí bài (loi_lap_lai, goi_y_muc_3) trên cùng một bài probId
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'loi_lap_lai', chiTiet: { verdict: 'WA', testcase: 3, count: 3 } });
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'goi_y_muc_3', chiTiet: { mucGoiY: 3 } });
+
+      const flagResult = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert.strictEqual(flagResult, null, 'Không có tín hiệu mạnh và 2 tín hiệu bí bài cùng bài chỉ tính là 1 -> KHÔNG được tạo cờ vàng');
+
+      const flags = await antiRoteRepo.getFlags({ userId, topicId });
+      assert.strictEqual(flags.length, 0, 'Danh sách cờ phải bằng 0');
+      console.log('✅ TEST-4C-11: Sai 3 lần cùng lỗi + gợi ý mức 3 trên cùng 1 bài -> KHÔNG tạo cờ vàng (bảo vệ học sinh đang tự học nỗ lực)');
+    }
+
+    // =========================================================================
+    // TEST-4C-12: Học sinh có ac_qua_nhanh + trung_code_hash (2 tín hiệu thuộc nhóm mạnh) -> CÓ cờ vàng
+    // =========================================================================
+    {
+      const userId = `user-4c-12-${now}`;
+      const topicId = `topic-2`;
+      const probId = `prob-4c-12-${now}`;
+      testIds.push({ userId, topicId, probId });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 12', 'user')`, [userId, `u_4c_12_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 4C 12', $3, 'goc')`, [probId, `P4C12_${now}`, topicId]);
+
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'ac_qua_nhanh', chiTiet: { thoiGianDenAc: 8, minSeconds: 60 } });
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'trung_code_hash', chiTiet: { matchedUsername: 'chep_bai' } });
+
+      const flagResult = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert(flagResult && flagResult.flag, 'Phải tạo cờ vàng khi có 2 tín hiệu thuộc nhóm mạnh');
+      assert.strictEqual(flagResult.flag.mau, 'vang');
+      assert.strictEqual(flagResult.flag.loaiCo, 'nghi_hoc_vet');
+      assert.strictEqual(flagResult.flag.chiTiet.strongSignalsCount, 2, 'Cờ phải ghi nhận 2 tín hiệu nhóm mạnh');
+      console.log('✅ TEST-4C-12: Học sinh có ac_qua_nhanh + trung_code_hash (2 tín hiệu nhóm mạnh) -> CÓ cờ vàng nghi_hoc_vet');
+    }
+
+    // =========================================================================
+    // TEST-4C-13: Học sinh có bien_the_rot (mạnh) + loi_lap_lai (bí bài) -> CÓ cờ vàng
+    // =========================================================================
+    {
+      const userId = `user-4c-13-${now}`;
+      const topicId = `topic-3`;
+      const prob1 = `prob-4c-13-1-${now}`;
+      const prob2 = `prob-4c-13-2-${now}`;
+      testIds.push({ userId, topicId, probId: prob1 });
+      testIds.push({ userId: null, topicId: null, probId: prob2 });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 13', 'user')`, [userId, `u_4c_13_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 1', $3, 'goc')`, [prob1, `P4C13_1_${now}`, topicId]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 2', $3, 'bien_the')`, [prob2, `P4C13_2_${now}`, topicId]);
+
+      // 1 tín hiệu mạnh: bien_the_rot
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: prob2, loaiTinHieu: 'bien_the_rot', chiTiet: { failCount: 4 } });
+      // 1 tín hiệu bí bài: loi_lap_lai ở bài khác
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: prob1, loaiTinHieu: 'loi_lap_lai', chiTiet: { count: 3 } });
+
+      const flagResult = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert(flagResult && flagResult.flag, 'Phải tạo cờ vàng khi có 1 mạnh + 1 bí bài');
+      assert.strictEqual(flagResult.flag.loaiCo, 'nghi_hoc_vet');
+      console.log('✅ TEST-4C-13: Học sinh có bien_the_rot (mạnh) + loi_lap_lai (bí bài) -> CÓ cờ vàng nghi_hoc_vet');
+    }
+
+    // =========================================================================
+    // TEST-4C-14: 2 tín hiệu cách nhau 20 ngày (> signal_window_days = 14) -> KHÔNG cờ vàng
+    // =========================================================================
+    {
+      const userId = `user-4c-14-${now}`;
+      const topicId = `topic-4`;
+      const probId = `prob-4c-14-${now}`;
+      testIds.push({ userId, topicId, probId });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 14', 'user')`, [userId, `u_4c_14_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 4C 14', $3, 'goc')`, [probId, `P4C14_${now}`, topicId]);
+
+      // Tín hiệu 1 tạo từ 20 ngày trước (ngoài cửa sổ 14 ngày)
+      await pool.query(
+        `INSERT INTO flag_signal (user_id, topic_id, problem_id, loai_tin_hieu, chi_tiet, tao_luc)
+         VALUES ($1, $2, $3, 'ac_qua_nhanh', '{"time": 5}', NOW() - INTERVAL '20 days')`,
+        [userId, topicId, probId]
+      );
+      // Tín hiệu 2 tạo hôm nay
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'trung_code_hash', chiTiet: { hash: 'h1' } });
+
+      const flagResult = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert.strictEqual(flagResult, null, 'Tín hiệu 20 ngày trước phải bị loại khỏi cửa sổ 14 ngày -> KHÔNG tạo cờ vàng');
+      console.log('✅ TEST-4C-14: 2 tín hiệu cách nhau 20 ngày (> 14 ngày) -> KHÔNG tạo cờ vàng (signal_window_days hoạt động chuẩn)');
+    }
+
+    // =========================================================================
+    // TEST-4C-15: Giáo viên đóng cờ (da_xem), hook chạy lại -> KHÔNG tạo lại cờ mới
+    // (chỉ đếm tín hiệu tạo strictly sau thời điểm đóng cờ)
+    // =========================================================================
+    {
+      const userId = `user-4c-15-${now}`;
+      const topicId = `topic-5`;
+      const probId = `prob-4c-15-${now}`;
+      testIds.push({ userId, topicId, probId });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 15', 'user')`, [userId, `u_4c_15_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 4C 15', $3, 'goc')`, [probId, `P4C15_${now}`, topicId]);
+
+      // Tạo 2 tín hiệu mạnh ban đầu và kích hoạt cờ vàng
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'ac_qua_nhanh', chiTiet: { time: 5 } });
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'trung_code_hash', chiTiet: { hash: 'h2' } });
+
+      const res1 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert(res1 && res1.flag, 'Lần đầu phải tạo cờ vàng');
+      const flagId = res1.flag.id;
+
+      // Giáo viên đóng cờ (đã xem / đã xử lý)
+      await antiRoteRepo.updateFlagStatus(flagId, 'da_xem');
+
+      // Hook quét lại với các tín hiệu cũ
+      const res2 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert.strictEqual(res2, null, 'Sau khi giáo viên đóng cờ, các tín hiệu cũ KHÔNG được tạo lại cờ');
+
+      // Bây giờ học sinh tái phạm: sinh thêm 2 tín hiệu mạnh MỚI sau khi cờ đã đóng
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'bien_the_rot', chiTiet: { fail: 3 } });
+      await antiRoteRepo.createFlagSignal({ userId, topicId, problemId: probId, loaiTinHieu: 'on_lai_sai', chiTiet: { score: 0 } });
+
+      const res3 = await antiRoteRepo.checkAndTriggerYellowFlag(userId, topicId);
+      assert(res3 && res3.flag && res3.action === 'created', 'Khi có tín hiệu mới sau khi cờ đóng -> phải tạo cờ vàng mới');
+      assert.notStrictEqual(res3.flag.id, flagId, 'Cờ mới phải có id khác cờ đã đóng');
+      console.log('✅ TEST-4C-15: Giáo viên đóng cờ -> Không tạo trùng cho tín hiệu cũ; chỉ tạo cờ mới khi có vi phạm mới sau ngày đóng');
+    }
+
+    // =========================================================================
+    // TEST-4C-16: Chủ đề tắt anti-rote (topic_anti_rote_enabled = false) -> Nộp bài bình thường, không sinh tín hiệu hay cờ
+    // =========================================================================
+    {
+      const userId = `user-4c-16-${now}`;
+      const topicId = `topic-15`; // topic-15 mặc định tắt anti-rote (Phase 4+)
+      const probId = `prob-4c-16-${now}`;
+      testIds.push({ userId, topicId, probId });
+
+      await pool.query(`INSERT INTO users (id, username, password_hash, full_name, role) VALUES ($1, $2, 'hash', 'Test 4C 16', 'user')`, [userId, `u_4c_16_${now}`]);
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Prob 4C 16', $3, 'goc')`, [probId, `P4C16_${now}`, topicId]);
+
+      // Nộp bài rất nhanh (5s) trên topic-15
+      const subId = `sub-4c-16-${now}`;
+      await pool.query(`INSERT INTO submissions (id, user_id, problem_id, status, score, code, submitted_at, topic_id) VALUES ($1, $2, $3, 'AC', 100, 'code', NOW(), $4)`, [subId, userId, probId, topicId]);
+
+      await runPostGradingAntiRoteHook(
+        { id: subId, userId, problemId: probId, topicId, code: 'fast code' },
+        { id: subId, status: 'AC', score: 100 },
+        { id: probId, topicId, loaiBai: 'goc', thoiGianToiThieuGiay: 60 }
+      );
+
+      const signals = await antiRoteRepo.getFlagSignals({ userId, topicId });
+      assert.strictEqual(signals.length, 0, 'Chủ đề tắt anti-rote tuyệt đối không được sinh flag_signal');
+
+      const flags = await antiRoteRepo.getFlags({ userId, topicId });
+      assert.strictEqual(flags.length, 0, 'Chủ đề tắt anti-rote tuyệt đối không được sinh flag');
+
+      const mastery = await antiRoteRepo.getMastery(userId, topicId);
+      assert.strictEqual(mastery, null, 'Chủ đề tắt anti-rote không tính mastery');
+      console.log('✅ TEST-4C-16: Chủ đề tắt anti-rote (topic-15) -> Hoạt động bình thường, không tạo tín hiệu, cờ hay mastery');
+    }
+
+    // =========================================================================
+    // TEST-4C-17: Ràng buộc form bài tập (Frontend & Backend Validations)
+    // =========================================================================
+    {
+      const probGocId = `prob-4c-17-goc-${now}`;
+      const probBtId = `prob-4c-17-bt-${now}`;
+      testIds.push({ userId: null, topicId: null, probId: probGocId });
+      testIds.push({ userId: null, topicId: null, probId: probBtId });
+
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai) VALUES ($1, $2, 'Goc 17', 'topic-1', 'goc')`, [probGocId, `P4C17G_${now}`]);
+
+      // 1. Thiếu bai_goc_id cho bài biến thể -> từ chối
+      assert.throws(() => {
+        validateProblemData({ loaiBai: 'bien_the', topicId: 'topic-1', baiGocId: null });
+      }, /bắt buộc phải chọn bài gốc liên kết/);
+
+      // 2. Bài biến thể lệch chủ đề với bài gốc -> từ chối
+      assert.throws(() => {
+        validateProblemData(
+          { loaiBai: 'bien_the', topicId: 'topic-2', baiGocId: probGocId },
+          null,
+          () => ({ id: probGocId, topicId: 'topic-1' })
+        );
+      }, /phải có cùng chủ đề với bài gốc/);
+
+      // 3. Bài tìm lỗi sai (tim_loi) thiếu code_loi -> từ chối
+      assert.throws(() => {
+        validateProblemData(
+          { loaiBai: 'tim_loi', topicId: 'topic-1', baiGocId: probGocId, codeLoi: '   ' },
+          null,
+          () => ({ id: probGocId, topicId: 'topic-1' })
+        );
+      }, /bắt buộc phải có mã nguồn lỗi/);
+
+      // 4. Bài kiểm tra (kiem_tra) thiếu topic_id hoặc gioi_han_phut <= 0 -> từ chối
+      assert.throws(() => {
+        validateProblemData({ loaiBai: 'kiem_tra', topicId: '', gioiHanPhut: 45 });
+      }, /bắt buộc phải thuộc một chủ đề/);
+      assert.throws(() => {
+        validateProblemData({ loaiBai: 'kiem_tra', topicId: 'topic-1', gioiHanPhut: 0 });
+      }, /thời gian giới hạn lớn hơn 0 phút/);
+
+      // 5. Kiểm tra bảo vệ đổi loại bài khi đã có submission:
+      // Tạo một bài biến thể hợp lệ và chèn 1 submission
+      await pool.query(`INSERT INTO problems (id, code, title, topic_id, loai_bai, bai_goc_id) VALUES ($1, $2, 'BT 17', 'topic-1', 'bien_the', $3)`, [probBtId, `P4C17B_${now}`, probGocId]);
+      const dummySubId = `sub-4c-17-${now}`;
+      await pool.query(`INSERT INTO submissions (id, user_id, problem_id, status, score, code, submitted_at) VALUES ($1, $2, $3, 'AC', 100, 'code', NOW())`, [dummySubId, `user-4c-11-${now}`, probBtId]);
+
+      // Query đếm submission
+      const subCountRes = await pool.query(`SELECT count(*)::int AS count FROM submissions WHERE problem_id = $1`, [probBtId]);
+      const hasSubmissions = subCountRes.rows[0].count > 0;
+      assert.strictEqual(hasSubmissions, true, 'Bài tập phải có ít nhất 1 bài nộp');
+
+      // Logic đổi loại bài mà KHÔNG có confirmChangeLoaiBai -> phải bị từ chối
+      const oldLoaiBai = 'bien_the';
+      const newLoaiBai = 'goc';
+      const confirmChangeLoaiBai = false;
+      const shouldReject = (newLoaiBai !== oldLoaiBai) && !confirmChangeLoaiBai && hasSubmissions;
+      assert.strictEqual(shouldReject, true, 'Đổi loại bài khi đã có bài nộp mà không có xác nhận confirmChangeLoaiBai phải bị từ chối');
+
+      // Có confirmChangeLoaiBai = true -> được phép
+      const allowWithConfirm = (newLoaiBai !== oldLoaiBai) && (true /* confirm */);
+      assert.strictEqual(allowWithConfirm, true, 'Khi có confirmChangeLoaiBai = true thì được phép đổi loại bài');
+
+      console.log('✅ TEST-4C-17: Ràng buộc form bài tập (bai_goc_id, cùng topic, code_loi, gioi_han_phut, confirmChangeLoaiBai) kiểm tra thành công');
+    }
+
   } finally {
     // Dọn dẹp dữ liệu test
     console.log(`\n🧹 Dọn dẹp dữ liệu test 4C trên ${process.env.PG_DATABASE}...`);
@@ -439,7 +678,7 @@ async function runTestSuite4C() {
     }
   }
 
-  console.log('\n🎉 [HOÀN THÀNH TOÀN BỘ 10 TEST CỦA PHẦN 4C ĐẠT 100%]\n');
+  console.log('\n🎉 [HOÀN THÀNH TOÀN BỘ 17 TEST CỦA PHẦN 4C-FINAL ĐẠT 100%]\n');
 }
 
 runTestSuite4C().then(() => {

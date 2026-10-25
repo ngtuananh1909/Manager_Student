@@ -453,8 +453,60 @@ export const ProblemManager: React.FC = () => {
       return;
     }
 
+    const effectiveLoaiBai = currentProb.loai_bai || currentProb.loaiBai || 'goc';
+    const effectiveTopicId = currentProb.topic_id || currentProb.topicId || '';
+    const effectiveBaiGocId = currentProb.bai_goc_id || currentProb.baiGocId || '';
+
+    if (['bien_the', 'tim_loi', 'dem'].includes(effectiveLoaiBai)) {
+      if (!effectiveBaiGocId) {
+        alert('Vui lòng chọn bài gốc liên kết (BÀI GỐC ID)');
+        return;
+      }
+      const gocProb = problems.find(p => p.id === effectiveBaiGocId);
+      if (gocProb) {
+        const gocTopic = gocProb.topic_id || gocProb.topicId || '';
+        if (effectiveTopicId && gocTopic && effectiveTopicId !== gocTopic) {
+          alert(`Bài gốc liên kết thuộc chủ đề "${gocTopic}". Bài tập này phải có cùng chủ đề với bài gốc.`);
+          return;
+        }
+      }
+    }
+
+    if (effectiveLoaiBai === 'tim_loi') {
+      const codeLoi = (currentProb.code_loi || currentProb.codeLoi || '').trim();
+      if (!codeLoi) {
+        alert('Bài tập loại "Tìm lỗi sai" bắt buộc phải nhập mã nguồn có lỗi (code_loi)');
+        return;
+      }
+    }
+
+    if (effectiveLoaiBai === 'kiem_tra') {
+      if (!effectiveTopicId) {
+        alert('Bài tập kiểm tra cuối chủ đề bắt buộc phải chọn Chủ đề');
+        return;
+      }
+      const minLimit = currentProb.gioi_han_phut !== null && currentProb.gioi_han_phut !== undefined ? currentProb.gioi_han_phut : currentProb.gioiHanPhut;
+      if (!minLimit || Number(minLimit) <= 0) {
+        alert('Bài kiểm tra yêu cầu thời gian giới hạn lớn hơn 0 phút');
+        return;
+      }
+    }
+
+    let confirmChangeLoaiBai = false;
+    const isUpdate = !!currentProb.id;
+    if (isUpdate) {
+      const originalProb = problems.find(p => p.id === currentProb.id);
+      const originalLoaiBai = originalProb ? (originalProb.loai_bai || originalProb.loaiBai || null) : null;
+      if (originalProb && originalLoaiBai !== effectiveLoaiBai) {
+        const ok = window.confirm(
+          'Bài tập này có thể đã có bài nộp của học sinh. Việc thay đổi loại bài có thể ảnh hưởng đến kết quả chấm và thống kê chủ đề. Bạn có chắc chắn muốn thay đổi loại bài không?'
+        );
+        if (!ok) return;
+        confirmChangeLoaiBai = true;
+      }
+    }
+
     try {
-      const isUpdate = !!currentProb.id;
       const url = isUpdate ? `${serverUrl}/api/problems/${currentProb.id}` : `${serverUrl}/api/problems`;
       const method = isUpdate ? 'PUT' : 'POST';
 
@@ -462,6 +514,7 @@ export const ProblemManager: React.FC = () => {
 
       const payload: any = {
         ...currentProb,
+        confirmChangeLoaiBai,
         samples: validSamples
       };
 

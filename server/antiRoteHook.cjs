@@ -128,7 +128,7 @@ async function processSingleSubmission(item, config = {}) {
   }
 
   // 6. Ghi nhận kết quả ôn nếu bài nộp thuộc lịch ôn mốc đến hạn
-  if (topicId) {
+  if (topicId && settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
     try {
       const schedules = await antiRoteRepo.getReviewSchedules(userId, topicId);
       const matchedSchedule = schedules.find(s => s.problemId === problemId);
@@ -152,8 +152,8 @@ async function processSingleSubmission(item, config = {}) {
   }
 
   // 7. PHÁT HIỆN TÍN HIỆU VÀ CỜ HỌC VẸT (4C)
-  // Chỉ áp dụng cho bài thuộc lộ trình (topicId khác NULL/rỗng). Bài contest/Arena bỏ qua.
-  if (topicId) {
+  // Chỉ áp dụng cho bài thuộc lộ trình và chủ đề ĐƯỢC BẬT anti-rote. Bài contest/Arena hoặc chủ đề tắt bỏ qua.
+  if (topicId && settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
     try {
       // Tự động đóng cờ đỏ vắng mặt (co_do) nếu học sinh vừa nộp bài thuộc lộ trình
       await antiRoteRepo.autoResolveInactivityFlags(userId);
@@ -405,8 +405,8 @@ async function executeHookBatch(batch) {
     }
   }
 
-  // Tính lại mastery MỘT LẦN cho chủ đề sau khi toàn bộ bài nộp trong đợt đã cập nhật xong
-  if (topicId) {
+  // Tính lại mastery MỘT LẦN cho chủ đề sau khi toàn bộ bài nộp trong đợt đã cập nhật xong (chỉ khi chủ đề bật anti-rote)
+  if (topicId && settingsRepo.isTopicAntiRoteEnabled(topicId, config)) {
     try {
       await antiRoteEngine.computeMastery(userId, topicId);
     } catch (err) {

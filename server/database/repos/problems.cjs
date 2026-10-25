@@ -429,6 +429,45 @@ async function deleteProblem(id) {
   return false;
 }
 
+/**
+ * Xác thực nghiệp vụ cho bài tập Anti-Rote & Roadmap
+ */
+function validateProblemData(probData, existingProb = null, getProblemFn = null) {
+  const loaiBai = probData.loaiBai !== undefined ? probData.loaiBai : (probData.loai_bai !== undefined ? probData.loai_bai : (existingProb ? (existingProb.loaiBai || existingProb.loai_bai) : null));
+  const topicId = probData.topicId !== undefined ? probData.topicId : (probData.topic_id !== undefined ? probData.topic_id : (existingProb ? (existingProb.topicId || existingProb.topic_id) : null));
+  const baiGocId = probData.baiGocId !== undefined ? probData.baiGocId : (probData.bai_goc_id !== undefined ? probData.bai_goc_id : (existingProb ? (existingProb.baiGocId || existingProb.bai_goc_id) : null));
+  const codeLoi = probData.codeLoi !== undefined ? probData.codeLoi : (probData.code_loi !== undefined ? probData.code_loi : (existingProb ? (existingProb.codeLoi || existingProb.code_loi) : null));
+  const gioiHanPhut = probData.gioiHanPhut !== undefined ? probData.gioiHanPhut : (probData.gioi_han_phut !== undefined ? probData.gioi_han_phut : (existingProb ? (existingProb.gioiHanPhut ?? existingProb.gioi_han_phut) : null));
+
+  if (['bien_the', 'tim_loi', 'dem'].includes(loaiBai)) {
+    if (!baiGocId) {
+      throw new Error(`Bài tập loại "${loaiBai}" bắt buộc phải chọn bài gốc liên kết (bai_goc_id)`);
+    }
+    const gocProb = typeof getProblemFn === 'function' ? getProblemFn(baiGocId) : null;
+    if (gocProb && typeof gocProb.then !== 'function') {
+      const gocTopic = gocProb.topicId || gocProb.topic_id || null;
+      if (topicId && gocTopic && topicId !== gocTopic) {
+        throw new Error(`Bài tập liên kết phải có cùng chủ đề với bài gốc (${gocTopic})`);
+      }
+    }
+  }
+
+  if (loaiBai === 'tim_loi') {
+    if (!codeLoi || !String(codeLoi).trim()) {
+      throw new Error('Bài tập loại "tìm lỗi sai" (tim_loi) bắt buộc phải có mã nguồn lỗi (code_loi)');
+    }
+  }
+
+  if (loaiBai === 'kiem_tra') {
+    if (!topicId || !String(topicId).trim()) {
+      throw new Error('Bài kiểm tra (kiem_tra) bắt buộc phải thuộc một chủ đề (topic_id)');
+    }
+    if (gioiHanPhut === undefined || gioiHanPhut === null || Number(gioiHanPhut) <= 0) {
+      throw new Error('Bài kiểm tra (kiem_tra) bắt buộc phải có thời gian giới hạn lớn hơn 0 phút (gioi_han_phut)');
+    }
+  }
+}
+
 module.exports = {
   getProblems,
   getProblem,
@@ -436,5 +475,6 @@ module.exports = {
   updateProblem,
   deleteProblem,
   getProblemTestCases,
-  setProblemTestCases
+  setProblemTestCases,
+  validateProblemData
 };

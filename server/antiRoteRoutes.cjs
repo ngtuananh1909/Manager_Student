@@ -367,16 +367,17 @@ router.put('/config', requireHost, async (req, res) => {
   }
 });
 
-// Lấy danh sách cờ cảnh báo (hỗ trợ lọc theo userId, topicId, loaiCo, mau, trangThai)
+// Lấy danh sách cờ cảnh báo (hỗ trợ lọc theo userId, topicId, loaiCo, mau, trangThai, loaiTinHieu)
 router.get('/flags', requireHost, async (req, res) => {
   try {
-    const { userId, topicId, loaiCo, mau, trangThai } = req.query;
+    const { userId, topicId, loaiCo, mau, trangThai, loaiTinHieu } = req.query;
     const flags = await antiRoteRepo.getFlags({
       userId: userId || undefined,
       topicId: topicId || undefined,
       loaiCo: loaiCo || undefined,
       mau: mau || undefined,
-      trangThai: trangThai || undefined
+      trangThai: trangThai || undefined,
+      loaiTinHieu: loaiTinHieu || undefined
     });
     res.json(flags);
   } catch (err) {

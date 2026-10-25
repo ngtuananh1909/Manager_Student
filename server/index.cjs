@@ -23,6 +23,7 @@ const http = require('http');
 const cors = require('cors');
 const { Server } = require('socket.io');
 const db = require('./database/index.cjs');
+const pool = require('./database/pool.cjs');
 const { AuthError, createAuthService, hashPassword, safeUser } = require('./auth.cjs');
 const { ContestPolicyError, assertIdentityEligible, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime, pinsMatch } = require('./contestPolicy.cjs');
 const { compareVersions, verifyUpdateArtifact } = require('./updateSecurity.cjs');
@@ -737,8 +738,46 @@ app.get('/api/problems/:id', async (req, res) => {
   res.json(sanitizeProblemForHost(enrichedProb));
 });
 
+function validateProblemData(probData, existingProb = null) {
+  const loaiBai = probData.loaiBai !== undefined ? probData.loaiBai : (probData.loai_bai !== undefined ? probData.loai_bai : (existingProb ? (existingProb.loaiBai || existingProb.loai_bai) : null));
+  const topicId = probData.topicId !== undefined ? probData.topicId : (probData.topic_id !== undefined ? probData.topic_id : (existingProb ? (existingProb.topicId || existingProb.topic_id) : null));
+  const baiGocId = probData.baiGocId !== undefined ? probData.baiGocId : (probData.bai_goc_id !== undefined ? probData.bai_goc_id : (existingProb ? (existingProb.baiGocId || existingProb.bai_goc_id) : null));
+  const codeLoi = probData.codeLoi !== undefined ? probData.codeLoi : (probData.code_loi !== undefined ? probData.code_loi : (existingProb ? (existingProb.codeLoi || existingProb.code_loi) : null));
+  const gioiHanPhut = probData.gioiHanPhut !== undefined ? probData.gioiHanPhut : (probData.gioi_han_phut !== undefined ? probData.gioi_han_phut : (existingProb ? (existingProb.gioiHanPhut ?? existingProb.gioi_han_phut) : null));
+
+  if (['bien_the', 'tim_loi', 'dem'].includes(loaiBai)) {
+    if (!baiGocId) {
+      throw new Error(`Bài tập loại "${loaiBai}" bắt buộc phải chọn bài gốc liên kết (bai_goc_id)`);
+    }
+    const gocProb = db.getProblem(baiGocId);
+    if (!gocProb) {
+      throw new Error(`Không tìm thấy bài gốc liên kết (${baiGocId})`);
+    }
+    const gocTopic = gocProb.topicId || gocProb.topic_id || null;
+    if (topicId && gocTopic && topicId !== gocTopic) {
+      throw new Error(`Bài tập liên kết phải có cùng chủ đề với bài gốc (${gocTopic})`);
+    }
+  }
+
+  if (loaiBai === 'tim_loi') {
+    if (!codeLoi || !String(codeLoi).trim()) {
+      throw new Error('Bài tập loại "tìm lỗi sai" (tim_loi) bắt buộc phải có mã nguồn lỗi (code_loi)');
+    }
+  }
+
+  if (loaiBai === 'kiem_tra') {
+    if (!topicId || !String(topicId).trim()) {
+      throw new Error('Bài kiểm tra (kiem_tra) bắt buộc phải thuộc một chủ đề (topic_id)');
+    }
+    if (gioiHanPhut === undefined || gioiHanPhut === null || Number(gioiHanPhut) <= 0) {
+      throw new Error('Bài kiểm tra (kiem_tra) bắt buộc phải có thời gian giới hạn lớn hơn 0 phút (gioi_han_phut)');
+    }
+  }
+}
+
 app.post('/api/problems', requireHost, (req, res) => {
   try {
+    validateProblemData(req.body);
     const prob = db.createProblem(req.body);
     emitProblemUpdate(prob);
     res.json(prob);
@@ -747,11 +786,38 @@ app.post('/api/problems', requireHost, (req, res) => {
   }
 });
 
-app.put('/api/problems/:id', requireHost, (req, res) => {
-  const updated = db.updateProblem(req.params.id, req.body);
-  if (!updated) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
-  emitProblemUpdate(updated);
-  res.json(updated);
+app.put('/api/problems/:id', requireHost, async (req, res) => {
+  try {
+    const existing = db.getProblem(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy bài tập' });
+
+    validateProblemData(req.body, existing);
+
+    const oldLoaiBai = existing.loaiBai || existing.loai_bai || null;
+    const newLoaiBai = req.body.loaiBai !== undefined ? req.body.loaiBai : (req.body.loai_bai !== undefined ? req.body.loai_bai : oldLoaiBai);
+
+    if (newLoaiBai !== oldLoaiBai && !req.body.confirmChangeLoaiBai) {
+      let hasSubs = false;
+      try {
+        const subRes = await pool.query('SELECT count(*)::int AS count FROM submissions WHERE problem_id = $1', [req.params.id]);
+        hasSubs = (subRes.rows[0]?.count || 0) > 0;
+      } catch (e) {
+        hasSubs = (db.getSubmissions ? db.getSubmissions({ problemId: req.params.id }).length > 0 : false);
+      }
+      if (hasSubs) {
+        return res.status(400).json({
+          error: 'Bài tập này đã có bài nộp của học sinh. Cần xác nhận của giáo viên trước khi thay đổi loại bài.',
+          requireConfirm: true
+        });
+      }
+    }
+
+    const updated = db.updateProblem(req.params.id, req.body);
+    emitProblemUpdate(updated);
+    res.json(updated);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 // SOLUTION FOR PROBLEM (Editorial / Algorithm guide / Reference code)

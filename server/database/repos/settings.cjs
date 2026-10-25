@@ -22,8 +22,54 @@ const DEFAULT_ANTI_ROTE_CONFIG = {
   canonical_hash_ratio: 0.30,
   red_flag_consecutive_fails: 8,
   red_flag_inactivity_days: 7,
-  anti_rote_start_date: '2026-10-24'
+  anti_rote_start_date: '2026-10-24',
+  signal_window_days: 14,
+  topic_anti_rote_enabled: {
+    'topic-1': true,
+    'topic-2': true,
+    'topic-3': true,
+    'topic-4': true,
+    'topic-5': true,
+    'topic-6': true,
+    'topic-7': true,
+    'topic-8': true,
+    'topic-9': true,
+    'topic-10': true,
+    'topic-11': true,
+    'topic-12': false,
+    'topic-13': false,
+    'topic-14': false,
+    'topic-15': false,
+    'topic-16': false,
+    'topic-17': false,
+    'topic-18': false,
+    'topic-19': false,
+    'topic-20': false
+  }
 };
+
+/**
+ * Kiểm tra xem một chủ đề có được bật tính năng anti-rote hay không
+ * Mặc định Phase 0-3 (topic-1 đến topic-11) là bật, từ Phase 4 (topic-12) trở đi là tắt.
+ */
+function isTopicAntiRoteEnabled(topicId, config = {}) {
+  if (!topicId) return false;
+  const map = config.topic_anti_rote_enabled || {};
+  if (map[topicId] !== undefined) return !!map[topicId];
+  if (typeof topicId === 'string' && (
+    topicId.startsWith('topic-test') ||
+    topicId.startsWith('topic-hk-') ||
+    topicId.startsWith('topic-fallback-') ||
+    topicId.startsWith('topic-4c-')
+  )) {
+    return true;
+  }
+  const defaultEnabled = [
+    'topic-1', 'topic-2', 'topic-3', 'topic-4', 'topic-5',
+    'topic-6', 'topic-7', 'topic-8', 'topic-9', 'topic-10', 'topic-11'
+  ];
+  return defaultEnabled.includes(topicId);
+}
 
 const DEFAULT_SETTINGS = {
   serverName: "ChauCaoJudge LAN - Máy Chủ Chấm Bài C++",
@@ -95,6 +141,7 @@ module.exports = {
   updateSettings,
   getAntiRoteConfig,
   updateAntiRoteConfig,
+  isTopicAntiRoteEnabled,
   DEFAULT_SETTINGS,
   DEFAULT_ANTI_ROTE_CONFIG
 };

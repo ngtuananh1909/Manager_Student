@@ -349,7 +349,7 @@ CREATE TABLE IF NOT EXISTS roadmap_lesson_reads (
 -- ----------------------------------------------------------------------------
 -- 16. Anti-Rote Learning System ("Học thật, không học vẹt")
 -- ----------------------------------------------------------------------------
-ALTER TABLE problems ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT 'goc';
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT NULL;
 ALTER TABLE problems ADD COLUMN IF NOT EXISTS bai_goc_id VARCHAR(50) REFERENCES problems(id) ON DELETE SET NULL;
 ALTER TABLE problems ADD COLUMN IF NOT EXISTS code_loi TEXT DEFAULT NULL;
 ALTER TABLE problems ADD COLUMN IF NOT EXISTS gioi_han_phut INT DEFAULT NULL;
@@ -358,7 +358,7 @@ ALTER TABLE problems ADD COLUMN IF NOT EXISTS min_token_hash INT DEFAULT NULL;
 ALTER TABLE problems ADD COLUMN IF NOT EXISTS topic_id VARCHAR(50) DEFAULT NULL;
 
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS topic_id VARCHAR(50) DEFAULT NULL;
-ALTER TABLE submissions ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT 'goc';
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS loai_bai VARCHAR(30) DEFAULT NULL;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS so_lan_nop INT DEFAULT 1;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS thoi_gian_den_ac INT DEFAULT NULL;
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS muc_goi_y_da_dung INT DEFAULT 0;
