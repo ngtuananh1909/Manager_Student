@@ -229,10 +229,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (username: string, password: string): Promise<AuthResult> => {
     try {
+      let device = null;
+      if (typeof window !== 'undefined' && (window as any).electronAPI?.getDeviceFingerprint) {
+        try {
+          device = await (window as any).electronAPI.getDeviceFingerprint();
+        } catch (e) {}
+      }
       const res = await apiFetch(`${serverUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password, device })
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok && acceptSession(body)) return { success: true };

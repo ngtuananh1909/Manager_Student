@@ -326,14 +326,20 @@ export const ContestsView: React.FC = () => {
   }, [contestId, problemId, serverUrl]);
 
 
-  // Helper to send candidate exam log to server
-  const sendExamLog = (action: string, details: string) => {
+  // Helper to send candidate exam log to server (kèm mã băm thiết bị nếu có)
+  const sendExamLog = async (action: string, details: string) => {
     if (!activeContest || !serverUrl) return;
     const cleanBase = (serverUrl || '').replace(/\/+$/, '');
+    let device = null;
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.getDeviceFingerprint) {
+      try {
+        device = await (window as any).electronAPI.getDeviceFingerprint();
+      } catch (e) {}
+    }
     apiFetch(`${cleanBase}/api/contests/${activeContest.id}/exam-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, details })
+      body: JSON.stringify({ action, details, device })
     }).catch(() => {});
   };
 

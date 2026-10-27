@@ -85,7 +85,8 @@ export const ContestManager: React.FC = () => {
     antiCheat: {
       preventTabSwitch: true,
       maxTabViolations: 3,
-      preventCopyPaste: true
+      preventCopyPaste: true,
+      matchDevice: false
     },
     memoryLimit: 256,
     category: 'regular',
@@ -438,7 +439,8 @@ export const ContestManager: React.FC = () => {
       antiCheat: {
         preventTabSwitch: true,
         maxTabViolations: 3,
-        preventCopyPaste: true
+        preventCopyPaste: true,
+        matchDevice: false
       },
       memoryLimit: 256,
       category: 'regular',
@@ -3879,6 +3881,18 @@ export const ContestManager: React.FC = () => {
                         })}
                       />
                       <span>Khóa thao tác dán mã nguồn từ bên ngoài (Chống copy-paste code)</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formContest.antiCheat?.matchDevice}
+                        onChange={e => setFormContest({
+                          ...formContest,
+                          antiCheat: { ...formContest.antiCheat!, matchDevice: e.target.checked }
+                        })}
+                      />
+                      <span>Đối chiếu thiết bị (Đối chiếu mã máy & MachineGuid trong mạng LAN, cảnh báo nếu đổi máy)</span>
                     </label>
                   </div>
                 )}

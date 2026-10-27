@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS users (
     arena_wins INT DEFAULT 0,
     arena_losses INT DEFAULT 0,
     arena_draws INT DEFAULT 0,
+    device_hardware_hash VARCHAR(64),
+    device_os_hash VARCHAR(64),
+    device_registered_at TIMESTAMPTZ,
+    device_unreliable BOOLEAN DEFAULT FALSE,
+    sbd VARCHAR(50),
+    room VARCHAR(50),
+    computer_number VARCHAR(50),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

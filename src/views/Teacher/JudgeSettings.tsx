@@ -53,6 +53,39 @@ export const JudgeSettings: React.FC = () => {
   const [freezeScoreboard, setFreezeScoreboard] = useState(false);
   const [submissionMode, setSubmissionMode] = useState<'direct' | 'batch'>('direct');
   const [submissionsClosed, setSubmissionsClosed] = useState(false);
+  const [deviceRegistrationEnabled, setDeviceRegistrationEnabled] = useState(false);
+  const [showDeviceModal, setShowDeviceModal] = useState(false);
+  const [deviceListInfo, setDeviceListInfo] = useState<{ totalRegistered: number; duplicateCount: number; unreliableCount: number; devices: any[] } | null>(null);
+  const [loadingDevices, setLoadingDevices] = useState(false);
+
+  const fetchRegisteredDevices = async () => {
+    setLoadingDevices(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/registered-devices`);
+      if (res.ok) {
+        const data = await res.json();
+        setDeviceListInfo(data);
+      }
+    } catch (e) {} finally {
+      setLoadingDevices(false);
+    }
+  };
+
+  const handleResetSingleDevice = async (userId: string, name: string) => {
+    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho "${name}"?\n\nDữ liệu mã phần cứng và MachineGuid đã lưu sẽ bị xóa để học sinh đăng ký máy mới.`)) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
+      if (res.ok) {
+        alert(`Đã đặt lại máy cho "${name}".`);
+        fetchRegisteredDevices();
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert(`Lỗi: ${body.error || 'Không thể đặt lại máy'}`);
+      }
+    } catch (e: any) {
+      alert('Lỗi: ' + e.message);
+    }
+  };
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Auto-Update State
@@ -178,6 +211,8 @@ export const JudgeSettings: React.FC = () => {
         setFreezeScoreboard(data.settings.freezeScoreboard || false);
         setSubmissionMode(data.settings.submissionMode || 'direct');
         setSubmissionsClosed(!!data.settings.submissionsClosed);
+        setDeviceRegistrationEnabled(!!data.settings.device_registration_enabled);
+        fetchRegisteredDevices();
       }
     } catch (e) {
       console.error(e);
@@ -198,7 +233,8 @@ export const JudgeSettings: React.FC = () => {
           contestMode,
           freezeScoreboard,
           submissionMode,
-          submissionsClosed
+          submissionsClosed,
+          device_registration_enabled: deviceRegistrationEnabled
         })
       });
       if (res.ok) {
@@ -355,9 +391,51 @@ export const JudgeSettings: React.FC = () => {
                   </span>
                 </label>
               </div>
-            </div>
+            {/* Device Registration Mode Switch */}
+            <div style={{ background: 'var(--bg-surface-elevated)', padding: '16px', borderRadius: 'var(--radius-md)', marginBottom: '20px' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '12px' }}>
+                ĐĂNG KÝ THIẾT BỊ PHÒNG MÁY (DEVICE REGISTRATION)
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
+                <input
+                  type="checkbox"
+                  checked={deviceRegistrationEnabled}
+                  onChange={(e) => setDeviceRegistrationEnabled(e.target.checked)}
+                />
+                <span>
+                  <strong>Bật Chế độ "Đăng ký máy"</strong> (Khi bật, lần đăng nhập đầu của mỗi tài khoản sẽ tự động lưu cặp mã phần cứng và MachineGuid Windows. Khi tắt, hệ thống không tự lưu thêm.)
+                </span>
+              </label>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => {
+                      fetchRegisteredDevices();
+                      setShowDeviceModal(true);
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    📋 Xem danh sách máy đã đăng ký {deviceListInfo ? `(${deviceListInfo.totalRegistered})` : ''}
+                  </button>
+                  {deviceListInfo && deviceListInfo.duplicateCount > 0 && (
+                    <span style={{ fontSize: '0.82rem', color: '#f87171', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      ⚠️ Có ${deviceListInfo.duplicateCount} máy trùng mã phần cứng!
+                    </span>
+                  )}
+                  {deviceListInfo && deviceListInfo.unreliableCount > 0 && (
+                    <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      ⚠️ Có ${deviceListInfo.unreliableCount} máy phần cứng không tin cậy
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
                 {savedSuccess && (
                   <span style={{ color: 'var(--accent-emerald)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -673,6 +751,133 @@ export const JudgeSettings: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ── MODAL: DANH SÁCH MÁY ĐÃ ĐĂNG KÝ (QUẢN LÝ THIẾT BỊ) ── */}
+      {showDeviceModal && (
+        <div className="modal-overlay" onClick={() => setShowDeviceModal(false)}>
+          <div 
+            className="glass-panel" 
+            style={{ width: '100%', maxWidth: '960px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', borderRadius: '16px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+              <div>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  🖥️ DANH SÁCH MÁY ĐÃ ĐĂNG KÝ PHÒNG MÁY
+                </h3>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Đối chiếu mã phần cứng (Mainboard+Disk+UUID) và MachineGuid Windows của từng tài khoản học sinh
+                </div>
+              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowDeviceModal(false)}>
+                ✕
+              </button>
+            </div>
+
+            {/* Summary statistics bar */}
+            {deviceListInfo && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TỔNG MÁY ĐÃ ĐĂNG KÝ</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                    {deviceListInfo.totalRegistered} tài khoản
+                  </div>
+                </div>
+                <div style={{ background: deviceListInfo.duplicateCount > 0 ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: `1px solid ${deviceListInfo.duplicateCount > 0 ? 'rgba(239,68,68,0.3)' : 'var(--border-subtle)'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: deviceListInfo.duplicateCount > 0 ? '#f87171' : 'var(--text-muted)' }}>TRÙNG MÃ PHẦN CỨNG</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: deviceListInfo.duplicateCount > 0 ? '#f87171' : 'var(--text-main)' }}>
+                    {deviceListInfo.duplicateCount} tài khoản
+                  </div>
+                </div>
+                <div style={{ background: deviceListInfo.unreliableCount > 0 ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: `1px solid ${deviceListInfo.unreliableCount > 0 ? 'rgba(245,158,11,0.3)' : 'var(--border-subtle)'}` }}>
+                  <div style={{ fontSize: '0.72rem', color: deviceListInfo.unreliableCount > 0 ? '#f59e0b' : 'var(--text-muted)' }}>PHẦN CỨNG KHÔNG TIN CẬY</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: deviceListInfo.unreliableCount > 0 ? '#f59e0b' : 'var(--text-main)' }}>
+                    {deviceListInfo.unreliableCount} máy
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Device list table */}
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              {loadingDevices ? (
+                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang tải danh sách thiết bị...</div>
+              ) : !deviceListInfo || deviceListInfo.devices.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Chưa có thiết bị nào được đăng ký.</div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', textAlign: 'left' }}>
+                      <th style={{ padding: '8px 10px' }}>STT</th>
+                      <th style={{ padding: '8px 10px' }}>Học sinh / Tài khoản</th>
+                      <th style={{ padding: '8px 10px' }}>Lớp</th>
+                      <th style={{ padding: '8px 10px' }}>Mã phần cứng (SHA)</th>
+                      <th style={{ padding: '8px 10px' }}>MachineGuid (SHA)</th>
+                      <th style={{ padding: '8px 10px' }}>Ngày đăng ký</th>
+                      <th style={{ padding: '8px 10px' }}>Trạng thái</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right' }}>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {deviceListInfo.devices.map((d: any, idx: number) => (
+                      <tr 
+                        key={d.userId}
+                        style={{
+                          borderBottom: '1px solid var(--border-subtle)',
+                          background: d.isDuplicate ? 'rgba(239,68,68,0.06)' : (d.deviceUnreliable ? 'rgba(245,158,11,0.04)' : undefined)
+                        }}
+                      >
+                        <td style={{ padding: '10px' }}>{idx + 1}</td>
+                        <td style={{ padding: '10px' }}>
+                          <div style={{ fontWeight: 700 }}>{d.fullName}</div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>@{d.username}</div>
+                        </td>
+                        <td style={{ padding: '10px' }}>{d.className || '-'}</td>
+                        <td style={{ padding: '10px', fontFamily: 'var(--font-mono)', fontSize: '0.74rem' }} title={d.deviceHardwareHash}>
+                          {d.deviceHardwareHash ? `${d.deviceHardwareHash.slice(0, 10)}...` : '-'}
+                        </td>
+                        <td style={{ padding: '10px', fontFamily: 'var(--font-mono)', fontSize: '0.74rem' }} title={d.deviceOsHash}>
+                          {d.deviceOsHash ? `${d.deviceOsHash.slice(0, 10)}...` : '-'}
+                        </td>
+                        <td style={{ padding: '10px', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                          {d.deviceRegisteredAt ? new Date(d.deviceRegisteredAt).toLocaleDateString('vi-VN') : '-'}
+                        </td>
+                        <td style={{ padding: '10px' }}>
+                          {d.isDuplicate ? (
+                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(239,68,68,0.2)', color: '#f87171', fontWeight: 700, fontSize: '0.74rem' }}>
+                              ⚠️ Trùng với @{d.duplicateWith.join(', @')}
+                            </span>
+                          ) : d.deviceUnreliable ? (
+                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#f59e0b', fontWeight: 700, fontSize: '0.74rem' }} title={d.deviceUnreliable}>
+                              ⚠️ Không tin cậy
+                            </span>
+                          ) : (
+                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(16,185,129,0.15)', color: 'var(--verdict-ac)', fontWeight: 600, fontSize: '0.74rem' }}>
+                              ✓ Hợp lệ
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '10px', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline"
+                            onClick={() => handleResetSingleDevice(d.userId, d.fullName)}
+                            style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                            title="Xóa máy đã lưu để cho phép đăng ký lại máy mới"
+                          >
+                            Đặt lại máy
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+

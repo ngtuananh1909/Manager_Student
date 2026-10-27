@@ -24,7 +24,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src server electron tests",
     "sign:update": "node scripts/sign-update.cjs",
-    "ai:restore": "node scripts/restore-session.cjs"
+    "ai:restore": "node scripts/restore-session.cjs",
+    "check-devices": "node scripts/check-devices.cjs"
   },
   "build": {
     "appId": "com.chaucaojudge.lan",

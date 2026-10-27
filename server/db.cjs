@@ -623,6 +623,9 @@ class Database {
       badges: [],
       isLocked: false,
       mustChangePassword: !!user.mustChangePassword,
+      sbd: user.sbd || null,
+      room: user.room || null,
+      computerNumber: user.computerNumber || null,
       createdAt: new Date().toISOString()
     };
     this.data.users.push(newUser);
@@ -660,6 +663,13 @@ class Database {
       if (updates.arenaWins !== undefined) user.arenaWins = Number(updates.arenaWins) || 0;
       if (updates.arenaLosses !== undefined) user.arenaLosses = Number(updates.arenaLosses) || 0;
       if (updates.arenaDraws !== undefined) user.arenaDraws = Number(updates.arenaDraws) || 0;
+      if (updates.deviceHardwareHash !== undefined) user.deviceHardwareHash = updates.deviceHardwareHash;
+      if (updates.deviceOsHash !== undefined) user.deviceOsHash = updates.deviceOsHash;
+      if (updates.deviceRegisteredAt !== undefined) user.deviceRegisteredAt = updates.deviceRegisteredAt;
+      if (updates.deviceUnreliable !== undefined) user.deviceUnreliable = updates.deviceUnreliable;
+      if (updates.sbd !== undefined) user.sbd = updates.sbd;
+      if (updates.room !== undefined) user.room = updates.room;
+      if (updates.computerNumber !== undefined) user.computerNumber = updates.computerNumber;
       this.save();
       return user;
     }
@@ -1011,7 +1021,8 @@ class Database {
       antiCheat: {
         preventTabSwitch: contest.antiCheat?.preventTabSwitch !== false,
         maxTabViolations: Number(contest.antiCheat?.maxTabViolations) || 3,
-        preventCopyPaste: !!contest.antiCheat?.preventCopyPaste
+        preventCopyPaste: !!contest.antiCheat?.preventCopyPaste,
+        matchDevice: !!contest.antiCheat?.matchDevice
       },
       createdAt: new Date().toISOString()
     };
@@ -1836,7 +1847,9 @@ class Database {
       ...(record.enteredClassName ? { enteredClassName: record.enteredClassName } : {}),
       ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
       ...(record.ip ? { ip: record.ip } : {}),
-      ...(record.lastActive ? { lastActive: record.lastActive } : {})
+      ...(record.lastActive ? { lastActive: record.lastActive } : {}),
+      ...(record.deviceWarning !== undefined ? { deviceWarning: record.deviceWarning } : {}),
+      ...(record.allowDifferentDevice !== undefined ? { allowDifferentDevice: record.allowDifferentDevice } : {})
     };
   }
 
@@ -1916,6 +1929,8 @@ class Database {
     if (data.reopened !== undefined) existing.reopened = !!data.reopened;
     if (data.className !== undefined) existing.className = String(data.className).trim();
     if (data.enteredClassName !== undefined) existing.enteredClassName = String(data.enteredClassName).trim();
+    if (data.deviceWarning !== undefined) existing.deviceWarning = data.deviceWarning;
+    if (data.allowDifferentDevice !== undefined) existing.allowDifferentDevice = !!data.allowDifferentDevice;
 
     this.data.contest_attendance[contestId][userId] = existing;
     this.save();

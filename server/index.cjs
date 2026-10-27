@@ -47,6 +47,35 @@ const antiRoteRoutes = require('./antiRoteRoutes.cjs');
 const antiRoteEngine = require('./antiRoteEngine.cjs');
 const reformParser = require('./reformParser.cjs');
 const auditLogger = require('./auditLogger.cjs');
+const { generateExamPassword } = require('./examCardHelper.cjs');
+
+// Kiểm tra yêu cầu kết nối có xuất phát từ mạng LAN hay không
+// BẢO MẬT: Tuyệt đối không dựa vào headers do client tự gửi (như CF-*, X-Forwarded-For);
+// chỉ dựa vào địa chỉ kết nối tầng mạng thật sự (socket.remoteAddress) hoặc cờ cấu hình server.
+function isLanRequest(req) {
+  if (!req || !req.socket) return false;
+
+  // Lấy IP trực tiếp từ TCP socket của hệ điều hành
+  const rawIp = String(req.socket.remoteAddress || req.connection?.remoteAddress || '').replace(/^::ffff:/, '').trim();
+  if (!rawIp) return false;
+
+  // Localhost (vòng lặp nội bộ)
+  if (rawIp === '127.0.0.1' || rawIp === '::1' || rawIp === 'localhost') return true;
+
+  // Dải địa chỉ IP riêng theo RFC 1918 (Mạng LAN phòng máy)
+  if (rawIp.startsWith('10.') || rawIp.startsWith('192.168.') || rawIp.startsWith('169.254.')) return true;
+  const m172 = rawIp.match(/^172\.(\d+)\./);
+  if (m172) {
+    const second = parseInt(m172[1], 10);
+    if (second >= 16 && second <= 31) return true;
+  }
+
+  // IPv6 Link-Local / ULA
+  if (rawIp.startsWith('fe80:') || rawIp.startsWith('fc') || rawIp.startsWith('fd')) return true;
+
+  // Mọi kết nối trực tiếp từ Internet (IP WAN/Public)
+  return false;
+}
 
 // Read version from package.json dynamically
 const APP_VERSION = (() => {
@@ -542,6 +571,11 @@ app.post('/api/auth/register', loginRateLimiter, async (req, res) => {
   }
 });
 
+// EXPLICITLY DISABLED QR LOGIN (Thẻ phòng thi LAN không dùng QR)
+app.all(['/api/auth/qr-login', '/api/auth/qr', '/api/auth/qrcode'], (req, res) => {
+  res.status(404).json({ error: 'Đăng nhập bằng mã QR không được hỗ trợ trong phiên bản phòng máy LAN.' });
+});
+
 app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   try {
     const rawUsername = String(req.body?.username || '').trim().toLowerCase();
@@ -561,6 +595,50 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
     }
 
     const result = await auth.login(req.body?.username, req.body?.password);
+
+    // Chế độ "Đăng ký máy" (nhà trường bật khi setup, mặc định tắt)
+    try {
+      const currentSettings = typeof db.getSettings === 'function' ? (await db.getSettings()) : {};
+      const isRegEnabled = !!(currentSettings && currentSettings.device_registration_enabled);
+      const clientDevice = req.body?.device;
+      if (isRegEnabled && clientDevice && clientDevice.hwHash && clientDevice.osHash && result?.user?.id) {
+        const freshUser = (typeof db.getUserById === 'function' ? db.getUserById(result.user.id) : null) || db.getUser(result.user.id);
+        if (freshUser && !freshUser.deviceHardwareHash) {
+          const isUnreliable = !!clientDevice.isHardwareUnreliable;
+          const unreliableText = clientDevice.unreliableDetails || null;
+          db.updateUser(freshUser.id, {
+            deviceHardwareHash: clientDevice.hwHash,
+            deviceOsHash: clientDevice.osHash,
+            deviceRegisteredAt: new Date().toISOString(),
+            deviceUnreliable: unreliableText
+          });
+          auditLogger.logExamEvent({
+            userId: freshUser.id,
+            username: freshUser.username,
+            fullName: freshUser.fullName || freshUser.username,
+            className: freshUser.className || '',
+            ip: req.socket?.remoteAddress || '',
+            action: 'ĐĂNG KÝ MÁY',
+            details: `Tài khoản @${freshUser.username} đã tự động lưu thông tin máy (Chế độ Đăng ký máy đang bật).`
+          });
+
+          // Cảnh báo giáo viên nếu phát hiện phần cứng trả về chuỗi mặc định/rỗng (không tin cậy)
+          if (isUnreliable) {
+            auditLogger.logExamEvent({
+              userId: freshUser.id,
+              username: freshUser.username,
+              fullName: freshUser.fullName || freshUser.username,
+              className: freshUser.className || '',
+              ip: req.socket?.remoteAddress || '',
+              action: 'CẢNH BÁO THIẾT BỊ',
+              details: `Cảnh báo đăng ký máy cho tài khoản @${freshUser.username}: Mã phần cứng không tin cậy - ${unreliableText}. (Lưu ý: mã này có thể bị trùng trên các máy cùng lô hoặc máy ảo).`
+            });
+          }
+        }
+      }
+    } catch (regErr) {
+      console.error('[DeviceRegistration] Lỗi tự động đăng ký máy:', regErr.message);
+    }
     res.json(result);
   } catch (error) {
     handleAuthFailure(res, error);
@@ -2985,10 +3063,12 @@ app.get('/api/contests/:id/attendance', requireHost, (req, res) => {
   const onlineList = Array.from(onlineUsers.values());
   const enriched = attendance.map(item => {
     const live = onlineList.find(o => o.userId === item.userId);
+    const u = (typeof db.getUserById === 'function' ? db.getUserById(item.userId) : null) || db.getUser(item.userId);
     return {
       ...item,
       isOnline: !!live,
-      ip: live?.ip || item.ip || ''
+      ip: live?.ip || item.ip || '',
+      deviceRegistered: !!(u && (u.deviceHardwareHash || u.device_hardware_hash))
     };
   });
   res.json(enriched);
@@ -3000,6 +3080,124 @@ app.post('/api/contests/:id/attendance', requireHost, (req, res) => {
   const updated = db.updateContestAttendance(req.params.id, userId, { status, reason, extraMinutes });
   io.to('role:host').emit('contest:attendance_changed', { contestId: req.params.id, userId, ...updated });
   res.json(updated);
+});
+
+
+
+// LIỆT KÊ CÁC CẶP MÃ ĐÃ ĐĂNG KÝ & BÁO MÃ TRÙNG NHAU
+app.get('/api/system/registered-devices', requireHost, (req, res) => {
+  try {
+    const allUsers = typeof db.getUsers === 'function' ? db.getUsers() : [];
+    const registered = allUsers.filter(u => u.deviceHardwareHash || u.device_hardware_hash);
+
+    // Gom nhóm theo mã phần cứng để phát hiện trùng lặp máy
+    const hwMap = new Map();
+    for (const u of registered) {
+      const hw = u.deviceHardwareHash || u.device_hardware_hash;
+      if (!hwMap.has(hw)) hwMap.set(hw, []);
+      hwMap.get(hw).push(u);
+    }
+
+    let duplicateCount = 0;
+    let unreliableCount = 0;
+
+    const devices = registered.map(u => {
+      const hw = u.deviceHardwareHash || u.device_hardware_hash;
+      const os = u.deviceOsHash || u.device_os_hash;
+      const sameHwUsers = hwMap.get(hw) || [];
+      const isDuplicate = sameHwUsers.length > 1;
+      const duplicateWith = sameHwUsers.filter(other => other.id !== u.id).map(other => other.username);
+      if (isDuplicate) duplicateCount++;
+      if (u.deviceUnreliable || u.device_unreliable) unreliableCount++;
+
+      return {
+        userId: u.id,
+        username: u.username,
+        fullName: u.fullName || u.username,
+        className: u.classId || (Array.isArray(u.classes) ? u.classes[0] : '') || '',
+        deviceHardwareHash: hw,
+        deviceOsHash: os,
+        deviceRegisteredAt: u.deviceRegisteredAt || u.device_registered_at || null,
+        deviceUnreliable: u.deviceUnreliable || u.device_unreliable || null,
+        isDuplicate,
+        duplicateWith
+      };
+    });
+
+    res.json({
+      totalRegistered: registered.length,
+      duplicateCount,
+      unreliableCount,
+      devices
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ĐẶT LẠI MÁY (Xóa cặp mã phần cứng và MachineGuid đã lưu, cho phép đăng ký lại máy mới)
+app.post('/api/users/:id/reset-device', requireHost, async (req, res) => {
+  try {
+    const target = (typeof db.getUserById === 'function' ? db.getUserById(req.params.id) : null) || db.getUser(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
+
+    await db.updateUser(target.id, {
+      deviceHardwareHash: null,
+      deviceOsHash: null,
+      deviceRegisteredAt: null
+    });
+
+    auditLogger.logExamEvent({
+      userId: target.id,
+      username: target.username,
+      fullName: target.fullName || target.username,
+      className: target.className || '',
+      ip: req.ip || req.socket?.remoteAddress || '',
+      action: 'ĐẶT LẠI MÁY',
+      details: `Giáo viên (@${req.user.username}) đã đặt lại thiết bị cho tài khoản @${target.username} (xóa thông tin máy cũ, cho phép đăng ký lại máy mới).`
+    });
+
+    io.to('role:host').emit('contest:attendance_changed', { userId: target.id });
+    res.json({ success: true, message: 'Đã đặt lại thông tin thiết bị cho tài khoản' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// CHO PHÉP MÁY KHÁC TRONG KỲ THI NÀY (Miễn trừ cảnh báo đối chiếu thiết bị khi máy hỏng)
+app.post('/api/contests/:id/attendance/:userId/allow-different-device', requireHost, async (req, res) => {
+  try {
+    const contest = await db.getContest(req.params.id);
+    if (!contest) return res.status(404).json({ error: 'Không tìm thấy kỳ thi' });
+    const target = (typeof db.getUserById === 'function' ? db.getUserById(req.params.userId) : null) || db.getUser(req.params.userId);
+
+    const updated = db.updateContestAttendance(contest.id, req.params.userId, {
+      allowDifferentDevice: true,
+      deviceWarning: null
+    });
+
+    auditLogger.logExamEvent({
+      contestId: contest.id,
+      contestTitle: contest.title,
+      userId: req.params.userId,
+      username: target?.username || req.params.userId,
+      fullName: target?.fullName || '',
+      className: target?.className || '',
+      ip: req.ip || req.socket?.remoteAddress || '',
+      action: 'CHO PHÉP ĐỔI MÁY',
+      details: `Giáo viên (@${req.user.username}) đã cho phép thí sinh @${target?.username || req.params.userId} sử dụng máy tính khác trong kỳ thi "${contest.title}" (máy cũ gặp sự cố).`
+    });
+
+    io.to('role:host').emit('contest:attendance_changed', {
+      contestId: contest.id,
+      userId: req.params.userId,
+      ...updated
+    });
+
+    res.json({ success: true, updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.post('/api/contests/:id/candidates', requireHost, (req, res) => {
@@ -3133,6 +3331,9 @@ app.post('/api/users', requireHost, async (req, res) => {
       role: 'user',
       classId: req.body?.classId,
       classes: req.body?.classes,
+      sbd: req.body?.sbd || '',
+      room: req.body?.room || '',
+      computerNumber: req.body?.computerNumber || '',
       passwordHash: rawPassword,
       mustChangePassword: false
     });
@@ -3163,6 +3364,9 @@ app.post('/api/users/batch', requireHost, async (req, res) => {
       user = db.createUser({
         username: cleanUser,
         passwordHash: rawPassword,
+        sbd: s.sbd || '',
+        room: s.room || '',
+        computerNumber: s.computerNumber || '',
         fullName: s.fullName || cleanUser,
         role: 'user',
         classId: s.classId || classId || (db.getClasses()[0]?.id || 'cls-1'),
@@ -3185,6 +3389,99 @@ app.put('/api/users/:id/reset-password', requireHost, async (req, res) => {
   if (!user) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
   auth.revokeUserSessions(user.id);
   res.json({ success: true, message: 'Đã đặt lại mật khẩu thành công', user: safeUser(user), password: newPassword, temporaryPassword: newPassword });
+});
+
+// BULK RESET PASSWORDS FOR EXAM CARDS
+app.post('/api/students/bulk-reset-passwords-for-cards', requireHost, async (req, res) => {
+  try {
+    const { userIds, contestId, contestTitle } = req.body;
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ error: 'Danh sách mã thí sinh không hợp lệ' });
+    }
+
+    const credentials = [];
+    const classes = db.getClasses();
+    const classMap = Object.fromEntries(classes.map(c => [c.id, c.name]));
+
+    for (const userId of userIds) {
+      const user = db.getUser(userId);
+      if (!user) continue;
+
+      const rawPassword = generateExamPassword(6);
+      const passwordHash = await hashPassword(rawPassword);
+      await db.setUserPasswordHash(user.id, passwordHash, false);
+      auth.revokeUserSessions(user.id);
+
+      const className = classMap[user.classId] || '';
+      auditLogger.logExamEvent({
+        contestId: contestId || '',
+        contestTitle: contestTitle || 'In Thẻ Dự Thi',
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        className,
+        ip: req.ip || '',
+        action: 'IN THẺ & ĐẶT LẠI MẬT KHẨU',
+        details: `Hệ thống đã tạo mật khẩu ngẫu nhiên mới 6 ký tự phục vụ in thẻ dự thi (Contest: ${contestTitle || 'Chung'})`
+      });
+
+      credentials.push({
+        userId: user.id,
+        username: user.username,
+        password: rawPassword
+      });
+    }
+
+    res.json({
+      success: true,
+      count: credentials.length,
+      credentials
+    });
+  } catch (error) {
+    console.error('Lỗi khi đặt lại mật khẩu in thẻ:', error);
+    res.status(500).json({ error: 'Không thể đặt lại mật khẩu in thẻ dự thi' });
+  }
+});
+
+// SINGLE STUDENT REPRINT / RESET PASSWORD FOR CARD
+app.post('/api/students/:id/reset-password-for-card', requireHost, async (req, res) => {
+  try {
+    const user = db.getUser(req.params.id);
+    if (!user) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
+
+    const { contestId, contestTitle } = req.body || {};
+    const rawPassword = generateExamPassword(6);
+    const passwordHash = await hashPassword(rawPassword);
+    await db.setUserPasswordHash(user.id, passwordHash, false);
+    auth.revokeUserSessions(user.id);
+
+    const classes = db.getClasses();
+    const cls = classes.find(c => c.id === user.classId);
+
+    auditLogger.logExamEvent({
+      contestId: contestId || '',
+      contestTitle: contestTitle || 'In Lại Thẻ Dự Thi',
+      userId: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      className: cls?.name || '',
+      ip: req.ip || '',
+      action: 'IN LẠI THẺ & ĐẶT LẠI MẬT KHẨU',
+      details: `Giáo viên in lại thẻ cho thí sinh ${user.fullName} (@${user.username}) và đặt lại mật khẩu ngẫu nhiên mới 6 ký tự`
+    });
+
+    res.json({
+      success: true,
+      credential: {
+        userId: user.id,
+        username: user.username,
+        password: rawPassword
+      }
+    });
+  } catch (error) {
+    console.error('Lỗi khi in lại thẻ học sinh:', error);
+    res.status(500).json({ error: 'Không thể in lại thẻ của học sinh' });
+  }
 });
 
 // ONLINE USERS
@@ -3410,6 +3707,84 @@ app.post('/api/contests/:id/exam-logs', (req, res) => {
   const ip = req.ip || req.socket?.remoteAddress || '';
   const att = db.getContestAttendanceRecord(contest.id, user.id);
   const className = (att?.enteredClassName || att?.className || user.className || '').trim();
+
+  // Đối chiếu thiết bị (Mạng LAN): chỉ chạy khi kỳ thi bật matchDevice
+  if (contest.antiCheat?.matchDevice) {
+    const isLan = isLanRequest(req);
+    // Chỉ kiểm tra với kết nối từ mạng LAN; kết nối từ ngoài bỏ qua, không cảnh báo
+    if (isLan && !att?.allowDifferentDevice) {
+      const freshUser = (typeof db.getUserById === 'function' ? db.getUserById(user.id) : null) || db.getUser(user.id) || user;
+      const registeredHw = freshUser?.deviceHardwareHash || freshUser?.device_hardware_hash;
+      const registeredOs = freshUser?.deviceOsHash || freshUser?.device_os_hash;
+      const clientHw = req.body?.device?.hwHash;
+      const clientOs = req.body?.device?.osHash;
+
+      // Nếu kết nối từ LAN mà KHÔNG gửi mã thiết bị (ví dụ vào bằng trình duyệt web thay vì app Electron)
+      if (!clientHw || !clientOs) {
+        const timestamp = new Date().toISOString();
+        auditLogger.logExamEvent({
+          contestId: contest.id,
+          contestTitle: contest.title,
+          userId: user.id,
+          username: user.username,
+          fullName: user.fullName || user.username,
+          className,
+          ip,
+          action: 'CẢNH BÁO THIẾT BỊ',
+          details: 'Cảnh báo đối chiếu thiết bị: không có thông tin thiết bị (Thí sinh kết nối từ mạng LAN nhưng không gửi mã máy - có thể đang vào bằng trình duyệt web thay vì app phòng thi)'
+        });
+        db.updateContestAttendance(contest.id, user.id, {
+          deviceWarning: {
+            type: 'no_device_info',
+            message: 'không có thông tin thiết bị',
+            timestamp
+          }
+        });
+        io.to('role:host').emit('contest:attendance_changed', {
+          contestId: contest.id,
+          userId: user.id
+        });
+      } else if (registeredHw && clientHw && clientOs) {
+        let warningText = null;
+        let warningType = null;
+        if (clientHw === registeredHw) {
+          if (clientOs !== registeredOs) {
+            warningText = 'cùng máy, khác bản Windows';
+            warningType = 'different_os';
+          }
+        } else {
+          warningText = 'khác máy so với lần đăng ký';
+          warningType = 'different_machine';
+        }
+
+        if (warningText) {
+          const timestamp = new Date().toISOString();
+          auditLogger.logExamEvent({
+            contestId: contest.id,
+            contestTitle: contest.title,
+            userId: user.id,
+            username: user.username,
+            fullName: user.fullName || user.username,
+            className,
+            ip,
+            action: 'CẢNH BÁO THIẾT BỊ',
+            details: `Cảnh báo đối chiếu thiết bị: ${warningText}`
+          });
+          db.updateContestAttendance(contest.id, user.id, {
+            deviceWarning: {
+              type: warningType,
+              message: warningText,
+              timestamp
+            }
+          });
+          io.to('role:host').emit('contest:attendance_changed', {
+            contestId: contest.id,
+            userId: user.id
+          });
+        }
+      }
+    }
+  }
 
   auditLogger.logExamEvent({
     contestId: contest.id,

@@ -27,6 +27,13 @@ async function getUsers() {
       COALESCE(u.arena_losses, 0) AS "arenaLosses",
       COALESCE(u.arena_draws, 0) AS "arenaDraws",
       u.created_at AS "createdAt",
+      u.device_hardware_hash AS "deviceHardwareHash",
+      u.device_os_hash AS "deviceOsHash",
+      u.device_registered_at AS "deviceRegisteredAt",
+      u.device_unreliable AS "deviceUnreliable",
+      u.sbd,
+      u.room,
+      u.computer_number AS "computerNumber",
       COALESCE(
         array_agg(se.class_id) FILTER (WHERE se.class_id IS NOT NULL),
         ARRAY[]::VARCHAR[]
@@ -62,6 +69,13 @@ async function getUser(idOrUsername) {
       COALESCE(u.arena_losses, 0) AS "arenaLosses",
       COALESCE(u.arena_draws, 0) AS "arenaDraws",
       u.created_at AS "createdAt",
+      u.device_hardware_hash AS "deviceHardwareHash",
+      u.device_os_hash AS "deviceOsHash",
+      u.device_registered_at AS "deviceRegisteredAt",
+      u.device_unreliable AS "deviceUnreliable",
+      u.sbd,
+      u.room,
+      u.computer_number AS "computerNumber",
       COALESCE(
         array_agg(se.class_id) FILTER (WHERE se.class_id IS NOT NULL),
         ARRAY[]::VARCHAR[]
@@ -117,19 +131,24 @@ async function createUser(user) {
     const arenaWins = Number(user.arenaWins) || 0;
     const arenaLosses = Number(user.arenaLosses) || 0;
     const arenaDraws = Number(user.arenaDraws) || 0;
+      fields.push(`sbd = $${idx++}`);
+      fields.push(`room = $${idx++}`);
+    const computerNumber = user.computerNumber || null;
 
     const insertUserSql = `
-      INSERT INTO users (id, username, password_hash, full_name, role, streak, is_locked, must_change_password, contest_rating, rating_history, points, arena_wins, arena_losses, arena_draws)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      INSERT INTO users (id, username, password_hash, full_name, role, streak, is_locked, must_change_password, contest_rating, rating_history, points, arena_wins, arena_losses, arena_draws, sbd, room, computer_number)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       RETURNING id, username, password_hash AS "passwordHash", full_name AS "fullName",
                 role, streak, is_locked AS "isLocked", must_change_password AS "mustChangePassword",
                 contest_rating AS "contestRating", rating_history AS "ratingHistory", points,
                 arena_wins AS "arenaWins", arena_losses AS "arenaLosses", arena_draws AS "arenaDraws",
+                sbd, room, computer_number AS "computerNumber",
                 created_at AS "createdAt"
     `;
     const res = await client.query(insertUserSql, [
       id, username, user.passwordHash, fullName, role, streak, isLocked, mustChangePassword,
-      contestRating, ratingHistory, points, arenaWins, arenaLosses, arenaDraws
+      contestRating, ratingHistory, points, arenaWins, arenaLosses, arenaDraws,
+      sbd, room, computerNumber
     ]);
     const created = res.rows[0];
 
@@ -201,7 +220,36 @@ async function updateUser(id, updates = {}) {
       values.push(Number(updates.arenaDraws) || 0);
     }
 
-    if (fields.length > 0) {
+        if (updates.deviceHardwareHash !== undefined) {
+      fields.push(`device_hardware_hash = $${idx++}`);
+      values.push(updates.deviceHardwareHash);
+    }
+    if (updates.deviceOsHash !== undefined) {
+      fields.push(`device_os_hash = $${idx++}`);
+      values.push(updates.deviceOsHash);
+    }
+    if (updates.deviceRegisteredAt !== undefined) {
+      fields.push(`device_registered_at = $${idx++}`);
+      values.push(updates.deviceRegisteredAt);
+    }
+    if (updates.sbd !== undefined) {
+      fields.push(`sbd = $${idx++}`);
+      values.push(updates.sbd);
+    }
+    if (updates.room !== undefined) {
+      fields.push(`room = $${idx++}`);
+      values.push(updates.room);
+    }
+    if (updates.computerNumber !== undefined) {
+      fields.push(`computer_number = $${idx++}`);
+      values.push(updates.computerNumber);
+    }
+    if (updates.deviceUnreliable !== undefined) {
+      fields.push(`device_unreliable = $${idx++}`);
+      values.push(!!updates.deviceUnreliable);
+    }
+
+if (fields.length > 0) {
       values.push(current.id);
       const updateSql = `UPDATE users SET ${fields.join(', ')} WHERE id = $${idx}`;
       await client.query(updateSql, values);

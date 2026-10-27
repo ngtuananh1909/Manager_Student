@@ -33,5 +33,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   publishUpdateFile: () => ipcRenderer.invoke('update:publish-file'),
 
   // Screen Monitoring API (Zero-permission background capture)
-  captureScreenThumbnail: (options) => ipcRenderer.invoke('screen:capture', options)
+  captureScreenThumbnail: (options) => ipcRenderer.invoke('screen:capture', options),
+
+  // Device Fingerprinting API (SHA-256 hashed hardware and OS identifiers)
+  getDeviceFingerprint: () => ipcRenderer.invoke('device:get-fingerprint')
 });

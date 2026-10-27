@@ -63,7 +63,10 @@ function safeUser(user) {
     mustChangePassword: !!user.mustChangePassword,
     streak: Number(user.streak) || 0,
     badges: Array.isArray(user.badges) ? [...user.badges] : [],
-    points: Number(user.points) || 0
+    points: Number(user.points) || 0,
+    sbd: user.sbd || '',
+    room: user.room || '',
+    computerNumber: user.computerNumber || ''
   };
 }
 

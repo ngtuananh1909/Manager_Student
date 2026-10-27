@@ -504,7 +504,93 @@ exit 0
 }
 
 
+// Thu thập mã định danh phần cứng và MachineGuid trên Windows, băm SHA-256 trước khi trả về
+function getDeviceFingerprint() {
+  if (process.platform !== 'win32') {
+    return { hwHash: null, osHash: null };
+  }
+
+  // (b) MachineGuid trong HKLM\SOFTWARE\Microsoft\Cryptography
+  let machineGuid = '';
+  try {
+    const regOut = require('child_process').execSync('reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid', {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 3000
+    });
+    const match = regOut.match(/MachineGuid\s+REG_SZ\s+([^\r\n]+)/i);
+    if (match) machineGuid = match[1].trim();
+  } catch (e) {}
+
+  // (a) Mã phần cứng: ghép serial mainboard, serial ổ đĩa hệ thống, UUID hệ thống
+  let hwRaw = '';
+  try {
+    const psScript = '$b = (Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue).SerialNumber; $d = (Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object -First 1).SerialNumber; $u = (Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue).UUID; "$b::$d::$u"';
+    const hwOut = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 5000
+    });
+    hwRaw = hwOut.trim();
+  } catch (e) {}
+
+  let isHardwareUnreliable = false;
+  let unreliableDetails = null;
+
+  if (hwRaw) {
+    const parts = hwRaw.split('::');
+    const boardSerial = (parts[0] || '').trim();
+    const diskSerial = (parts[1] || '').trim();
+    const systemUuid = (parts[2] || '').trim();
+
+    const isGeneric = (val) => {
+      if (!val) return true;
+      const s = val.toLowerCase();
+      const genericKeywords = [
+        'default string',
+        'to be filled by o.e.m.',
+        'to be filled by oem',
+        'none',
+        'null',
+        'system serial number',
+        'not applicable',
+        'n/a',
+        'unknown',
+        '00000000',
+        '12345678',
+        '123456789',
+        'ffffffff-ffff-ffff-ffff-ffffffffffff',
+        '03000200-0400-0500-0006-000700080009'
+      ];
+      if (genericKeywords.includes(s)) return true;
+      if (/^[0\-]+$/.test(s)) return true;
+      if (/^[f\-]+$/i.test(s)) return true;
+      return false;
+    };
+
+    const unreliableList = [];
+    if (isGeneric(boardSerial)) unreliableList.push(`Mainboard (${boardSerial || 'rỗng'})`);
+    if (isGeneric(diskSerial)) unreliableList.push(`Ổ đĩa (${diskSerial || 'rỗng'})`);
+    if (isGeneric(systemUuid)) unreliableList.push(`UUID (${systemUuid || 'rỗng'})`);
+
+    if (unreliableList.length > 0) {
+      isHardwareUnreliable = true;
+      unreliableDetails = `Thành phần không tin cậy: ${unreliableList.join(', ')}`;
+    }
+  }
+
+  const hwHash = hwRaw ? crypto.createHash('sha256').update(hwRaw).digest('hex') : null;
+  const osHash = machineGuid ? crypto.createHash('sha256').update(machineGuid).digest('hex') : null;
+  return { hwHash, osHash, isHardwareUnreliable, unreliableDetails };
+}
+
 // IPC Handlers
+ipcMain.handle('device:get-fingerprint', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return { hwHash: null, osHash: null };
+  return getDeviceFingerprint();
+});
+
 ipcMain.handle('get-local-ips', async (event) => {
   const rejection = rejectUntrustedIpc(event);
   if (rejection) return rejection;

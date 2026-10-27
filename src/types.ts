@@ -248,6 +248,9 @@ export interface User {
   badges?: string[];
   isLocked?: boolean;
   mustChangePassword?: boolean;
+  sbd?: string;
+  room?: string;
+  computerNumber?: string;
 }
 
 export type AchievementRarity = 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';

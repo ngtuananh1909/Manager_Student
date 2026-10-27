@@ -1,63 +1,63 @@
 {
   "system": {
     "platform": "win32",
-    "release": "10.0.26300",
-    "cpus": "Intel(R) Core(TM) i5-14400",
+    "release": "10.0.26200",
+    "cpus": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics ",
     "cpuCores": 16,
-    "totalRamGb": "15.77",
-    "nodeVersion": "v24.19.0"
+    "totalRamGb": "19.81",
+    "nodeVersion": "v24.20.0"
   },
   "resA": {
     "compileTimes": [
-      3448.921,
-      535.6535,
-      544.7159,
-      495.459,
-      535.4881
+      2483.8424,
+      376.8378,
+      374.1737,
+      384.0596,
+      385.1154
     ],
     "runTimes": [
-      286.0457,
-      90.5225,
-      79.5703,
-      78.9927,
-      84.9055
+      80.8629,
+      75.2497,
+      79.4965,
+      77.9454,
+      72.6812
     ],
-    "avgCompile": 1112.0475,
-    "avgRun": 124.00734
+    "avgCompile": 800.8057799999999,
+    "avgRun": 77.24713999999999
   },
   "resB": {
     "testDetails": [
       {
         "test": 1,
-        "totalTestMs": 1845.3326,
+        "totalTestMs": 1814.0385,
         "waitBeforeKillMs": 1500,
-        "killOverheadMs": 267.6805
+        "killOverheadMs": 248.5332
       },
       {
         "test": 2,
-        "totalTestMs": 1702.2383,
+        "totalTestMs": 1726.3063,
         "waitBeforeKillMs": 1500,
-        "killOverheadMs": 192.2421
+        "killOverheadMs": 220.5059
       },
       {
         "test": 3,
-        "totalTestMs": 1708.0337,
+        "totalTestMs": 1724.9469,
         "waitBeforeKillMs": 1500,
-        "killOverheadMs": 203.8005
+        "killOverheadMs": 215.1559
       },
       {
         "test": 4,
-        "totalTestMs": 1750.1809,
+        "totalTestMs": 1728.4436,
         "waitBeforeKillMs": 1500,
-        "killOverheadMs": 236.4135
+        "killOverheadMs": 222.2069
       },
       {
         "test": 5,
-        "totalTestMs": 1696.7712,
+        "totalTestMs": 1724.4572,
         "waitBeforeKillMs": 1500,
-        "killOverheadMs": 190.2756
+        "killOverheadMs": 212.2485
       }
     ],
-    "grandTotalMs": 8703.0489
+    "grandTotalMs": 8718.7544
   }
 }

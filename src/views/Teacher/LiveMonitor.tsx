@@ -78,6 +78,9 @@ interface StudentRow {
   totalProblems: number;
   currentJudgingProblem?: string;
   warningsCount: number;
+  deviceWarning?: { type: string; message: string; timestamp: string } | null;
+  allowDifferentDevice?: boolean;
+  deviceRegistered?: boolean;
   lastActivityTime?: string;
   problems: Array<{
     problemId: string;
@@ -509,6 +512,9 @@ export const LiveMonitor: React.FC = () => {
         ip: userIp,
         status: att.status === 'suspended' ? 'COMPLETED' : (isOnline ? 'IN_PROGRESS' : 'LEFT'),
         warningsCount: Number(att.tabViolations || att.warningsCount || 0),
+        deviceWarning: att.deviceWarning || null,
+        allowDifferentDevice: !!att.allowDifferentDevice,
+        deviceRegistered: !!att.deviceRegistered,
         lastActivityTime: att.lastActiveAt || att.updatedAt
       });
     }
@@ -736,6 +742,45 @@ export const LiveMonitor: React.FC = () => {
       ...prev,
       [studentId]: { isLocked: true, reason: r, lockedAt: Date.now() }
     }));
+  };
+
+  const handleResetDevice = async (userId: string, fullName: string) => {
+    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho thí sinh "${fullName}"?\n\nMã phần cứng và MachineGuid đã lưu sẽ bị xóa để học sinh có thể đăng ký máy mới.`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
+      if (res.ok) {
+        alert(`Đã đặt lại thông tin thiết bị cho "${fullName}". Thao tác đã được ghi vào nhật ký coi thi.`);
+        if (selectedContestId) {
+          fetchContestAttendance(selectedContestId);
+        }
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert(`Lỗi: ${body.error || 'Không thể đặt lại máy'}`);
+      }
+    } catch (e: any) {
+      alert(`Lỗi: ${e.message}`);
+    }
+  };
+
+  const handleAllowDifferentDevice = async (userId: string, fullName: string) => {
+    if (!selectedContestId) return;
+    if (!window.confirm(`Xác nhận CHO PHÉP MÁY KHÁC cho thí sinh "${fullName}" trong kỳ thi này?\n\nDùng khi máy cũ của học sinh bị hỏng hoặc gặp sự cố phần cứng. Cảnh báo đối chiếu thiết bị sẽ được xóa và miễn trừ trong ca thi này.`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/attendance/${userId}/allow-different-device`, { method: 'POST' });
+      if (res.ok) {
+        alert(`Đã cho phép học sinh "${fullName}" sử dụng máy khác trong kỳ thi này. Thao tác đã được ghi vào nhật ký coi thi.`);
+        fetchContestAttendance(selectedContestId);
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert(`Lỗi: ${body.error || 'Không thể cập nhật quyền đổi máy'}`);
+      }
+    } catch (e: any) {
+      alert(`Lỗi: ${e.message}`);
+    }
   };
 
   const handleUnlockStudent = (studentId: string) => {
@@ -1281,6 +1326,22 @@ export const LiveMonitor: React.FC = () => {
                     {hasWarning && !isLocked && (
                       <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', fontWeight: 700 }}>
                         ⚠️ {student.warningsCount}
+                      </span>
+                    )}
+                    {student.deviceWarning && (
+                      <span 
+                        title={`Đối chiếu thiết bị: ${student.deviceWarning.message} (${new Date(student.deviceWarning.timestamp).toLocaleTimeString('vi-VN')})`}
+                        style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.25)', color: '#f59e0b', fontWeight: 800 }}
+                      >
+                        🖥️ {student.deviceWarning.type === 'different_os' ? 'Khác Windows' : 'Khác máy'}
+                      </span>
+                    )}
+                    {student.allowDifferentDevice && (
+                      <span 
+                        title="Đã được giáo viên duyệt cho phép đổi máy trong kỳ thi này"
+                        style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(16,185,129,0.2)', color: 'var(--verdict-ac)', fontWeight: 700 }}
+                      >
+                        ✓ Đổi máy
                       </span>
                     )}
                   </div>
@@ -2110,6 +2171,74 @@ export const LiveMonitor: React.FC = () => {
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TRẠNG THÁI KHÓA</div>
                   <div style={{ fontSize: '1rem', fontWeight: 800, color: lockStates[inspectStudent.userId]?.isLocked ? '#f87171' : 'var(--accent-emerald)', marginTop: '2px' }}>
                     {lockStates[inspectStudent.userId]?.isLocked ? '🔒 ĐANG BỊ KHÓA' : '🟢 BÌNH THƯỜNG'}
+                  </div>
+                </div>
+              </div>
+
+              {/* THÔNG TIN & ĐỐI CHIẾU THIẾT BỊ (LAN) */}
+              <div style={{
+                background: 'rgba(255,255,255,0.03)',
+                padding: '12px 16px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
+                    <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>🖥️ ĐỐI CHIẾU THIẾT BỊ (LAN):</span>
+                    {inspectStudent.deviceWarning ? (
+                      <span style={{
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        background: 'rgba(245, 158, 11, 0.15)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        color: '#f59e0b',
+                        fontWeight: 700
+                      }}>
+                        ⚠️ {inspectStudent.deviceWarning.message} ({new Date(inspectStudent.deviceWarning.timestamp).toLocaleTimeString('vi-VN')})
+                      </span>
+                    ) : inspectStudent.allowDifferentDevice ? (
+                      <span style={{
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        background: 'rgba(16, 185, 129, 0.15)',
+                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                        color: 'var(--verdict-ac)',
+                        fontWeight: 700
+                      }}>
+                        ✓ Đã được giáo viên cho phép đổi máy trong kỳ thi này
+                      </span>
+                    ) : inspectStudent.deviceRegistered ? (
+                      <span style={{ color: 'var(--verdict-ac)', fontWeight: 600 }}>
+                        ✓ Khớp máy đã đăng ký
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        Chưa có dữ liệu đăng ký máy
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      onClick={() => handleResetDevice(inspectStudent.userId, inspectStudent.fullName)}
+                      title="Xóa cặp mã phần cứng và MachineGuid đã lưu, cho phép học sinh đăng ký lại máy mới"
+                    >
+                      Đặt lại máy
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      style={{ borderColor: 'rgba(245, 158, 11, 0.5)', color: '#f59e0b' }}
+                      onClick={() => handleAllowDifferentDevice(inspectStudent.userId, inspectStudent.fullName)}
+                      title="Dùng khi máy bị hỏng trong giờ thi, miễn trừ cảnh báo đối chiếu thiết bị"
+                    >
+                      Cho phép máy khác trong kỳ thi này
+                    </button>
                   </div>
                 </div>
               </div>

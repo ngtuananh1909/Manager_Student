@@ -84,6 +84,7 @@ const DEFAULT_SETTINGS = {
   allowCustomRun: true,
   submissionMode: 'direct',
   submissionsClosed: false,
+  device_registration_enabled: false,
   anti_rote_config: DEFAULT_ANTI_ROTE_CONFIG
 };
 

@@ -34,7 +34,10 @@ import {
   TrendingUp,
   BarChart2,
   Calendar,
-  Layers
+  Layers,
+  Edit2,
+  FileDown,
+  Eye
 } from 'lucide-react';
 
 interface OnlineClient {
@@ -69,6 +72,19 @@ export const StudentManager: React.FC = () => {
   const [showAddSingleModal, setShowAddSingleModal] = useState(false);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [showCardsModal, setShowCardsModal] = useState(false);
+  const [cardTargetMode, setCardTargetMode] = useState<'filter' | 'class' | 'student'>('filter');
+  const [cardSelectedClassId, setCardSelectedClassId] = useState<string>('all');
+  const [cardSelectedStudentId, setCardSelectedStudentId] = useState<string>('');
+  const [cardSchoolName, setCardSchoolName] = useState<string>('TRƯỜNG THCS & THPT CAO BÁ QUÁT');
+  const [cardContestId, setCardContestId] = useState<string>('');
+  const [cardContestTitle, setCardContestTitle] = useState<string>('KỲ THI TRÊN MÁY PHÒNG LAB');
+  const [cardExamDate, setCardExamDate] = useState<string>(new Date().toLocaleDateString('vi-VN'));
+  const [cardPasswords, setCardPasswords] = useState<{ [userId: string]: string }>({});
+  const [isResettingCards, setIsResettingCards] = useState(false);
+
+  // Student Info Edit Modal
+  const [editingStudentInfo, setEditingStudentInfo] = useState<User | null>(null);
+  const [editInfoForm, setEditInfoForm] = useState({ fullName: '', sbd: '', room: '', computerNumber: '' });
   const [showPasswordResetModal, setShowPasswordResetModal] = useState<User | null>(null);
   const [editingClassStudent, setEditingClassStudent] = useState<User | null>(null);
   const [selectedClassesForStudent, setSelectedClassesForStudent] = useState<string[]>([]);
@@ -78,7 +94,16 @@ export const StudentManager: React.FC = () => {
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // Forms
-  const [singleForm, setSingleForm] = useState({ username: '', fullName: '', classId: '', classes: [] as string[], password: '123' });
+  const [singleForm, setSingleForm] = useState({
+    username: '',
+    fullName: '',
+    classId: '',
+    classes: [] as string[],
+    password: '123',
+    sbd: '',
+    room: '',
+    computerNumber: ''
+  });
   const [batchPrefix, setBatchPrefix] = useState('hs');
   const [batchFrom, setBatchFrom] = useState(1);
   const [batchTo, setBatchTo] = useState(40);
@@ -268,6 +293,9 @@ export const StudentManager: React.FC = () => {
           classId: chosenClasses[0] || classes[0]?.id,
           classes: chosenClasses,
           password: singleForm.password || '123456',
+          sbd: singleForm.sbd.trim(),
+          room: singleForm.room.trim(),
+          computerNumber: singleForm.computerNumber.trim(),
           role: 'user'
         })
       });
@@ -277,7 +305,7 @@ export const StudentManager: React.FC = () => {
         await navigator.clipboard.writeText(`${singleForm.username.trim().toLowerCase()}\t${finalPwd}`);
         alert(`Tạo thành công tài khoản: ${singleForm.username.trim().toLowerCase()}\nMật khẩu: ${finalPwd}\n(Đã sao chép vào clipboard)`);
         setShowAddSingleModal(false);
-        setSingleForm({ username: '', fullName: '', classId: classes[0]?.id || '', classes: [], password: '123456' });
+        setSingleForm({ username: '', fullName: '', classId: classes[0]?.id || '', classes: [], password: '123456', sbd: '', room: '', computerNumber: '' });
         loadData();
       } else {
         const err = await res.json();
@@ -285,6 +313,160 @@ export const StudentManager: React.FC = () => {
       }
     } catch (e: any) {
       alert('Lỗi: ' + e.message);
+    }
+  };
+
+  const getNameFontSize = (name: string): string => {
+    const len = (name || '').length;
+    if (len > 26) return '8pt';
+    if (len > 19) return '9pt';
+    return '10.5pt';
+  };
+
+  const sanitizeCardVal = (val: any): string => {
+    if (val === null || val === undefined) return '';
+    const s = String(val).trim();
+    if (s === 'undefined' || s === 'null') return '';
+    return s;
+  };
+
+  const chunkArray = <T,>(arr: T[], size: number): T[][] => {
+    const chunks: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) {
+      chunks.push(arr.slice(i, i + size));
+    }
+    return chunks;
+  };
+
+  const handleOpenEditInfo = (student: User) => {
+    setEditingStudentInfo(student);
+    setEditInfoForm({
+      fullName: student.fullName || student.username,
+      sbd: student.sbd || '',
+      room: student.room || '',
+      computerNumber: student.computerNumber || ''
+    });
+  };
+
+  const handleSaveStudentInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudentInfo) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/users/${editingStudentInfo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: editInfoForm.fullName.trim(),
+          sbd: editInfoForm.sbd.trim(),
+          room: editInfoForm.room.trim(),
+          computerNumber: editInfoForm.computerNumber.trim()
+        })
+      });
+      if (res.ok) {
+        setEditingStudentInfo(null);
+        loadData();
+      } else {
+        const err = await res.json();
+        alert('Lỗi: ' + (err.error || 'Không thể cập nhật thông tin'));
+      }
+    } catch (err: any) {
+      alert('Lỗi mạng: ' + err.message);
+    }
+  };
+
+  const handleOpenCardsModal = (targetStudent?: User) => {
+    if (targetStudent) {
+      setCardTargetMode('student');
+      setCardSelectedStudentId(targetStudent.id);
+    } else {
+      setCardTargetMode('filter');
+    }
+    if (contests.length > 0 && !cardContestId) {
+      const active = contests.find(c => c.status === 'running') || contests[0];
+      if (active) {
+        setCardContestId(active.id);
+        setCardContestTitle(active.title);
+        if (active.startTime) {
+          setCardExamDate(new Date(active.startTime).toLocaleDateString('vi-VN'));
+        }
+      }
+    }
+    setShowCardsModal(true);
+  };
+
+  const handleGenerateAndPrintCards = async (targetStudents: User[]) => {
+    const count = targetStudents.length;
+    if (count === 0) {
+      alert('Không có thí sinh nào được chọn.');
+      return;
+    }
+    const confirmed = window.confirm(`Việc in thẻ sẽ đặt lại mật khẩu của ${count} học sinh. Tiếp tục?`);
+    if (!confirmed) return;
+
+    setIsResettingCards(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/students/bulk-reset-passwords-for-cards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userIds: targetStudents.map(s => s.id),
+          contestId: cardContestId || undefined,
+          contestTitle: cardContestTitle || undefined
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const map: { [userId: string]: string } = {};
+        for (const cred of data.credentials || []) {
+          map[cred.userId] = cred.password;
+        }
+        setCardPasswords(prev => ({ ...prev, ...map }));
+        setTimeout(() => {
+          window.print();
+        }, 400);
+      } else {
+        const err = await res.json();
+        alert('Lỗi: ' + (err.error || 'Không thể đặt lại mật khẩu in thẻ'));
+      }
+    } catch (err: any) {
+      alert('Lỗi mạng: ' + err.message);
+    } finally {
+      setIsResettingCards(false);
+    }
+  };
+
+  const handleExportPdfCards = async (targetStudents: User[]) => {
+    const hasUnset = targetStudents.some(s => !cardPasswords[s.id]);
+    if (hasUnset) {
+      await handleGenerateAndPrintCards(targetStudents);
+    } else {
+      window.print();
+    }
+  };
+
+  const handleReprintSingleCard = async (student: User) => {
+    const confirmed = window.confirm(`Việc in lại thẻ sẽ đặt lại mật khẩu của học sinh ${student.fullName}. Tiếp tục?`);
+    if (!confirmed) return;
+
+    try {
+      const res = await apiFetch(`${serverUrl}/api/students/${student.id}/reset-password-for-card`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contestId: cardContestId || undefined,
+          contestTitle: cardContestTitle || undefined
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCardPasswords(prev => ({ ...prev, [student.id]: data.credential.password }));
+        alert(`Đã cấp mật khẩu mới cho ${student.fullName}: ${data.credential.password}.\nMật khẩu đã hiển thị trên thẻ, bạn có thể bấm In Thẻ.`);
+      } else {
+        const err = await res.json();
+        alert('Lỗi khi cấp lại mật khẩu thẻ: ' + (err.error || ''));
+      }
+    } catch (err: any) {
+      alert('Lỗi: ' + err.message);
     }
   };
 
@@ -722,7 +904,7 @@ export const StudentManager: React.FC = () => {
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button 
                 className="btn btn-secondary btn-sm"
-                onClick={() => setShowCardsModal(true)}
+                onClick={() => handleOpenCardsModal()}
                 title="Xuất thẻ dự thi / danh sách tài khoản ra giấy in hoặc Excel"
               >
                 <Printer size={14} /> In Thẻ Dự Thi
@@ -776,7 +958,16 @@ export const StudentManager: React.FC = () => {
                             <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary-light), var(--accent-cyan))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '0.74rem', fontWeight: 700 }}>
                               {s.fullName?.charAt(0).toUpperCase() || s.username.charAt(0).toUpperCase()}
                             </div>
-                            <span>{s.fullName}</span>
+                            <div>
+                              <span>{s.fullName}</span>
+                              {(s.sbd || s.room || s.computerNumber) && (
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', gap: '8px', marginTop: '2px' }}>
+                                  {s.sbd && <span>SBD: <strong style={{ color: 'var(--accent-cyan)' }}>{s.sbd}</strong></span>}
+                                  {s.room && <span>Phòng: <strong style={{ color: 'var(--text-main)' }}>{s.room}</strong></span>}
+                                  {s.computerNumber && <span>Máy: <strong style={{ color: 'var(--text-main)' }}>{s.computerNumber}</strong></span>}
+                                </div>
+                              )}
+                            </div>
                             {s.isLocked && (
                               <span className="badge" style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', border: '1px solid rgba(244, 63, 94, 0.3)', fontSize: '0.7rem' }}>
                                 Bị khóa
@@ -823,6 +1014,22 @@ export const StudentManager: React.FC = () => {
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                           <div style={{ display: 'inline-flex', gap: '6px' }}>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              style={{ padding: '4px 8px', fontSize: '0.74rem', color: 'var(--accent-cyan)' }}
+                              onClick={() => handleOpenEditInfo(s)}
+                              title="Sửa SBD, phòng thi, máy số"
+                            >
+                              <Edit2 size={13} /> Sửa TT
+                            </button>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                              onClick={() => handleOpenCardsModal(s)}
+                              title="In thẻ dự thi cho thí sinh này"
+                            >
+                              <Printer size={13} /> In Thẻ
+                            </button>
                             <button
                               className="btn btn-outline btn-sm"
                               style={{ padding: '4px 8px', fontSize: '0.74rem', color: 'var(--accent-cyan)' }}
@@ -1610,60 +1817,521 @@ export const StudentManager: React.FC = () => {
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════
-          MODAL: IN THẺ DỰ THI / TÀI KHOẢN HỌC SINH
+          MODAL: CHỈNH SỬA THÔNG TIN THÍ SINH (SBD, PHÒNG, MÁY)
           ═══════════════════════════════════════════════════════════════════ */}
-      {showCardsModal && (
-        <div className="modal-overlay" onClick={() => setShowCardsModal(false)}>
-          <div 
-            className="glass-panel" 
-            style={{ width: '95%', maxWidth: '850px', maxHeight: '90vh', overflowY: 'auto', padding: '26px' }}
-            onClick={e => e.stopPropagation()}
-          >
+      {editingStudentInfo && (
+        <div className="modal-overlay" onClick={() => setEditingStudentInfo(null)}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '440px', padding: '24px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Printer size={22} color="var(--primary-light)" />
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>Thẻ Dự Thi & Danh Sách Tài Khoản</h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Edit2 size={18} color="var(--primary-light)" />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Sửa Thông Tin Thí Sinh</h3>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
-                  <Printer size={13} /> In Thẻ (Print)
-                </button>
-                <button className="btn btn-outline btn-sm" onClick={() => setShowCardsModal(false)}><X size={15} /></button>
-              </div>
+              <button className="btn btn-outline btn-sm" onClick={() => setEditingStudentInfo(null)}><X size={15} /></button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px' }}>
-              {filteredStudents.map((s, idx) => {
-                const cls = classes.find(c => c.id === s.classId);
-                return (
-                  <div 
-                    key={s.id} 
-                    style={{ 
-                      border: '1.5px solid var(--border-medium)', 
-                      borderRadius: 'var(--radius-sm)', 
-                      padding: '12px 14px', 
-                      background: 'var(--bg-app)',
-                      position: 'relative'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px dashed var(--border-subtle)', paddingBottom: '6px', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>THẺ DỰ THI LAN</span>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>SBD #{idx + 1}</span>
-                    </div>
-
-                    <div style={{ fontWeight: 700, fontSize: '0.94rem', marginBottom: '4px' }}>{s.fullName}</div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Lớp: <strong>{cls?.name || 'N/A'}</strong></div>
-                    <div style={{ fontSize: '0.8rem', marginTop: '6px', padding: '6px', background: 'rgba(255,255,255,0.03)', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}>
-                      <div>User: <strong style={{ color: 'var(--accent-cyan)' }}>{s.username}</strong></div>
-                      <div>Pass: <strong style={{ color: 'var(--accent-amber)' }}>123456</strong></div>
-                    </div>
-                  </div>
-                );
-              })}
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
+              Tài khoản: <strong style={{ color: 'var(--accent-cyan)' }}>@{editingStudentInfo.username}</strong>
             </div>
+
+            <form onSubmit={handleSaveStudentInfo}>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>HỌ VÀ TÊN</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={editInfoForm.fullName}
+                  onChange={e => setEditInfoForm({ ...editInfoForm, fullName: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '18px' }}>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>SBD</label>
+                  <input
+                    type="text"
+                    placeholder="VD: SBD01"
+                    className="input-field"
+                    value={editInfoForm.sbd}
+                    onChange={e => setEditInfoForm({ ...editInfoForm, sbd: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>PHÒNG THI</label>
+                  <input
+                    type="text"
+                    placeholder="VD: Lab 1"
+                    className="input-field"
+                    value={editInfoForm.room}
+                    onChange={e => setEditInfoForm({ ...editInfoForm, room: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>MÁY SỐ</label>
+                  <input
+                    type="text"
+                    placeholder="VD: May-05"
+                    className="input-field"
+                    value={editInfoForm.computerNumber}
+                    onChange={e => setEditInfoForm({ ...editInfoForm, computerNumber: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingStudentInfo(null)}>Hủy</button>
+                <button type="submit" className="btn btn-primary btn-sm">Lưu Thay Đổi</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
+
+      {/* ═══════════════════════════════════════════════════════════════════
+          MODAL: IN THẺ DỰ THI PHÒNG MÁY LAN (A4 10 THẺ - 90x55mm)
+          ═══════════════════════════════════════════════════════════════════ */}
+      {showCardsModal && (() => {
+        const targetCardsStudents = (() => {
+          if (cardTargetMode === 'student') {
+            return cardSelectedStudentId
+              ? filteredStudents.filter(s => s.id === cardSelectedStudentId)
+              : (filteredStudents.length > 0 ? [filteredStudents[0]] : []);
+          }
+          if (cardTargetMode === 'class' && cardSelectedClassId !== 'all') {
+            return filteredStudents.filter(s => {
+              const cIds = Array.isArray(s.classes) && s.classes.length > 0 ? s.classes : [s.classId];
+              return cIds.includes(cardSelectedClassId);
+            });
+          }
+          return filteredStudents;
+        })();
+
+        const cardPages = chunkArray(targetCardsStudents, 10);
+
+        return (
+          <div className="modal-overlay exam-print-modal" onClick={() => setShowCardsModal(false)}>
+            <div 
+              className="glass-panel" 
+              style={{ width: '96%', maxWidth: '1000px', maxHeight: '92vh', overflowY: 'auto', padding: '24px' }}
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Controls bar: Hidden when printing */}
+              <div className="no-print">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Printer size={22} color="var(--primary-light)" />
+                    <div>
+                      <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>In Thẻ Dự Thi Phòng Máy LAN</h3>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        Khổ chuẩn 90x55 mm • 10 thẻ / trang A4 • Mật khẩu ngẫu nhiên 6 ký tự bảo mật
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button 
+                      type="button"
+                      className="btn btn-primary btn-sm" 
+                      onClick={() => handleGenerateAndPrintCards(targetCardsStudents)}
+                      disabled={isResettingCards || targetCardsStudents.length === 0}
+                      title="Tạo mật khẩu ngẫu nhiên mới và mở hộp thoại in"
+                    >
+                      <Printer size={14} /> {isResettingCards ? 'Đang tạo mật khẩu...' : 'Sinh Mật Khẩu & In Thẻ'}
+                    </button>
+                    <button 
+                      type="button"
+                      className="btn btn-secondary btn-sm" 
+                      onClick={() => handleExportPdfCards(targetCardsStudents)}
+                      disabled={isResettingCards || targetCardsStudents.length === 0}
+                      title="In / Lưu thành file PDF chuẩn A4"
+                    >
+                      <FileDown size={14} /> Xuất PDF
+                    </button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowCardsModal(false)}>
+                      <X size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Scope & Card Settings */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', background: 'var(--bg-app)', padding: '14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginBottom: '16px' }}>
+                  {/* Scope Selector */}
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      ĐỐI TƯỢNG IN THẺ
+                    </label>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${cardTargetMode === 'filter' ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ fontSize: '0.72rem', flex: 1 }}
+                        onClick={() => setCardTargetMode('filter')}
+                      >
+                        Bộ Lọc ({filteredStudents.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${cardTargetMode === 'class' ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ fontSize: '0.72rem', flex: 1 }}
+                        onClick={() => setCardTargetMode('class')}
+                      >
+                        Theo Lớp
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${cardTargetMode === 'student' ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ fontSize: '0.72rem', flex: 1 }}
+                        onClick={() => setCardTargetMode('student')}
+                      >
+                        1 Học Sinh
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Class / Student selector if in corresponding mode */}
+                  {cardTargetMode === 'class' && (
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                        CHỌN LỚP HỌC
+                      </label>
+                      <select 
+                        className="input-field" 
+                        style={{ height: '32px', fontSize: '0.8rem' }}
+                        value={cardSelectedClassId}
+                        onChange={e => setCardSelectedClassId(e.target.value)}
+                      >
+                        <option value="all">Tất cả các lớp</option>
+                        {classes.map(c => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {cardTargetMode === 'student' && (
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                        CHỌN HỌC SINH
+                      </label>
+                      <select 
+                        className="input-field" 
+                        style={{ height: '32px', fontSize: '0.8rem' }}
+                        value={cardSelectedStudentId}
+                        onChange={e => setCardSelectedStudentId(e.target.value)}
+                      >
+                        {filteredStudents.map(s => (
+                          <option key={s.id} value={s.id}>{s.fullName} (@{s.username})</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* School Name */}
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      TÊN TRƯỜNG HỌC
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      style={{ height: '32px', fontSize: '0.8rem' }}
+                      value={cardSchoolName}
+                      onChange={e => setCardSchoolName(e.target.value)}
+                    />
+                  </div>
+
+                  {/* Contest Selection & Title */}
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      KỲ THI
+                    </label>
+                    <select
+                      className="input-field"
+                      style={{ height: '32px', fontSize: '0.8rem' }}
+                      value={cardContestId}
+                      onChange={e => {
+                        const cid = e.target.value;
+                        setCardContestId(cid);
+                        const c = contests.find(item => item.id === cid);
+                        if (c) {
+                          setCardContestTitle(c.title);
+                          if (c.startTime) {
+                            setCardExamDate(new Date(c.startTime).toLocaleDateString('vi-VN'));
+                          }
+                        }
+                      }}
+                    >
+                      <option value="">(Tùy chỉnh tên kỳ thi)</option>
+                      {contests.map(c => (
+                        <option key={c.id} value={c.id}>{c.title}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Contest Title Text */}
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      TIÊU ĐỀ IN TRÊN THẺ
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      style={{ height: '32px', fontSize: '0.8rem' }}
+                      value={cardContestTitle}
+                      onChange={e => setCardContestTitle(e.target.value)}
+                    />
+                  </div>
+
+                  {/* Exam Date */}
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      NGÀY THI
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      style={{ height: '32px', fontSize: '0.8rem' }}
+                      value={cardExamDate}
+                      onChange={e => setCardExamDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Informational banner */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(59, 130, 246, 0.08)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(59, 130, 246, 0.2)', marginBottom: '16px', fontSize: '0.78rem' }}>
+                  <div style={{ color: 'var(--text-secondary)' }}>
+                    ℹ️ Số lượng: <strong style={{ color: 'var(--accent-cyan)' }}>{targetCardsStudents.length} học sinh</strong> ({cardPages.length} trang A4, 10 thẻ/trang). Mật khẩu ngẫu nhiên 6 ký tự sẽ tự động được cấp khi bấm <strong>"Sinh Mật Khẩu & In Thẻ"</strong>.
+                  </div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>
+                    Khổ thẻ: <strong>90 × 55 mm</strong> (2 cột × 5 hàng)
+                  </div>
+                </div>
+              </div>
+
+              {/* PRINT & PREVIEW ROOT */}
+              <div className="print-root">
+                <style dangerouslySetInnerHTML={{ __html: `
+                  @media screen {
+                    .screen-cards-preview {
+                      display: grid;
+                      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+                      gap: 16px;
+                      padding: 10px 0;
+                    }
+                    .screen-card-wrapper {
+                      position: relative;
+                    }
+                    .screen-card-actions {
+                      display: flex;
+                      justify-content: flex-end;
+                      margin-bottom: 4px;
+                    }
+                  }
+                  @media print {
+                    @page {
+                      size: A4 portrait;
+                      margin: 8mm 10mm;
+                    }
+                    html, body {
+                      margin: 0 !important;
+                      padding: 0 !important;
+                      background: #ffffff !important;
+                      color: #000000 !important;
+                    }
+                    body * {
+                      visibility: hidden;
+                    }
+                    .print-root, .print-root * {
+                      visibility: visible;
+                    }
+                    .print-root {
+                      position: absolute;
+                      left: 0;
+                      top: 0;
+                      width: 100%;
+                      margin: 0;
+                      padding: 0;
+                      background: #ffffff !important;
+                    }
+                    .no-print {
+                      display: none !important;
+                    }
+                    .screen-cards-preview {
+                      display: block !important;
+                    }
+                    .print-page {
+                      display: grid !important;
+                      grid-template-columns: 90mm 90mm !important;
+                      grid-auto-rows: 55mm !important;
+                      justify-content: center !important;
+                      align-content: start !important;
+                      page-break-after: always !important;
+                      break-after: page !important;
+                      margin: 0 auto !important;
+                      padding: 0 !important;
+                    }
+                    .print-page:last-child {
+                      page-break-after: avoid !important;
+                      break-after: avoid !important;
+                    }
+                    .exam-card-item {
+                      width: 90mm !important;
+                      height: 55mm !important;
+                      box-sizing: border-box !important;
+                      border: 1px dashed #555 !important;
+                      padding: 3.5mm 4.5mm !important;
+                      page-break-inside: avoid !important;
+                      break-inside: avoid !important;
+                      background: #ffffff !important;
+                      color: #000000 !important;
+                      display: flex !important;
+                      flex-direction: column !important;
+                      justify-content: space-between !important;
+                      overflow: hidden !important;
+                      font-family: Arial, "Helvetica Neue", "Segoe UI", sans-serif !important;
+                    }
+                  }
+                ` }} />
+
+                {targetCardsStudents.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                    Không có học sinh nào phù hợp tiêu chí chọn
+                  </div>
+                ) : (
+                  <div>
+                    {cardPages.map((pageStudents, pageIdx) => (
+                      <div key={`page-${pageIdx}`} className="print-page screen-cards-preview">
+                        {pageStudents.map(student => {
+                          const cls = classes.find(c => c.id === student.classId);
+                          const sbd = sanitizeCardVal(student.sbd);
+                          const room = sanitizeCardVal(student.room);
+                          const computerNumber = sanitizeCardVal(student.computerNumber);
+                          const pwd = cardPasswords[student.id];
+
+                          return (
+                            <div key={student.id} className="screen-card-wrapper">
+                              {/* On-screen quick reprint action button */}
+                              <div className="screen-card-actions no-print">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-xs"
+                                  style={{ fontSize: '0.68rem', padding: '2px 6px', color: 'var(--accent-amber)' }}
+                                  onClick={() => handleReprintSingleCard(student)}
+                                  title="Đặt lại mật khẩu riêng cho thí sinh này và in lại thẻ"
+                                >
+                                  <RefreshCw size={10} /> In lại thẻ em này
+                                </button>
+                              </div>
+
+                              {/* 90x55 mm Physical Card Container */}
+                              <div 
+                                className="exam-card-item"
+                                style={{
+                                  width: '100%',
+                                  maxWidth: '380px',
+                                  height: '210px',
+                                  boxSizing: 'border-box',
+                                  border: '1px dashed #666',
+                                  borderRadius: '3px',
+                                  padding: '12px 14px',
+                                  background: '#ffffff',
+                                  color: '#000000',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  justifyContent: 'space-between',
+                                  fontFamily: 'Arial, "Helvetica Neue", "Segoe UI", sans-serif',
+                                  boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+                                }}
+                              >
+                                {/* Header: Trường, Kỳ thi, Thẻ Dự Thi, Ngày */}
+                                <div style={{ borderBottom: '1px solid #222', paddingBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                  <div style={{ maxWidth: '65%' }}>
+                                    <div style={{ fontSize: '7.5pt', fontWeight: 800, textTransform: 'uppercase', lineHeight: 1.15, color: '#000' }}>
+                                      {sanitizeCardVal(cardSchoolName) || 'TRƯỜNG THCS & THPT CAO BÁ QUÁT'}
+                                    </div>
+                                    <div style={{ fontSize: '6.8pt', color: '#333', marginTop: '2px', fontWeight: 600 }}>
+                                      {sanitizeCardVal(cardContestTitle) || 'KỲ THI TRÊN MÁY PHÒNG LAB'}
+                                    </div>
+                                  </div>
+                                  <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: '8.5pt', fontWeight: 900, letterSpacing: '0.5px', color: '#000' }}>
+                                      THẺ DỰ THI
+                                    </div>
+                                    <div style={{ fontSize: '6.5pt', color: '#444' }}>
+                                      Ngày: {sanitizeCardVal(cardExamDate) || new Date().toLocaleDateString('vi-VN')}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Body: Student Information */}
+                                <div style={{ margin: '4px 0' }}>
+                                  <div 
+                                    style={{ 
+                                      fontSize: getNameFontSize(student.fullName), 
+                                      fontWeight: 800, 
+                                      color: '#000',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      lineHeight: 1.2
+                                    }}
+                                  >
+                                    {sanitizeCardVal(student.fullName || student.username)}
+                                  </div>
+                                  <div style={{ fontSize: '7.2pt', color: '#222', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '3px 10px', lineHeight: 1.2 }}>
+                                    <span>Lớp: <strong style={{ color: '#000' }}>{sanitizeCardVal(cls?.name || 'N/A')}</strong></span>
+                                    {sbd && <span>SBD: <strong style={{ color: '#000' }}>{sbd}</strong></span>}
+                                    {room && <span>Phòng: <strong style={{ color: '#000' }}>{room}</strong></span>}
+                                    {computerNumber && <span>Máy: <strong style={{ color: '#000' }}>{computerNumber}</strong></span>}
+                                  </div>
+                                </div>
+
+                                {/* Credentials Box: Center, prominent, high-contrast B&W */}
+                                <div 
+                                  style={{ 
+                                    border: '1.2px solid #000', 
+                                    borderRadius: '3px', 
+                                    padding: '6px 10px', 
+                                    background: '#fafafa', 
+                                    margin: '3px 0', 
+                                    display: 'flex', 
+                                    justifyContent: 'space-around', 
+                                    alignItems: 'center' 
+                                  }}
+                                >
+                                  <div style={{ textAlign: 'center' }}>
+                                    <div style={{ fontSize: '6.5pt', fontWeight: 700, color: '#444', textTransform: 'uppercase' }}>Tên Đăng Nhập</div>
+                                    <div style={{ fontSize: '11.5pt', fontWeight: 900, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '0.5px' }}>
+                                      {sanitizeCardVal(student.username)}
+                                    </div>
+                                  </div>
+                                  <div style={{ width: '1px', height: '22px', background: '#999' }}></div>
+                                  <div style={{ textAlign: 'center' }}>
+                                    <div style={{ fontSize: '6.5pt', fontWeight: 700, color: '#444', textTransform: 'uppercase' }}>Mật Khẩu</div>
+                                    <div style={{ fontSize: '12pt', fontWeight: 900, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '1px' }}>
+                                      {pwd || '••••••'}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Footer: Note & Brand */}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '0.5px solid #ccc', paddingTop: '3px', fontSize: '6pt', color: '#555' }}>
+                                  <span>* Thí sinh bảo mật mật khẩu • Đăng nhập máy thi phòng LAN</span>
+                                  <span style={{ fontWeight: 600 }}>ChauCaoJudge</span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ═══════════════════════════════════════════════════════════════════
           MODAL: THÊM HỌC SINH ĐƠN LẺ
@@ -1738,6 +2406,39 @@ export const StudentManager: React.FC = () => {
               </div>
 
               <div style={{ marginBottom: '20px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>SBD</label>
+                  <input
+                    type="text"
+                    placeholder="VD: SBD01"
+                    className="input-field"
+                    value={singleForm.sbd}
+                    onChange={e => setSingleForm({ ...singleForm, sbd: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>PHÒNG THI</label>
+                  <input
+                    type="text"
+                    placeholder="VD: Lab 1"
+                    className="input-field"
+                    value={singleForm.room}
+                    onChange={e => setSingleForm({ ...singleForm, room: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>MÁY SỐ</label>
+                  <input
+                    type="text"
+                    placeholder="VD: May-05"
+                    className="input-field"
+                    value={singleForm.computerNumber}
+                    onChange={e => setSingleForm({ ...singleForm, computerNumber: e.target.value })}
+                  />
+                </div>
+              </div>
+
                 <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>MẬT KHẨU BAN ĐẦU</label>
                 <input
                   type="text"
