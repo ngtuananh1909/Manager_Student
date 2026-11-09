@@ -25,7 +25,8 @@
     "lint": "oxlint src server electron tests",
     "sign:update": "node scripts/sign-update.cjs",
     "ai:restore": "node scripts/restore-session.cjs",
-    "check-devices": "node scripts/check-devices.cjs"
+    "check-devices": "node scripts/check-devices.cjs",
+    "build:native": "node scripts/build-native.cjs"
   },
   "build": {
     "appId": "com.chaucaojudge.lan",
@@ -117,6 +118,7 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@napi-rs/cli": "^3.10.12",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^26.6.3",
     "@types/react": "19.3.0",

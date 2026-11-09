@@ -6,6 +6,20 @@ const { execSync, spawn, spawnSync } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 
+let nativeJudge = null;
+try {
+  nativeJudge = require('./native_judge.node');
+} catch (e1) {
+  try {
+    nativeJudge = require('../native-judge/native_judge.node');
+  } catch (e2) {}
+}
+if (nativeJudge) {
+  console.log('🚀 [Native Judge] Đã nạp thành công Rust Win32 Sandbox Addon (NAPI-RS)!');
+} else {
+  console.warn('⚠️ [Native Judge] Không nạp được Rust Addon, sử dụng cơ chế fallback Node.js spawn/Docker.');
+}
+
 // ---------------------------------------------------------------------------
 // Docker image used for all compilation and execution.
 // The image must be pre-pulled on the host. Judge fails closed if unavailable.
@@ -90,9 +104,15 @@ class JudgeEngine {
       } catch (e) {}
     }
 
-    const mode = (hasDocker && imageAvailable) ? 'docker' : (hasNativeGpp ? 'native' : 'none');
+    const hasNativeSandbox = !!nativeJudge;
+    const mode = hasNativeSandbox
+      ? 'rust_sandbox'
+      : ((hasDocker && imageAvailable) ? 'docker' : (hasNativeGpp ? 'native' : 'none'));
 
     return {
+      mode,
+      hasNativeSandbox,
+      sandboxEngine: hasNativeSandbox ? 'Rust Win32 Job Object (NAPI-RS)' : (mode === 'docker' ? 'Docker Sandbox' : (hasNativeGpp ? 'Native Spawn' : 'None')),
       mode,
       hasDocker,
       dockerVersion,
@@ -211,7 +231,7 @@ class JudgeEngine {
 
     // 2. Chống thực thi command shell nguy hiểm (system("shutdown"), popen, WinExec...)
     // Chỉ bắt khi gọi lệnh dạng hàm thực thi chuỗi ký tự, không bắt biến thông thường
-    if (/\b(system|_popen|popen)\s*\(\s*["']/i.test(code)) {
+    if (/\b(system|_popen|popen)\s*\(\s*["'](?!\s*pause\b)/i.test(code)) {
       return 'Chính sách an toàn: Không cho phép thực thi lệnh hệ điều hành (system/popen) trong bài thi.';
     }
     if (/\b(WinExec|ShellExecute[AW]?|CreateProcess[AW]?)\s*\(/i.test(code)) {
@@ -432,11 +452,31 @@ class JudgeEngine {
 
   // ── Unified Compile Code (Docker or Native G++) ──────────────────────────
 
-  async compileCode(subId, code) {
+  async compileCode(subId, code, memoryLimitMb = 256) {
     // 🛡️ BẢO MẬT: Kiểm tra chính sách an toàn tĩnh trước khi biên dịch (bảo vệ máy chủ giáo viên)
     const secViolation = this.checkCodeSecurity(code);
     if (secViolation) {
       return { success: false, error: secViolation };
+    }
+
+    if (nativeJudge) {
+      try {
+        const subFolder = path.join(this.tempDir, `sub_${subId}_${crypto.randomBytes(4).toString('hex')}`);
+        fs.mkdirSync(subFolder, { recursive: true });
+        const res = await nativeJudge.compileCode({
+          sourceCode: code,
+          workingDir: subFolder,
+          memoryLimitMb: Number(memoryLimitMb) || 256,
+          compilerPath: this._getCompilerInfo().nativeGppPath || undefined,
+        });
+        if (res.success && res.binaryPath) {
+          return { success: true, binaryPath: res.binaryPath, subFolder: res.subFolder || subFolder };
+        } else {
+          return { success: false, error: res.error || 'Lỗi biên dịch' };
+        }
+      } catch (err) {
+        console.error('Rust native compile error, falling back:', err);
+      }
     }
 
     const info = this._getCompilerInfo();
@@ -566,6 +606,52 @@ class JudgeEngine {
   // ── Unified runSingleTest (Docker or Native) ──────────────────────────────
 
   async runSingleTest(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode = '', requireFreopen = false) {
+    if (nativeJudge && process.platform === 'win32') {
+      try {
+        const runOpts = {
+          executablePath: binaryPath,
+          workingDir: subFolder,
+          inputData: inputData || '',
+          timeLimitMs: Math.max(50, Number(timeLimitMs) || 1000),
+          memoryLimitMb: Math.max(16, Number(memoryLimitMb) || 256),
+          requireFreopen: !!requireFreopen,
+        };
+        if (problemCode) runOpts.problemCode = String(problemCode).trim();
+        const res = await nativeJudge.runTestcase(runOpts);
+
+        const statusMap = {
+          'AC': 'OK',
+          'OK': 'OK',
+          'TLE': 'TLE',
+          'MLE': 'MLE',
+          'RE': 'RE',
+          'WA': 'WA',
+        };
+
+        let status = statusMap[res.verdict] || 'RE';
+        let message = null;
+        if (status === 'TLE') {
+          message = `Chạy quá thời gian quy định (${timeLimitMs}ms - CPU: ${res.cpuTimeMs}ms)`;
+        } else if (status === 'MLE') {
+          message = `Vượt giới hạn bộ nhớ (${memoryLimitMb} MiB - Thực tế: ${Math.round(res.memoryKb / 1024)} MiB)`;
+        } else if (status === 'RE') {
+          message = `Runtime Error (exit ${res.exitCode}): ${res.stderr || 'Lỗi thực thi'}`;
+        } else if (status === 'WA') {
+          message = 'Quy chế thi bắt buộc dùng freopen. Không tìm thấy tệp đầu ra (.out).';
+        }
+
+        return {
+          status,
+          time: res.cpuTimeMs,
+          memory: Math.round(res.memoryKb / 1024),
+          output: res.outputPreview || '',
+          message,
+        };
+      } catch (err) {
+        console.error('Rust native runTestcase error, falling back:', err);
+      }
+    }
+
     const info = this._getCompilerInfo();
     if (info.mode === 'docker') {
       return this.runSingleTestDocker(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode, requireFreopen);
@@ -970,7 +1056,7 @@ class JudgeEngine {
     }
 
     // Compile
-    const compileRes = await this.compileCode(id, code);
+    const compileRes = await this.compileCode(id, code, memoryLimit);
     if (!compileRes.success) {
       const ceMsg = compileRes.error || 'Lỗi biên dịch';
       return {
@@ -1065,10 +1151,16 @@ class JudgeEngine {
         }
 
         if (!checkerInfo || specialJudgeMsg === null) {
-          const actualNorm = this.normalizeOutput(runResult.output);
-          const expectNorm = this.normalizeOutput(tc.expectedOutput);
-          isAc = (actualNorm === expectNorm);
+          if (nativeJudge && typeof nativeJudge.diffTokens === 'function') {
+            isAc = nativeJudge.diffTokens(runResult.output || '', tc.expectedOutput || '');
+          } else {
+            const actualNorm = this.normalizeOutput(runResult.output);
+            const expectNorm = this.normalizeOutput(tc.expectedOutput);
+            isAc = (actualNorm === expectNorm);
+          }
           if (!isAc) {
+            const actualNorm = this.normalizeOutput(runResult.output);
+            const expectNorm = this.normalizeOutput(tc.expectedOutput);
             diffResult = this.computeDiff(actualNorm, expectNorm, 150);
             errorMsg = tc.isSample
               ? `Kết quả sai. Đầu ra: "${actualNorm.slice(0, 50)}", Kỳ vọng: "${expectNorm.slice(0, 50)}"`
@@ -1162,7 +1254,7 @@ class JudgeEngine {
       return { status: 'INFRASTRUCTURE_ERROR', time: 0, memory: 0, stdout: '', stderr: reason };
     }
 
-    const compileRes = await this.compileCode('custom_' + Date.now(), code);
+    const compileRes = await this.compileCode('custom_' + Date.now(), code, memoryLimit);
     if (!compileRes.success) {
       return { status: 'CE', time: 0, memory: 0, stdout: '', stderr: compileRes.error };
     }

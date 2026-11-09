@@ -1,0 +1,11 @@
+{
+  "name": "native-judge",
+  "version": "0.1.0",
+  "main": "index.js",
+  "napi": {
+    "name": "native_judge",
+    "triples": {
+      "default": false
+    }
+  }
+}
