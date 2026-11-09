@@ -58,6 +58,52 @@ db.function('now', () => new Date().toISOString());
 db.function('version', () => 'SQLite 3 (better-sqlite3)');
 db.function('gen_random_uuid', () => crypto.randomUUID());
 
+// Hàm BOOL_OR và BOOL_AND tương thích PostgreSQL
+db.aggregate('bool_or', {
+  start: () => 0,
+  step: (acc, val) => (acc || (val ? 1 : 0)),
+  result: acc => acc
+});
+
+db.aggregate('bool_and', {
+  start: () => 1,
+  step: (acc, val) => (acc && (val ? 1 : 0)),
+  result: acc => acc
+});
+
+// Hàm json_build_object(k1, v1, k2, v2...)
+db.function('json_build_object', { varargs: true }, (...args) => {
+  const obj = {};
+  for (let i = 0; i < args.length; i += 2) {
+    if (args[i] !== undefined && args[i] !== null) {
+      let val = args[i + 1];
+      if (typeof val === 'string' && (val.startsWith('{') || val.startsWith('['))) {
+        try { val = JSON.parse(val); } catch (e) {}
+      }
+      obj[String(args[i])] = val;
+    }
+  }
+  return JSON.stringify(obj);
+});
+
+// Hàm jsonb_object_agg và json_object_agg
+const makeObjectAgg = () => ({
+  start: () => ({}),
+  step: (acc, key, val) => {
+    if (key !== null && key !== undefined) {
+      let parsedVal = val;
+      if (typeof val === 'string' && (val.startsWith('{') || val.startsWith('['))) {
+        try { parsedVal = JSON.parse(val); } catch (e) {}
+      }
+      acc[String(key)] = parsedVal;
+    }
+    return acc;
+  },
+  result: acc => JSON.stringify(acc)
+});
+db.aggregate('jsonb_object_agg', makeObjectAgg());
+db.aggregate('json_object_agg', makeObjectAgg());
+
 // Hàm kiểm tra phần tử có nằm trong mảng JSON không (thay thế `= ANY($1)`)
 db.function('in_array', (val, arrJson) => {
   if (val === null || val === undefined || !arrJson) return 0;
@@ -298,8 +344,8 @@ function transpileSqlText(sql) {
   s = s.replace(/([a-zA-Z0-9_.]+)\s*=\s*ANY\s*\(\s*(\$[0-9]+|\?)\s*\)/gi, 'in_array($1, $2)');
   s = s.replace(/([a-zA-Z0-9_.]+)\s*!=\s*ALL\s*\(\s*(\$[0-9]+|\?)\s*\)/gi, 'NOT in_array($1, $2)');
 
-  // 4. Loại bỏ các Postgres typecast: ::jsonb, ::int, ::text, ::date, ::timestamptz...
-  s = s.replace(/::[a-zA-Z0-9_]+(\[\])?/g, '');
+  // 4. Loại bỏ các Postgres typecast: ::jsonb, ::int, ::text, ::numeric(8, 2), ::date, ::timestamptz...
+  s = s.replace(/::[a-zA-Z0-9_]+(?:\([^)]*\))?(\[\])?/g, '');
 
   // 5. Chuyển đổi ILIKE sang LIKE (SQLite LIKE mặc định không phân biệt hoa thường với ASCII)
   s = s.replace(/\bILIKE\b/g, 'LIKE');
@@ -400,7 +446,7 @@ async function query(text, params = []) {
 
   const { sql: finalSql, params: finalParams } = prep;
   const trimmed = finalSql.trim();
-  const isSelect = /^SELECT\b/i.test(trimmed);
+  const isSelect = /^(SELECT|WITH|VALUES|PRAGMA)\b/i.test(trimmed);
   const hasReturning = /\bRETURNING\b/i.test(trimmed);
 
   try {
