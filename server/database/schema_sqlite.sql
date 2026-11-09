@@ -261,7 +261,7 @@ CREATE TABLE IF NOT EXISTS reward_redemptions (
 -- 14. Settings (Cấu hình hệ thống Key-Value)
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
+    value TEXT,
     updated_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -435,16 +435,38 @@ CREATE INDEX IF NOT EXISTS idx_flag_signal_user_topic ON flag_signal(user_id, to
 CREATE INDEX IF NOT EXISTS idx_flag_signal_type ON flag_signal(user_id, topic_id, loai_tin_hieu);
 
 CREATE TABLE IF NOT EXISTS topic_lesson (
-    id TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     topic_id TEXT UNIQUE NOT NULL,
     tieu_de TEXT NOT NULL,
-    tom_tat_ly_thuyet TEXT NOT NULL,
-    vi_du_mau TEXT NOT NULL,
-    do_kho TEXT DEFAULT 'Dễ',
-    thoi_gian_uoc_tinh_phut INTEGER DEFAULT 45,
+    noi_dung_markdown TEXT NOT NULL,
     tao_luc TEXT DEFAULT (datetime('now')),
     cap_nhat_luc TEXT DEFAULT (datetime('now'))
 );
+CREATE INDEX IF NOT EXISTS idx_topic_lesson_topic_id ON topic_lesson(topic_id);
+
+CREATE TABLE IF NOT EXISTS roadmap_topics (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    difficulty TEXT DEFAULT 'Cơ bản',
+    color TEXT DEFAULT '#3b82f6',
+    problem_ids TEXT DEFAULT '[]',
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS student_custom_contests (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    time_limit INTEGER DEFAULT 1000,
+    memory_limit INTEGER DEFAULT 256,
+    test_cases TEXT DEFAULT '[]',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_student_custom_contests_user ON student_custom_contests(user_id);
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,

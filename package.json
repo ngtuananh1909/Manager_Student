@@ -26,7 +26,8 @@
     "sign:update": "node scripts/sign-update.cjs",
     "ai:restore": "node scripts/restore-session.cjs",
     "check-devices": "node scripts/check-devices.cjs",
-    "build:native": "node scripts/build-native.cjs"
+    "build:native": "node scripts/build-native.cjs",
+    "db:clone:sql": "node scripts/clone-data-from-sql.cjs"
   },
   "build": {
     "appId": "com.chaucaojudge.lan",
