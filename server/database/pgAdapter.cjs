@@ -40,6 +40,12 @@ class PgAdapter {
     this._syncPromise = this.initCache();
   }
 
+  async waitForReady() {
+    if (this.isReady) return true;
+    if (this._syncPromise) await this._syncPromise;
+    return this.isReady;
+  }
+
   async initCache() {
     try {
       let isConnected = await pool.testConnection();
@@ -158,8 +164,9 @@ class PgAdapter {
         `);
       }
 
-      // 2. Chạy schema.sql để khởi tạo bảng roadmap_skills, roadmap_stages, roadmap_lessons, roadmap_lesson_reads nếu chưa có
-      const schemaPath = path.join(__dirname, 'schema.sql');
+      // 2. Chạy schema_sqlite.sql để khởi tạo bảng nếu chưa có
+      const schemaSqlitePath = path.join(__dirname, 'schema_sqlite.sql');
+      const schemaPath = fs.existsSync(schemaSqlitePath) ? schemaSqlitePath : path.join(__dirname, 'schema.sql');
       if (fs.existsSync(schemaPath)) {
         const ddl = fs.readFileSync(schemaPath, 'utf8');
         await pool.query(ddl);
@@ -172,25 +179,6 @@ class PgAdapter {
       } catch (mErr) {
         console.warn('⚠️ [PgAdapter] Lỗi chạy migrator:', mErr.message);
       }
-
-      // 3. Đảm bảo các cột mới trong bảng problems luôn tồn tại
-      await pool.query(`
-        ALTER TABLE problems ADD COLUMN IF NOT EXISTS skills JSONB DEFAULT '[]'::jsonb;
-        ALTER TABLE problems ADD COLUMN IF NOT EXISTS role VARCHAR(30) DEFAULT 'practice';
-        ALTER TABLE problems ADD COLUMN IF NOT EXISTS review_status VARCHAR(30) DEFAULT 'needs_admin_review';
-        ALTER TABLE problems ADD COLUMN IF NOT EXISTS lesson_id VARCHAR(50) DEFAULT '';
-        ALTER TABLE problems ADD COLUMN IF NOT EXISTS stage_id VARCHAR(50) DEFAULT '';
-      `).catch(err => {
-        console.warn('⚠️ [PgAdapter] Lỗi kiểm tra cột problems:', err.message);
-      });
-
-      // 4. Đảm bảo kích thước test_cases id và name phù hợp
-      await pool.query(`
-        ALTER TABLE test_cases ALTER COLUMN id TYPE VARCHAR(255);
-        ALTER TABLE test_cases ALTER COLUMN name TYPE VARCHAR(100);
-      `).catch(err => {
-        console.warn('⚠️ [PgAdapter] Lỗi kiểm tra cột test_cases:', err.message);
-      });
 
       // 5. Nếu roadmap_stages chưa có dữ liệu, tự động đồng bộ seed vào PostgreSQL
       const countRes = await pool.query('SELECT count(*) FROM roadmap_stages').catch(() => ({ rows: [{ count: '0' }] }));

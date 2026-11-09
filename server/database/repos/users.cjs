@@ -131,8 +131,8 @@ async function createUser(user) {
     const arenaWins = Number(user.arenaWins) || 0;
     const arenaLosses = Number(user.arenaLosses) || 0;
     const arenaDraws = Number(user.arenaDraws) || 0;
-      fields.push(`sbd = $${idx++}`);
-      fields.push(`room = $${idx++}`);
+    const sbd = user.sbd || null;
+    const room = user.room || null;
     const computerNumber = user.computerNumber || null;
 
     const insertUserSql = `

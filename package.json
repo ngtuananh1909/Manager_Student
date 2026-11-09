@@ -97,6 +97,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@types/katex": "^0.16.8",
     "argon2": "0.45.1",
+    "better-sqlite3": "^13.0.3",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
     "compression": "^1.8.2",

@@ -24,6 +24,7 @@ use windows::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_AFFINITY, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    JOB_OBJECT_LIMIT_PROCESS_TIME,
 };
 use windows::Win32::System::Threading::{
     CreateProcessW, GetExitCodeProcess, GetProcessTimes, ResumeThread, WaitForSingleObject,
@@ -32,6 +33,8 @@ use windows::Win32::System::Threading::{
 
 use crate::diff::compare_files_or_strings;
 
+pub const JOB_OBJECT_MSG_END_OF_PROCESS_TIME: u32 = 2;
+pub const JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO: u32 = 4;
 pub const JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT: u32 = 9;
 
 #[napi(object)]
@@ -65,7 +68,7 @@ fn to_wide_chars(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-pub fn run_testcase_sync(options: RunOptions) -> JudgeResult {
+pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
     let working_dir_path = PathBuf::from(&options.working_dir);
     let _ = fs::create_dir_all(&working_dir_path);
 
@@ -266,9 +269,11 @@ pub fn run_testcase_sync(options: RunOptions) -> JudgeResult {
         | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
         | JOB_OBJECT_LIMIT_AFFINITY
         | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
-        | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        | JOB_OBJECT_LIMIT_PROCESS_TIME;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    limits.BasicLimitInformation.Affinity = 1; // Pin to 1 CPU core
+    limits.BasicLimitInformation.Affinity = 1usize << core_id; // Pin to assigned core in pool
+    limits.BasicLimitInformation.PerProcessUserTimeLimit = (options.time_limit_ms as i64) * 10_000; // 100ns units
     limits.ProcessMemoryLimit = memory_limit_bytes;
 
     let set_job_ok = unsafe {
@@ -379,35 +384,46 @@ pub fn run_testcase_sync(options: RunOptions) -> JudgeResult {
     let mut is_mle = false;
 
     loop {
-        // A. Poll IOCP for memory limit notification
+        // A. Sleep in Kernel waiting for IOCP notifications (MLE / TLE / Exit)
         if let Ok(iocp_handle) = iocp {
-            let mut number_of_bytes = 0u32;
+            let mut message_id = 0u32;
             let mut completion_key = 0usize;
             let mut overlapped = std::ptr::null_mut();
             let iocp_status = unsafe {
                 GetQueuedCompletionStatus(
                     iocp_handle,
-                    &mut number_of_bytes,
+                    &mut message_id,
                     &mut completion_key,
                     &mut overlapped,
-                    0, // non-blocking
+                    20, // Chu kỳ 20ms: ngủ hoàn toàn trong kernel, nhảy ra ngay khi có event
                 )
             };
-            if iocp_status.is_ok() && number_of_bytes == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT {
-                is_mle = true;
-                unsafe { let _ = TerminateJobObject(job_handle, 3); }
-                break;
+            if iocp_status.is_ok() {
+                if message_id == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT {
+                    is_mle = true;
+                    unsafe { let _ = TerminateJobObject(job_handle, 3); }
+                    break;
+                } else if message_id == JOB_OBJECT_MSG_END_OF_PROCESS_TIME {
+                    is_tle = true;
+                    unsafe { let _ = TerminateJobObject(job_handle, 2); }
+                    break;
+                } else if message_id == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO {
+                    // Tiến trình đã kết thúc hoàn toàn
+                    break;
+                }
             }
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(15));
         }
 
-        // B. Check wall clock timeout
+        // B. Check wall clock hard timeout (Chống treo I/O hoặc Sleep vô hạn)
         if start_wall.elapsed() >= hard_timeout {
             is_tle = true;
             unsafe { let _ = TerminateJobObject(job_handle, 2); }
             break;
         }
 
-        // C. Check CPU time via GetProcessTimes
+        // C. Check CPU time via GetProcessTimes (Kiểm tra kép độ chính xác microsecond)
         let mut creation = FILETIME::default();
         let mut exit_time = FILETIME::default();
         let mut kernel = FILETIME::default();
@@ -423,8 +439,8 @@ pub fn run_testcase_sync(options: RunOptions) -> JudgeResult {
             }
         }
 
-        // D. Check if process terminated
-        let wait_code = unsafe { WaitForSingleObject(pi.hProcess, 15) };
+        // D. Check if process terminated (Non-blocking 0ms check vì đã sleep ở IOCP)
+        let wait_code = unsafe { WaitForSingleObject(pi.hProcess, 0) };
         if wait_code == WAIT_OBJECT_0 {
             break;
         }
