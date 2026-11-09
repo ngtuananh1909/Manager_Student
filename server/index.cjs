@@ -2203,7 +2203,7 @@ app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
   }
 
   const settings = db.getSettings();
-  if (settings && settings.submissionsClosed) {
+  if (settings && (settings.submissionsClosed === true || settings.submissionsClosed === 'true')) {
     return res.status(403).json({ error: 'Cổng nộp bài hiện đã đóng. Giáo viên không nhận thêm bài nộp.' });
   }
 
@@ -2399,7 +2399,8 @@ app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
 // Toggle submission portal open/close
 app.post('/api/submissions/toggle-close', requireHost, (req, res) => {
   const current = db.getSettings();
-  const updated = db.updateSettings({ submissionsClosed: !current.submissionsClosed });
+  const isClosed = current.submissionsClosed === true || current.submissionsClosed === 'true';
+  const updated = db.updateSettings({ submissionsClosed: !isClosed });
   io.emit('settings:update', updated);
   res.json({ submissionsClosed: updated.submissionsClosed });
 });

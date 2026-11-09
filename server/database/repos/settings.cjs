@@ -89,6 +89,44 @@ const DEFAULT_SETTINGS = {
 };
 
 /**
+ * Chuẩn hóa giá trị từ SQLite/PostgreSQL sang đúng kiểu dữ liệu nguyên bản (boolean, number, object, string)
+ */
+function parseSettingValue(key, val) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'boolean' || typeof val === 'number') return val;
+  if (typeof val === 'object') return val;
+
+  const str = String(val).trim();
+
+  // Thử JSON.parse trước
+  try {
+    const parsed = JSON.parse(str);
+    if (parsed !== null && parsed !== undefined) {
+      if (key === 'contestMode' || key === 'useDocker' || key === 'allowCustomRun' || key === 'freezeScoreboard' || key === 'submissionsClosed' || key === 'device_registration_enabled') {
+        if (parsed === '1.0' || parsed === '1' || parsed === 1 || parsed === true || parsed === 'true') return true;
+        if (parsed === '0.0' || parsed === '0' || parsed === 0 || parsed === false || parsed === 'false') return false;
+      }
+      return parsed;
+    }
+  } catch (e) {}
+
+  // Heuristics cho chuỗi boolean / null đặc thù
+  if (str === 'true' || str === '1' || str === '1.0') return true;
+  if (str === 'false' || str === '0' || str === '0.0') return false;
+  if (str === 'null' || str === '') return null;
+
+  // Gỡ bỏ dấu nháy kép bọc ngoài nếu bị stringify 2 lần
+  if ((str.startsWith('"') && str.endsWith('"')) || (str.startsWith("'") && str.endsWith("'"))) {
+    const unquoted = str.slice(1, -1);
+    if (unquoted === 'true') return true;
+    if (unquoted === 'false') return false;
+    return unquoted;
+  }
+
+  return str;
+}
+
+/**
  * Lấy toàn bộ cài đặt hệ thống (ghép từ bảng settings hoặc giá trị mặc định)
  */
 async function getSettings() {
@@ -97,7 +135,7 @@ async function getSettings() {
   const current = { ...DEFAULT_SETTINGS };
 
   for (const row of res.rows) {
-    current[row.key] = row.value;
+    current[row.key] = parseSettingValue(row.key, row.value);
   }
   return current;
 }
@@ -117,7 +155,8 @@ async function getAntiRoteConfig() {
  * Cập nhật cấu hình hệ thống
  */
 async function updateSettings(newSettings = {}) {
-  for (const [key, value] of Object.entries(newSettings)) {
+  for (const [key, rawValue] of Object.entries(newSettings)) {
+    const value = parseSettingValue(key, rawValue);
     await query(`
       INSERT INTO settings (key, value, updated_at)
       VALUES ($1, $2, NOW())
@@ -143,6 +182,7 @@ module.exports = {
   getAntiRoteConfig,
   updateAntiRoteConfig,
   isTopicAntiRoteEnabled,
+  parseSettingValue,
   DEFAULT_SETTINGS,
   DEFAULT_ANTI_ROTE_CONFIG
 };

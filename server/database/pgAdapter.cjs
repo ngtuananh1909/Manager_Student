@@ -187,8 +187,14 @@ class PgAdapter {
   }
 
   updateSettings(newSettings = {}) {
-    this.cache.settings = { ...this.cache.settings, ...newSettings };
-    settingsRepo.updateSettings(newSettings).catch(err => {
+    const parsed = {};
+    for (const [k, v] of Object.entries(newSettings)) {
+      parsed[k] = settingsRepo.parseSettingValue ? settingsRepo.parseSettingValue(k, v) : v;
+    }
+    this.cache.settings = { ...this.cache.settings, ...parsed };
+    settingsRepo.updateSettings(newSettings).then(updated => {
+      this.cache.settings = updated;
+    }).catch(err => {
       console.error('[PgAdapter] Lỗi ghi settings vào PG:', err);
     });
     return this.cache.settings;

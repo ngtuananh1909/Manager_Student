@@ -207,11 +207,11 @@ export const JudgeSettings: React.FC = () => {
         setDiag(data);
         setCompilerPath(data.settings.compilerPath || 'g++');
         setServerName(data.settings.serverName || 'Phòng Máy Chấm C++ Nội Bộ');
-        setContestMode(data.settings.contestMode || false);
-        setFreezeScoreboard(data.settings.freezeScoreboard || false);
+        setContestMode(data.settings.contestMode === true || data.settings.contestMode === 'true' || data.settings.contestMode === 1);
+        setFreezeScoreboard(data.settings.freezeScoreboard === true || data.settings.freezeScoreboard === 'true');
         setSubmissionMode(data.settings.submissionMode || 'direct');
-        setSubmissionsClosed(!!data.settings.submissionsClosed);
-        setDeviceRegistrationEnabled(!!data.settings.device_registration_enabled);
+        setSubmissionsClosed(data.settings.submissionsClosed === true || data.settings.submissionsClosed === 'true');
+        setDeviceRegistrationEnabled(data.settings.device_registration_enabled === true || data.settings.device_registration_enabled === 'true');
         fetchRegisteredDevices();
       }
     } catch (e) {
@@ -388,6 +388,20 @@ export const JudgeSettings: React.FC = () => {
                   />
                   <span>
                     <strong>Đóng băng Bảng Xếp Hạng (Freeze Scoreboard)</strong> (Ẩn cập nhật điểm trong 15 phút cuối trận thi để tăng kịch tính)
+                  </span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={submissionsClosed}
+                    onChange={(e) => setSubmissionsClosed(e.target.checked)}
+                  />
+                  <span>
+                    <strong style={{ color: submissionsClosed ? '#f87171' : 'inherit' }}>
+                      Đóng cổng nộp bài (Khóa cổng nhận bài nộp)
+                    </strong>{' '}
+                    (Khi bật, học sinh không thể nộp thêm bài mới. Tắt đi để mở lại cổng nộp bài bình thường)
                   </span>
                 </label>
               </div>
