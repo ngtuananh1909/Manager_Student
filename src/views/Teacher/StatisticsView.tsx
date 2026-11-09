@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { Problem, Submission, Contest, ClassGroup, ContestReport } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
@@ -45,6 +45,30 @@ export const StatisticsView: React.FC = () => {
   const [problemFilter, setProblemFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchStudent, setSearchStudent] = useState<string>('');
+
+  // Xử lý chuyển đổi kỳ thi & tự động reset bộ lọc bài toán
+  const handleSelectContest = (contestId: string) => {
+    setSelectedContestId(contestId);
+    setProblemFilter('all');
+  };
+
+  // Danh sách bài toán khả dụng theo kỳ thi đang chọn
+  const availableProblems = useMemo(() => {
+    if (selectedContestId === 'all') return problems;
+    const contest = contests.find(c => c.id === selectedContestId);
+    if (!contest || !contest.problemIds || contest.problemIds.length === 0) {
+      const contestProblemCodes = new Set(
+        submissions
+          .filter(s => s.contestId === selectedContestId)
+          .map(s => s.problemCode || s.problemId)
+      );
+      if (contestProblemCodes.size > 0) {
+        return problems.filter(p => contestProblemCodes.has(p.id) || contestProblemCodes.has(p.code));
+      }
+      return problems;
+    }
+    return problems.filter(p => contest.problemIds.includes(p.id) || contest.problemIds.includes(p.code));
+  }, [selectedContestId, contests, problems, submissions]);
 
   // Official Report Modal
   const [officialReportModal, setOfficialReportModal] = useState<ContestReport | null>(null);
@@ -355,118 +379,228 @@ export const StatisticsView: React.FC = () => {
       {/* 3. SUB-TAB 2: SUBMISSIONS CÁC KỲ THI (LỌC THEO KỲ THI & LOẠI THAM GIA) */}
       {activeSubTab === 'submissions' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Contest Selector Bar */}
-          <div className="glass-panel" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Trophy size={16} color="var(--primary-light)" /> CHỌN KỲ THI ĐỂ XEM SUBMISSION:
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${selectedContestId === 'all' ? 'btn-primary' : 'btn-outline'}`}
-                style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}
-                onClick={() => setSelectedContestId('all')}
-              >
-                Tất cả kỳ thi ({contests.length})
-              </button>
-
-              {contests.map(c => {
-                const cSubs = submissions.filter(s => s.contestId === c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`btn btn-sm ${selectedContestId === c.id ? 'btn-primary' : 'btn-outline'}`}
-                    style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}
-                    onClick={() => setSelectedContestId(c.id)}
-                  >
-                    {c.title} ({cSubs.length} sub)
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Filters Bar: Participation Type, Problem, Status, Student */}
-          <div className="glass-panel" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              {/* Filter: Loại tham gia */}
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
-                  LOẠI THAM GIA:
-                </label>
-                <select 
-                  className="input-field" 
-                  style={{ fontSize: '0.8rem', padding: '4px 10px', height: '32px' }}
-                  value={participationFilter}
-                  onChange={(e: any) => setParticipationFilter(e.target.value)}
-                >
-                  <option value="ALL">Tất cả bài nộp</option>
-                  <option value="REAL">✓ Tham gia chính thức (REAL)</option>
-                  <option value="VIRTUAL">○ Tham gia ảo / Thi thử (VIRTUAL)</option>
-                </select>
-              </div>
-
-              {/* Filter: Bài toán */}
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
-                  BÀI TOÁN:
-                </label>
-                <select 
-                  className="input-field" 
-                  style={{ fontSize: '0.8rem', padding: '4px 10px', height: '32px' }}
-                  value={problemFilter}
-                  onChange={(e) => setProblemFilter(e.target.value)}
-                >
-                  <option value="all">Tất cả bài</option>
-                  {problems.map(p => (
-                    <option key={p.id} value={p.id}>[{p.code}] {p.title}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Filter: Trạng thái */}
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
-                  KẾT QUẢ:
-                </label>
-                <select 
-                  className="input-field" 
-                  style={{ fontSize: '0.8rem', padding: '4px 10px', height: '32px' }}
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">Tất cả trạng thái</option>
-                  <option value="AC">AC (Đạt tối đa)</option>
-                  <option value="WA">WA (Sai kết quả)</option>
-                  <option value="TLE">TLE (Quá thời gian)</option>
-                  <option value="MLE">MLE (Quá bộ nhớ)</option>
-                  <option value="CE">CE (Lỗi biên dịch)</option>
-                </select>
-              </div>
-
-              {/* Filter: Search student */}
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
-                  TÌM THÍ SINH:
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <input 
-                    type="text" 
+          {/* UNIFIED CONTEST & FILTER CONTROL PANEL */}
+          <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* ROW 1: SMART CONTEST SELECTOR & QUICK CONTEST CHIPS */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+              {/* Left: Dropdown select contest + Title */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1, minWidth: '280px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                  <Trophy size={18} color="var(--accent-amber)" /> KỲ THI:
+                </div>
+                
+                {/* Main Contest Select Dropdown */}
+                <div style={{ position: 'relative', minWidth: '240px', maxWidth: '380px', flex: 1 }}>
+                  <select
                     className="input-field"
-                    style={{ fontSize: '0.8rem', padding: '4px 10px 4px 28px', height: '32px', width: '180px' }}
-                    placeholder="Họ tên thí sinh..."
-                    value={searchStudent}
-                    onChange={(e) => setSearchStudent(e.target.value)}
-                  />
-                  <Search size={14} style={{ position: 'absolute', left: '8px', top: '9px', color: 'var(--text-muted)' }} />
+                    style={{
+                      width: '100%',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      padding: '6px 12px',
+                      height: '36px',
+                      borderRadius: '8px',
+                      background: 'var(--bg-surface-elevated)',
+                      border: selectedContestId !== 'all' ? '1px solid var(--primary-light)' : '1px solid var(--border-subtle)',
+                      color: selectedContestId !== 'all' ? 'var(--primary-light)' : 'var(--text-primary)',
+                      cursor: 'pointer'
+                    }}
+                    value={selectedContestId}
+                    onChange={(e) => handleSelectContest(e.target.value)}
+                  >
+                    <option value="all">🏆 Tất cả kỳ thi ({contests.length} kỳ thi • {submissions.length} bài nộp)</option>
+                    {contests.map(c => {
+                      const cSubs = submissions.filter(s => s.contestId === c.id);
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.title} ({cSubs.length} bài nộp)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {/* Quick Switch Chips (Pills) for fast 1-click access */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${selectedContestId === 'all' ? 'btn-primary' : 'btn-outline'}`}
+                    style={{ fontSize: '0.76rem', height: '30px', padding: '0 10px', borderRadius: '15px' }}
+                    onClick={() => handleSelectContest('all')}
+                  >
+                    Tất cả ({submissions.length})
+                  </button>
+                  {contests.slice(0, 4).map(c => {
+                    const cSubs = submissions.filter(s => s.contestId === c.id);
+                    const isSelected = selectedContestId === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
+                        style={{
+                          fontSize: '0.76rem',
+                          height: '30px',
+                          padding: '0 10px',
+                          borderRadius: '15px',
+                          maxWidth: '180px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                        title={c.title}
+                        onClick={() => handleSelectContest(c.id)}
+                      >
+                        {c.title} ({cSubs.length})
+                      </button>
+                    );
+                  })}
+                  {contests.length > 4 && (
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginLeft: '2px' }}>
+                      +{contests.length - 4} kỳ thi khác
+                    </span>
+                  )}
                 </div>
               </div>
+
+              {/* Right: Selected Contest Quick Actions & Metrics */}
+              {selectedContestId !== 'all' && contestMap[selectedContestId] && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.25)' }}>
+                      {submissions.filter(s => s.contestId === selectedContestId).length} bài nộp
+                    </span>
+                    <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
+                      {new Set(submissions.filter(s => s.contestId === selectedContestId).map(s => s.userId)).size} thí sinh
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    style={{ fontSize: '0.76rem', display: 'flex', alignItems: 'center', gap: '5px', height: '30px', padding: '0 10px' }}
+                    onClick={() => handleOpenReport(selectedContestId)}
+                    title="Xem bảng điểm chính thức và xuất biên bản phòng thi"
+                  >
+                    <FileSpreadsheet size={14} /> Bảng Điểm
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Hiển thị <strong>{filteredSubmissions.length}</strong> / {submissions.length} bài nộp
+            {/* ROW 2: INTEGRATED SUBMISSION FILTERS & SEARCH */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                {/* Filter: Loại tham gia */}
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                    LOẠI THAM GIA:
+                  </label>
+                  <select 
+                    className="input-field" 
+                    style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', borderRadius: '6px' }}
+                    value={participationFilter}
+                    onChange={(e) => setParticipationFilter(e.target.value)}
+                  >
+                    <option value="ALL">Tất cả bài nộp</option>
+                    <option value="REAL">✓ Thi thật (REAL)</option>
+                    <option value="VIRTUAL">○ Thi thử / Ảo (VIRTUAL)</option>
+                  </select>
+                </div>
+
+                {/* Filter: Bài toán (Lọc theo kỳ thi đã chọn) */}
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                    BÀI TOÁN {selectedContestId !== 'all' ? `(${availableProblems.length} bài trong đề)` : ''}:
+                  </label>
+                  <select 
+                    className="input-field" 
+                    style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', maxWidth: '220px', borderRadius: '6px' }}
+                    value={problemFilter}
+                    onChange={(e) => setProblemFilter(e.target.value)}
+                  >
+                    <option value="all">Tất cả bài toán ({availableProblems.length})</option>
+                    {availableProblems.map(p => (
+                      <option key={p.id} value={p.id}>[{p.code}] {p.title}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Filter: Trạng thái */}
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                    KẾT QUẢ:
+                  </label>
+                  <select 
+                    className="input-field" 
+                    style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', borderRadius: '6px' }}
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">Tất cả kết quả</option>
+                    <option value="AC">🟢 AC (Đạt tối đa)</option>
+                    <option value="WA">🔴 WA (Sai kết quả)</option>
+                    <option value="TLE">🟡 TLE (Quá thời gian)</option>
+                    <option value="MLE">🟣 MLE (Quá bộ nhớ)</option>
+                    <option value="CE">⚪ CE (Lỗi biên dịch)</option>
+                  </select>
+                </div>
+
+                {/* Filter: Tìm thí sinh */}
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                    TÌM THÍ SINH:
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input 
+                      type="text" 
+                      className="input-field"
+                      style={{ fontSize: '0.8rem', padding: '4px 28px 4px 26px', height: '32px', width: '180px', borderRadius: '6px' }}
+                      placeholder="Tên hoặc mã HS..."
+                      value={searchStudent}
+                      onChange={(e) => setSearchStudent(e.target.value)}
+                    />
+                    <Search size={13} style={{ position: 'absolute', left: '8px', top: '10px', color: 'var(--text-muted)' }} />
+                    {searchStudent && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchStudent('')}
+                        style={{ position: 'absolute', right: '6px', top: '7px', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }}
+                        title="Xóa tìm kiếm"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Nút đặt lại bộ lọc nếu có bộ lọc nào đang bật */}
+                {(selectedContestId !== 'all' || participationFilter !== 'ALL' || problemFilter !== 'all' || statusFilter !== 'all' || searchStudent) && (
+                  <div style={{ alignSelf: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      style={{ fontSize: '0.75rem', height: '32px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}
+                      onClick={() => {
+                        setSelectedContestId('all');
+                        setParticipationFilter('ALL');
+                        setProblemFilter('all');
+                        setStatusFilter('all');
+                        setSearchStudent('');
+                      }}
+                      title="Đặt lại toàn bộ bộ lọc về mặc định"
+                    >
+                      <RefreshCw size={12} /> Đặt lại
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Counter status */}
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>Hiển thị:</span>
+                <strong style={{ color: 'var(--primary-light)', fontSize: '0.88rem' }}>{filteredSubmissions.length}</strong>
+                <span>/ {submissions.length} bài nộp</span>
+              </div>
             </div>
           </div>
 

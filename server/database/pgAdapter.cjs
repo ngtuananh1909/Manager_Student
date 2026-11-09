@@ -81,7 +81,7 @@ class PgAdapter {
         usersRepo.getUsers().catch(() => []),
         problemsRepo.getProblems({ includeTestCases: false }).catch(() => []),
         contestsRepo.getContests().catch(() => []),
-        submissionsRepo.getSubmissions({}).catch(() => []),
+        (typeof submissionsRepo.getSubmissionsLite === "function" ? submissionsRepo.getSubmissionsLite({}) : submissionsRepo.getSubmissions({})).catch(() => []),
         achievementsRepo.getAchievements().catch(() => []),
         achievementsRepo.getRewards().catch(() => []),
         pool.query('SELECT contest_id, user_id, status, extra_minutes, reopened, joined_at FROM contest_attendance').then(r => r.rows).catch(() => []),
@@ -805,6 +805,27 @@ class PgAdapter {
 
   getSubmission(id) {
     return this.cache.submissions.find(s => s.id === id) || null;
+  }
+
+  async getSubmissionWithCode(id) {
+    let cached = this.cache.submissions.find(s => s.id === id);
+    if (!cached) {
+      try {
+        const full = await submissionsRepo.getSubmission(id);
+        if (full) return full;
+      } catch (e) {}
+      return null;
+    }
+    if (cached.code === undefined) {
+      try {
+        const full = await submissionsRepo.getSubmission(id);
+        if (full) {
+          cached.code = full.code;
+          cached.details = full.details;
+        }
+      } catch (e) {}
+    }
+    return cached;
   }
 
   createSubmission(sub) {

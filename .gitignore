@@ -79,3 +79,7 @@ DESO5.pdf
 debug_*.*
 scratch/
 public/uploads/
+
+*.backup
+reports/temp_db/
+!reports/slide_data/*.csv

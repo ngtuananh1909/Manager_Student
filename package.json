@@ -1,6 +1,6 @@
 {
   "name": "chaucaojudge",
-  "version": "1.8.0",
+  "version": "1.8.4",
   "description": "ChauCaoJudge - C++ Online Judge Trường Học",
   "main": "electron/main.cjs",
   "scripts": {
@@ -98,6 +98,7 @@
     "argon2": "0.45.1",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "docx-preview": "^0.4.1",
     "dompurify": "3.4.16",

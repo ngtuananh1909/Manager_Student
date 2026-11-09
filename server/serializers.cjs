@@ -131,7 +131,7 @@ function sanitizeSubmissionForStudent(submission, options = {}) {
     className: submission.className,
     problemId: submission.problemId,
     problemCode: submission.problemCode,
-    code: submission.code,
+    code: options.includeCode !== false ? submission.code : undefined,
     status: submission.status,
     score: submission.score,
     passedTests: submission.passedTests,
@@ -164,11 +164,37 @@ function sanitizeSubmissionForStudent(submission, options = {}) {
   };
 }
 
+function sanitizeProblemForList(problem) {
+  if (!problem) return null;
+  return {
+    id: problem.id,
+    code: problem.code,
+    title: problem.title,
+    difficulty: problem.difficulty,
+    points: problem.points || 100,
+    timeLimit: problem.timeLimit || 1000,
+    memoryLimit: problem.memoryLimit || 256,
+    category: problem.category,
+    testCount: problem.testCount ?? (Array.isArray(problem.testCases) ? problem.testCases.length : 0),
+    ioMode: problem.ioMode || 'stdin',
+    hasSolution: !!(problem.solution && problem.solution.trim()),
+    solutionVisible: !!problem.solutionVisible,
+    contestId: problem.contestId,
+    contestTitle: problem.contestTitle,
+    contests: problem.contests || [],
+    loaiBai: problem.loaiBai || problem.loai_bai,
+    topicId: problem.topicId || problem.topic_id,
+    baiGocId: problem.baiGocId || problem.bai_goc_id,
+    codeLoi: problem.codeLoi || problem.code_loi
+  };
+}
+
 module.exports = {
   canStudentViewSubmissionDetails,
   sanitizeContestForHost,
   sanitizeContestForStudent,
   sanitizeProblemForHost,
+  sanitizeProblemForList,
   sanitizeProblemForStudent,
   sanitizeSubmissionForStudent
 };

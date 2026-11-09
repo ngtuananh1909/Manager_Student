@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { apiFetch } from '../../lib/api';
 import { Submission, BatchGradeProgress, Contest, Problem } from '../../types';
 import { resolveProblemSubmission } from '../../lib/scoring';
@@ -14,37 +14,25 @@ import {
   Copy, 
   PlayCircle, 
   StopCircle, 
-  CheckCircle2, 
-  AlertCircle, 
-  ListChecks,
   Lock, 
   Unlock, 
-  ChevronDown, 
-  ChevronUp, 
-  ChevronRight,
   FileText, 
-  AlertTriangle,
-  Search,
-  Filter,
-  ArrowUpDown,
-  User as UserIcon,
-  Zap,
-  Clock,
-  Layers,
+  AlertTriangle, 
+  Search, 
+  ArrowUpDown, 
+  User as UserIcon, 
+  Zap, 
+  Eye, 
+  Tv, 
+  Table,
+  Send, 
+  ShieldAlert, 
+  MessageSquare, 
+  Maximize2, 
+  RotateCcw,
   Sparkles,
-  Wifi,
-  WifiOff,
-  Eye,
-  Tv,
-  LayoutGrid,
-  Smartphone,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
-  MessageSquare,
-  Maximize2,
-  Radio,
-  RotateCcw
+  CheckCircle2,
+  Clock
 } from 'lucide-react';
 
 interface LiveProgress {
@@ -110,50 +98,53 @@ export const LiveMonitor: React.FC = () => {
   const [queueStatus, setQueueStatus] = useState<{ queueLength: number; activeWorkers: number }>({ queueLength: 0, activeWorkers: 0 });
   const [liveProgressMap, setLiveProgressMap] = useState<Record<string, LiveProgress>>({});
 
-  // Hierarchy expand states
-  const [expandedStudentIds, setExpandedStudentIds] = useState<Set<string>>(new Set());
-  const [expandedProblemKeys, setExpandedProblemKeys] = useState<Set<string>>(new Set());
-
-  // Filter & Search states
+  // Clean UI: 5 Interactive KPI Pills & Filters
+  const [kpiFilter, setKpiFilter] = useState<'all' | 'working' | 'submitted' | 'attention' | 'locked'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'in_progress' | 'left' | 'judging' | 'submitted' | 'completed' | 'warning' | 'locked'>('all');
   const [problemFilter, setProblemFilter] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'name' | 'score_desc' | 'score_asc' | 'judging' | 'recent' | 'warnings'>('judging');
+  const [sortBy, setSortBy] = useState<'score_desc' | 'name' | 'judging' | 'warnings' | 'recent'>('score_desc');
 
-  // Submission modal state
-  const [selectedSub, setSelectedSub] = useState<Submission | null>(null);
-  const [modalTab, setModalTab] = useState<'tests' | 'code'>('tests');
-  const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
-  const [copied, setCopied] = useState(false);
-
-  // Settings & submission mode state
+  // Settings & submission portal
   const [submissionsClosed, setSubmissionsClosed] = useState(false);
-  const [submissionMode, setSubmissionMode] = useState<'direct' | 'batch'>('direct');
-
-  // Batch grading state
   const [batchProgress, setBatchProgress] = useState<BatchGradeProgress | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
-  const [batchFilter, setBatchFilter] = useState<'queued' | 'all'>('queued');
-  const [showBatchSummary, setShowBatchSummary] = useState(false);
 
-  // Live Monitor CCTV & Remote Control states
-  const [viewMode, setViewMode] = useState<'cctv' | 'cards' | 'table'>('cctv');
+  // 2 View Modes: CCTV Grid (Lưới Màn Hình) & Scoreboard Matrix (Bảng Điểm & Bài Nộp)
+  const [viewMode, setViewMode] = useState<'cctv' | 'matrix'>('cctv');
   const [screenFrames, setScreenFrames] = useState<Record<string, { frame: string; timestamp: number }>>({});
   const [lockStates, setLockStates] = useState<Record<string, { isLocked: boolean; reason?: string; lockedAt?: number }>>({});
   const [studentPings, setStudentPings] = useState<Array<{ studentId: string; username: string; fullName: string; message: string; timestamp: number }>>([]);
-  const [inspectStudent, setInspectStudent] = useState<StudentRow | null>(null);
-  const [alertModal, setAlertModal] = useState<{ isOpen: boolean; targetStudentId?: string; targetStudentName?: string }>({ isOpen: false });
-  const [alertMessage, setAlertMessage] = useState('');
-  const [alertLevel, setAlertLevel] = useState<'info' | 'warning' | 'urgent'>('warning');
-  const [lockDialog, setLockDialog] = useState<{ isOpen: boolean; isBroadcast: boolean; studentId?: string; studentName?: string }>({ isOpen: false, isBroadcast: false });
-  const [lockReason, setLockReason] = useState('Nghi vấn chuyển tab / rời màn hình thi');
   const [onlineUsersMap, setOnlineUsersMap] = useState<Record<string, any>>({});
   const [fpsStatus, setFpsStatus] = useState<{
     baseFps: number;
     baseInterval: number;
     studentCount: number;
     focusedStudentId: string | null;
-  }>({ baseFps: 30, baseInterval: 33, studentCount: 1, focusedStudentId: null });
+  }>({ baseFps: 8, baseInterval: 125, studentCount: 1, focusedStudentId: null });
+
+  // 4-Tier Streaming, Hover-to-Boost & Radar Telemetry states
+  const [hoveredStudentId, setHoveredStudentId] = useState<string | null>(null);
+  const hoverDebounceTimerRef = useRef<any>(null);
+  const visibleStudentIdsRef = useRef<Set<string>>(new Set());
+  const cardElementsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const [telemetryMap, setTelemetryMap] = useState<Record<string, { isIdle?: boolean; activeWindow?: string; fps?: number; tier?: string }>>({});
+  const [burstAlerts, setBurstAlerts] = useState<Record<string, { reason: string; details: string; timestamp: number }>>({});
+
+  // Unified Student Inspector states (Thay thế 4 modal rời rạc)
+  const [inspectStudent, setInspectStudent] = useState<StudentRow | null>(null);
+  const [inspectorProblemId, setInspectorProblemId] = useState<string>('');
+  const [inspectorRightTab, setInspectorRightTab] = useState<'tests' | 'code'>('tests');
+  const [inspectorCustomMsg, setInspectorCustomMsg] = useState('');
+  const [inspectorActionToast, setInspectorActionToast] = useState<string | null>(null);
+  const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  // Broadcast Modals (Toàn phòng)
+  const [broadcastAlertModal, setBroadcastAlertModal] = useState(false);
+  const [broadcastAlertMsg, setBroadcastAlertMsg] = useState('');
+  const [broadcastAlertLevel, setBroadcastAlertLevel] = useState<'info' | 'warning' | 'urgent'>('warning');
+  const [broadcastLockDialog, setBroadcastLockDialog] = useState(false);
+  const [broadcastLockReason, setBroadcastLockReason] = useState('Giáo viên tạm dừng bài thi của toàn phòng thi');
 
   // Load initial data
   useEffect(() => {
@@ -204,7 +195,6 @@ export const LiveMonitor: React.FC = () => {
 
     socket.on('submission:finished', (finishedSub: Submission) => {
       setSubmissions(prev => prev.map(s => s.id === finishedSub.id ? finishedSub : s));
-      setSelectedSub(prev => prev && prev.id === finishedSub.id ? finishedSub : prev);
       setLiveProgressMap(prev => {
         const next = { ...prev };
         delete next[finishedSub.id];
@@ -218,7 +208,6 @@ export const LiveMonitor: React.FC = () => {
 
     socket.on('settings:update', (newSettings: any) => {
       if (newSettings.submissionsClosed !== undefined) setSubmissionsClosed(newSettings.submissionsClosed);
-      if (newSettings.submissionMode !== undefined) setSubmissionMode(newSettings.submissionMode);
     });
 
     socket.on('contest:attendance_changed', () => {
@@ -243,7 +232,6 @@ export const LiveMonitor: React.FC = () => {
       setBatchProgress(progress);
       if (progress.finished || progress.cancelled) {
         setBatchRunning(false);
-        setShowBatchSummary(true);
         fetchSubmissions();
       }
     });
@@ -251,10 +239,55 @@ export const LiveMonitor: React.FC = () => {
     // Join Live Monitor room to trigger student frame capture
     socket.emit('monitor:join');
 
-    socket.on('monitor:frame_received', (data: { userId: string; frame: string; timestamp: number }) => {
+    socket.on('monitor:frame_received', (data: any) => {
+      if (!data || !data.userId) return;
       setScreenFrames(prev => ({
         ...prev,
-        [data.userId]: { frame: data.frame, timestamp: data.timestamp }
+        [data.userId]: { frame: data.frame, timestamp: data.timestamp, fps: data.fps }
+      }));
+      if (data.activeWindow || data.isIdle !== undefined) {
+        setTelemetryMap(prev => ({
+          ...prev,
+          [data.userId]: {
+            ...prev[data.userId],
+            activeWindow: data.activeWindow,
+            isIdle: !!data.isIdle,
+            fps: data.fps,
+            tier: data.tier
+          }
+        }));
+      }
+      if (data.burstReason) {
+        setBurstAlerts(prev => ({
+          ...prev,
+          [data.userId]: {
+            reason: data.burstReason,
+            details: 'Phát hiện thao tác bất thường',
+            timestamp: Date.now()
+          }
+        }));
+      }
+    });
+
+    socket.on('monitor:student_burst', (data: { studentId: string; reason: string; details: string; timestamp: number }) => {
+      setBurstAlerts(prev => ({
+        ...prev,
+        [data.studentId]: {
+          reason: data.reason,
+          details: data.details,
+          timestamp: data.timestamp || Date.now()
+        }
+      }));
+    });
+
+    socket.on('monitor:telemetry_update', (data: { userId: string; isIdle: boolean; activeWindow?: string }) => {
+      setTelemetryMap(prev => ({
+        ...prev,
+        [data.userId]: {
+          ...prev[data.userId],
+          isIdle: data.isIdle,
+          activeWindow: data.activeWindow
+        }
       }));
     });
 
@@ -323,6 +356,8 @@ export const LiveMonitor: React.FC = () => {
       socket.off('monitor:all_lock_states');
       socket.off('monitor:lock_updated');
       socket.off('monitor:fps_status');
+      socket.off('monitor:student_burst');
+      socket.off('monitor:telemetry_update');
       socket.off('student:ping_received');
       socket.off('users:online_update');
     };
@@ -337,6 +372,28 @@ export const LiveMonitor: React.FC = () => {
       socket.emit('monitor:unfocus_student');
     }
   }, [inspectStudent, socket]);
+
+  // Hover-to-Boost (150ms debounce)
+  const handleCardMouseEnter = (studentId: string) => {
+    if (hoverDebounceTimerRef.current) clearTimeout(hoverDebounceTimerRef.current);
+    hoverDebounceTimerRef.current = setTimeout(() => {
+      setHoveredStudentId(studentId);
+      if (socket) {
+        socket.emit('monitor:set_student_tier', { studentId, tier: 'HOVER_OR_BURST' });
+      }
+    }, 150);
+  };
+
+  const handleCardMouseLeave = (studentId: string) => {
+    if (hoverDebounceTimerRef.current) clearTimeout(hoverDebounceTimerRef.current);
+    if (hoveredStudentId === studentId) {
+      setHoveredStudentId(null);
+      if (socket) {
+        const isVisible = visibleStudentIdsRef.current.has(studentId);
+        socket.emit('monitor:set_student_tier', { studentId, tier: isVisible ? 'GRID_VISIBLE' : 'HIDDEN' });
+      }
+    }
+  };
 
   const fetchOnlineUsers = async () => {
     try {
@@ -357,10 +414,7 @@ export const LiveMonitor: React.FC = () => {
   const fetchContests = async () => {
     try {
       const res = await apiFetch(`${serverUrl}/api/contests`);
-      if (res.ok) {
-        const list = await res.json();
-        setContests(list);
-      }
+      if (res.ok) setContests(await res.json());
     } catch (e) {}
   };
 
@@ -397,29 +451,11 @@ export const LiveMonitor: React.FC = () => {
       const res = await apiFetch(`${serverUrl}/api/diagnostics`);
       if (res.ok) {
         const diag = await res.json();
-        if (diag.settings) {
+        if (diag.settings && diag.settings.submissionsClosed !== undefined) {
           setSubmissionsClosed(!!diag.settings.submissionsClosed);
-          setSubmissionMode(diag.settings.submissionMode || 'direct');
         }
       }
     } catch (e) {}
-  };
-
-  const copyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleOpenSubmission = (sub: Submission) => {
-    setSelectedSub(sub);
-    setModalTab('tests');
-    if (sub.details) {
-      const firstWA = sub.details.findIndex(d => d.status === 'WA');
-      setExpandedWAIndices(new Set(firstWA !== -1 ? [firstWA] : []));
-    } else {
-      setExpandedWAIndices(new Set());
-    }
   };
 
   const handleToggleSubmissionPortal = async () => {
@@ -430,21 +466,19 @@ export const LiveMonitor: React.FC = () => {
         setSubmissionsClosed(data.submissionsClosed);
       }
     } catch (e: any) {
-      alert('Không thể thay đổi trạng thái cổng nộp bài: ' + e.message);
+      alert('Không thể thay đổi cổng nộp bài: ' + e.message);
     }
   };
 
   const handleBatchGrade = async () => {
     if (batchRunning) return;
-    const regrade = batchFilter === 'all';
     setBatchRunning(true);
-    setShowBatchSummary(false);
     setBatchProgress({ total: 0, done: 0, success: 0, errors: 0 });
     try {
       const res = await apiFetch(`${serverUrl}/api/grade-all`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ regrade, contestId: selectedContestId !== 'all' ? selectedContestId : undefined })
+        body: JSON.stringify({ regrade: true, contestId: selectedContestId !== 'all' ? selectedContestId : undefined })
       });
       const data = await res.json();
       if (data.total === 0) {
@@ -453,7 +487,7 @@ export const LiveMonitor: React.FC = () => {
       }
     } catch (e: any) {
       setBatchRunning(false);
-      alert('Không thể kết nối máy chủ: ' + e.message);
+      alert('Lỗi: ' + e.message);
     }
   };
 
@@ -463,7 +497,7 @@ export const LiveMonitor: React.FC = () => {
     } catch (e) {}
   };
 
-  // ── ACTIVE CONTEST OBJECT & PROBLEMS ──
+  // ── ACTIVE CONTEST & PROBLEMS ──
   const activeContest = useMemo(() => {
     if (selectedContestId === 'all') return null;
     return contests.find(c => c.id === selectedContestId) || null;
@@ -477,15 +511,13 @@ export const LiveMonitor: React.FC = () => {
     return problems;
   }, [activeContest, problems]);
 
-  // ── SUBMISSIONS FILTERED BY SELECTED CONTEST ──
   const contestSubmissions = useMemo(() => {
     if (selectedContestId === 'all') return submissions;
     return submissions.filter(s => s.contestId === selectedContestId);
   }, [submissions, selectedContestId]);
 
-  // ── HIERARCHICAL STUDENT AGGREGATION (TẦNG 2 & TẦNG 3) ──
+  // ── STUDENT AGGREGATION ──
   const studentsList: StudentRow[] = useMemo(() => {
-    // Collect all unique students associated with this contest or submissions
     const studentMap = new Map<string, {
       userId: string;
       userName: string;
@@ -495,10 +527,13 @@ export const LiveMonitor: React.FC = () => {
       ip?: string;
       status: 'IN_PROGRESS' | 'LEFT' | 'COMPLETED' | 'NOT_STARTED';
       warningsCount: number;
+      deviceWarning?: { type: string; message: string; timestamp: string } | null;
+      allowDifferentDevice?: boolean;
+      deviceRegistered?: boolean;
       lastActivityTime?: string;
     }>();
 
-    // 1. From attendance list
+    // 1. Attendance
     for (const att of attendanceList) {
       if (!att.userId) continue;
       const isOnline = !!onlineUsersMap[att.userId] || !!att.isOnline;
@@ -519,17 +554,13 @@ export const LiveMonitor: React.FC = () => {
       });
     }
 
-    // 2. From virtual sessions
+    // 2. Virtual Sessions
     for (const vs of virtualSessions) {
       if (!vs.userId) continue;
       const isOnline = !!onlineUsersMap[vs.userId] || vs.status === 'running';
       const existing = studentMap.get(vs.userId);
       const vsStatusMap: Record<string, 'IN_PROGRESS' | 'LEFT' | 'COMPLETED' | 'NOT_STARTED'> = {
-        running: 'IN_PROGRESS',
-        left: 'LEFT',
-        completed: 'COMPLETED',
-        timeout: 'COMPLETED',
-        not_started: 'NOT_STARTED'
+        running: 'IN_PROGRESS', left: 'LEFT', completed: 'COMPLETED', timeout: 'COMPLETED', not_started: 'NOT_STARTED'
       };
       const vStatus = vsStatusMap[vs.status] || 'IN_PROGRESS';
       if (!existing) {
@@ -551,7 +582,7 @@ export const LiveMonitor: React.FC = () => {
       }
     }
 
-    // 3. From contest submissions (Rule 45: Deduplicate by userId)
+    // 3. Submissions
     for (const sub of contestSubmissions) {
       if (!sub.userId) continue;
       const isOnline = !!onlineUsersMap[sub.userId];
@@ -579,7 +610,7 @@ export const LiveMonitor: React.FC = () => {
       }
     }
 
-    // 4. Also include any currently online students
+    // 4. Online users
     for (const [userId, onlineInfo] of Object.entries(onlineUsersMap)) {
       if (onlineInfo.role !== 'host' && !studentMap.has(userId)) {
         studentMap.set(userId, {
@@ -596,20 +627,18 @@ export const LiveMonitor: React.FC = () => {
       }
     }
 
-    // Compute problems & score per student
+    // Build problem metrics per student
     const result: StudentRow[] = [];
     const targetProbs = activeContestProblems;
     const maxContestScore = Math.round(targetProbs.reduce((sum, p) => sum + (Number(p.points) || 100), 0) * 10) / 10 || 100;
+    const scoringMode = activeContest?.scoringMode || 'LIVE_BEST';
 
     for (const [userId, base] of studentMap.entries()) {
       const studentSubs = contestSubmissions.filter(s => s.userId === userId);
-      
       let totalEarnedScore = 0;
       let solvedCount = 0;
       let submittedCount = 0;
       let currentJudgingProblem: string | undefined = undefined;
-
-      const scoringMode = activeContest?.scoringMode || 'LIVE_BEST';
 
       const problemRows = targetProbs.map(prob => {
         const probSubs = studentSubs.filter(s => s.problemId === prob.id || s.problemCode?.toUpperCase() === prob.code.toUpperCase());
@@ -630,8 +659,6 @@ export const LiveMonitor: React.FC = () => {
           currentJudgingProblem = prob.code;
         }
 
-        const judgingProgress = judgingSub ? liveProgressMap[judgingSub.id] : null;
-
         return {
           problemId: prob.id,
           code: prob.code,
@@ -643,7 +670,7 @@ export const LiveMonitor: React.FC = () => {
           finalScore: problemResult.finalScore,
           submissionCount: probSubs.length,
           isJudging,
-          judgingProgress
+          judgingProgress: judgingSub ? liveProgressMap[judgingSub.id] : null
         };
       });
 
@@ -662,6 +689,24 @@ export const LiveMonitor: React.FC = () => {
     return result;
   }, [activeContestProblems, contestSubmissions, attendanceList, virtualSessions, liveProgressMap, onlineUsersMap, activeContest]);
 
+  // ── 5 INTERACTIVE KPI STATS ──
+  const kpiStats = useMemo(() => {
+    const total = studentsList.length;
+    const working = studentsList.filter(s => s.isOnline && s.status === 'IN_PROGRESS').length;
+    const submitted = studentsList.filter(s => s.submittedCount > 0 || !!s.currentJudgingProblem).length;
+    const judging = studentsList.filter(s => !!s.currentJudgingProblem).length;
+    const attention = studentsList.filter(s => 
+      s.warningsCount > 0 || 
+      !!s.deviceWarning || 
+      !s.isOnline || 
+      (telemetryMap[s.userId]?.activeWindow && (telemetryMap[s.userId].activeWindow.includes('RỜI') || telemetryMap[s.userId].activeWindow.startsWith('⚠️')))
+    ).length;
+    const locked = Object.keys(lockStates).length;
+    const pendingPings = studentPings.length;
+
+    return { total, working, submitted, judging, attention, locked, pendingPings };
+  }, [studentsList, lockStates, studentPings, telemetryMap]);
+
   // ── FILTERED & SORTED STUDENTS ──
   const filteredStudents = useMemo(() => {
     return studentsList.filter(student => {
@@ -673,16 +718,22 @@ export const LiveMonitor: React.FC = () => {
         if (!matchName && !matchClass) return false;
       }
 
-      // 2. Status Filter
-      if (statusFilter === 'online' && !student.isOnline) return false;
-      if (statusFilter === 'offline' && student.isOnline) return false;
-      if (statusFilter === 'in_progress' && student.status !== 'IN_PROGRESS') return false;
-      if (statusFilter === 'left' && student.status !== 'LEFT') return false;
-      if (statusFilter === 'completed' && student.status !== 'COMPLETED') return false;
-      if (statusFilter === 'judging' && !student.currentJudgingProblem) return false;
-      if (statusFilter === 'submitted' && student.submittedCount === 0) return false;
-      if (statusFilter === 'warning' && student.warningsCount === 0) return false;
-      if (statusFilter === 'locked' && !lockStates[student.userId]?.isLocked) return false;
+      // 2. Interactive KPI Tab Filter
+      if (kpiFilter === 'working') {
+        if (!student.isOnline || student.status !== 'IN_PROGRESS') return false;
+      } else if (kpiFilter === 'submitted') {
+        if (student.submittedCount === 0 && !student.currentJudgingProblem) return false;
+      } else if (kpiFilter === 'attention') {
+        const isSuspicious = telemetryMap[student.userId]?.activeWindow && (
+          telemetryMap[student.userId].activeWindow.includes('RỜI') || 
+          telemetryMap[student.userId].activeWindow.startsWith('⚠️')
+        );
+        const hasWarning = student.warningsCount > 0 || !!student.deviceWarning || !student.isOnline || isSuspicious;
+        if (!hasWarning) return false;
+      } else if (kpiFilter === 'locked') {
+        const isLocked = !!lockStates[student.userId]?.isLocked || studentPings.some(p => p.studentId === student.userId);
+        if (!isLocked) return false;
+      }
 
       // 3. Problem Filter
       if (problemFilter !== 'all') {
@@ -694,7 +745,6 @@ export const LiveMonitor: React.FC = () => {
     }).sort((a, b) => {
       if (sortBy === 'name') return a.fullName.localeCompare(b.fullName, 'vi');
       if (sortBy === 'score_desc') return b.totalScore - a.totalScore;
-      if (sortBy === 'score_asc') return a.totalScore - b.totalScore;
       if (sortBy === 'judging') {
         if (a.currentJudgingProblem && !b.currentJudgingProblem) return -1;
         if (!a.currentJudgingProblem && b.currentJudgingProblem) return 1;
@@ -708,32 +758,57 @@ export const LiveMonitor: React.FC = () => {
       }
       return 0;
     });
-  }, [studentsList, searchQuery, statusFilter, problemFilter, sortBy, lockStates]);
+  }, [studentsList, searchQuery, kpiFilter, problemFilter, sortBy, lockStates, studentPings, telemetryMap]);
 
-  // ── DASHBOARD COUNTERS (TẦNG 1) ──
-  const dashboardStats = useMemo(() => {
-    const totalStudents = studentsList.length;
-    const onlineCount = studentsList.filter(s => s.isOnline).length;
-    const offlineCount = totalStudents - onlineCount;
-    const inProgressCount = studentsList.filter(s => s.status === 'IN_PROGRESS').length;
-    const judgingCount = studentsList.filter(s => !!s.currentJudgingProblem).length;
-    const submittedCount = studentsList.filter(s => s.submittedCount > 0).length;
-    const lockedCount = Object.keys(lockStates).length;
-    const warningCount = studentsList.filter(s => s.warningsCount > 0).length;
+  // Viewport Culling (IntersectionObserver): Tự động hạ Tier 0 (0.5 FPS) cho các ô bị cuộn khuất
+  useEffect(() => {
+    if (!socket || viewMode !== 'cctv') return;
 
-    return {
-      totalStudents,
-      onlineCount,
-      offlineCount,
-      inProgressCount,
-      judgingCount,
-      submittedCount,
-      lockedCount,
-      warningCount
+    let debounceTimer: any = null;
+    const sendVisibleBatch = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        socket.emit('monitor:set_visible_students', {
+          visibleStudentIds: Array.from(visibleStudentIdsRef.current)
+        });
+      }, 250);
     };
-  }, [studentsList, lockStates]);
 
-  // Remote Lock & Alert handlers
+    const observer = new IntersectionObserver((entries) => {
+      let changed = false;
+      entries.forEach(entry => {
+        const studentId = entry.target.getAttribute('data-student-id');
+        if (!studentId) return;
+
+        if (entry.isIntersecting) {
+          if (!visibleStudentIdsRef.current.has(studentId)) {
+            visibleStudentIdsRef.current.add(studentId);
+            changed = true;
+          }
+        } else {
+          if (visibleStudentIdsRef.current.has(studentId)) {
+            visibleStudentIdsRef.current.delete(studentId);
+            changed = true;
+          }
+        }
+      });
+
+      if (changed) {
+        sendVisibleBatch();
+      }
+    }, { root: null, rootMargin: '80px', threshold: 0.1 });
+
+    cardElementsRef.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      observer.disconnect();
+    };
+  }, [socket, viewMode, filteredStudents.length]);
+
+  // Remote Lock / Unlock / Alert handlers
   const handleLockStudent = (studentId: string, reason?: string) => {
     if (!socket) return;
     const r = reason || 'Giáo viên tạm dừng bài làm để kiểm tra';
@@ -742,45 +817,7 @@ export const LiveMonitor: React.FC = () => {
       ...prev,
       [studentId]: { isLocked: true, reason: r, lockedAt: Date.now() }
     }));
-  };
-
-  const handleResetDevice = async (userId: string, fullName: string) => {
-    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho thí sinh "${fullName}"?\n\nMã phần cứng và MachineGuid đã lưu sẽ bị xóa để học sinh có thể đăng ký máy mới.`)) {
-      return;
-    }
-    try {
-      const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
-      if (res.ok) {
-        alert(`Đã đặt lại thông tin thiết bị cho "${fullName}". Thao tác đã được ghi vào nhật ký coi thi.`);
-        if (selectedContestId) {
-          fetchContestAttendance(selectedContestId);
-        }
-      } else {
-        const body = await res.json().catch(() => ({}));
-        alert(`Lỗi: ${body.error || 'Không thể đặt lại máy'}`);
-      }
-    } catch (e: any) {
-      alert(`Lỗi: ${e.message}`);
-    }
-  };
-
-  const handleAllowDifferentDevice = async (userId: string, fullName: string) => {
-    if (!selectedContestId) return;
-    if (!window.confirm(`Xác nhận CHO PHÉP MÁY KHÁC cho thí sinh "${fullName}" trong kỳ thi này?\n\nDùng khi máy cũ của học sinh bị hỏng hoặc gặp sự cố phần cứng. Cảnh báo đối chiếu thiết bị sẽ được xóa và miễn trừ trong ca thi này.`)) {
-      return;
-    }
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/attendance/${userId}/allow-different-device`, { method: 'POST' });
-      if (res.ok) {
-        alert(`Đã cho phép học sinh "${fullName}" sử dụng máy khác trong kỳ thi này. Thao tác đã được ghi vào nhật ký coi thi.`);
-        fetchContestAttendance(selectedContestId);
-      } else {
-        const body = await res.json().catch(() => ({}));
-        alert(`Lỗi: ${body.error || 'Không thể cập nhật quyền đổi máy'}`);
-      }
-    } catch (e: any) {
-      alert(`Lỗi: ${e.message}`);
-    }
+    showToast('🔒 Đã khóa bài làm của thí sinh!');
   };
 
   const handleUnlockStudent = (studentId: string) => {
@@ -791,17 +828,63 @@ export const LiveMonitor: React.FC = () => {
       delete next[studentId];
       return next;
     });
+    showToast('🔓 Đã mở khóa cho thí sinh tiếp tục làm bài!');
+  };
+
+  const handleBroadcastUnlock = () => {
+    if (!socket) return;
+    if (!window.confirm('Xác nhận MỞ KHÓA TOÀN BỘ PHÒNG THI?')) return;
+    socket.emit('teacher:broadcast_unlock');
+    setLockStates({});
+    showToast('🔓 Đã mở khóa toàn bộ phòng thi!');
+  };
+
+  const handleConfirmBroadcastLock = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!socket) return;
+    const reason = broadcastLockReason.trim() || 'Giáo viên tạm dừng bài thi của toàn phòng thi';
+    socket.emit('teacher:broadcast_lock', { reason });
+    setLockStates(prev => {
+      const next = { ...prev };
+      studentsList.forEach(s => {
+        next[s.userId] = { isLocked: true, reason, lockedAt: Date.now() };
+      });
+      return next;
+    });
+    setBroadcastLockDialog(false);
+    showToast('🔒 Đã tạm khóa toàn bộ phòng thi!');
+  };
+
+  const handleBroadcastAlertSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!socket || !broadcastAlertMsg.trim()) return;
+    socket.emit('teacher:send_alert', {
+      studentId: undefined, // Toàn phòng
+      message: broadcastAlertMsg.trim(),
+      level: broadcastAlertLevel
+    });
+    setBroadcastAlertModal(false);
+    setBroadcastAlertMsg('');
+    showToast('📢 Đã gửi tin nhắn tới toàn phòng thi!');
+  };
+
+  const handleSendQuickAlert = (studentId: string, message: string, level: 'info' | 'warning' | 'urgent' = 'warning') => {
+    if (!socket || !message.trim()) return;
+    socket.emit('teacher:send_alert', {
+      studentId,
+      message: message.trim(),
+      level
+    });
+    showToast(`✓ Đã gửi cảnh báo tới thí sinh!`);
   };
 
   const handleReopenStudent = async (studentId: string, studentName?: string) => {
-    if (!selectedContestId) {
-      alert('Vui lòng chọn một kỳ thi đang diễn ra.');
+    if (!selectedContestId || selectedContestId === 'all') {
+      alert('Vui lòng chọn một kỳ thi cụ thể.');
       return;
     }
     const name = studentName || studentId;
-    if (!window.confirm(`Xác nhận phân quyền cho thí sinh "${name}" được làm lại bài thi thật?\n\nHọc sinh sẽ được cấp quyền vào lại phòng thi, tiếp tục làm bài và nộp bài.`)) {
-      return;
-    }
+    if (!window.confirm(`Xác nhận phân quyền cho thí sinh "${name}" được làm lại bài thi thật?`)) return;
     try {
       const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
         method: 'POST',
@@ -809,7 +892,7 @@ export const LiveMonitor: React.FC = () => {
         body: JSON.stringify({ userId: studentId })
       });
       if (res.ok) {
-        alert(`Đã mở lại quyền làm bài thi thật thành công cho "${name}".`);
+        showToast(`✓ Đã mở lại quyền thi thật cho "${name}".`);
         fetchContestAttendance(selectedContestId);
         fetchSubmissions();
       } else {
@@ -817,1402 +900,969 @@ export const LiveMonitor: React.FC = () => {
         alert(err.error || 'Lỗi khi mở lại bài thi.');
       }
     } catch (e: any) {
-      alert('Lỗi kết nối máy chủ: ' + e.message);
+      alert('Lỗi kết nối: ' + e.message);
     }
   };
 
-  const handleOpenLockDialog = (student?: { userId: string; fullName: string } | null, isBroadcast = false) => {
-    setLockDialog({
-      isOpen: true,
-      isBroadcast,
-      studentId: student?.userId,
-      studentName: student?.fullName || (isBroadcast ? 'Toàn bộ phòng thi' : 'Thí sinh')
-    });
-    setLockReason(isBroadcast ? 'Giáo viên tạm dừng bài thi của toàn phòng thi' : 'Nghi vấn chuyển tab / rời màn hình thi');
-  };
-
-  const handleConfirmLockDialog = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!socket) return;
-    const reason = lockReason.trim() || 'Giáo viên tạm dừng bài làm để kiểm tra';
-    if (lockDialog.isBroadcast) {
-      socket.emit('teacher:broadcast_lock', { reason });
-      setLockStates(prev => {
-        const next = { ...prev };
-        studentsList.forEach(s => {
-          next[s.userId] = { isLocked: true, reason, lockedAt: Date.now() };
-        });
-        return next;
-      });
-    } else if (lockDialog.studentId) {
-      handleLockStudent(lockDialog.studentId, reason);
+  const handleAllowDifferentDevice = async (userId: string, fullName: string) => {
+    if (!selectedContestId || selectedContestId === 'all') return;
+    if (!window.confirm(`Xác nhận CHO PHÉP MÁY KHÁC cho "${fullName}"?\nDùng khi máy học sinh bị hỏng phần cứng.`)) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/attendance/${userId}/allow-different-device`, { method: 'POST' });
+      if (res.ok) {
+        showToast(`✓ Đã duyệt đổi máy cho "${fullName}".`);
+        fetchContestAttendance(selectedContestId);
+      }
+    } catch (e: any) {
+      alert('Lỗi: ' + e.message);
     }
-    setLockDialog({ isOpen: false, isBroadcast: false });
   };
 
-  const handleBroadcastUnlock = () => {
-    if (!socket) return;
-    socket.emit('teacher:broadcast_unlock');
-    setLockStates({});
+  const handleResetDevice = async (userId: string, fullName: string) => {
+    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho "${fullName}"?\nMã phần cứng đã lưu sẽ bị xóa để học sinh đăng ký máy mới.`)) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
+      if (res.ok) {
+        showToast(`✓ Đã đặt lại thông tin thiết bị cho "${fullName}".`);
+        if (selectedContestId && selectedContestId !== 'all') fetchContestAttendance(selectedContestId);
+      }
+    } catch (e: any) {
+      alert('Lỗi: ' + e.message);
+    }
   };
 
-  const handleOpenAlertModal = (studentId?: string, studentName?: string) => {
-    setAlertModal({
-      isOpen: true,
-      targetStudentId: studentId,
-      targetStudentName: studentName || 'Toàn bộ phòng thi'
-    });
-    setAlertMessage('');
+  const showToast = (msg: string) => {
+    setInspectorActionToast(msg);
+    setTimeout(() => setInspectorActionToast(null), 3000);
   };
 
-  const handleSendAlertSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!socket || !alertMessage.trim()) return;
-    socket.emit('teacher:send_alert', {
-      studentId: alertModal.targetStudentId,
-      message: alertMessage.trim(),
-      level: alertLevel
-    });
-    setAlertModal({ isOpen: false });
-    alert('✓ Đã gửi thông báo thành công!');
+  // Open Unified Inspector for student
+  const openUnifiedInspector = (student: StudentRow, defaultProbId?: string) => {
+    setInspectStudent(student);
+    const targetProb = defaultProbId || (student.problems.length > 0 ? student.problems[0].problemId : '');
+    setInspectorProblemId(targetProb);
+    setInspectorRightTab('tests');
+    setInspectorCustomMsg('');
+    setExpandedWAIndices(new Set());
   };
 
-  // Toggle helpers
-  const toggleStudentExpand = (userId: string) => {
-    setExpandedStudentIds(prev => {
-      const next = new Set(prev);
-      next.has(userId) ? next.delete(userId) : next.add(userId);
-      return next;
-    });
+  const copyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  const toggleProblemExpand = (key: string) => {
-    setExpandedProblemKeys(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  };
-
-  const expandAll = () => {
-    setExpandedStudentIds(new Set(filteredStudents.map(s => s.userId)));
-  };
-
-  const collapseAll = () => {
-    setExpandedStudentIds(new Set());
-    setExpandedProblemKeys(new Set());
-  };
+  // Inspector active selected problem
+  const activeInspectorProblem = useMemo(() => {
+    if (!inspectStudent) return null;
+    return inspectStudent.problems.find(p => p.problemId === inspectorProblemId) || inspectStudent.problems[0] || null;
+  }, [inspectStudent, inspectorProblemId]);
 
   return (
-    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
-      {/* ── HEADER ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Activity size={22} style={{ color: 'var(--accent-emerald)' }} />
-            <h2 style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, letterSpacing: '-0.01em' }}>
-              Giám Sát Chấm Bài Realtime
-            </h2>
-          </div>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '4px', margin: 0 }}>
-            Kiến trúc 4 tầng: Kỳ thi → Thí sinh → Bài tập → Chi tiết từng Testcase chấm điểm trực tiếp
-          </p>
-        </div>
+    <div style={{ flex: 1, padding: '16px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      
+      {/* ── TOP COMMAND BAR (GỌN TRONG 2 HÀNG) ── */}
+      <div className="glass-panel" style={{ padding: '12px 18px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+        
+        {/* HÀNG 1: ĐIỀU KHIỂN KỲ THI & TÁC VỤ TOÀN PHÒNG */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
+          {/* Trái: Chọn đề + Cổng nộp + Chấm lại + Status dot */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Activity size={18} style={{ color: 'var(--accent-emerald)' }} />
+              <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+                GIÁM SÁT THI LAN
+              </span>
+            </div>
 
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <div className="glass-card" style={{ padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '8px', borderRadius: '6px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>HÀNG ĐỢI:</span>
-            <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--accent-amber)', fontFamily: 'var(--font-mono)' }}>
-              {queueStatus.queueLength} bài
-            </span>
-          </div>
-          <div className="glass-card" style={{ padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '8px', borderRadius: '6px' }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>WORKERS:</span>
-            <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
-              {queueStatus.activeWorkers} / 2
-            </span>
-          </div>
-          <button 
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => {
-              fetchSubmissions();
-              if (selectedContestId !== 'all') {
-                fetchContestAttendance(selectedContestId);
-                fetchContestVirtualSessions(selectedContestId);
-              }
-            }}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-          >
-            <RefreshCw size={13} /> Làm Mới
-          </button>
-        </div>
-      </div>
-
-      {/* ── TẦNG 1: CHỌN KỲ THI & DASHBOARD TỔNG QUAN ── */}
-      <div className="glass-panel" style={{ padding: '18px 22px', marginBottom: '20px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Layers size={18} style={{ color: 'var(--accent-cyan)' }} />
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              TẦNG 1: KỲ THI
-            </span>
             <select
               className="input-field"
               value={selectedContestId}
               onChange={e => setSelectedContestId(e.target.value)}
-              style={{ fontWeight: 700, fontSize: '0.9rem', padding: '6px 12px', minWidth: '280px', color: 'var(--accent-cyan)' }}
+              style={{ fontWeight: 700, fontSize: '0.84rem', padding: '5px 10px', minWidth: '240px', color: 'var(--accent-cyan)' }}
             >
               <option value="all">── Tất cả kỳ thi & phòng thi ──</option>
               {contests.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.title} ({c.mode === 'offline' ? 'Offline LAN' : 'Online'} • {c.status === 'running' ? 'Đang thi' : 'Ended'})
+                  {c.title} ({c.mode === 'offline' ? 'LAN' : 'Online'} • {c.status === 'running' ? 'Đang thi' : 'Ended'})
                 </option>
               ))}
             </select>
-          </div>
 
-          {/* Quick Portal Toggle & Batch Grade Trigger */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
               onClick={handleToggleSubmissionPortal}
+              className="btn btn-sm"
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                fontSize: '0.78rem',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
                 background: submissionsClosed ? 'rgba(244,63,94,0.15)' : 'rgba(16,185,129,0.15)',
                 border: `1px solid ${submissionsClosed ? 'rgba(244,63,94,0.4)' : 'rgba(16,185,129,0.4)'}`,
                 color: submissionsClosed ? '#f87171' : '#34d399',
-                fontWeight: 600
+                fontSize: '0.76rem',
+                padding: '4px 10px',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
               }}
-              title="Đóng hoặc mở cổng nộp bài"
+              title="Đóng / mở nhận bài nộp"
             >
-              {submissionsClosed ? <Lock size={13} /> : <Unlock size={13} />}
-              {submissionsClosed ? 'Cổng: ĐÃ ĐÓNG' : 'Cổng: ĐANG MỞ'}
+              {submissionsClosed ? <Lock size={12} /> : <Unlock size={12} />}
+              {submissionsClosed ? 'Cổng: KHÓA' : 'Cổng: MỞ'}
             </button>
 
             {batchRunning ? (
               <button
                 className="btn btn-danger btn-sm"
                 onClick={handleCancelBatch}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 700 }}
               >
-                <StopCircle size={14} /> Dừng Chấm
+                <StopCircle size={12} /> Dừng Chấm
               </button>
             ) : (
               <button
                 className="btn btn-primary btn-sm"
                 onClick={handleBatchGrade}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px', fontWeight: 700 }}
-                title="Chấm lại các bài nộp trong kỳ thi"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 700 }}
+                title="Chấm lại toàn bộ bài nộp"
               >
-                <PlayCircle size={14} /> Chấm Hàng Loạt
+                <PlayCircle size={12} /> Chấm Lại
               </button>
             )}
-          </div>
-        </div>
 
-        {/* Dashboard 6 Stats Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px' }}>
-          <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG THÍ SINH</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.totalStudents}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', color: 'var(--text-muted)', marginLeft: '4px' }}>
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+              <span>LAN Live</span>
+              {queueStatus.queueLength > 0 && (
+                <span style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>• Đợi: {queueStatus.queueLength}</span>
+              )}
             </div>
           </div>
 
-          <div style={{ background: 'rgba(16, 185, 129, 0.06)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.25)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>🟢 ONLINE</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.onlineCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>⚪ OFFLINE</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-muted)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.offlineCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(56, 189, 248, 0.06)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(56, 189, 248, 0.25)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--accent-cyan)', fontWeight: 600 }}>🏃 ĐANG THI</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-cyan)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.inProgressCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(245, 158, 11, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.3)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--accent-amber)', fontWeight: 600 }}>🟡 ĐANG CHẤM</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.judgingCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(99, 102, 241, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(99, 102, 241, 0.25)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: '#a5b4fc', fontWeight: 600 }}>📤 ĐÃ NỘP BÀI</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#c7d2fe', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.submittedCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.3)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: '#f87171', fontWeight: 600 }}>🔒 BỊ KHÓA</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#ef4444', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.lockedCount}
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(245, 158, 11, 0.08)', padding: '12px 14px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.3)', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--accent-amber)', fontWeight: 600 }}>⚠️ VI PHẠM</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-              {dashboardStats.warningCount}
-            </div>
-          </div>
-        </div>
-
-        {/* Real-time Student Unlock Request Notification Banner */}
-        {studentPings.length > 0 && (
-          <div style={{ marginTop: '14px', background: 'linear-gradient(90deg, rgba(239,68,68,0.15) 0%, rgba(245,158,11,0.15) 100%)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: '8px', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <ShieldAlert size={20} color="#f87171" />
-              <div>
-                <span style={{ fontWeight: 700, color: '#fca5a5', fontSize: '0.88rem' }}>
-                  {studentPings[0].fullName} ({studentPings[0].username}):
-                </span>{' '}
-                <span style={{ color: 'var(--text-main)', fontSize: '0.86rem' }}>
-                  "{studentPings[0].message}"
-                </span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  handleUnlockStudent(studentPings[0].studentId);
-                  setStudentPings(prev => prev.slice(1));
-                }}
-                style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.78rem', padding: '4px 12px' }}
-              >
-                <Unlock size={13} style={{ marginRight: '4px' }} /> Mở Khóa Ngay
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => setStudentPings(prev => prev.slice(1))}
-                style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-              >
-                Bỏ qua
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Global Control & View Mode Switcher Toolbar */}
-        <div style={{ marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', background: 'rgba(255,255,255,0.02)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-          {/* Left: View Mode Tabs */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.3)', padding: '4px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <button
-              type="button"
-              className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
-              onClick={() => setViewMode('cctv')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
-            >
-              <Tv size={15} /> <span>Ma Trận CCTV</span>
-            </button>
-            <button
-              type="button"
-              className={`linear-tab ${viewMode === 'cards' ? 'active' : ''}`}
-              onClick={() => setViewMode('cards')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
-            >
-              <Smartphone size={15} /> <span>Thẻ Di Động</span>
-            </button>
-            <button
-              type="button"
-              className={`linear-tab ${viewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setViewMode('table')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', padding: '5px 12px' }}
-            >
-              <ListChecks size={15} /> <span>Bảng Chi Tiết</span>
-            </button>
-          </div>
-
-          {/* Dynamic FPS Optimization Badge */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.25)', padding: '5px 12px', borderRadius: '8px', fontSize: '0.74rem' }}>
-            <Zap size={13} style={{ color: '#818cf8', flexShrink: 0 }} />
-            <span style={{ color: '#c7d2fe' }}>
-              Tự động tối ưu: <strong style={{ color: '#38bdf8' }}>{fpsStatus.baseFps} FPS/máy</strong> ({fpsStatus.studentCount} HS trực tuyến) • Xem chi tiết: <strong style={{ color: '#34d399' }}>30 FPS</strong>
-            </span>
-          </div>
-
-          {/* Right: Broadcast Operations */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {/* Phải: Tác vụ toàn phòng */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               type="button"
               className="btn btn-sm btn-outline"
-              onClick={() => handleOpenAlertModal()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#60a5fa', borderColor: 'rgba(96,165,250,0.4)' }}
+              onClick={() => setBroadcastAlertModal(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#60a5fa', borderColor: 'rgba(96,165,250,0.4)' }}
             >
-              <Send size={13} /> Nhắn Toàn Phòng
+              <Send size={12} /> Nhắn Toàn Phòng
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline"
-              onClick={() => handleOpenLockDialog(null, true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
+              onClick={() => setBroadcastLockDialog(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
             >
-              <Lock size={13} /> Khóa Toàn Phòng
+              <Lock size={12} /> Khóa Toàn Phòng
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline"
               onClick={handleBroadcastUnlock}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', padding: '6px 12px', color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }}
             >
-              <Unlock size={13} /> Mở Toàn Phòng
+              <Unlock size={12} /> Mở Toàn Phòng
             </button>
           </div>
         </div>
-      </div>
 
-      {/* ── FILTER, SEARCH & SORT TOOLBAR ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '14px', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '260px' }}>
-          {/* Search Box */}
-          <div style={{ position: 'relative', flex: 1, maxWidth: '320px' }}>
-            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input
-              type="text"
-              className="input-field"
-              placeholder="Tìm theo họ tên, lớp, tài khoản..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              style={{ paddingLeft: '30px', fontSize: '0.82rem', height: '32px' }}
-            />
-          </div>
-
-          {/* Status Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <Filter size={13} style={{ color: 'var(--text-muted)' }} />
-            <select
-              className="input-field"
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value as any)}
-              style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px' }}
+        {/* HÀNG 2: 5 NÚT LỌC KIÊM THỐNG KÊ (INTERACTIVE KPI PILLS) + TÌM KIẾM + CHUYỂN VIEW */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>
+          {/* 5 Interactive KPI Pills */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setKpiFilter('all')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: kpiFilter === 'all' ? 'var(--primary)' : 'rgba(255,255,255,0.04)',
+                color: kpiFilter === 'all' ? '#fff' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'all' ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                transition: 'all 0.15s ease'
+              }}
             >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="online">🟢 Đang Online</option>
-              <option value="offline">⚪ Đang Offline</option>
-              <option value="in_progress">🏃 Đang thi</option>
-              <option value="left">🚪 Đã rời màn hình</option>
-              <option value="judging">🟡 Đang chấm</option>
-              <option value="submitted">📤 Đã nộp bài</option>
-              <option value="completed">✓ Ended</option>
-              <option value="warning">⚠ Có cảnh báo rời tab</option>
-              <option value="locked">🔒 Đang bị khóa ({dashboardStats.lockedCount})</option>
-            </select>
+              👥 Tất cả ({kpiStats.total})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setKpiFilter('working')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255,255,255,0.04)',
+                color: kpiFilter === 'working' ? '#34d399' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.5)' : 'var(--border-subtle)'}`,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
+              Đang làm bài ({kpiStats.working})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setKpiFilter('submitted')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.04)',
+                color: kpiFilter === 'submitted' ? '#38bdf8' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.4)' : 'var(--border-subtle)'}`,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              📤 Đã nộp / Chấm ({kpiStats.submitted})
+              {kpiStats.judging > 0 && <RefreshCw size={11} className="animate-spin" color="#f59e0b" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setKpiFilter('attention')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: kpiFilter === 'attention' ? 'rgba(245, 158, 11, 0.25)' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255,255,255,0.04)',
+                color: kpiStats.attention > 0 ? '#fbbf24' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'attention' ? '#f59e0b' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.35)' : 'var(--border-subtle)'}`,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              ⚠️ Cần chú ý ({kpiStats.attention})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setKpiFilter('locked')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: kpiFilter === 'locked' ? 'rgba(239, 68, 68, 0.3)' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255,255,255,0.04)',
+                color: kpiStats.locked > 0 ? '#f87171' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'locked' ? '#ef4444' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-subtle)'}`,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              🔒 Bị khóa ({kpiStats.locked})
+              {kpiStats.pendingPings > 0 && (
+                <span className="animate-pulse" style={{ background: '#ef4444', color: '#fff', fontSize: '0.65rem', padding: '1px 5px', borderRadius: '4px' }}>
+                  Cứu hộ {kpiStats.pendingPings}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Problem Filter */}
-          <select
-            className="input-field"
-            value={problemFilter}
-            onChange={e => setProblemFilter(e.target.value)}
-            style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', maxWidth: '160px' }}
-          >
-            <option value="all">Tất cả bài</option>
-            {activeContestProblems.map(p => (
-              <option key={p.id} value={p.id}>Bài {p.code}</option>
-            ))}
-          </select>
-        </div>
+          {/* Phải: Tìm kiếm + Sắp xếp + Chuyển 2 chế độ View */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', width: '180px' }}>
+              <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                className="input-field"
+                placeholder="Tìm tên, lớp..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                style={{ paddingLeft: '26px', fontSize: '0.78rem', height: '30px' }}
+              />
+            </div>
 
-        {/* Sort & Expand Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <ArrowUpDown size={13} style={{ color: 'var(--text-muted)' }} />
             <select
               className="input-field"
               value={sortBy}
               onChange={e => setSortBy(e.target.value as any)}
-              style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px' }}
+              style={{ fontSize: '0.78rem', padding: '3px 8px', height: '30px', width: '135px' }}
             >
-              <option value="judging">Ưu tiên đang chấm</option>
               <option value="score_desc">Điểm cao → thấp</option>
-              <option value="score_asc">Điểm thấp → cao</option>
+              <option value="judging">Đang chấm trước</option>
+              <option value="warnings">Nhiều cảnh báo</option>
               <option value="name">Tên A → Z</option>
-              <option value="warnings">Nhiều cảnh báo trước</option>
-              <option value="recent">Hoạt động gần nhất</option>
+              <option value="recent">Mới hoạt động</option>
             </select>
-          </div>
 
-          <button 
-            type="button" 
-            className="btn btn-outline btn-sm" 
-            onClick={expandAll}
-            style={{ fontSize: '0.75rem', padding: '4px 10px' }}
-          >
-            Mở Tất Cả
-          </button>
-          <button 
-            type="button" 
-            className="btn btn-outline btn-sm" 
-            onClick={collapseAll}
-            style={{ fontSize: '0.75rem', padding: '4px 10px' }}
-          >
-            Thu Gọn
-          </button>
+            {/* 2 Chế độ xem: CCTV Grid & Scoreboard Matrix */}
+            <div style={{ display: 'flex', background: 'rgba(0,0,0,0.3)', padding: '3px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <button
+                type="button"
+                className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
+                onClick={() => setViewMode('cctv')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '4px 10px' }}
+                title="Xem lưới màn hình camera phòng máy"
+              >
+                <Tv size={14} /> <span>Lưới Màn Hình</span>
+              </button>
+              <button
+                type="button"
+                className={`linear-tab ${viewMode === 'matrix' ? 'active' : ''}`}
+                onClick={() => setViewMode('matrix')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '4px 10px' }}
+                title="Xem bảng ma trận điểm và bài nộp"
+              >
+                <Table size={14} /> <span>Bảng Điểm Ma Trận</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* ── TẦNG 2 & 3 & 4: DANH SÁCH THÍ SINH & BÀI THI & TESTCASE ── */}
+      {/* ── BANNER XIN CỨU HỘ MỞ KHÓA REALTIME ── */}
+      {studentPings.length > 0 && (
+        <div style={{
+          background: 'linear-gradient(90deg, rgba(239,68,68,0.2) 0%, rgba(245,158,11,0.2) 100%)',
+          border: '1px solid rgba(239,68,68,0.45)',
+          borderRadius: '8px',
+          padding: '8px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <ShieldAlert size={16} color="#ef4444" className="animate-pulse" />
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#fca5a5' }}>
+              YÊU CẦU MỞ KHÓA:
+            </span>
+            <span style={{ fontSize: '0.82rem', color: '#fff' }}>
+              <strong>{studentPings[0].fullName}</strong> ({studentPings[0].username}): "{studentPings[0].message}"
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                handleUnlockStudent(studentPings[0].studentId);
+                setStudentPings(prev => prev.slice(1));
+              }}
+              style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.74rem', padding: '3px 10px' }}
+            >
+              <Unlock size={12} style={{ marginRight: '4px' }} /> Mở Khóa Ngay
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setStudentPings(prev => prev.slice(1))}
+              style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+            >
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── NỘI DUNG CHÍNH: CHẾ ĐỘ 1 (CCTV GRID) HOẶC CHẾ ĐỘ 2 (SCOREBOARD MATRIX) ── */}
       {filteredStudents.length === 0 ? (
-        <div className="glass-card" style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-muted)' }}>
-          <UserIcon size={36} style={{ color: 'var(--text-muted)', marginBottom: '10px', opacity: 0.5 }} />
-          <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
+        <div className="glass-card" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
+          <UserIcon size={32} style={{ color: 'var(--text-muted)', marginBottom: '8px', opacity: 0.5 }} />
+          <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
             Không tìm thấy thí sinh phù hợp
           </div>
-          <p style={{ fontSize: '0.8rem', maxWidth: '380px', margin: '0 auto' }}>
-            Hãy thử thay đổi từ khóa tìm kiếm hoặc điều chỉnh lại bộ lọc trạng thái phía trên.
+          <p style={{ fontSize: '0.78rem', maxWidth: '360px', margin: '0 auto' }}>
+            Thử chuyển bộ lọc về "Tất cả" hoặc thay đổi từ khóa tìm kiếm.
           </p>
         </div>
       ) : viewMode === 'cctv' ? (
-        <div className="cctv-grid">
+        /* ── VIEW 1: LƯỚI MÀN HÌNH CCTV TINH GỌN (85% DIỆN TÍCH CHO HÌNH ẢNH) ── */
+        <div 
+          className="cctv-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+            gap: '14px',
+            overflowX: 'clip',
+            padding: '4px 2px',
+            position: 'relative'
+          }}
+        >
           {filteredStudents.map(student => {
             const isLocked = !!lockStates[student.userId]?.isLocked;
             const frameData = screenFrames[student.userId];
             const hasWarning = student.warningsCount > 0;
+            const isHovered = hoveredStudentId === student.userId;
+            const burstAlert = burstAlerts[student.userId];
+            const hasActiveBurst = !!(burstAlert && (Date.now() - burstAlert.timestamp < 5000));
+            const telemetry = telemetryMap[student.userId];
+            const isSuspiciousWindow = telemetry?.activeWindow && (
+              telemetry.activeWindow.includes('RỜI') || 
+              telemetry.activeWindow.includes('NGOÀI') ||
+              telemetry.activeWindow.startsWith('⚠️')
+            );
 
             return (
               <div 
                 key={student.userId} 
+                data-student-id={student.userId}
+                ref={(el) => {
+                  if (el) cardElementsRef.current.set(student.userId, el);
+                  else cardElementsRef.current.delete(student.userId);
+                }}
+                onMouseEnter={() => handleCardMouseEnter(student.userId)}
+                onMouseLeave={() => handleCardMouseLeave(student.userId)}
+                onClick={() => openUnifiedInspector(student)}
                 className={`cctv-card ${isLocked ? 'is-locked' : ''} ${hasWarning ? 'has-warning' : ''}`}
+                style={{
+                  position: 'relative',
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  background: 'var(--bg-surface)',
+                  border: `1px solid ${hasActiveBurst ? '#ef4444' : isHovered ? '#818cf8' : isLocked ? 'rgba(239,68,68,0.5)' : 'var(--border-subtle)'}`,
+                  cursor: 'pointer',
+                  transform: isHovered ? 'scale(1.10)' : 'none',
+                  transformOrigin: 'center center',
+                  willChange: 'transform',
+                  zIndex: isHovered ? 40 : hasActiveBurst ? 15 : 1,
+                  boxShadow: isHovered 
+                    ? '0 16px 36px rgba(0,0,0,0.85), 0 0 20px rgba(99,102,241,0.45)' 
+                    : hasActiveBurst 
+                    ? '0 0 18px rgba(239, 68, 68, 0.75)' 
+                    : 'none',
+                  transition: 'transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease'
+                }}
               >
-                {/* Card Header */}
-                <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border-subtle)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
-                    <div 
-                      style={{ 
-                        width: '8px', 
-                        height: '8px', 
-                        borderRadius: '50%', 
-                        background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)',
-                        boxShadow: student.isOnline ? '0 0 8px var(--verdict-ac)' : 'none',
-                        flexShrink: 0
-                      }} 
-                    />
-                    <div style={{ overflow: 'hidden' }}>
-                      <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                        {student.fullName}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                        {student.className || 'Học sinh'} • {student.ip || '127.0.0.1'}
-                      </div>
-                    </div>
+                {/* Header siêu mỏng đè viền trên */}
+                <div style={{
+                  padding: '6px 10px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  fontSize: '0.8rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
+                    <span style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)',
+                      flexShrink: 0
+                    }} />
+                    <span 
+                      style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}
+                      title={`${student.fullName} (@${student.userName}) • IP: ${student.ip || 'LAN'}`}
+                    >
+                      {student.fullName}
+                    </span>
+                    {student.className && (
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                        ({student.className})
+                      </span>
+                    )}
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {isLocked && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(239,68,68,0.2)', color: '#f87171', fontWeight: 700 }}>
-                        🔒 ĐÃ KHÓA
+                  
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                    {isLocked ? (
+                      <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#f87171', background: 'rgba(239,68,68,0.2)', padding: '1px 5px', borderRadius: '3px' }}>
+                        🔒 KHÓA
                       </span>
-                    )}
-                    {hasWarning && !isLocked && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', fontWeight: 700 }}>
-                        ⚠️ {student.warningsCount}
-                      </span>
-                    )}
-                    {student.deviceWarning && (
-                      <span 
-                        title={`Đối chiếu thiết bị: ${student.deviceWarning.message} (${new Date(student.deviceWarning.timestamp).toLocaleTimeString('vi-VN')})`}
-                        style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.25)', color: '#f59e0b', fontWeight: 800 }}
-                      >
-                        🖥️ {student.deviceWarning.type === 'different_os' ? 'Khác Windows' : 'Khác máy'}
-                      </span>
-                    )}
-                    {student.allowDifferentDevice && (
-                      <span 
-                        title="Đã được giáo viên duyệt cho phép đổi máy trong kỳ thi này"
-                        style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(16,185,129,0.2)', color: 'var(--verdict-ac)', fontWeight: 700 }}
-                      >
-                        ✓ Đổi máy
+                    ) : (
+                      <span style={{ 
+                        fontSize: '0.74rem', 
+                        fontWeight: 800, 
+                        fontFamily: 'var(--font-mono)', 
+                        color: student.totalScore > 0 ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                        background: 'rgba(0,0,0,0.3)',
+                        padding: '1px 6px',
+                        borderRadius: '4px'
+                      }}>
+                        {student.totalScore}đ
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Screen Thumbnail View */}
-                <div 
-                  className="cctv-thumb-container"
-                  onClick={() => setInspectStudent(student)}
-                  style={{ cursor: 'pointer' }}
-                  title="Bấm để phóng to và theo dõi chi tiết"
-                >
-                  {frameData?.frame && frameData.frame.length > 100 ? (
-                    <img 
-                      src={frameData.frame} 
-                      alt={`Màn hình ${student.fullName}`} 
-                      className="cctv-thumb-img" 
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = 'none';
-                      }}
-                    />
+                {/* Khung hình 16:9 Stream */}
+                <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: '#05070e' }}>
+                  {frameData?.frame ? (
+                    <img src={frameData.frame} alt="Screen" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: 'var(--text-muted)' }}>
-                      <Tv size={36} opacity={0.4} />
-                      <span style={{ fontSize: '0.75rem', opacity: 0.7 }}>Chờ tín hiệu màn hình...</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
+                      <Tv size={26} opacity={0.3} />
+                      <span style={{ fontSize: '0.7rem', marginTop: '4px' }}>Chờ tín hiệu</span>
                     </div>
                   )}
 
-                  {/* Overlay Status Badge */}
-                  <div style={{ 
-                    position: 'absolute', 
-                    bottom: '8px', 
-                    left: '8px', 
-                    right: '8px', 
-                    display: 'flex', 
-                    gap: '6px', 
-                    alignItems: 'center', 
-                    pointerEvents: 'none',
-                    overflow: 'hidden'
-                  }}>
-                    <span style={{ 
-                      fontSize: '0.72rem', 
-                      fontWeight: 700, 
-                      padding: '2px 8px', 
-                      borderRadius: '4px', 
-                      background: 'rgba(0,0,0,0.8)', 
-                      color: '#fff', 
-                      backdropFilter: 'blur(4px)',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0
-                    }}>
-                      {student.totalScore}/{student.maxPossibleScore}đ
-                    </span>
-                    {student.currentJudgingProblem && (
-                      <span style={{ 
-                        fontSize: '0.72rem', 
-                        fontWeight: 700, 
-                        padding: '2px 8px', 
-                        borderRadius: '4px', 
-                        background: 'rgba(245,158,11,0.9)', 
-                        color: '#fff',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        flexShrink: 1
-                      }}>
-                        Đang chấm...
-                      </span>
-                    )}
-                  </div>
-
-                  <button 
-                    type="button" 
-                    className="btn btn-sm"
-                    style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.65)', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', fontSize: '0.72rem', backdropFilter: 'blur(4px)' }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setInspectStudent(student);
-                    }}
-                  >
-                    <Maximize2 size={12} />
-                  </button>
-
+                  {/* Top-left: Minimal FPS pill */}
                   <span style={{
                     position: 'absolute',
-                    top: '8px',
-                    left: '8px',
-                    background: inspectStudent?.userId === student.userId ? 'rgba(16, 185, 129, 0.85)' : 'rgba(0,0,0,0.65)',
+                    top: '6px',
+                    left: '6px',
+                    background: 'rgba(0,0,0,0.65)',
                     color: '#fff',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    fontSize: '0.66rem',
+                    padding: '2px 5px',
+                    borderRadius: '3px',
+                    fontSize: '0.62rem',
                     fontWeight: 700,
                     fontFamily: 'var(--font-mono)',
-                    backdropFilter: 'blur(4px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '3px'
+                    backdropFilter: 'blur(4px)'
                   }}>
-                    {inspectStudent?.userId === student.userId ? '⚡ 30 FPS' : `${fpsStatus.baseFps} FPS`}
+                    {isHovered ? '20 FPS' : hasActiveBurst ? '🚨 20 FPS' : telemetry?.isIdle ? '💤 0 FPS' : `${(frameData as any)?.fps || fpsStatus.baseFps || 8} FPS`}
                   </span>
-                </div>
 
-                {/* Action Footer */}
-                <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.01)', borderTop: '1px solid var(--border-subtle)', gap: '6px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline"
-                    onClick={() => handleOpenAlertModal(student.userId, student.fullName)}
-                    style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                  >
-                    <MessageSquare size={13} /> Nhắc nhở
-                  </button>
+                  {/* Bottom-left: Telemetry Window Pill */}
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '6px',
+                    left: '6px',
+                    maxWidth: '65%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    fontSize: '0.65rem',
+                    fontWeight: 600,
+                    padding: '2px 6px',
+                    borderRadius: '3px',
+                    background: hasActiveBurst || isSuspiciousWindow ? 'rgba(239, 68, 68, 0.95)' : 'rgba(0, 0, 0, 0.75)',
+                    color: '#fff',
+                    backdropFilter: 'blur(4px)',
+                    border: hasActiveBurst || isSuspiciousWindow ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.1)'
+                  }}>
+                    {hasActiveBurst 
+                      ? (burstAlert.reason === 'PASTE_LARGE' ? '⚠️ VỪA DÁN CODE' : '⚠️ VỪA RỜI TAB') 
+                      : isSuspiciousWindow 
+                      ? '⚠️ RỜI PHÒNG THI'
+                      : student.deviceWarning
+                      ? '🖥️ KHÁC MÁY'
+                      : (telemetry?.activeWindow || 'ChauCaoJudge')}
+                  </div>
 
-                  {isLocked ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => handleUnlockStudent(student.userId)}
-                      style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                  {/* Bottom-right: Hover Quick Actions (Chỉ hiện khi hover) */}
+                  {isHovered && (
+                    <div 
+                      style={{
+                        position: 'absolute',
+                        bottom: '6px',
+                        right: '6px',
+                        display: 'flex',
+                        gap: '4px',
+                        zIndex: 5
+                      }}
+                      onClick={e => e.stopPropagation()}
                     >
-                      <Unlock size={13} /> Mở Khóa
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => handleOpenLockDialog({ userId: student.userId, fullName: student.fullName }, false)}
-                      style={{ flex: 1, fontSize: '0.74rem', padding: '4px 6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                    >
-                      <Lock size={13} /> Khóa Bài
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : viewMode === 'cards' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {filteredStudents.map(student => {
-            const isLocked = !!lockStates[student.userId]?.isLocked;
-            const frameData = screenFrames[student.userId];
-            return (
-              <div key={student.userId} className="glass-panel" style={{ padding: '12px 14px', borderRadius: '10px', border: `1px solid ${isLocked ? 'rgba(239,68,68,0.5)' : 'var(--border-subtle)'}` }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
-                    <strong style={{ fontSize: '0.92rem' }}>{student.fullName}</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>({student.className})</span>
-                  </div>
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
-                    {student.totalScore}/{student.maxPossibleScore}đ
-                  </div>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSendQuickAlert(student.userId, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
+                        style={{
+                          background: 'rgba(15, 23, 42, 0.9)',
+                          border: '1px solid rgba(255,255,255,0.2)',
+                          color: '#38bdf8',
+                          borderRadius: '4px',
+                          padding: '3px 7px',
+                          fontSize: '0.7rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}
+                        title="Nhắc nhở học sinh"
+                      >
+                        <MessageSquare size={12} />
+                      </button>
 
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <div 
-                    style={{ width: '100px', height: '56px', background: '#000', borderRadius: '6px', overflow: 'hidden', flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                    onClick={() => setInspectStudent(student)}
-                  >
-                    {frameData?.frame ? (
-                      <img src={frameData.frame} alt="Thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <Tv size={20} opacity={0.4} />
-                    )}
-                  </div>
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      Đã giải: {student.solvedCount}/{student.totalProblems} bài • Cảnh báo: <span style={{ color: student.warningsCount > 0 ? '#f87171' : 'inherit', fontWeight: 700 }}>{student.warningsCount}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline"
-                        onClick={() => setInspectStudent(student)}
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                      >
-                        <Eye size={12} /> Xem To
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline"
-                        onClick={() => handleOpenAlertModal(student.userId, student.fullName)}
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                      >
-                        <MessageSquare size={12} /> Nhắc
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline"
-                        onClick={() => handleReopenStudent(student.userId, student.fullName)}
-                        style={{ fontSize: '0.72rem', padding: '3px 8px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)' }}
-                        title="Phân quyền cho thí sinh này được làm lại bài thi thật"
-                      >
-                        <RotateCcw size={12} /> Cho Làm Lại
-                      </button>
                       {isLocked ? (
                         <button
                           type="button"
-                          className="btn btn-sm"
                           onClick={() => handleUnlockStudent(student.userId)}
-                          style={{ fontSize: '0.72rem', padding: '3px 8px', background: 'var(--verdict-ac)', color: '#fff' }}
+                          style={{
+                            background: 'rgba(16, 185, 129, 0.9)',
+                            border: 'none',
+                            color: '#fff',
+                            borderRadius: '4px',
+                            padding: '3px 7px',
+                            fontSize: '0.7rem',
+                            cursor: 'pointer',
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '3px'
+                          }}
+                          title="Mở khóa máy"
                         >
-                          <Unlock size={12} /> Mở
+                          <Unlock size={12} />
                         </button>
                       ) : (
                         <button
                           type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => {
-                            const reason = window.prompt(`Lý do khóa bài của ${student.fullName}:`, 'Nghi vấn chuyển tab');
-                            if (reason !== null) handleLockStudent(student.userId, reason);
+                          onClick={() => handleLockStudent(student.userId, 'Nghi vấn chuyển tab / rời màn hình thi')}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.9)',
+                            border: 'none',
+                            color: '#fff',
+                            borderRadius: '4px',
+                            padding: '3px 7px',
+                            fontSize: '0.7rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '3px'
                           }}
-                          style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                          title="Khóa bài thi"
                         >
-                          <Lock size={12} /> Khóa
+                          <Lock size={12} />
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => openUnifiedInspector(student)}
+                        style={{
+                          background: 'rgba(99, 102, 241, 0.9)',
+                          border: 'none',
+                          color: '#fff',
+                          borderRadius: '4px',
+                          padding: '3px 7px',
+                          fontSize: '0.7rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}
+                        title="Soi chi tiết toàn diện"
+                      >
+                        <Maximize2 size={12} />
+                      </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       ) : (
-        /* Table View */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {filteredStudents.map(student => {
-            const isExpanded = expandedStudentIds.has(student.userId);
-            const statusColor = student.status === 'IN_PROGRESS' ? 'var(--accent-emerald)'
-              : student.status === 'LEFT' ? 'var(--accent-amber)'
-              : student.status === 'COMPLETED' ? '#818cf8' : 'var(--text-muted)';
-            const statusLabel = student.status === 'IN_PROGRESS' ? 'Đang thi'
-              : student.status === 'LEFT' ? 'Đã rời màn hình'
-              : student.status === 'COMPLETED' ? 'Ended' : 'Chưa bắt đầu';
-
-            return (
-              <div 
-                key={student.userId} 
-                className="glass-panel"
-                style={{
-                  borderRadius: 'var(--radius-sm)',
-                  border: `1px solid ${student.currentJudgingProblem ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-subtle)'}`,
-                  background: student.currentJudgingProblem ? 'rgba(245, 158, 11, 0.03)' : 'var(--bg-surface)',
-                  overflow: 'hidden',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                {/* ── TẦNG 2: THÍ SINH ROW HEADER ── */}
-                <div 
-                  onClick={() => toggleStudentExpand(student.userId)}
-                  style={{
-                    padding: '12px 18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                    gap: '14px',
-                    flexWrap: 'wrap'
-                  }}
-                >
-                  {/* Left: Expand Arrow, Name, Class, Online dot */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <button
-                      type="button"
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: 0,
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
-                    >
-                      {isExpanded ? <ChevronDown size={18} color="var(--accent-cyan)" /> : <ChevronRight size={18} />}
-                    </button>
-
-                    {/* Online indicator */}
-                    <span 
-                      style={{
-                        width: '9px',
-                        height: '9px',
-                        borderRadius: '50%',
-                        background: student.isOnline ? '#10b981' : '#64748b',
-                        boxShadow: student.isOnline ? '0 0 8px #10b981' : 'none',
-                        display: 'inline-block'
-                      }}
-                      title={student.isOnline ? `Online (IP: ${student.ip || 'LAN'})` : 'Offline'}
-                    />
-
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                          {student.fullName}
-                        </span>
-                        {student.className && (
-                          <span className="badge" style={{ background: 'rgba(56, 189, 248, 0.12)', color: 'var(--accent-cyan)', fontSize: '0.72rem', fontWeight: 700 }}>
-                            {student.className}
-                          </span>
-                        )}
-                        <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                          @{student.userName}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Center & Right: Exam Status, Score, Progress, Warnings */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-                    {/* Judging Indicator if currently judging */}
-                    {student.currentJudgingProblem && (
-                      <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.4)', fontSize: '0.74rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <RefreshCw size={11} className="animate-spin" /> Đang chấm bài {student.currentJudgingProblem}
-                      </span>
-                    )}
-
-                    {/* Warnings Badge */}
-                    {student.warningsCount > 0 && (
-                      <span className="badge" style={{ background: 'rgba(244, 63, 94, 0.15)', color: '#f87171', border: '1px solid rgba(244, 63, 94, 0.3)', fontSize: '0.72rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <AlertTriangle size={11} /> ⚠ {student.warningsCount} cảnh báo rời tab
-                      </span>
-                    )}
-
-                    {/* Status Pill */}
-                    <span 
-                      className="badge" 
-                      style={{ 
-                        background: 'rgba(255,255,255,0.05)', 
-                        color: statusColor, 
-                        border: `1px solid ${statusColor}44`,
-                        fontSize: '0.74rem',
-                        fontWeight: 700
-                      }}
-                    >
-                      {statusLabel}
+        /* ── VIEW 2: BẢNG ĐIỂM MA TRẬN PHẲNG (CONTEST SCOREBOARD MATRIX) ── */
+        <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+            <thead>
+              <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-medium)', textAlign: 'left' }}>
+                <th style={{ padding: '10px 12px', width: '40px', color: 'var(--text-muted)' }}>#</th>
+                <th style={{ padding: '10px 14px', minWidth: '180px' }}>THÍ SINH</th>
+                <th style={{ padding: '10px 14px', width: '110px', textAlign: 'center' }}>TỔNG ĐIỂM</th>
+                {activeContestProblems.map(p => (
+                  <th key={p.id} style={{ padding: '10px 12px', minWidth: '115px', textAlign: 'center' }}>
+                    <span style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                      [{p.code}]
                     </span>
-
-                    {/* Total Score */}
-                    <div style={{ textAlign: 'right', minWidth: '90px' }}>
-                      <span style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}>
-                        {student.totalScore}
-                      </span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        /{student.maxPossibleScore}đ
-                      </span>
-                    </div>
-
-                    {/* Problems solved chip */}
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', background: 'var(--bg-app)', padding: '3px 8px', borderRadius: '4px' }}>
-                      {student.solvedCount}/{student.totalProblems} bài đạt
-                    </div>
-
-                    {/* Reopen Action button in Table View */}
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleReopenStudent(student.userId, student.fullName);
-                      }}
-                      style={{ fontSize: '0.72rem', padding: '3px 8px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                      title="Phân quyền cho thí sinh này được làm lại bài thi thật"
-                    >
-                      <RotateCcw size={12} /> Cho Làm Lại
-                    </button>
-                  </div>
-                </div>
-
-                {/* ── TẦNG 3: CÁC BÀI CỦA THÍ SINH (EXPANDED) ── */}
-                {isExpanded && (
-                  <div style={{ borderTop: '1px solid var(--border-subtle)', background: 'rgba(0, 0, 0, 0.2)', padding: '14px 18px 18px 24px' }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      TẦNG 3: DANH SÁCH BÀI CỦA THÍ SINH
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {student.problems.map((prob, pIdx) => {
-                        const probKey = `${student.userId}_${prob.problemId}`;
-                        const isProblemExpanded = expandedProblemKeys.has(probKey);
-                        const bestSub = prob.bestSubmission;
-                        const latestSub = prob.latestSubmission;
-                        const isJudging = prob.isJudging;
-                        const liveProg = prob.judgingProgress;
-
-                        const testDetails = liveProg?.details || bestSub?.details || latestSub?.details || [];
-
-                        return (
-                          <div 
-                            key={prob.problemId}
-                            style={{
-                              background: 'var(--bg-surface-elevated)',
-                              borderRadius: '6px',
-                              border: `1px solid ${isJudging ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-subtle)'}`,
-                              padding: '10px 14px'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                              {/* Problem Title & Code */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}>
-                                  {pIdx === student.problems.length - 1 ? '└──' : '├──'}
-                                </span>
-                                <strong style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: '0.88rem' }}>
-                                  [{prob.code}]
-                                </strong>
-                                <span style={{ fontWeight: 600, fontSize: '0.84rem' }}>
-                                  {prob.title}
-                                </span>
-                              </div>
-
-                              {/* Problem Status, Score & Action Buttons */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                {/* Live Progress bar if judging */}
-                                {isJudging && (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <RefreshCw size={12} className="animate-spin" color="var(--accent-amber)" />
-                                    <span style={{ fontSize: '0.76rem', color: 'var(--accent-amber)', fontWeight: 700 }}>
-                                      {liveProg ? `Đang chấm test ${liveProg.currentTest}/${liveProg.totalTests}` : 'Compiling...'}
-                                    </span>
-                                  </div>
-                                )}
-
-                                {/* Final Verdict according to scoringMode */}
-                                {prob.finalSubmission ? (
-                                  <VerdictBadge status={prob.finalSubmission.status} size="sm" />
-                                ) : (
-                                  <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Not Submitted</span>
-                                )}
-
-                                {/* Score */}
-                                <div style={{ minWidth: '70px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: '0.84rem' }}>
-                                  <strong style={{ color: prob.finalSubmission ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
-                                    {prob.finalScore}
-                                  </strong>
-                                  <span style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>/{prob.points}đ</span>
-                                </div>
-
-                                {/* Run Time & Memory of final submission */}
-                                {prob.finalSubmission && (
-                                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                    {prob.finalSubmission.executionTime || 0}ms • {prob.finalSubmission.memoryUsed || 0}MB
-                                  </span>
-                                )}
-
-                                {/* Submissions Count */}
-                                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', background: 'var(--bg-app)', padding: '2px 6px', borderRadius: '3px' }}>
-                                  {prob.submissionCount} lần nộp
-                                </span>
-
-                                {/* Toggle Testcases Button (TẦNG 4) */}
-                                {testDetails.length > 0 && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline btn-sm"
-                                    onClick={() => toggleProblemExpand(probKey)}
-                                    style={{ fontSize: '0.72rem', padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                  >
-                                    {isProblemExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                    {isProblemExpanded ? 'Ẩn test' : `Xem ${testDetails.length} testcase`}
-                                  </button>
-                                )}
-
-                                {/* Inspect Latest Submission Modal */}
-                                {(bestSub || latestSub) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline btn-sm"
-                                    onClick={() => handleOpenSubmission((bestSub || latestSub)!)}
-                                    style={{ fontSize: '0.72rem', padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                    title="Xem code và toàn bộ testcase"
-                                  >
-                                    <Eye size={12} /> Code & Diff
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* ── TẦNG 4: TESTCASES CHI TIẾT (EXPANDED) ── */}
-                            {isProblemExpanded && testDetails.length > 0 && (
-                              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)', background: 'rgba(0,0,0,0.25)', borderRadius: '4px', padding: '10px 12px' }}>
-                                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <FileText size={12} /> TẦNG 4: CHI TIẾT TỪNG TEST CASE CHẤM ĐIỂM ({testDetails.length} tests)
-                                </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px' }}>
-                                  {testDetails.map((tc, tcIdx) => {
-                                    const isAC = tc.status === 'AC';
-                                    const isWA = tc.status === 'WA';
-                                    const isTLE = tc.status === 'TLE';
-                                    const isTesting = tc.status === 'TESTING';
-
-                                    const badgeColor = isAC ? '#10b981'
-                                      : isWA ? '#ef4444'
-                                      : isTLE ? '#f59e0b'
-                                      : isTesting ? '#38bdf8' : '#a855f7';
-
-                                    return (
-                                      <div 
-                                        key={tcIdx}
-                                        style={{
-                                          padding: '6px 8px',
-                                          borderRadius: '4px',
-                                          background: 'var(--bg-app)',
-                                          border: `1px solid ${badgeColor}33`,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          fontSize: '0.72rem'
-                                        }}
-                                      >
-                                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                                          Test {String(tc.testIndex || tcIdx + 1).padStart(2, '0')}
-                                        </span>
-                                        <span 
-                                          style={{ 
-                                            fontWeight: 800, 
-                                            color: badgeColor,
-                                            fontFamily: 'var(--font-mono)',
-                                            fontSize: '0.74rem'
-                                          }}
-                                        >
-                                          {tc.status || 'Chờ'}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── MODAL: CHI TIẾT BÀI NỘP, DIFF & SOURCE CODE ── */}
-      {selectedSub && (
-        <div className="modal-overlay" onClick={() => setSelectedSub(null)}>
-          <div 
-            className="glass-panel" 
-            style={{ width: '100%', maxWidth: '820px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h3 style={{ fontSize: '1.2rem', margin: 0 }}>
-                    Chi Tiết Bài Nộp: {selectedSub.problemCode}
-                  </h3>
-                  <VerdictBadge status={selectedSub.status} />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}>
-                    {selectedSub.score} điểm
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Thí sinh: <strong>{selectedSub.userFullName || selectedSub.userName}</strong> • {new Date(selectedSub.createdAt || selectedSub.submittedAt || Date.now()).toLocaleString('vi-VN')}
-                </div>
-              </div>
-
-              <button className="btn btn-outline btn-sm" onClick={() => setSelectedSub(null)}>
-                <X size={15} />
-              </button>
-            </div>
-
-            {/* Modal Tabs */}
-            <div className="linear-tabs" style={{ marginBottom: '14px' }}>
-              <button 
-                type="button" 
-                className={`linear-tab ${modalTab === 'tests' ? 'active' : ''}`}
-                onClick={() => setModalTab('tests')}
-              >
-                Kết Quả Test Cases ({selectedSub.details?.length || 0})
-              </button>
-              <button 
-                type="button" 
-                className={`linear-tab ${modalTab === 'code' ? 'active' : ''}`}
-                onClick={() => setModalTab('code')}
-              >
-                Mã Nguồn Thí Sinh
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div style={{ flex: 1, overflowY: 'auto' }}>
-              {modalTab === 'tests' ? (
-                <div>
-                  {selectedSub.compileError && (
-                    <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', padding: '12px', borderRadius: '6px', marginBottom: '14px' }}>
-                      <strong style={{ color: '#ef4444', fontSize: '0.82rem' }}>LỖI BIÊN DỊCH (COMPILE ERROR):</strong>
-                      <pre style={{ margin: '6px 0 0', fontSize: '0.78rem', color: '#fca5a5', whiteSpace: 'pre-wrap' }}>
-                        {selectedSub.compileError}
-                      </pre>
-                    </div>
-                  )}
-
-                  {(!selectedSub.details || selectedSub.details.length === 0) ? (
-                    <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
-                      Không có thông tin chi tiết testcase.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {selectedSub.details.map((tc, idx) => {
-                        const isExpanded = expandedWAIndices.has(idx);
-                        return (
-                          <div 
-                            key={idx}
-                            style={{
-                              background: 'var(--bg-surface-elevated)',
-                              border: '1px solid var(--border-subtle)',
-                              borderRadius: '6px',
-                              padding: '10px 14px'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}>
-                                  Test {String(tc.testIndex || idx + 1).padStart(2, '0')}: {tc.name}
-                                </span>
-                                <VerdictBadge status={tc.status} size="sm" />
-                              </div>
-
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                  {tc.time || 0}ms • {tc.memory || 0}MB
-                                </span>
-                                {tc.diff && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline btn-sm"
-                                    onClick={() => setExpandedWAIndices(prev => {
-                                      const next = new Set(prev);
-                                      next.has(idx) ? next.delete(idx) : next.add(idx);
-                                      return next;
-                                    })}
-                                    style={{ fontSize: '0.7rem', padding: '2px 6px' }}
-                                  >
-                                    {isExpanded ? 'Ẩn Diff' : 'Xem Diff'}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Diff Viewer for WA */}
-                            {isExpanded && tc.diff && (
-                              <div style={{ marginTop: '10px' }}>
-                                <DiffViewer diff={tc.diff} truncated={tc.diffTruncated} />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div style={{ position: 'relative' }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => copyCode(selectedSub.code || '')}
-                    style={{ position: 'absolute', right: '10px', top: '10px', zIndex: 10, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>
+                      {p.points || 100}đ
+                    </span>
+                  </th>
+                ))}
+                <th style={{ padding: '10px 14px', width: '160px', textAlign: 'right' }}>THAO TÁC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStudents.map((student, sIdx) => {
+                const isLocked = !!lockStates[student.userId]?.isLocked;
+                return (
+                  <tr 
+                    key={student.userId} 
+                    style={{ 
+                      borderBottom: '1px solid var(--border-subtle)', 
+                      background: isLocked ? 'rgba(239,68,68,0.04)' : 'transparent'
+                    }}
                   >
-                    {copied ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                    {copied ? 'Đã chép' : 'Sao chép'}
-                  </button>
-                  <pre style={{
-                    background: 'var(--bg-code)',
-                    padding: '16px',
-                    borderRadius: '6px',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.84rem',
-                    lineHeight: '1.6',
-                    overflowX: 'auto',
-                    margin: 0
-                  }}>
-                    {selectedSub.code || '(Không có mã nguồn)'}
-                  </pre>
-                </div>
-              )}
-            </div>
-          </div>
+                    <td style={{ padding: '8px 12px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                      {sIdx + 1}
+                    </td>
+
+                    <td style={{ padding: '8px 14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{
+                          width: '7px',
+                          height: '7px',
+                          borderRadius: '50%',
+                          background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)',
+                          flexShrink: 0
+                        }} />
+                        <div>
+                          <div 
+                            style={{ fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer' }}
+                            onClick={() => openUnifiedInspector(student)}
+                            title="Click để soi chi tiết"
+                          >
+                            {student.fullName}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {student.className || 'Học sinh'} • @{student.userName}
+                            {student.warningsCount > 0 && (
+                              <span style={{ color: '#f87171', fontWeight: 700, marginLeft: '6px' }}>
+                                ⚠️ {student.warningsCount} rời tab
+                              </span>
+                            )}
+                            {student.deviceWarning && (
+                              <span style={{ color: '#f59e0b', fontWeight: 700, marginLeft: '6px' }}>
+                                🖥️ Khác máy
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td style={{ padding: '8px 14px', textAlign: 'center' }}>
+                      <div style={{ fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: '0.9rem' }}>
+                        {student.totalScore}/{student.maxPossibleScore}đ
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                        {student.solvedCount}/{student.totalProblems} bài đạt
+                      </div>
+                    </td>
+
+                    {/* Problem columns: 1-Click mở xem testcase & code */}
+                    {student.problems.map(prob => (
+                      <td 
+                        key={prob.problemId} 
+                        style={{ padding: '6px 8px', textAlign: 'center', cursor: prob.submissionCount > 0 ? 'pointer' : 'default' }}
+                        onClick={() => {
+                          if (prob.submissionCount > 0) openUnifiedInspector(student, prob.problemId);
+                        }}
+                        title={prob.submissionCount > 0 ? `Click xem code & testcase [${prob.code}]` : 'Chưa nộp bài'}
+                      >
+                        {prob.isJudging ? (
+                          <span className="badge" style={{ background: 'rgba(245,158,11,0.2)', color: '#f59e0b', fontSize: '0.72rem' }}>
+                            <RefreshCw size={11} className="animate-spin" /> {prob.judgingProgress ? `${prob.judgingProgress.currentTest}/${prob.judgingProgress.totalTests}` : 'Chấm...'}
+                          </span>
+                        ) : prob.finalSubmission ? (
+                          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                            <span style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontWeight: 800,
+                              fontSize: '0.84rem',
+                              color: prob.finalScore >= prob.points ? 'var(--verdict-ac)' : prob.finalScore > 0 ? '#fbbf24' : '#f87171'
+                            }}>
+                              {prob.finalScore}đ
+                            </span>
+                            <VerdictBadge status={prob.finalSubmission.status} size="sm" />
+                          </div>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>—</span>
+                        )}
+                      </td>
+                    ))}
+
+                    {/* Thao tác */}
+                    <td style={{ padding: '8px 14px', textAlign: 'right' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => openUnifiedInspector(student)}
+                          style={{ fontSize: '0.72rem', padding: '3px 7px' }}
+                          title="Soi màn hình 30 FPS và chi tiết bài làm"
+                        >
+                          <Eye size={12} />
+                        </button>
+                        
+                        {isLocked ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => handleUnlockStudent(student.userId)}
+                            style={{ background: 'var(--verdict-ac)', color: '#fff', fontSize: '0.72rem', padding: '3px 7px', fontWeight: 700 }}
+                            title="Mở khóa máy"
+                          >
+                            <Unlock size={12} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleLockStudent(student.userId, 'Nghi vấn chuyển tab / rời màn hình thi')}
+                            style={{ fontSize: '0.72rem', padding: '3px 7px' }}
+                            title="Khóa bài làm"
+                          >
+                            <Lock size={12} />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleReopenStudent(student.userId, student.fullName)}
+                          style={{ fontSize: '0.72rem', padding: '3px 7px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)' }}
+                          title="Phân quyền cho thí sinh được làm lại bài thi thật"
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* ── MODAL: SOI CHI TIẾT MÀN HÌNH & HỌC SINH (INSPECTOR) ── */}
+      {/* ── UNIFIED STUDENT INSPECTOR (NGĂN KÉO SOI CHI TIẾT 2 CỘT DUY NHẤT) ── */}
       {inspectStudent && (
         <div className="modal-overlay" onClick={() => setInspectStudent(null)}>
           <div 
             className="glass-panel" 
-            style={{ width: '100%', maxWidth: '960px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '20px', borderRadius: '16px' }}
+            style={{ 
+              width: '95vw', 
+              maxWidth: '1360px', 
+              height: '92vh', 
+              display: 'flex', 
+              flexDirection: 'column', 
+              padding: '16px 20px', 
+              borderRadius: '14px',
+              boxShadow: '0 25px 60px rgba(0,0,0,0.85)',
+              overflow: 'hidden'
+            }}
             onClick={e => e.stopPropagation()}
           >
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+            {/* Header chung */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: inspectStudent.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
+                <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: inspectStudent.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
                 <div>
-                  <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 800 }}>
+                  <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 800 }}>
                     {inspectStudent.fullName}
                   </h3>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    Lớp: <strong>{inspectStudent.className || 'Chưa xếp lớp'}</strong> • Tài khoản: @{inspectStudent.userName} • IP: {inspectStudent.ip || '127.0.0.1'}
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    Lớp: <strong>{inspectStudent.className || 'Chưa xếp lớp'}</strong> • @{inspectStudent.userName} • IP: {inspectStudent.ip || '127.0.0.1'}
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {lockStates[inspectStudent.userId]?.isLocked ? (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => handleUnlockStudent(inspectStudent.userId)}
-                    style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <Unlock size={14} /> Mở Khóa Cho Làm Tiếp
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => handleOpenLockDialog({ userId: inspectStudent.userId, fullName: inspectStudent.fullName }, false)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <Lock size={14} /> Tạm Khóa Bài Làm
-                  </button>
-                )}
+              {/* Status Chips */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>ĐIỂM SỐ</span>
+                  <strong style={{ fontSize: '0.95rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
+                    {inspectStudent.totalScore}/{inspectStudent.maxPossibleScore}đ
+                  </strong>
+                </div>
 
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline"
-                  onClick={() => handleOpenAlertModal(inspectStudent.userId, inspectStudent.fullName)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>RỜI TAB</span>
+                  <strong style={{ fontSize: '0.95rem', color: inspectStudent.warningsCount > 0 ? '#f87171' : 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                    {inspectStudent.warningsCount} lần
+                  </strong>
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>TRẠNG THÁI</span>
+                  <strong style={{ fontSize: '0.85rem', color: lockStates[inspectStudent.userId]?.isLocked ? '#f87171' : 'var(--accent-emerald)' }}>
+                    {lockStates[inspectStudent.userId]?.isLocked ? '🔒 ĐANG BỊ KHÓA' : '🟢 BÌNH THƯỜNG'}
+                  </strong>
+                </div>
+
+                <button 
+                  className="btn btn-outline btn-sm" 
+                  onClick={() => setInspectStudent(null)}
+                  style={{ padding: '6px 8px', borderRadius: '6px' }}
                 >
-                  <MessageSquare size={14} /> Gửi Cảnh Báo
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline"
-                  onClick={() => handleReopenStudent(inspectStudent.userId, inspectStudent.fullName)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)' }}
-                  title="Phân quyền cho thí sinh này được làm lại bài thi thật"
-                >
-                  <RotateCcw size={14} /> Cho Làm Lại Bài Thi
-                </button>
-
-                <button className="btn btn-outline btn-sm" onClick={() => setInspectStudent(null)}>
                   <X size={16} />
                 </button>
               </div>
             </div>
 
-            {/* High-res Screen Frame Stream */}
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div 
-                style={{
-                  position: 'relative',
-                  width: '100%',
-                  aspectRatio: '16 / 9',
-                  background: '#04060c',
-                  borderRadius: '10px',
-                  overflow: 'hidden',
-                  border: '1px solid rgba(255,255,255,0.1)',
+            {/* Notification Toast nếu có hành động */}
+            {inspectorActionToast && (
+              <div style={{ marginTop: '8px', padding: '6px 12px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: '#34d399', fontSize: '0.8rem', fontWeight: 600 }}>
+                {inspectorActionToast}
+              </div>
+            )}
+
+            {/* Body: Layout 2 Cột (Cột Trái 62% Stream + Cột Phải 38% Code & Diff) */}
+            <div style={{ flex: 1, display: 'flex', gap: '16px', overflow: 'hidden', marginTop: '12px' }}>
+              
+              {/* CỘT TRÁI (62%): STREAM 30 FPS + ĐIỀU KHIỂN PHẢN ỨNG NHANH */}
+              <div style={{ flex: '1 1 62%', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto' }}>
+                {/* Frame Video 30 FPS */}
+                <div 
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    aspectRatio: '16 / 9',
+                    background: '#04060c',
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  {screenFrames[inspectStudent.userId]?.frame && screenFrames[inspectStudent.userId].frame.length > 100 ? (
+                    <img 
+                      src={screenFrames[inspectStudent.userId].frame} 
+                      alt={`Màn hình ${inspectStudent.fullName}`} 
+                      style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
+                    />
+                  ) : (
+                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                      <Tv size={48} opacity={0.3} style={{ marginBottom: '6px' }} />
+                      <div style={{ fontSize: '0.86rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
+                      <div style={{ fontSize: '0.74rem', opacity: 0.6 }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
+                    </div>
+                  )}
+
+                  {/* 30 FPS Live Stream Badge */}
+                  <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.7)', padding: '3px 8px', borderRadius: '14px', backdropFilter: 'blur(4px)', fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>
+                    <div className="live-indicator-dot" /> LIVE 30 FPS HD
+                  </div>
+                </div>
+
+                {/* Dòng trạng thái phần cứng (Hardware Match check) */}
+                <div style={{
+                  background: 'rgba(255,255,255,0.02)',
+                  padding: '8px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                {screenFrames[inspectStudent.userId]?.frame && screenFrames[inspectStudent.userId].frame.length > 100 ? (
-                  <img 
-                    src={screenFrames[inspectStudent.userId].frame} 
-                    alt={`Màn hình ${inspectStudent.fullName}`} 
-                    style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                    onError={(e) => {
-                      (e.currentTarget as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    <Tv size={56} opacity={0.3} style={{ marginBottom: '8px' }} />
-                    <div style={{ fontSize: '0.9rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
-                    <div style={{ fontSize: '0.78rem', opacity: 0.6, marginTop: '4px' }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
-                  </div>
-                )}
-
-                {/* Live stream badge */}
-                <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0,0,0,0.7)', padding: '4px 10px', borderRadius: '20px', backdropFilter: 'blur(4px)', fontSize: '0.72rem', fontWeight: 700, color: '#fff' }}>
-                  <div className="live-indicator-dot" /> LIVE STREAM (30 FPS • Siêu mượt)
-                </div>
-              </div>
-
-              {/* Status and logs */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>ĐIỂM HIỆN TẠI</div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
-                    {inspectStudent.totalScore}/{inspectStudent.maxPossibleScore}đ
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>CẢNH BÁO RỜI TAB</div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: inspectStudent.warningsCount > 0 ? '#f87171' : 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
-                    {inspectStudent.warningsCount} lần
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TIẾN ĐỘ BÀI</div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--verdict-ac)', fontFamily: 'var(--font-mono)' }}>
-                    {inspectStudent.solvedCount}/{inspectStudent.totalProblems} bài đạt
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TRẠNG THÁI KHÓA</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: lockStates[inspectStudent.userId]?.isLocked ? '#f87171' : 'var(--accent-emerald)', marginTop: '2px' }}>
-                    {lockStates[inspectStudent.userId]?.isLocked ? '🔒 ĐANG BỊ KHÓA' : '🟢 BÌNH THƯỜNG'}
-                  </div>
-                </div>
-              </div>
-
-              {/* THÔNG TIN & ĐỐI CHIẾU THIẾT BỊ (LAN) */}
-              <div style={{
-                background: 'rgba(255,255,255,0.03)',
-                padding: '12px 16px',
-                borderRadius: '8px',
-                border: '1px solid var(--border-subtle)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
-                    <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>🖥️ ĐỐI CHIẾU THIẾT BỊ (LAN):</span>
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  fontSize: '0.78rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>🖥️ Thiết bị:</span>
                     {inspectStudent.deviceWarning ? (
-                      <span style={{
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        background: 'rgba(245, 158, 11, 0.15)',
-                        border: '1px solid rgba(245, 158, 11, 0.4)',
-                        color: '#f59e0b',
-                        fontWeight: 700
-                      }}>
-                        ⚠️ {inspectStudent.deviceWarning.message} ({new Date(inspectStudent.deviceWarning.timestamp).toLocaleTimeString('vi-VN')})
+                      <span style={{ color: '#f59e0b', fontWeight: 700 }}>
+                        ⚠️ {inspectStudent.deviceWarning.message}
                       </span>
                     ) : inspectStudent.allowDifferentDevice ? (
-                      <span style={{
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        border: '1px solid rgba(16, 185, 129, 0.4)',
-                        color: 'var(--verdict-ac)',
-                        fontWeight: 700
-                      }}>
-                        ✓ Đã được giáo viên cho phép đổi máy trong kỳ thi này
+                      <span style={{ color: 'var(--verdict-ac)', fontWeight: 700 }}>
+                        ✓ Đã được giáo viên duyệt đổi máy
                       </span>
                     ) : inspectStudent.deviceRegistered ? (
                       <span style={{ color: 'var(--verdict-ac)', fontWeight: 600 }}>
-                        ✓ Khớp máy đã đăng ký
+                        ✓ Khớp mã máy & Windows đã đăng ký
                       </span>
                     ) : (
                       <span style={{ color: 'var(--text-muted)' }}>
@@ -2221,127 +1871,356 @@ export const LiveMonitor: React.FC = () => {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    {inspectStudent.deviceWarning && !inspectStudent.allowDifferentDevice && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        style={{ fontSize: '0.72rem', padding: '2px 8px', borderColor: '#f59e0b', color: '#f59e0b' }}
+                        onClick={() => handleAllowDifferentDevice(inspectStudent.userId, inspectStudent.fullName)}
+                        title="Duyệt cho phép đổi máy do sự cố phần cứng"
+                      >
+                        ✓ Duyệt Đổi Máy
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
+                      style={{ fontSize: '0.72rem', padding: '2px 8px' }}
                       onClick={() => handleResetDevice(inspectStudent.userId, inspectStudent.fullName)}
-                      title="Xóa cặp mã phần cứng và MachineGuid đã lưu, cho phép học sinh đăng ký lại máy mới"
+                      title="Xóa thông tin máy cũ để cho đăng ký lại"
                     >
                       Đặt lại máy
                     </button>
+                  </div>
+                </div>
+
+                {/* THANH PHẢN ỨNG NHANH (1-CLICK ACTION BAR) */}
+                <div style={{ background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    ⚡ Phản ứng nhanh từ xa
+                  </div>
+
+                  {/* Hàng 1: Nút nhắc nhở nhanh */}
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
-                      style={{ borderColor: 'rgba(245, 158, 11, 0.5)', color: '#f59e0b' }}
-                      onClick={() => handleAllowDifferentDevice(inspectStudent.userId, inspectStudent.fullName)}
-                      title="Dùng khi máy bị hỏng trong giờ thi, miễn trừ cảnh báo đối chiếu thiết bị"
+                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
+                      style={{ fontSize: '0.74rem', padding: '3px 8px' }}
                     >
-                      Cho phép máy khác trong kỳ thi này
+                      ⚠️ Nhắc tập trung
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'CẢNH CÁO: Nghiêm cấm chuyển tab hoặc mở ứng dụng ngoài!', 'urgent')}
+                      style={{ fontSize: '0.74rem', padding: '3px 8px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
+                    >
+                      🚫 Cấm chuyển tab
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'Nhắc nhở: Không trao đổi trong phòng thi, giữ trật tự!', 'info')}
+                      style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                    >
+                      🔇 Giữ trật tự
+                    </button>
+
+                    <div style={{ display: 'flex', flex: 1, minWidth: '180px', gap: '4px' }}>
+                      <input 
+                        type="text"
+                        className="input-field"
+                        placeholder="Nhập lời nhắc riêng..."
+                        value={inspectorCustomMsg}
+                        onChange={e => setInspectorCustomMsg(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && inspectorCustomMsg.trim()) {
+                            handleSendQuickAlert(inspectStudent.userId, inspectorCustomMsg.trim(), 'warning');
+                            setInspectorCustomMsg('');
+                          }
+                        }}
+                        style={{ fontSize: '0.76rem', padding: '4px 8px', height: '28px' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={!inspectorCustomMsg.trim()}
+                        onClick={() => {
+                          handleSendQuickAlert(inspectStudent.userId, inspectorCustomMsg.trim(), 'warning');
+                          setInspectorCustomMsg('');
+                        }}
+                        style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                      >
+                        <Send size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Hàng 2: Điều hành bài thi */}
+                  <div style={{ display: 'flex', gap: '8px', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
+                    {lockStates[inspectStudent.userId]?.isLocked ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => handleUnlockStudent(inspectStudent.userId)}
+                        style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.76rem', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Unlock size={13} /> Mở Khóa Cho Làm Tiếp
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleLockStudent(inspectStudent.userId, 'Giám thị tạm dừng bài thi để kiểm tra')}
+                        style={{ fontSize: '0.76rem', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Lock size={13} /> Tạm Khóa Bài Thi
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => handleReopenStudent(inspectStudent.userId, inspectStudent.fullName)}
+                      style={{ fontSize: '0.76rem', padding: '4px 12px', color: '#a78bfa', borderColor: 'rgba(167, 139, 250, 0.4)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      title="Phân quyền cho thí sinh này được làm lại bài thi thật khi gặp sự cố"
+                    >
+                      <RotateCcw size={13} /> Cho Làm Lại Bài Thi
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* CỘT PHẢI (38%): TIẾN ĐỘ BÀI NỘP, TESTCASES & XEM CODE/DIFF TỨC THÌ */}
+              <div style={{ flex: '1 1 38%', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '12px', overflow: 'hidden' }}>
+                
+                {/* Header: Tab chọn bài tập */}
+                <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
+                  {inspectStudent.problems.map(prob => {
+                    const isSelected = inspectorProblemId === prob.problemId;
+                    return (
+                      <button
+                        key={prob.problemId}
+                        type="button"
+                        onClick={() => {
+                          setInspectorProblemId(prob.problemId);
+                          setExpandedWAIndices(new Set());
+                        }}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: isSelected ? 'var(--primary)' : 'rgba(255,255,255,0.04)',
+                          color: isSelected ? '#fff' : 'var(--text-secondary)',
+                          border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        <span>[{prob.code}]</span>
+                        <span style={{ opacity: 0.85 }}>{prob.finalScore}đ</span>
+                        {prob.finalSubmission && <VerdictBadge status={prob.finalSubmission.status} size="sm" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Sub-tabs: Testcases vs Code/Diff */}
+                {activeInspectorProblem ? (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className={`linear-tab ${inspectorRightTab === 'tests' ? 'active' : ''}`}
+                          onClick={() => setInspectorRightTab('tests')}
+                          style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                        >
+                          🧪 Testcases ({(activeInspectorProblem.finalSubmission?.details || []).length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`linear-tab ${inspectorRightTab === 'code' ? 'active' : ''}`}
+                          onClick={() => setInspectorRightTab('code')}
+                          style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                        >
+                          💻 Mã Nguồn (Code)
+                        </button>
+                      </div>
+
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                        {activeInspectorProblem.submissionCount} lần nộp
+                      </span>
+                    </div>
+
+                    {/* Sub-tab 1: Lưới Testcases */}
+                    {inspectorRightTab === 'tests' ? (
+                      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {activeInspectorProblem.finalSubmission?.details && activeInspectorProblem.finalSubmission.details.length > 0 ? (
+                          activeInspectorProblem.finalSubmission.details.map((tc: any, tcIdx: number) => {
+                            const isExpanded = expandedWAIndices.has(tcIdx);
+                            const isAC = tc.status === 'AC';
+                            const isWA = tc.status === 'WA';
+                            const isTLE = tc.status === 'TLE';
+                            const color = isAC ? '#10b981' : isWA ? '#ef4444' : isTLE ? '#f59e0b' : '#a855f7';
+
+                            return (
+                              <div 
+                                key={tcIdx}
+                                style={{
+                                  background: 'var(--bg-app)',
+                                  border: `1px solid ${color}33`,
+                                  borderRadius: '6px',
+                                  padding: '8px 10px',
+                                  fontSize: '0.76rem'
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                                      Test {String(tc.testIndex || tcIdx + 1).padStart(2, '0')}
+                                    </span>
+                                    <span style={{ fontWeight: 800, color, fontFamily: 'var(--font-mono)' }}>
+                                      {tc.status}
+                                    </span>
+                                  </div>
+
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
+                                      {tc.time || 0}ms • {tc.memory || 0}MB
+                                    </span>
+                                    {tc.diff && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setExpandedWAIndices(prev => {
+                                          const next = new Set(prev);
+                                          next.has(tcIdx) ? next.delete(tcIdx) : next.add(tcIdx);
+                                          return next;
+                                        })}
+                                        style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}
+                                      >
+                                        {isExpanded ? 'Ẩn Diff' : 'Xem Diff'}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Inline Diff Viewer */}
+                                {isExpanded && tc.diff && (
+                                  <div style={{ marginTop: '8px' }}>
+                                    <DiffViewer diff={tc.diff} truncated={tc.diffTruncated} />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                            {activeInspectorProblem.submissionCount === 0 ? 'Thí sinh chưa nộp bài này' : 'Chưa có thông tin testcase'}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* Sub-tab 2: Mã nguồn (Code) */
+                      <div style={{ flex: 1, overflowY: 'auto', position: 'relative' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => copyCode(activeInspectorProblem.finalSubmission?.code || '')}
+                          style={{ position: 'absolute', right: '8px', top: '8px', zIndex: 5, fontSize: '0.7rem', padding: '2px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          {copiedCode ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                          {copiedCode ? 'Đã chép' : 'Sao chép'}
+                        </button>
+                        <pre style={{
+                          background: 'var(--bg-code)',
+                          padding: '12px',
+                          borderRadius: '6px',
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.8rem',
+                          lineHeight: '1.5',
+                          overflowX: 'auto',
+                          margin: 0,
+                          minHeight: '100%'
+                        }}>
+                          {activeInspectorProblem.finalSubmission?.code || '(Chưa có mã nguồn nộp)'}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--text-muted)' }}>
+                    Chưa chọn bài tập
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── MODAL: GỬI THÔNG BÁO / CẢNH BÁO TỪ XA ── */}
-      {alertModal.isOpen && (
-        <div className="modal-overlay" onClick={() => setAlertModal({ isOpen: false })}>
-          <div 
-            className="glass-panel"
-            style={{ width: '100%', maxWidth: '480px', padding: '24px', borderRadius: '16px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+      {/* ── BROADCAST ALERT MODAL (NHẮN TOÀN PHÒNG) ── */}
+      {broadcastAlertModal && (
+        <div className="modal-overlay" onClick={() => setBroadcastAlertModal(false)}>
+          <div className="glass-card" style={{ width: '100%', maxWidth: '480px', padding: '20px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Send size={18} color="var(--primary)" />
-                <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700 }}>
-                  Gửi Thông Báo Tới: {alertModal.targetStudentName}
+                <Send size={18} color="var(--accent-cyan)" />
+                <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700 }}>
+                  Nhắn Tin Toàn Bộ Phòng Thi
                 </h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setAlertModal({ isOpen: false })}>
-                <X size={15} />
+              <button className="btn btn-outline btn-sm" onClick={() => setBroadcastAlertModal(false)}>
+                <X size={14} />
               </button>
             </div>
 
-            <form onSubmit={handleSendAlertSubmit}>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  Mức độ cảnh báo:
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${alertLevel === 'info' ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => setAlertLevel('info')}
-                    style={{ flex: 1, fontSize: '0.78rem' }}
-                  >
-                    Nhắc nhở nhẹ
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${alertLevel === 'warning' ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => setAlertLevel('warning')}
-                    style={{ flex: 1, fontSize: '0.78rem', borderColor: alertLevel === 'warning' ? undefined : '#f59e0b', color: alertLevel === 'warning' ? undefined : '#f59e0b' }}
-                  >
-                    Cảnh báo vi phạm
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${alertLevel === 'urgent' ? 'btn-danger' : 'btn-outline'}`}
-                    onClick={() => setAlertLevel('urgent')}
-                    style={{ flex: 1, fontSize: '0.78rem' }}
-                  >
-                    Khẩn cấp
-                  </button>
-                </div>
-              </div>
-
-              {/* Quick Presets */}
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+            <form onSubmit={handleBroadcastAlertSubmit}>
+              <div style={{ marginBottom: '10px' }}>
+                <label style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                   Gợi ý nội dung nhanh:
                 </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
                   {[
-                    '⚠️ Nhắc nhở: Không được chuyển tab hoặc mở cửa sổ ngoài!',
+                    '⚠️ Nhắc nhở: Không được chuyển tab hoặc mở ứng dụng ngoài!',
                     '⏱️ Thời gian làm bài còn 15 phút, các em kiểm tra kỹ bài nộp.',
-                    '🤫 Đề nghị các em giữ trật tự trong phòng thi!',
-                    '🔍 Giám thị đang theo dõi màn hình bài làm của em.'
+                    '🤫 Đề nghị các em giữ trật tự chung trong phòng thi!',
+                    '🔍 Giám thị đang theo dõi màn hình bài làm của cả lớp.'
                   ].map((preset, pIdx) => (
                     <button
                       key={pIdx}
                       type="button"
-                      onClick={() => setAlertMessage(preset)}
-                      style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                      onClick={() => setBroadcastAlertMsg(preset)}
+                      style={{ fontSize: '0.7rem', padding: '3px 8px', borderRadius: '4px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', cursor: 'pointer' }}
                     >
-                      {preset.slice(0, 32)}...
+                      {preset.slice(0, 30)}...
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <textarea
-                  className="input-field"
-                  rows={3}
-                  value={alertMessage}
-                  onChange={e => setAlertMessage(e.target.value)}
-                  placeholder="Nhập nội dung thông điệp gửi tới thí sinh..."
-                  style={{ width: '100%', fontSize: '0.86rem', resize: 'vertical' }}
-                  required
-                />
-              </div>
+              <textarea
+                className="input-field"
+                rows={3}
+                value={broadcastAlertMsg}
+                onChange={e => setBroadcastAlertMsg(e.target.value)}
+                placeholder="Nhập thông điệp gửi tới tất cả máy thí sinh..."
+                style={{ width: '100%', fontSize: '0.84rem', resize: 'vertical', marginBottom: '14px' }}
+                required
+              />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setAlertModal({ isOpen: false })}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setBroadcastAlertModal(false)}>
                   Hủy
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={!alertMessage.trim()}>
-                  <Send size={14} style={{ marginRight: '4px' }} /> Gửi Ngay
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!broadcastAlertMsg.trim()}>
+                  <Send size={13} style={{ marginRight: '4px' }} /> Phát Thông Báo
                 </button>
               </div>
             </form>
@@ -2349,101 +2228,43 @@ export const LiveMonitor: React.FC = () => {
         </div>
       )}
 
-      {/* Remote Lock Modal */}
-      {lockDialog.isOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(0,0,0,0.7)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px'
-          }}
-        >
-          <div
-            className="glass-card"
-            style={{
-              width: '100%',
-              maxWidth: '480px',
-              padding: '24px',
-              border: '1px solid rgba(239,68,68,0.4)',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.6), 0 0 30px rgba(239,68,68,0.2)',
-              animation: 'scale-up 0.2s ease-out'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+      {/* ── BROADCAST LOCK DIALOG (KHÓA TOÀN PHÒNG) ── */}
+      {broadcastLockDialog && (
+        <div className="modal-overlay" onClick={() => setBroadcastLockDialog(false)}>
+          <div className="glass-card" style={{ width: '100%', maxWidth: '460px', padding: '20px', border: '1px solid rgba(239,68,68,0.4)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Lock size={20} color="#f87171" />
-                <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700, color: '#f87171' }}>
-                  {lockDialog.isBroadcast ? 'Tạm Khóa Toàn Bộ Phòng Thi' : `Tạm Khóa Bài Làm: ${lockDialog.studentName}`}
+                <Lock size={18} color="#f87171" />
+                <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700, color: '#f87171' }}>
+                  Tạm Khóa Toàn Bộ Phòng Thi
                 </h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
-                <X size={15} />
+              <button className="btn btn-outline btn-sm" onClick={() => setBroadcastLockDialog(false)}>
+                <X size={14} />
               </button>
             </div>
 
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.45 }}>
-              Thí sinh sẽ bị chặn thao tác làm bài và nộp bài ngay lập tức. Màn hình của thí sinh sẽ hiện thông báo tạm dừng kèm lý do bên dưới:
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+              Tất cả máy thí sinh sẽ bị chặn làm bài ngay lập tức và hiển thị lý do bên dưới:
             </p>
 
-            <form onSubmit={handleConfirmLockDialog}>
-              <div style={{ marginBottom: '12px' }}>
-                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
-                  Gợi ý lý do khóa nhanh:
-                </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {[
-                    'Nghi vấn chuyển tab / rời màn hình thi',
-                    'Giáo viên tạm dừng bài thi để kiểm tra thiết bị',
-                    'Vi phạm quy chế phòng thi',
-                    'Tạm dừng theo yêu cầu của giám thị'
-                  ].map((preset, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setLockReason(preset)}
-                      style={{
-                        fontSize: '0.74rem',
-                        padding: '4px 10px',
-                        borderRadius: '4px',
-                        background: lockReason === preset ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
-                        border: lockReason === preset ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.1)',
-                        color: lockReason === preset ? '#fca5a5' : 'var(--text-secondary)',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-                  Lý do chi tiết:
-                </label>
-                <textarea
-                  className="input-field"
-                  rows={3}
-                  value={lockReason}
-                  onChange={e => setLockReason(e.target.value)}
-                  placeholder="Nhập lý do tạm khóa bài làm..."
-                  style={{ width: '100%', fontSize: '0.86rem', resize: 'vertical' }}
-                  required
-                />
-              </div>
+            <form onSubmit={handleConfirmBroadcastLock}>
+              <textarea
+                className="input-field"
+                rows={3}
+                value={broadcastLockReason}
+                onChange={e => setBroadcastLockReason(e.target.value)}
+                placeholder="Nhập lý do tạm dừng..."
+                style={{ width: '100%', fontSize: '0.84rem', resize: 'vertical', marginBottom: '14px' }}
+                required
+              />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setLockDialog({ isOpen: false, isBroadcast: false })}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setBroadcastLockDialog(false)}>
                   Hủy
                 </button>
                 <button type="submit" className="btn btn-danger btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Lock size={14} /> Xác Nhận Khóa
+                  <Lock size={13} /> Khóa Toàn Phòng
                 </button>
               </div>
             </form>

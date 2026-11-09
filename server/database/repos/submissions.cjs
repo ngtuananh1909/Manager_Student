@@ -10,6 +10,70 @@ function newId(prefix) {
 /**
  * Lấy danh sách bài nộp theo bộ lọc
  */
+/**
+ * Lấy danh sách bài nộp nhẹ (KHÔNG kèm s.code) cho RAM cache và list view
+ */
+async function getSubmissionsLite(filter = {}) {
+  const conditions = [];
+  const values = [];
+  let idx = 1;
+
+  if (filter.userId) {
+    conditions.push("s.user_id = $" + (idx++));
+    values.push(filter.userId);
+  }
+  if (filter.problemId) {
+    conditions.push("s.problem_id = $" + (idx++));
+    values.push(filter.problemId);
+  }
+  if (filter.contestId) {
+    conditions.push("s.contest_id = $" + (idx++));
+    values.push(filter.contestId);
+  }
+  if (filter.virtualSessionId) {
+    conditions.push("s.virtual_session_id = $" + (idx++));
+    values.push(filter.virtualSessionId);
+  }
+  if (filter.isVirtual !== undefined) {
+    const isVirt = filter.isVirtual === "true" || filter.isVirtual === true;
+    conditions.push("s.is_virtual = $" + (idx++));
+    values.push(isVirt);
+  }
+  if (filter.participationType) {
+    const pType = String(filter.participationType).toUpperCase();
+    if (pType === "REAL") {
+      conditions.push("(s.is_virtual = false AND s.participation_type != 'VIRTUAL')");
+    } else if (pType === "VIRTUAL") {
+      conditions.push("(s.is_virtual = true OR s.participation_type = 'VIRTUAL')");
+    }
+  }
+
+  const whereClause = conditions.length > 0 ? "WHERE " + conditions.join(" AND ") : "";
+  const sql = `
+    SELECT 
+      s.id, s.user_id AS "userId", s.problem_id AS "problemId", s.contest_id AS "contestId",
+      s.status, s.score, s.passed_tests AS "passedTests", s.total_tests AS "totalTests",
+      s.execution_time AS "executionTime", s.memory_used AS "memoryUsed", s.compile_error AS "compileError",
+      s.is_virtual AS "isVirtual", s.participation_type AS "participationType",
+      s.virtual_session_id AS "virtualSessionId", s.submitted_at AS "submittedAt",
+      u.full_name AS "userName", u.username,
+      p.code AS "problemCode", p.title AS "problemTitle"
+    FROM submissions s
+    JOIN users u ON u.id = s.user_id
+    JOIN problems p ON p.id = s.problem_id
+    ` + whereClause + `
+    ORDER BY s.submitted_at DESC
+  `;
+
+  const res = await query(sql, values);
+  return res.rows.map(row => ({
+    ...row,
+    score: Number(row.score),
+    executionTime: Number(row.executionTime),
+    memoryUsed: Number(row.memoryUsed)
+  }));
+}
+
 async function getSubmissions(filter = {}) {
   const conditions = [];
   const values = [];
@@ -227,6 +291,7 @@ async function deleteSubmission(id) {
 }
 
 module.exports = {
+  getSubmissionsLite,
   getSubmissions,
   getSubmission,
   createSubmission,

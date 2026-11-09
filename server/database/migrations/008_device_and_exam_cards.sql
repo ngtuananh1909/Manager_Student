@@ -1,0 +1,8 @@
+-- Migration 008: Add device matching and exam card fields to users table
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_hardware_hash VARCHAR(64);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_os_hash VARCHAR(64);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_registered_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_unreliable BOOLEAN DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sbd VARCHAR(50);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS room VARCHAR(50);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS computer_number VARCHAR(50);

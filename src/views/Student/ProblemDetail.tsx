@@ -51,7 +51,8 @@ import {
   WrapText,
   History,
   BookOpen,
-  Wand2
+  Wand2,
+  HelpCircle
 } from 'lucide-react';
 
 interface Props {
@@ -176,6 +177,12 @@ export const ProblemDetail: React.FC<Props> = ({
   const [examLockReason, setExamLockReason] = useState<string | undefined>(undefined);
   const [examLockedAt, setExamLockedAt] = useState<number | undefined>(undefined);
   const [teacherAlert, setTeacherAlert] = useState<{ message: string; level: string; from: string; timestamp: number } | null>(null);
+
+  // Anti-rote hints state
+  const [showHintsModal, setShowHintsModal] = useState<boolean>(false);
+  const [loadingHints, setLoadingHints] = useState<boolean>(false);
+  const [hintInfo, setHintInfo] = useState<any>(null);
+  const [unlockingHintMuc, setUnlockingHintMuc] = useState<number | null>(null);
 
   // Check lock status on mount to prevent bypass on F5/reload
   useEffect(() => {

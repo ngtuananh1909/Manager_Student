@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
+const compression = require('compression');
 const { Server } = require('socket.io');
 const db = require('./database/index.cjs');
 const pool = require('./database/pool.cjs');
@@ -32,6 +33,7 @@ const {
   sanitizeContestForHost,
   sanitizeContestForStudent,
   sanitizeProblemForHost,
+  sanitizeProblemForList,
   sanitizeProblemForStudent,
   sanitizeSubmissionForStudent
 } = require('./serializers.cjs');
@@ -103,6 +105,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cors());
+app.use(compression({ level: 6, threshold: 1024 }));
 app.use(express.json({ limit: '500mb' }));
 app.use(express.urlencoded({ limit: '500mb', extended: true }));
 
@@ -170,51 +173,104 @@ function getActiveStudentCount() {
   return Math.max(1, studentIds.size);
 }
 
-function calculateDynamicFps(studentCount) {
-  // Ít học sinh (<=1): 30 FPS mượt mà tuyệt đối
-  if (studentCount <= 1) return 30;
-  // 2 - 3 học sinh: 20 FPS
-  if (studentCount <= 3) return 20;
-  // 4 - 6 học sinh: 12 FPS
-  if (studentCount <= 6) return 12;
-  // 7 - 10 học sinh: 8 FPS
-  if (studentCount <= 10) return 8;
-  // 11 - 20 học sinh: 4 FPS
-  if (studentCount <= 20) return 4;
-  // 21 - 40 học sinh: 2 FPS
-  if (studentCount <= 40) return 2;
-  // Trên 40 học sinh: 1 FPS tối ưu tải CPU & băng thông
-  return 1;
+// 4-Tier Streaming Profiles for Live Monitor (Chống mờ, giật và nghẽn LAN 40 máy)
+const STREAM_TIERS = {
+  HIDDEN: { fps: 0.5, intervalMs: 2000, width: 320, height: 180, quality: 0.50 },
+  GRID_VISIBLE: { fps: 8, intervalMs: 125, width: 640, height: 360, quality: 0.65 },
+  HOVER_OR_BURST: { fps: 20, intervalMs: 50, width: 960, height: 540, quality: 0.75 },
+  FOCUS_MODAL: { fps: 30, intervalMs: 33, width: 1280, height: 720, quality: 0.85 }
+};
+
+const studentTiers = new Map(); // userId -> 'HIDDEN' | 'GRID_VISIBLE' | 'HOVER_OR_BURST' | 'FOCUS_MODAL'
+const studentLastActive = new Map(); // userId -> timestamp of last frame change / activity
+const studentBurstTimers = new Map(); // userId -> timeoutId for auto-burst (5s duration)
+const studentTelemetry = new Map(); // userId -> { activeWindow, isIdle, burstReason, tier, fpsCurrent, timestamp }
+
+function getActiveMovingStudentCount() {
+  const now = Date.now();
+  let count = 0;
+  for (const [userId, lastTime] of studentLastActive.entries()) {
+    if (now - lastTime < 3500) {
+      count++;
+    }
+  }
+  return count;
 }
 
-function broadcastDynamicCaptureState() {
+function calculateGridFps(movingCount) {
+  // Tối ưu hóa băng thông theo số máy ĐANG THAO TÁC THỰC TẾ (không cào bằng với máy đứng im)
+  if (movingCount <= 5) return 10;
+  if (movingCount <= 15) return 8;
+  return 6;
+}
+
+// Giữ tương thích ngược với code cũ nếu có gọi calculateDynamicFps
+function calculateDynamicFps(studentCount) {
+  const movingCount = getActiveMovingStudentCount();
+  return calculateGridFps(movingCount || studentCount);
+}
+
+function getCaptureProfileForStudent(userId) {
+  let tier = studentTiers.get(userId) || 'GRID_VISIBLE';
+  if (currentFocusedStudentId && currentFocusedStudentId === userId) {
+    tier = 'FOCUS_MODAL';
+  }
+
+  const baseProfile = { ...STREAM_TIERS[tier] };
+  if (tier === 'GRID_VISIBLE') {
+    const movingCount = getActiveMovingStudentCount();
+    const fps = calculateGridFps(movingCount);
+    baseProfile.fps = fps;
+    baseProfile.intervalMs = Math.round(1000 / fps);
+  }
+  return { tier, ...baseProfile };
+}
+
+function broadcastDynamicCaptureState(targetUserId = null) {
   if (activeMonitorViewers <= 0) return;
-  const studentCount = getActiveStudentCount();
-  const baseFps = calculateDynamicFps(studentCount);
-  const baseInterval = Math.round(1000 / baseFps);
+  const totalStudents = getActiveStudentCount();
+  const movingCount = getActiveMovingStudentCount();
+  const activeGridFps = calculateGridFps(movingCount);
+
+  if (targetUserId) {
+    const profile = getCaptureProfileForStudent(targetUserId);
+    io.to(`user:${targetUserId}`).emit('monitor:capture_state', {
+      active: true,
+      tier: profile.tier,
+      fps: profile.fps,
+      intervalMs: profile.intervalMs,
+      width: profile.width,
+      height: profile.height,
+      quality: profile.quality,
+      isFocused: profile.tier === 'FOCUS_MODAL' || profile.tier === 'HOVER_OR_BURST',
+      studentCount: totalStudents
+    });
+    return;
+  }
 
   const processedUserIds = new Set();
   for (const u of onlineUsers.values()) {
     if (u.role !== 'user' || !u.userId || processedUserIds.has(u.userId)) continue;
     processedUserIds.add(u.userId);
 
-    const isFocused = currentFocusedStudentId && u.userId === currentFocusedStudentId;
-    const fps = isFocused ? 30 : baseFps;
-    const intervalMs = isFocused ? 33 : baseInterval;
-
+    const profile = getCaptureProfileForStudent(u.userId);
     io.to(`user:${u.userId}`).emit('monitor:capture_state', {
       active: true,
-      fps,
-      intervalMs,
-      isFocused: !!isFocused,
-      studentCount
+      tier: profile.tier,
+      fps: profile.fps,
+      intervalMs: profile.intervalMs,
+      width: profile.width,
+      height: profile.height,
+      quality: profile.quality,
+      isFocused: profile.tier === 'FOCUS_MODAL' || profile.tier === 'HOVER_OR_BURST',
+      studentCount: totalStudents
     });
   }
 
   io.to('room:live_monitor').to('role:host').emit('monitor:fps_status', {
-    baseFps,
-    baseInterval,
-    studentCount,
+    baseFps: activeGridFps,
+    activeMovingCount: movingCount,
+    studentCount: totalStudents,
     focusedStudentId: currentFocusedStudentId
   });
 }
@@ -323,35 +379,146 @@ io.on('connection', (socket) => {
   socket.on('monitor:focus_student', (data) => {
     if (user.role !== 'host') return;
     currentFocusedStudentId = (data && data.studentId) ? String(data.studentId) : null;
+    if (currentFocusedStudentId) {
+      studentTiers.set(currentFocusedStudentId, 'FOCUS_MODAL');
+    }
     broadcastDynamicCaptureState();
   });
 
   // Teacher closes inspect modal, return to normal FPS
   socket.on('monitor:unfocus_student', () => {
     if (user.role !== 'host') return;
-    currentFocusedStudentId = null;
+    if (currentFocusedStudentId) {
+      studentTiers.set(currentFocusedStudentId, 'GRID_VISIBLE');
+      currentFocusedStudentId = null;
+    }
     broadcastDynamicCaptureState();
   });
 
-  // Student sends a compressed screen frame
+  // Teacher changes stream tier for a specific student (Hover-to-Boost, Viewport Culling)
+  socket.on('monitor:set_student_tier', (data) => {
+    if (user.role !== 'host' || !data || !data.studentId) return;
+    const studentId = String(data.studentId);
+    const tier = data.tier;
+    if (!STREAM_TIERS[tier]) return;
+    if (currentFocusedStudentId === studentId && tier !== 'FOCUS_MODAL') return;
+
+    studentTiers.set(studentId, tier);
+    broadcastDynamicCaptureState(studentId);
+  });
+
+  // Teacher sets visible students in Viewport (Viewport Culling batch update)
+  socket.on('monitor:set_visible_students', (data) => {
+    if (user.role !== 'host' || !data || !Array.isArray(data.visibleStudentIds)) return;
+    const visibleSet = new Set(data.visibleStudentIds.map(String));
+
+    for (const u of onlineUsers.values()) {
+      if (u.role !== 'user' || !u.userId) continue;
+      const uid = u.userId;
+      const curTier = studentTiers.get(uid) || 'GRID_VISIBLE';
+      if (currentFocusedStudentId === uid || curTier === 'HOVER_OR_BURST' || curTier === 'FOCUS_MODAL') continue;
+
+      const newTier = visibleSet.has(uid) ? 'GRID_VISIBLE' : 'HIDDEN';
+      if (curTier !== newTier) {
+        studentTiers.set(uid, newTier);
+        broadcastDynamicCaptureState(uid);
+      }
+    }
+  });
+
+  // Student triggers Auto-Burst when suspicious event occurs (Alt+Tab, window blur, large paste)
+  socket.on('student:burst_triggered', (data) => {
+    if (user.role !== 'user') return;
+    const reason = (data && data.reason) || 'SUSPICIOUS_ACTIVITY';
+    const details = (data && data.details) || 'Phát hiện thao tác bất thường';
+
+    studentTiers.set(user.id, 'HOVER_OR_BURST');
+    broadcastDynamicCaptureState(user.id);
+
+    if (studentBurstTimers.has(user.id)) {
+      clearTimeout(studentBurstTimers.get(user.id));
+    }
+    const timer = setTimeout(() => {
+      studentBurstTimers.delete(user.id);
+      if (currentFocusedStudentId !== user.id) {
+        studentTiers.set(user.id, 'GRID_VISIBLE');
+        broadcastDynamicCaptureState(user.id);
+      }
+    }, 5000);
+    studentBurstTimers.set(user.id, timer);
+
+    // Notify teachers with high priority radar alert
+    io.to('room:live_monitor').to('role:host').emit('monitor:student_burst', {
+      studentId: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      reason,
+      details,
+      timestamp: Date.now()
+    });
+  });
+
+  // Student sends lightweight heartbeat when screen is idle (Zero bandwidth frame suppression)
+  socket.on('student:screen_heartbeat', (data) => {
+    if (user.role !== 'user' || !data) return;
+    const telemetry = {
+      userId: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      isIdle: true,
+      activeWindow: data.activeWindow || 'ChauCaoJudge',
+      fps: 0,
+      timestamp: Date.now()
+    };
+    studentTelemetry.set(user.id, telemetry);
+    socket.volatile.to('room:live_monitor').to('role:host').emit('monitor:telemetry_update', telemetry);
+  });
+
+  // Student sends a compressed screen frame (Zero-blocking relay)
   socket.on('student:screen_frame', (data) => {
     if (user.role !== 'user' || !data || !data.frame) return;
     const frameStr = String(data.frame);
     // Ignore invalid, empty, or dummy test frames
     if (!frameStr.startsWith('data:image/') || frameStr.length < 200) return;
 
-    const isFocused = currentFocusedStudentId && currentFocusedStudentId === user.id;
+    studentLastActive.set(user.id, Date.now());
+
+    const tier = studentTiers.get(user.id) || 'GRID_VISIBLE';
+    const isFocused = (currentFocusedStudentId && currentFocusedStudentId === user.id) || tier === 'FOCUS_MODAL' || tier === 'HOVER_OR_BURST';
+    const isKeyframe = !!data.isKeyframe;
     const framePayload = {
       userId: user.id,
       username: user.username,
       fullName: user.fullName,
       frame: frameStr,
-      fps: data.fps || (isFocused ? 30 : calculateDynamicFps(getActiveStudentCount())),
+      fps: data.fps || STREAM_TIERS[tier]?.fps || 8,
       isFocused: !!isFocused,
+      tier,
+      isIdle: false,
+      isKeyframe,
+      activeWindow: data.activeWindow || 'ChauCaoJudge',
+      burstReason: data.burstReason || null,
       timestamp: Date.now()
     };
     latestScreenFrames.set(user.id, framePayload);
-    io.to('room:live_monitor').to('role:host').emit('monitor:frame_received', framePayload);
+    studentTelemetry.set(user.id, {
+      userId: user.id,
+      activeWindow: framePayload.activeWindow,
+      isIdle: false,
+      fps: framePayload.fps,
+      tier,
+      isKeyframe,
+      timestamp: framePayload.timestamp
+    });
+
+    // HOTFIX 3: CHỐNG RƠI KHUNG HÌNH CHỐT
+    // Nếu là khung hình chốt (isKeyframe: true) hoặc cảnh báo burst: dùng emit tin cậy chuẩn
+    // Nếu là khung hình chuyển động liên tục (isKeyframe: false): dùng .volatile để chống nghẽn RAM
+    if (isKeyframe) {
+      io.to('room:live_monitor').to('role:host').emit('monitor:frame_received', framePayload);
+    } else {
+      socket.volatile.to('room:live_monitor').to('role:host').emit('monitor:frame_received', framePayload);
+    }
   });
 
   // Teacher locks a specific student
@@ -453,6 +620,14 @@ io.on('connection', (socket) => {
       onlineUsers.delete(socket.id);
       io.to('role:host').emit('users:online_update', Array.from(onlineUsers.values()));
       if (user.role === 'user') {
+        if (studentBurstTimers.has(user.id)) {
+          clearTimeout(studentBurstTimers.get(user.id));
+          studentBurstTimers.delete(user.id);
+        }
+        studentTiers.delete(user.id);
+        studentLastActive.delete(user.id);
+        studentTelemetry.delete(user.id);
+
         if (currentFocusedStudentId && currentFocusedStudentId === user.id) {
           currentFocusedStudentId = null;
         }
@@ -788,7 +963,8 @@ app.get('/api/problems', async (req, res) => {
   }
   const allContests = typeof db.getContests === 'function' ? db.getContests() : [];
   const enriched = problems.map(p => enrichProblemWithContests(p, allContests));
-  const serializer = req.user.role === 'host' ? sanitizeProblemForHost : sanitizeProblemForStudent;
+  // Use lightweight serializer for list view (student only) - full details fetched via GET /api/problems/:id
+  const serializer = req.user.role === 'host' ? sanitizeProblemForHost : sanitizeProblemForList;
   res.json(enriched.map(serializer));
 });
 
@@ -1877,15 +2053,36 @@ app.get('/api/submissions', (req, res) => {
     virtualSessionId: req.query.virtualSessionId,
     isVirtual: req.query.isVirtual
   };
-  const submissions = db.getSubmissions(filter);
-  res.json(req.user.role === 'host'
+  let submissions = db.getSubmissions(filter);
+
+  // Pagination support
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+  const total = submissions.length;
+  const totalPages = Math.ceil(total / limit);
+  const offset = (page - 1) * limit;
+
+  // Only paginate if client requests it (backward compatible)
+  if (req.query.page || req.query.limit) {
+    submissions = submissions.slice(offset, offset + limit);
+  }
+
+  const result = req.user.role === 'host'
     ? submissions
-    : submissions.map(sub => sanitizeSubmissionForStudent(sub, { allowDetails: canStudentViewSubmissionDetails(sub, db) }))
-  );
+    : submissions.map(sub => sanitizeSubmissionForStudent(sub, { allowDetails: canStudentViewSubmissionDetails(sub, db), includeCode: false }));
+
+  // Include pagination metadata in response header
+  res.set('X-Total-Count', String(total));
+  res.set('X-Total-Pages', String(totalPages));
+  res.set('X-Current-Page', String(page));
+  res.json(result);
 });
 
-app.get('/api/submissions/:id', (req, res) => {
-  const sub = db.getSubmission(req.params.id);
+app.get('/api/submissions/:id', async (req, res) => {
+  let sub = db.getSubmission(req.params.id);
+  if (sub && sub.code === undefined && typeof db.getSubmissionWithCode === 'function') {
+    sub = await db.getSubmissionWithCode(req.params.id) || sub;
+  }
   if (!sub) return res.status(404).json({ error: 'Submission not found' });
   if (req.user.role !== 'host' && sub.userId !== req.user.id) {
     return res.status(403).json({ code: 'SUBMISSION_FORBIDDEN', error: 'Bạn không có quyền xem bài nộp này.' });
