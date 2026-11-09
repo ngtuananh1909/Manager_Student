@@ -54,18 +54,11 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     const saved = localStorage.getItem('schooljudge_lan_url');
-    const role = typeof localStorage !== 'undefined' ? localStorage.getItem('schooljudge_device_role') : null;
     if (saved) {
-      if (role !== 'host' && (saved.includes('localhost') || saved.includes('127.0.0.1'))) {
-        return DEFAULT_SERVER_URL;
-      }
       return cleanUrl(saved);
     }
 
-    if (role === 'host') {
-      return 'http://localhost:4000';
-    }
-    return DEFAULT_SERVER_URL;
+    return 'http://localhost:4000';
   });
 
   const [internetUrl, setInternetUrlState] = useState<string>(() => {

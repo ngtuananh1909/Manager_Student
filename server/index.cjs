@@ -3230,6 +3230,11 @@ app.post('/api/virtual-sessions/:id/resume', (req, res) => {
   res.json(updated);
 });
 
+app.get('/api/student/virtual-sessions', (req, res) => {
+  const sessions = db.getVirtualSessions({ userId: req.user.id });
+  res.json(sessions);
+});
+
 app.get('/api/contests/:id/virtual-sessions', (req, res) => {
   const userId = req.user.role === 'host' ? req.query.userId : req.user.id;
   const sessions = db.getVirtualSessions({ contestId: req.params.id, userId });

@@ -140,31 +140,7 @@ class PgAdapter {
 
   async ensurePostgresSchema() {
     try {
-      // 1. Kiểm tra bảng roadmap_stages xem có tồn tại cột stage_order không.
-      // Nếu bảng tồn tại nhưng thiếu stage_order -> đây là schema cũ không tương thích, cần dọn sạch để nạp schema mới
-      const colCheck = await pool.query(`
-        SELECT column_name 
-        FROM information_schema.columns 
-        WHERE table_name = 'roadmap_stages' AND column_name = 'stage_order'
-      `).catch(() => ({ rows: [] }));
-
-      const stageExists = await pool.query(`
-        SELECT table_name 
-        FROM information_schema.tables 
-        WHERE table_schema = 'public' AND table_name = 'roadmap_stages'
-      `).catch(() => ({ rows: [] }));
-
-      if (stageExists.rows.length > 0 && colCheck.rows.length === 0) {
-        console.log('🔄 [PgAdapter] Phát hiện bảng roadmap cũ không tương thích. Đang tái cấu trúc theo schema chuẩn...');
-        await pool.query(`
-          DROP TABLE IF EXISTS roadmap_user_progress CASCADE;
-          DROP TABLE IF EXISTS roadmap_stage_progress CASCADE;
-          DROP TABLE IF EXISTS roadmap_lessons CASCADE;
-          DROP TABLE IF EXISTS roadmap_stages CASCADE;
-        `);
-      }
-
-      // 2. Chạy schema_sqlite.sql để khởi tạo bảng nếu chưa có
+      // 1. Chạy schema_sqlite.sql để khởi tạo bảng nếu chưa có
       const schemaSqlitePath = path.join(__dirname, 'schema_sqlite.sql');
       const schemaPath = fs.existsSync(schemaSqlitePath) ? schemaSqlitePath : path.join(__dirname, 'schema.sql');
       if (fs.existsSync(schemaPath)) {
@@ -172,30 +148,30 @@ class PgAdapter {
         await pool.query(ddl);
       }
 
-      // 2.1. Tự động áp dụng migrations có kiểm tra schema_migrations & backup
+      // 2. Tự động áp dụng migrations chưa chạy (không blocking backup)
       try {
         const { runMigrations } = require('./migrator.cjs');
-        await runMigrations();
+        await runMigrations({ backup: false });
       } catch (mErr) {
-        console.warn('⚠️ [PgAdapter] Lỗi chạy migrator:', mErr.message);
+        // Ignored
       }
 
-      // 5. Nếu roadmap_stages chưa có dữ liệu, tự động đồng bộ seed vào PostgreSQL
-      const countRes = await pool.query('SELECT count(*) FROM roadmap_stages').catch(() => ({ rows: [{ count: '0' }] }));
-      const stageCount = parseInt(countRes.rows[0]?.count || '0', 10);
+      // 3. Nếu roadmap_stages chưa có dữ liệu, mới tự động đồng bộ seed
+      const countRes = await pool.query('SELECT count(*) AS count FROM roadmap_stages').catch(() => ({ rows: [{ count: 0 }] }));
+      const stageCount = parseInt(countRes.rows[0]?.count ?? countRes.rows[0]?.['count(*)'] ?? 0, 10);
       if (stageCount === 0) {
-        console.log('🌱 [PgAdapter] Bảng roadmap_stages trống. Đang tự động nạp seed chuẩn vào PostgreSQL...');
+        console.log('🌱 [PgAdapter] Bảng roadmap_stages trống. Đang nạp seed lộ trình...');
         await roadmapRepo.syncCurriculumToPostgres({
           skills: SKILLS_SEED,
           stages: STAGES_SEED,
           lessons: LESSONS_SEED,
           allProblems: ALL_ROADMAP_PROBLEMS_SEED
         }).catch(err => {
-          console.warn('⚠️ [PgAdapter] Lỗi đồng bộ seed roadmap vào PostgreSQL:', err.message);
+          console.warn('⚠️ [PgAdapter] Lỗi đồng bộ seed roadmap:', err.message);
         });
       }
     } catch (e) {
-      console.error('⚠️ [PgAdapter] Lỗi trong quá trình đảm bảo schema PostgreSQL:', e.message);
+      console.error('⚠️ [PgAdapter] Lỗi trong quá trình đảm bảo schema:', e.message);
     }
   }
 

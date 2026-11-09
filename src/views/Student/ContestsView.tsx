@@ -552,17 +552,23 @@ export const ContestsView: React.FC = () => {
         setContests(list);
         setFetchError(null);
 
-        // Fetch virtual sessions history for ended contests
+        // Fetch virtual sessions history for ended contests in a single fast batch call
         if (user) {
-          list.filter(c => c.status === 'ended').forEach(async (c) => {
-            try {
-              const vRes = await apiFetch(`${serverUrl}/api/contests/${c.id}/virtual-sessions`);
+          apiFetch(`${serverUrl}/api/student/virtual-sessions`)
+            .then(async vRes => {
               if (vRes.ok) {
                 const vsList = await vRes.json();
-                setStudentVirtualHistory(prev => ({ ...prev, [c.id]: vsList }));
+                if (Array.isArray(vsList)) {
+                  const map: Record<string, any[]> = {};
+                  for (const vs of vsList) {
+                    if (!map[vs.contestId]) map[vs.contestId] = [];
+                    map[vs.contestId].push(vs);
+                  }
+                  setStudentVirtualHistory(map);
+                }
               }
-            } catch (e) {}
-          });
+            })
+            .catch(() => {});
         }
       } else {
         setFetchError(`Không thể tải dữ liệu phòng thi từ máy chủ (Mã lỗi: ${res.status})`);
