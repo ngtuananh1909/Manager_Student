@@ -32,6 +32,7 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::diff::compare_files_or_strings;
+use uuid::Uuid;
 
 pub const JOB_OBJECT_MSG_END_OF_PROCESS_TIME: u32 = 2;
 pub const JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO: u32 = 4;
@@ -70,7 +71,9 @@ fn to_wide_chars(s: &str) -> Vec<u16> {
 
 pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
     let working_dir_path = PathBuf::from(&options.working_dir);
-    let _ = fs::create_dir_all(&working_dir_path);
+    let run_uuid = Uuid::new_v4().to_string();
+    let run_dir = working_dir_path.join(format!("tc_{}", run_uuid));
+    let _ = fs::create_dir_all(&run_dir);
 
     // Disable Windows crash dialogs
     unsafe {
@@ -78,7 +81,7 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
     }
 
     // 1. Prepare input file and freopen candidate files
-    let input_path = working_dir_path.join("stdin.txt");
+    let input_path = run_dir.join("stdin.txt");
     let input_content = if let Some(ref data) = options.input_data {
         data.clone()
     } else if let Some(ref fpath) = options.input_file_path {
@@ -124,30 +127,16 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
     // Write all possible .inp variants so freopen will always find the file
     for name in &candidate_names {
         if name.is_empty() {
-            let _ = fs::write(working_dir_path.join(".inp"), &input_content);
-            let _ = fs::write(working_dir_path.join(".INP"), &input_content);
+            let _ = fs::write(run_dir.join(".inp"), &input_content);
+            let _ = fs::write(run_dir.join(".INP"), &input_content);
         } else {
-            let _ = fs::write(working_dir_path.join(format!("{}.inp", name)), &input_content);
-            let _ = fs::write(working_dir_path.join(format!("{}.INP", name)), &input_content);
+            let _ = fs::write(run_dir.join(format!("{}.inp", name)), &input_content);
+            let _ = fs::write(run_dir.join(format!("{}.INP", name)), &input_content);
         }
     }
 
-    // Clean up any stale .out files in working directory before execution
-    if let Ok(entries) = fs::read_dir(&working_dir_path) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if let Some(ext) = p.extension() {
-                if ext.eq_ignore_ascii_case("out") {
-                    let _ = fs::remove_file(p);
-                }
-            }
-        }
-    }
-
-    let stdout_path = working_dir_path.join("stdout.txt");
-    let stderr_path = working_dir_path.join("stderr.txt");
-    let _ = fs::remove_file(&stdout_path);
-    let _ = fs::remove_file(&stderr_path);
+    let stdout_path = run_dir.join("stdout.txt");
+    let stderr_path = run_dir.join("stderr.txt");
 
     // 2. Open Win32 handles for stdin, stdout, stderr with inheritance
     let mut sa = SECURITY_ATTRIBUTES {
@@ -329,7 +318,7 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
 
     let mut pi = PROCESS_INFORMATION::default();
     let mut cmd_line_wide = to_wide_chars(&format!("\"{}\"", options.executable_path));
-    let dir_wide = to_wide_chars(&options.working_dir);
+    let dir_wide = to_wide_chars(&run_dir.to_string_lossy());
 
     let create_res = unsafe {
         CreateProcessW(
@@ -499,7 +488,7 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
     let mut actual_out_path = stdout_path.clone();
     let mut found_freopen_out = false;
 
-    if let Ok(entries) = fs::read_dir(&working_dir_path) {
+    if let Ok(entries) = fs::read_dir(&run_dir) {
         for entry in entries.flatten() {
             let p = entry.path();
             if let Some(ext) = p.extension() {
@@ -551,6 +540,9 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize) -> JudgeResult {
             Err(_) => "AC".to_string(), // If no expected output, count as AC / OK
         }
     };
+
+    // Clean up per-testcase temporary run directory
+    let _ = fs::remove_dir_all(&run_dir);
 
     JudgeResult {
         verdict,
