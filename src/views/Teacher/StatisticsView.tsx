@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { Problem, Submission, Contest, ClassGroup, ContestReport } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { VerdictBadge } from '../../components/VerdictBadge';
 import { 
   BarChart3, 
   Download, 
@@ -23,7 +24,11 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  Code,
+  Eye,
+  Copy,
+  Check
 } from 'lucide-react';
 
 export const StatisticsView: React.FC = () => {
@@ -73,6 +78,38 @@ export const StatisticsView: React.FC = () => {
   // Official Report Modal
   const [officialReportModal, setOfficialReportModal] = useState<ContestReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
+
+  // View Code Modal
+  const [viewingSub, setViewingSub] = useState<Submission | null>(null);
+  const [loadingCode, setLoadingCode] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [modalTab, setModalTab] = useState<'code' | 'tests'>('code');
+
+  const handleOpenCode = async (sub: Submission) => {
+    setViewingSub(sub);
+    setCopiedCode(false);
+    setModalTab('code');
+    if (!sub.code || !sub.details || sub.details.length === 0) {
+      try {
+        setLoadingCode(true);
+        const res = await apiFetch(`${serverUrl}/api/submissions/${sub.id}`);
+        if (res.ok) {
+          const fullSub: Submission = await res.json();
+          setViewingSub(fullSub);
+        }
+      } catch (err) {
+        console.error('Lỗi tải mã nguồn:', err);
+      } finally {
+        setLoadingCode(false);
+      }
+    }
+  };
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
 
   useEffect(() => {
     fetchData();
@@ -617,12 +654,13 @@ export const StatisticsView: React.FC = () => {
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>KẾT QUẢ</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>ĐIỂM</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>LOẠI THI</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'center' }}>THAO TÁC</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredSubmissions.length === 0 ? (
                   <tr>
-                    <td colSpan={8} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    <td colSpan={9} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
                       Không tìm thấy bài nộp nào phù hợp với bộ lọc hiện tại.
                     </td>
                   </tr>
@@ -671,6 +709,28 @@ export const StatisticsView: React.FC = () => {
                               ✓ Thật
                             </span>
                           )}
+                        </td>
+                        <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleOpenCode(sub)}
+                            style={{ 
+                              padding: '4px 10px', 
+                              fontSize: '0.76rem', 
+                              display: 'inline-flex', 
+                              alignItems: 'center', 
+                              gap: '5px',
+                              borderRadius: '6px',
+                              color: 'var(--primary-light)',
+                              borderColor: 'var(--border-subtle)',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                            title="Xem chi tiết mã nguồn bài nộp"
+                          >
+                            <Code size={13} /> Xem code
+                          </button>
                         </td>
                       </tr>
                     );
@@ -948,6 +1008,320 @@ export const StatisticsView: React.FC = () => {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. MODAL XEM CHI TIẾT MÃ NGUỒN VÀ KẾT QUẢ TESTCASE */}
+      {viewingSub && (
+        <div 
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px'
+          }}
+          onClick={() => setViewingSub(null)}
+        >
+          <div 
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: '920px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: '14px',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-card, #1e293b)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+              overflow: 'hidden'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              background: 'rgba(255, 255, 255, 0.02)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '8px',
+                  background: 'rgba(56, 189, 248, 0.1)',
+                  color: 'var(--accent-cyan)'
+                }}>
+                  <Code size={20} />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                      Bài nộp của {viewingSub.userFullName || viewingSub.userName}
+                    </span>
+                    <span style={{ 
+                      fontFamily: 'var(--font-mono)', 
+                      fontSize: '0.8rem', 
+                      padding: '2px 8px', 
+                      borderRadius: '4px',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      color: 'var(--text-muted)'
+                    }}>
+                      @{viewingSub.userId}
+                    </span>
+                    <span style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      background: 'rgba(56, 189, 248, 0.12)',
+                      color: 'var(--accent-cyan)'
+                    }}>
+                      [{viewingSub.problemCode || viewingSub.problemId}]
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', gap: '12px' }}>
+                    <span>Kỳ thi: {viewingSub.contestId && contestMap[viewingSub.contestId] ? contestMap[viewingSub.contestId].title : (viewingSub.contestTitle || 'Tự do')}</span>
+                    <span>•</span>
+                    <span>Nộp lúc: {viewingSub.submittedAt ? new Date(viewingSub.submittedAt).toLocaleString('vi-VN') : ''}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <VerdictBadge status={viewingSub.status} size="md" />
+                <span style={{ 
+                  fontWeight: 800, 
+                  fontSize: '1rem', 
+                  color: viewingSub.score === 100 ? 'var(--accent-emerald)' : 'var(--accent-amber)' 
+                }}>
+                  {viewingSub.score}đ
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setViewingSub(null)}
+                  style={{
+                    padding: '6px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer'
+                  }}
+                  title="Đóng"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Sub-Header Tabs & Actions */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '10px 20px',
+              borderBottom: '1px solid var(--border-subtle)',
+              background: 'rgba(0, 0, 0, 0.15)'
+            }}>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setModalTab('code')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    background: modalTab === 'code' ? 'var(--primary)' : 'transparent',
+                    color: modalTab === 'code' ? '#fff' : 'var(--text-muted)'
+                  }}
+                >
+                  <Code size={14} /> Mã nguồn C++
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalTab('tests')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    background: modalTab === 'tests' ? 'var(--primary)' : 'transparent',
+                    color: modalTab === 'tests' ? '#fff' : 'var(--text-muted)'
+                  }}
+                >
+                  <Layers size={14} /> Chi tiết Testcases ({viewingSub.details?.length || 0})
+                </button>
+              </div>
+
+              {modalTab === 'code' && viewingSub.code && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(viewingSub.code)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    color: copiedCode ? 'var(--accent-emerald)' : 'var(--text-main)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedCode ? 'Đã sao chép' : 'Sao chép code'}
+                </button>
+              )}
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {loadingCode ? (
+                <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+                  <RefreshCw size={24} className="spin" style={{ color: 'var(--primary-light)' }} />
+                  <span>Đang tải mã nguồn và kết quả chi tiết từ máy chủ...</span>
+                </div>
+              ) : modalTab === 'code' ? (
+                <>
+                  {viewingSub.compileError && (
+                    <div style={{
+                      background: 'rgba(239, 68, 68, 0.1)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      borderRadius: '8px',
+                      padding: '12px 16px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f87171', fontWeight: 700, fontSize: '0.85rem', marginBottom: '6px' }}>
+                        <AlertTriangle size={15} /> Thông báo lỗi biên dịch (Compile Error)
+                      </div>
+                      <pre style={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.8rem',
+                        color: '#fca5a5',
+                        margin: 0,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-all',
+                        maxHeight: '160px',
+                        overflowY: 'auto'
+                      }}>
+                        {viewingSub.compileError}
+                      </pre>
+                    </div>
+                  )}
+
+                  <div style={{ position: 'relative', flex: 1 }}>
+                    <pre style={{
+                      margin: 0,
+                      padding: '16px',
+                      background: 'var(--bg-code, #0b1120)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: '8px',
+                      color: '#e2e8f0',
+                      fontFamily: 'Consolas, "Fira Code", monospace',
+                      fontSize: '0.85rem',
+                      lineHeight: '1.6',
+                      overflowX: 'auto',
+                      maxHeight: '52vh'
+                    }}>
+                      <code>{viewingSub.code || '// Không có mã nguồn được lưu cho bài nộp này'}</code>
+                    </pre>
+                  </div>
+                </>
+              ) : (
+                /* Tab: Testcases Details */
+                <div>
+                  {(!viewingSub.details || viewingSub.details.length === 0) ? (
+                    <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      Không có dữ liệu chi tiết từng testcase cho bài nộp này.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.84rem' }}>
+                        <thead>
+                          <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                            <th style={{ padding: '8px 12px', width: '8%', textAlign: 'center' }}>Test #</th>
+                            <th style={{ padding: '8px 12px', width: '22%' }}>Kết quả</th>
+                            <th style={{ padding: '8px 12px', width: '18%', textAlign: 'center' }}>Thời gian</th>
+                            <th style={{ padding: '8px 12px', width: '18%', textAlign: 'center' }}>Bộ nhớ</th>
+                            <th style={{ padding: '8px 12px', width: '14%', textAlign: 'center' }}>Điểm</th>
+                            <th style={{ padding: '8px 12px' }}>Thông điệp</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {viewingSub.details.map((tc, idx) => (
+                            <tr key={idx} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                              <td style={{ padding: '8px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                                #{tc.testIndex !== undefined ? tc.testIndex : idx + 1}
+                              </td>
+                              <td style={{ padding: '8px 12px' }}>
+                                <VerdictBadge status={tc.status} size="sm" />
+                              </td>
+                              <td style={{ padding: '8px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                {tc.time !== undefined ? `${tc.time} ms` : '-'}
+                              </td>
+                              <td style={{ padding: '8px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                                {tc.memory !== undefined ? `${tc.memory} KB` : '-'}
+                              </td>
+                              <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: tc.scoreEarned ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
+                                {tc.scoreEarned !== undefined ? `+${tc.scoreEarned}` : (tc.status === 'AC' ? 'Đạt' : '0')}
+                              </td>
+                              <td style={{ padding: '8px 12px', fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                                {tc.message || '-'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '12px 20px',
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              background: 'rgba(0, 0, 0, 0.15)'
+            }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setViewingSub(null)}
+                style={{ padding: '6px 18px', fontSize: '0.84rem' }}
+              >
+                Đóng
+              </button>
             </div>
           </div>
         </div>
