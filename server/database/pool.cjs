@@ -121,8 +121,23 @@ function initSchemaIfNeeded() {
       }
     }
 
-    // Tự động seed từ schooljudge_data.json nếu có
-    autoSeedFromJson();
+    // Tự động seed từ data/seed.sql (dữ liệu chuẩn SQL) hoặc fallback sang schooljudge_data.json
+    const seedSqlPath = path.join(process.cwd(), 'data', 'seed.sql');
+    if (fs.existsSync(seedSqlPath)) {
+      try {
+        console.log('🔄 [SQLite]: CSDL mới được tạo, đang tự động nạp dữ liệu chuẩn từ data/seed.sql...');
+        const { execSync } = require('child_process');
+        execSync(`node "${path.join(__dirname, '../../scripts/clone-data-from-sql.cjs')}" --file "${seedSqlPath}"`, {
+          stdio: 'inherit',
+          env: process.env,
+        });
+      } catch (e) {
+        console.warn('⚠️ [SQLite]: Lỗi tự động nạp seed.sql, chuyển sang fallback JSON:', e.message);
+        autoSeedFromJson();
+      }
+    } else {
+      autoSeedFromJson();
+    }
   }
 }
 

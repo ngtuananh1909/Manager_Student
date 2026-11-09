@@ -111,17 +111,22 @@ function ensureSchema(forceRecreate = false) {
  */
 function getLatestBackupSqlPath() {
   const backupsDir = path.join(__dirname, '../backups');
-  if (!fs.existsSync(backupsDir)) return null;
+  if (fs.existsSync(backupsDir)) {
+    const files = fs.readdirSync(backupsDir)
+      .filter(f => f.endsWith('.sql'))
+      .map(f => {
+        const full = path.join(backupsDir, f);
+        return { file: full, mtime: fs.statSync(full).mtime.getTime() };
+      })
+      .sort((a, b) => b.mtime - a.mtime);
 
-  const files = fs.readdirSync(backupsDir)
-    .filter(f => f.endsWith('.sql'))
-    .map(f => {
-      const full = path.join(backupsDir, f);
-      return { file: full, mtime: fs.statSync(full).mtime.getTime() };
-    })
-    .sort((a, b) => b.mtime - a.mtime);
+    if (files.length > 0) return files[0].file;
+  }
 
-  return files.length > 0 ? files[0].file : null;
+  const seedSql = path.join(__dirname, '../data/seed.sql');
+  if (fs.existsSync(seedSql)) return seedSql;
+
+  return null;
 }
 
 /**
