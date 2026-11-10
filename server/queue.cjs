@@ -99,7 +99,12 @@ class SubmissionQueue {
       this.io.to(`user:${sub.userId}`).emit('submission:finished', studentResult);
       this.io.to('role:host').emit(`submission:${submissionId}:result`, updated);
       this.io.to('role:host').emit('submission:finished', updated);
-      this.io.to('role:user').to('role:host').emit('leaderboard:update', db.getLeaderboard());
+      try {
+        const lb = await db.getLeaderboard();
+        this.io.to('role:user').to('role:host').emit('leaderboard:update', lb);
+      } catch (lbErr) {
+        console.error('Failed to update leaderboard in queue:', lbErr);
+      }
     }
 
     // ─── 4A. ANTI-ROTE POST-GRADING HOOK (BẤT ĐỒNG BỘ, TRY/CATCH) ─────────

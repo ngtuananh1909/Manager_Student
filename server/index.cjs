@@ -2632,7 +2632,12 @@ app.post('/api/grade-all', requireHost, async (req, res) => {
   // Final result
   batchGradeJob = null;
   io.emit('batch:grade:progress', { total, done, success, errors, finished: true, cancelled: false, errorList });
-  io.emit('leaderboard:update', db.getLeaderboard());
+  try {
+    const updatedLb = await db.getLeaderboard();
+    io.emit('leaderboard:update', updatedLb);
+  } catch (e) {
+    console.error('Failed to emit leaderboard:update in batch grade:', e);
+  }
 });
 
 app.delete('/api/grade-all/cancel', requireHost, (req, res) => {
@@ -4841,10 +4846,18 @@ if (fs.existsSync(distDir)) {
 }
 
 // Start Server with graceful EADDRINUSE handling
-function startServer(port = 4000) {
+async function startServer(port = 4000) {
   if (server.listening) {
     console.log(`[SchoolJudge LAN Server] Already listening on port ${port}`);
     return;
+  }
+
+  if (typeof db.waitForReady === 'function') {
+    try {
+      await db.waitForReady();
+    } catch (e) {
+      console.warn('[SchoolJudge] db.waitForReady warning:', e.message);
+    }
   }
 
   if (server.listenerCount('error') === 0) {
