@@ -8,8 +8,16 @@ interface MathTextProps {
 }
 
 // Clean and normalize LaTeX formulas before passing to KaTeX
-function cleanMath(raw: string): string {
+export function cleanMath(raw: string): string {
   let expr = raw.trim();
+  // If string contains literal tab or space followed by imes, convert to \times
+  expr = expr.replace(/(\t|\b)imes\b/g, '\\times');
+  // If string contains unescaped comparison words like le, ge, ne between math terms
+  expr = expr.replace(/\ble\b/g, '\\le');
+  expr = expr.replace(/\bge\b/g, '\\ge');
+  expr = expr.replace(/\bne\b/g, '\\ne');
+  expr = expr.replace(/\bdots\b/g, '\\dots');
+  expr = expr.replace(/\bin\b/g, '\\in');
   // If string contains escaped backslashes like "\\le", convert to single "\le"
   expr = expr.replace(/\\\\([a-zA-Z]+)/g, '\\$1');
   // Handle unescaped % inside math expressions e.g. "50%" -> "50\%"
@@ -17,7 +25,7 @@ function cleanMath(raw: string): string {
   return expr;
 }
 
-function renderMathToString(latex: string, displayMode: boolean): string {
+export function renderMathToString(latex: string, displayMode: boolean): string {
   try {
     return katex.renderToString(cleanMath(latex), {
       displayMode,
@@ -30,12 +38,55 @@ function renderMathToString(latex: string, displayMode: boolean): string {
   }
 }
 
+// Auto-repair corrupted LaTeX words (e.g. from TSV tab parsing or unescaped backslashes)
+export function fixCorruptedMath(text: string): string {
+  if (!text) return '';
+  let s = text;
+  // 1. Fix literal tab or spacing followed by imes (corrupted \times)
+  s = s.replace(/\t\s*imes\b/g, ' \\times ');
+  s = s.replace(/(\$[^$]*?)\bimes\b([^$]*?\$)/g, '$1\\times$2');
+
+  // 2. Fix corrupted 'le', 'ge', 'ne', 'dots', 'in' inside math or between variables
+  s = s.replace(/(\$[^$]*?)\ble\b([^$]*?\$)/g, '$1\\le$2');
+  s = s.replace(/(\$[^$]*?)\bge\b([^$]*?\$)/g, '$1\\ge$2');
+  s = s.replace(/(\$[^$]*?)\bne\b([^$]*?\$)/g, '$1\\ne$2');
+  s = s.replace(/(\$[^$]*?)\bdots\b([^$]*?\$)/g, '$1\\dots$2');
+  s = s.replace(/(\$[^$]*?)\bin\b([^$]*?\$)/g, '$1\\in$2');
+
+  // 3. Fix unescaped comparison operators between identifiers/numbers: "1 le N le 10^9"
+  s = s.replace(/(?<=[0-9a-zA-Z\^_\)])\s+le\s+(?=[0-9a-zA-Z\^_\(-])/g, ' \\le ');
+  s = s.replace(/(?<=[0-9a-zA-Z\^_\)])\s+ge\s+(?=[0-9a-zA-Z\^_\(-])/g, ' \\ge ');
+  s = s.replace(/(?<=[0-9a-zA-Z\^_\)])\s+ne\s+(?=[0-9a-zA-Z\^_\(-])/g, ' \\ne ');
+  s = s.replace(/(?<=[0-9a-zA-Z\^_\)])\s+dots\s+(?=[0-9a-zA-Z\^_\(-])/g, ' \\dots ');
+
+  return s;
+}
+
+// Parse and render all math formulas inside an HTML string with KaTeX
+export function renderMathInHtml(html: string): string {
+  if (!html) return '';
+  let fixed = fixCorruptedMath(html);
+
+  // Render display math: $$...$$
+  fixed = fixed.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+    return renderMathToString(math.trim(), true);
+  });
+
+  // Render inline math: $...$
+  fixed = fixed.replace(/\$([^$\n\r<]+?)\$/g, (_, math) => {
+    return renderMathToString(math.trim(), false);
+  });
+
+  return fixed;
+}
+
 // Pre-wrap raw math formulas into $...$ and fix corrupted exponents
 function preWrapMath(text: string): string {
   if (!text) return '';
 
+  const repaired = fixCorruptedMath(text);
   const preserved: string[] = [];
-  let s = text.replace(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n\r]+?\$|`[^`\n\r]+?`)/g, (m) => {
+  let s = repaired.replace(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n\r]+?\$|`[^`\n\r]+?`)/g, (m) => {
     preserved.push(m);
     return `___PRESERVED_${preserved.length - 1}___`;
   });

@@ -16,7 +16,7 @@ import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { DiffViewer } from '../../components/DiffViewer';
-import { MathText } from '../../components/MathText';
+import { MathText, renderMathInHtml } from '../../components/MathText';
 import { 
   Play, 
   Send, 
@@ -490,7 +490,10 @@ export const ProblemDetail: React.FC<Props> = ({
     : (activeProblem.title ? `${activeProblem.title}.pdf` : undefined));
   const hasDocFile = !!docFileUrl;
 
-  const effectiveStatementHtml = activeProblem.statementHtml || contestStatementHtml || activeProblem.contestStatementHtml || contestInfo?.statementHtml;
+  const rawStatementHtml = activeProblem.statementHtml || contestStatementHtml || activeProblem.contestStatementHtml || contestInfo?.statementHtml;
+  const effectiveStatementHtml = useMemo(() => {
+    return rawStatementHtml ? renderMathInHtml(rawStatementHtml) : '';
+  }, [rawStatementHtml]);
   const effectiveContestTitle = contestTitle || contestInfo?.title || activeProblem.contestTitle || currentSubmission?.contestTitle;
 
   const activeScoringMode = contestInfo?.scoringMode || scoringMode || 'LIVE_BEST';

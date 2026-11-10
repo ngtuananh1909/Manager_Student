@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { apiFetch } from '../lib/api';
 import { PdfDocumentViewer } from './PdfDocumentViewer';
 import { DocxDocumentViewer } from './DocxDocumentViewer';
+import { renderMathInHtml } from './MathText';
 import { 
   FileText, 
   Download, 
@@ -84,8 +85,13 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   const [loadingText, setLoadingText] = useState<boolean>(false);
   const [textError, setTextError] = useState<string>('');
 
+  // Render and normalize LaTeX math formulas in fallback HTML
+  const safeFallbackHtml = useMemo(() => {
+    return fallbackHtml ? renderMathInHtml(fallbackHtml) : '';
+  }, [fallbackHtml]);
+
   // Word docx HTML content state
-  const [wordHtml, setWordHtml] = useState<string>(fallbackHtml || '');
+  const [wordHtml, setWordHtml] = useState<string>(safeFallbackHtml || '');
   const [loadingWord, setLoadingWord] = useState<boolean>(false);
   const [wordError, setWordError] = useState<string>('');
   const [authenticatedFileUrl, setAuthenticatedFileUrl] = useState<string>('');
@@ -95,10 +101,10 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
   const [fileFetchFailed, setFileFetchFailed] = useState<boolean>(false);
 
   useEffect(() => {
-    if (fallbackHtml && !wordHtml) {
-      setWordHtml(fallbackHtml);
+    if (safeFallbackHtml && !wordHtml) {
+      setWordHtml(safeFallbackHtml);
     }
-  }, [fallbackHtml]);
+  }, [safeFallbackHtml]);
 
   // Zoom & View state: 70% -> 200%, Fit Width, Fit Page, Fullscreen
   const [zoomLevel, setZoomLevel] = useState<number>(100);
@@ -618,7 +624,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fileName={fileName ? fileName.replace(/\.docx?$/i, '.pdf') : 'de_thi.pdf'}
               title={title}
               fallbackUrl={fullUrl}
-              fallbackHtml={fallbackHtml || wordHtml}
+              fallbackHtml={safeFallbackHtml || wordHtml}
             />
           ) : (
             /* (2) Dự phòng 2: Chưa có PDF server -> Dùng docx-preview; nếu lỗi -> fallbackHtml Word Sheet; nếu lỗi -> Tải file */
@@ -628,7 +634,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fitMode={fitMode}
               fileName={fileName}
               title={title}
-              fallbackHtml={fallbackHtml || wordHtml}
+              fallbackHtml={safeFallbackHtml || wordHtml}
               serverUrl={serverUrl}
             />
           )
@@ -644,16 +650,16 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fileName={fileName}
               title={title}
               fallbackUrl={renderUrl}
-              fallbackHtml={fallbackHtml || wordHtml}
+              fallbackHtml={safeFallbackHtml || wordHtml}
             />
-          ) : (fallbackHtml || wordHtml) ? (
+          ) : (safeFallbackHtml || wordHtml) ? (
             <DocxDocumentViewer
               url=""
               zoomLevel={zoomLevel}
               fitMode={fitMode}
               fileName={fileName}
               title={title}
-              fallbackHtml={fallbackHtml || wordHtml}
+              fallbackHtml={safeFallbackHtml || wordHtml}
               serverUrl={serverUrl}
             />
           ) : loadingFile ? (

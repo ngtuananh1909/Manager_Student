@@ -224,14 +224,30 @@ function unescapeCopyField(raw) {
   for (let i = 0; i < raw.length; i++) {
     if (raw[i] === '\\' && i + 1 < raw.length) {
       const next = raw[i + 1];
-      if (next === 'n') { out += '\n'; i++; }
+      const remainder = raw.slice(i + 1);
+
+      // Bảo vệ các lệnh LaTeX không bị nuốt thành escape ký tự điều khiển
+      if (next === 't' && /^(times|text|tau|theta|to|top|tan|tanh|tilde)\b/.test(remainder)) {
+        out += '\\' + next;
+        i++;
+      } else if (next === 'n' && /^(neq|ne|not|nabla|nu|ni)\b/.test(remainder)) {
+        out += '\\' + next;
+        i++;
+      } else if (next === 'b' && /^(bmod|binom|beta|bar|bold|big|Big|bigg|Bigg|bullet)\b/.test(remainder)) {
+        out += '\\' + next;
+        i++;
+      } else if (next === 'n') { out += '\n'; i++; }
       else if (next === 'r') { out += '\r'; i++; }
       else if (next === 't') { out += '\t'; i++; }
       else if (next === '\\') { out += '\\'; i++; }
       else if (next === 'b') { out += '\b'; i++; }
       else if (next === 'f') { out += '\f'; i++; }
       else if (next === 'v') { out += '\v'; i++; }
-      else { out += next; i++; }
+      else {
+        // Giữ nguyên dấu \ cho các lệnh LaTeX khác như \le, \ge, \dots, \sqrt, \frac, \sum...
+        out += '\\' + next;
+        i++;
+      }
     } else {
       out += raw[i];
     }
