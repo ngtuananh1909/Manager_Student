@@ -1,8 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme, isReducedMotionActive } from '../context/ThemeContext';
+import { getCosmeticPalette } from '../types/cosmetics';
+import { useNetwork } from '../context/NetworkContext';
 import { StatusBar } from './StatusBar';
 import { StudentBroadcaster } from './StudentBroadcaster';
+import { ThemeSwitcher } from './ThemeSwitcher';
+import { CustomThemeStudioModal } from './CustomThemeStudioModal';
+import { Celebration3D } from './Celebration3D';
+import { GlobalEventBanner3D } from './GlobalEventBanner3D';
+import { UserAvatar3D, CodeforcesNameplate } from './UserAvatar3D';
+import { AvatarPickerModal } from './AvatarPickerModal';
+import { prefetchTab } from '../lib/prefetcher';
 import { 
   Code2, 
   Trophy, 
@@ -28,7 +38,9 @@ import {
   Moon,
   Search,
   CornerDownLeft,
-  X
+  X,
+  ZapOff,
+  Palette
 } from 'lucide-react';
 import { isElectron } from '../lib/api';
 
@@ -48,10 +60,59 @@ interface NavItem {
 
 export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, children }) => {
   const { role, user, logout } = useAuth();
+  const { theme, setTheme, openThemeStudio, isCustomThemeAllowed, ui3dLevel, cycleUi3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
+  const { serverUrl } = useNetwork();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenAvatar = () => setIsAvatarPickerOpen(true);
+    window.addEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
+    return () => window.removeEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
+  }, []);
+
+  // Pure-DOM Rank/Palette-Colored Click Ripple (0 React re-renders, disabled in Exam Focus / 3D Off / Reduced Motion)
+  const equippedFramePalette = getCosmeticPalette((user as any)?.equippedCosmetics?.avatar_frame);
+  useEffect(() => {
+    const rippleColor = equippedFramePalette?.glow || equippedFramePalette?.primary || '';
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      if (
+        isReducedMotionActive() ||
+        document.documentElement.getAttribute('data-ui-3d') === 'off' ||
+        document.documentElement.getAttribute('data-exam-focus') === 'true'
+      ) {
+        return;
+      }
+      const existing = document.querySelectorAll('.ccj-click-ripple');
+      if (existing.length >= 3) {
+        existing[0]?.remove();
+      }
+      const ring = document.createElement('span');
+      ring.className = 'ccj-click-ripple';
+      ring.style.left = `${e.clientX}px`;
+      ring.style.top = `${e.clientY}px`;
+      if (rippleColor) {
+        ring.style.setProperty('--ccj-ripple-color', rippleColor);
+      }
+      document.body.appendChild(ring);
+      window.setTimeout(() => {
+        ring.remove();
+      }, 440);
+    };
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [equippedFramePalette?.glow, equippedFramePalette?.primary]);
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
+  const navGroupRef = useRef<HTMLElement | null>(null);
+  const navItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [railIndicator, setRailIndicator] = useState<{ top: number; height: number; visible: boolean }>({
+    top: 0,
+    height: 36,
+    visible: false,
+  });
 
   // Persistent Sidebar Expanded State
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
@@ -59,27 +120,11 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     return saved !== null ? saved === 'true' : true;
   });
 
-  // Persistent Theme State ('dark' | 'light')
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('schooljudge_theme');
-    return saved === 'light' ? 'light' : 'dark';
-  });
-
   // Command Palette (Ctrl+K) State
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [cmdSelectedIndex, setCmdSelectedIndex] = useState(0);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('schooljudge_theme', theme);
-    window.dispatchEvent(new CustomEvent('schooljudge-theme-change', { detail: { theme } }));
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
-  };
 
   const toggleSidebar = () => {
     setIsSidebarExpanded(prev => {
@@ -132,6 +177,32 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     ? activeItem.label 
     : (currentPath.includes('/problem') || activeTab === 'problem-detail' ? 'Môi Trường Làm Bài Thi' : 'Không gian làm việc');
 
+  // GPU-composited sliding active indicator for sidebar navigation
+  useLayoutEffect(() => {
+    const updateIndicator = () => {
+      const id = activeItem?.id;
+      const el = id ? navItemRefs.current[id] : null;
+      if (!el) {
+        setRailIndicator(prev => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      const nextTop = el.offsetTop;
+      const nextHeight = el.offsetHeight || 36;
+      setRailIndicator(prev =>
+        prev.top === nextTop && prev.height === nextHeight && prev.visible
+          ? prev
+          : { top: nextTop, height: nextHeight, visible: true }
+      );
+    };
+    updateIndicator();
+    window.addEventListener('resize', updateIndicator);
+    const timer = window.setTimeout(updateIndicator, 210);
+    return () => {
+      window.removeEventListener('resize', updateIndicator);
+      window.clearTimeout(timer);
+    };
+  }, [activeItem?.id, isSidebarExpanded, role, theme]);
+
   const handleNavClick = (item: NavItem) => {
     if (setActiveTab) setActiveTab(item.id);
     navigate(item.path);
@@ -156,12 +227,110 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       }
     })),
     {
-      id: 'act:theme',
-      label: theme === 'dark' ? 'Chuyển sang Giao diện Sáng (Light Mode)' : 'Chuyển sang Giao diện Tối (Dark Mode)',
+      id: 'act:theme-dark',
+      label: `Giao diện: Chế độ Tối (Dark Mode)${theme === 'dark' ? ' • Đang dùng' : ''}`,
       category: 'Giao diện & Hệ thống',
-      icon: theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />,
+      icon: <Moon size={16} />,
       action: () => {
-        toggleTheme();
+        setTheme('dark');
+        setIsCmdOpen(false);
+      }
+    },
+    {
+      id: 'act:theme-light',
+      label: `Giao diện: Chế độ Sáng (Light Mode)${theme === 'light' ? ' • Đang dùng' : ''}`,
+      category: 'Giao diện & Hệ thống',
+      icon: <Sun size={16} />,
+      action: () => {
+        setTheme('light');
+        setIsCmdOpen(false);
+      }
+    },
+    {
+      id: 'act:theme-cozy',
+      label: `Giao diện: Cozy Pastel Bento & Sticker${theme === 'cozy' ? ' • Đang dùng' : ''}`,
+      category: 'Giao diện & Hệ thống',
+      icon: <Sparkles size={16} />,
+      action: () => {
+        setTheme('cozy');
+        setIsCmdOpen(false);
+      }
+    },
+    {
+      id: 'act:theme-custom',
+      label: `Chuyển sang Custom Theme${theme === 'custom' ? ' • Đang dùng' : !isCustomThemeAllowed ? ' (Đang bị khóa)' : ''}`,
+      category: 'Giao diện & Hệ thống',
+      icon: <Palette size={16} />,
+      action: () => {
+        if (isCustomThemeAllowed) {
+          setTheme('custom');
+        } else {
+          openThemeStudio('personal');
+        }
+        setIsCmdOpen(false);
+      }
+    },
+    {
+      id: 'act:theme-studio',
+      label: 'Mở Custom Theme Studio (Tùy chỉnh màu sắc, kiểu thẻ, font)',
+      category: 'Giao diện & Hệ thống',
+      icon: <Palette size={16} />,
+      action: () => {
+        setIsCmdOpen(false);
+        openThemeStudio('personal');
+      }
+    },
+    {
+      id: 'act:avatar-picker',
+      label: 'Đổi Avatar & Khung 3D Codeforces (Tải ảnh / 12 Preset Offline)',
+      category: 'Giao diện & Hệ thống',
+      icon: <Sparkles size={16} />,
+      action: () => {
+        setIsCmdOpen(false);
+        setIsAvatarPickerOpen(true);
+      }
+    },
+    {
+      id: 'act:theme-studio-3d',
+      label: 'Mở Custom Theme Studio: Hiệu ứng 3D & Ăn mừng AC',
+      category: 'Giao diện & Hệ thống',
+      icon: <Sparkles size={16} />,
+      action: () => {
+        setIsCmdOpen(false);
+        openThemeStudio('effects3d');
+      }
+    },
+    {
+      id: 'act:ui-3d-cycle',
+      label: `Giao diện: Đổi mức độ UI 3D (Hiện tại: ${ui3dLevel === 'full' ? 'Đầy đủ' : ui3dLevel === 'subtle' ? 'Nhẹ' : 'Tắt'})`,
+      category: 'Giao diện & Hệ thống',
+      icon: <Layers size={16} />,
+      action: () => {
+        cycleUi3dLevel();
+        setIsCmdOpen(false);
+      }
+    },
+    ...(role === 'host'
+      ? [
+          {
+            id: 'act:theme-studio-admin',
+            label: 'Mở Custom Theme Studio: Quản trị Toàn trường (Admin)',
+            category: 'Phân hệ Giáo Viên',
+            icon: <Palette size={16} />,
+            action: () => {
+              setIsCmdOpen(false);
+              openThemeStudio('admin');
+            }
+          }
+        ]
+      : []),
+    {
+      id: 'act:reduced-motion',
+      label: reducedMotion ? 'Giao diện: Tắt chế độ Giảm hiệu ứng (Bật hoạt ảnh 60fps)' : 'Giao diện: Bật chế độ Giảm hiệu ứng (Reduced Motion)',
+      category: 'Giao diện & Hệ thống',
+      icon: <ZapOff size={16} />,
+      action: () => {
+        toggleReducedMotion();
         setIsCmdOpen(false);
       }
     },
@@ -240,14 +409,30 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
           <div className="rail-divider" />
 
           {/* Primary Navigation Icons */}
-          <nav className="rail-nav-group">
+          <nav ref={navGroupRef} className={`rail-nav-group ${railIndicator.visible ? 'has-sliding-indicator' : ''}`}>
+            <div
+              className="rail-active-indicator"
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(0, ${railIndicator.top}px, 0)`,
+                height: `${railIndicator.height}px`,
+                opacity: railIndicator.visible ? 1 : 0,
+                boxShadow:
+                  ui3dLevel !== 'off' && equippedFramePalette?.glow
+                    ? `0 0 18px -2px ${equippedFramePalette.glow}`
+                    : undefined,
+              }}
+            />
             {currentNavItems.map((item) => {
               const isActive = activeItem?.id === item.id;
               return (
                 <button
                   key={item.id}
+                  ref={(el) => { navItemRefs.current[item.id] = el; }}
                   type="button"
-                  className={`rail-item ${isActive ? 'active' : ''}`}
+                  className={`rail-item ccj-pressable ${isActive ? 'active' : ''}`}
+                  onMouseEnter={() => prefetchTab(item.id, role, serverUrl)}
+                  onFocus={() => prefetchTab(item.id, role, serverUrl)}
                   onClick={() => handleNavClick(item)}
                   title={isSidebarExpanded ? undefined : `${item.label}${item.shortcut ? ` (Alt+${item.shortcut})` : ''}`}
                 >
@@ -261,17 +446,21 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
 
         {/* Bottom Controls & User Profile */}
         <div className="rail-bottom">
-          {/* Theme Switcher */}
+          {/* 3-Way Theme Switcher */}
+          <ThemeSwitcher variant="sidebar" expanded={isSidebarExpanded} />
+
+          {/* Manual Reduced Motion Toggle */}
           <button
             type="button"
-            onClick={toggleTheme}
-            className="rail-item"
-            title={theme === 'dark' ? 'Chuyển sang Giao diện Sáng (Light Mode)' : 'Chuyển sang Giao diện Tối (Dark Mode)'}
+            onClick={toggleReducedMotion}
+            className={`rail-item ${reducedMotion ? 'active' : ''}`}
+            aria-pressed={reducedMotion}
+            title={reducedMotion ? 'Đang bật Giảm hiệu ứng — Bấm để bật lại hiệu ứng mượt 60fps' : 'Bật chế độ Giảm hiệu ứng (Reduced Motion)'}
           >
-            {theme === 'dark' ? <Sun size={17} style={{ flexShrink: 0, color: 'var(--accent-amber)' }} /> : <Moon size={17} style={{ flexShrink: 0, color: 'var(--primary)' }} />}
+            <ZapOff size={16} style={{ flexShrink: 0, color: reducedMotion ? 'var(--accent-amber)' : undefined }} />
             {isSidebarExpanded && (
               <span className="rail-item-label" style={{ fontSize: '0.78rem' }}>
-                {theme === 'dark' ? 'Giao diện Sáng' : 'Giao diện Tối'}
+                {reducedMotion ? 'Giảm hiệu ứng: Bật' : 'Giảm hiệu ứng'}
               </span>
             )}
           </button>
@@ -297,13 +486,20 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               title={user ? `${user.fullName || user.username} (${role === 'host' ? 'Giáo Viên' : 'Học Sinh'})` : 'Tài khoản'}
               style={{ width: isSidebarExpanded ? '100%' : '38px', justifyContent: isSidebarExpanded ? 'flex-start' : 'center', padding: isSidebarExpanded ? '0 8px' : 0 }}
             >
-              <div className="user-avatar-dot">
-                {(user?.fullName || user?.username || 'U').charAt(0).toUpperCase()}
-              </div>
+              <UserAvatar3D
+                avatarUrl={(user as any)?.avatarUrl}
+                frameId={(user as any)?.equippedCosmetics?.avatar_frame}
+                name={user?.fullName || user?.username || 'U'}
+                serverUrl={serverUrl}
+                size="sm"
+              />
               {isSidebarExpanded && (
                 <div style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {user?.fullName || user?.username}
+                    <CodeforcesNameplate
+                      name={user?.fullName || user?.username || ''}
+                      nameplateId={(user as any)?.equippedCosmetics?.nameplate}
+                    />
                   </div>
                   <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>
                     {role === 'host' ? 'Giáo Viên / Host' : 'Học Sinh'}
@@ -316,12 +512,27 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             {showUserMenu && (
               <div className="rail-user-menu glass-panel animate-fade-in">
                 <div className="rail-user-header">
-                  <div className="rail-user-fullname">{user?.fullName || user?.username}</div>
+                  <div className="rail-user-fullname">
+                    <CodeforcesNameplate
+                      name={user?.fullName || user?.username || ''}
+                      nameplateId={(user as any)?.equippedCosmetics?.nameplate}
+                    />
+                  </div>
                   <div className="rail-user-role-label">
                     {role === 'host' ? 'Máy Chủ Giáo Viên' : 'Học Sinh / Thí Sinh'}
                   </div>
                 </div>
                 <div className="rail-menu-divider" />
+                <button
+                  type="button"
+                  className="rail-menu-item"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    setIsAvatarPickerOpen(true);
+                  }}
+                >
+                  <Sparkles size={14} /> Đổi Avatar & Khung
+                </button>
                 <button
                   type="button"
                   className="rail-menu-action logout-action"
@@ -388,16 +599,21 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               <kbd>Ctrl</kbd>+<kbd>K</kbd>
             </button>
 
-            {/* Quick Theme Switch Button */}
+            {/* Quick Manual Reduced Motion Toggle */}
             <button
               type="button"
-              onClick={toggleTheme}
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '4px 8px', minHeight: '26px' }}
-              title={theme === 'dark' ? 'Đổi sang chế độ Sáng' : 'Đổi sang chế độ Tối'}
+              onClick={toggleReducedMotion}
+              className={`btn btn-sm ${reducedMotion ? 'btn-secondary' : 'btn-ghost'}`}
+              aria-pressed={reducedMotion}
+              style={{ padding: '4px 8px', minHeight: '26px', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              title={reducedMotion ? 'Giảm hiệu ứng: Đang bật (Bấm để tắt)' : 'Bật chế độ Giảm hiệu ứng (Reduced Motion)'}
             >
-              {theme === 'dark' ? <Sun size={13} color="var(--accent-amber)" /> : <Moon size={13} color="var(--primary)" />}
+              <ZapOff size={13} style={{ color: reducedMotion ? 'var(--accent-amber)' : 'var(--text-secondary)' }} />
+              <span>Giảm hiệu ứng</span>
             </button>
+
+            {/* 3-Way Quick Theme Switcher */}
+            <ThemeSwitcher variant="compact" />
           </div>
         </header>
 
@@ -420,7 +636,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 ref={cmdInputRef}
                 type="text"
                 className="cmdk-input"
-                placeholder="Nhập tên màn hình hoặc lệnh nhanh (ví dụ: Kỳ thi, Bảng xếp hạng, Giao diện Sáng)..."
+                placeholder="Nhập tên màn hình hoặc lệnh nhanh (ví dụ: Kỳ thi, Pastel Bento, Giao diện Sáng)..."
                 value={cmdQuery}
                 onChange={e => {
                   setCmdQuery(e.target.value);
@@ -478,6 +694,21 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
           </div>
         </div>
       )}
+
+      {/* Custom Theme Studio Modal (User & Admin) */}
+      <CustomThemeStudioModal />
+
+      {/* Global Pure-GPU 3D Celebration Overlay */}
+      <Celebration3D />
+
+      {/* Esports Global Spectacle Top-Center Banner (auto-suppressed in Exam Focus) */}
+      <GlobalEventBanner3D />
+
+      {/* Interactive Avatar Upload/Crop + 12 Offline SVG Presets Modal */}
+      <AvatarPickerModal
+        isOpen={isAvatarPickerOpen}
+        onClose={() => setIsAvatarPickerOpen(false)}
+      />
 
       {/* Global Student Monitor Broadcaster */}
       {role === 'user' && <StudentBroadcaster />}

@@ -13,17 +13,107 @@ const leaderboardRepo = require('./repos/leaderboard.cjs');
 const settingsRepo = require('./repos/settings.cjs');
 const achievementsRepo = require('./repos/achievements.cjs');
 const roadmapRepo = require('./repos/roadmap.cjs');
-const { resolveProblemSubmission, SCORING_MODES } = require('../scoring.cjs');
-const { ALGORITHM_ROADMAP_TOPICS, migrateAndSeedRoadmapState, STAGES_SEED, LESSONS_SEED, SKILLS_SEED, ALL_ROADMAP_PROBLEMS_SEED } = require('../roadmapData.cjs');
+const cosmeticsStore = require('./cosmeticsStore.cjs');
+const { resolveProblemSubmission } = require('../scoring.cjs');
+
+let _roadmapDataCache = null;
+function getRoadmapData() {
+  if (!_roadmapDataCache) {
+    _roadmapDataCache = require('../roadmapData.cjs');
+  }
+  return _roadmapDataCache;
+}
 
 function newId(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+const CACHE_DOMAINS = [
+  'users',
+  'classes',
+  'problems',
+  'contests',
+  'submissions',
+  'settings',
+  'achievements',
+  'rewards',
+  'roadmap',
+  'attendance',
+  'virtualSessions',
+  'global'
+];
+
+const DOMAIN_SHORT_PREFIX = {
+  users: 'u',
+  classes: 'cl',
+  problems: 'p',
+  contests: 'c',
+  submissions: 's',
+  settings: 'st',
+  achievements: 'a',
+  rewards: 'rw',
+  roadmap: 'r',
+  attendance: 'at',
+  virtualSessions: 'vs',
+  global: 'g'
+};
+
+const LEADERBOARD_CACHE_MAX = 128;
+
+function stripHeavySubmissionFields(sub) {
+  if (!sub || typeof sub !== 'object') return sub;
+  const lite = { ...sub };
+  delete lite.code;
+  delete lite.details;
+  if (typeof lite.compileError === 'string' && lite.compileError.length > 400) {
+    lite.compileError = lite.compileError.slice(0, 400);
+  }
+  return lite;
+}
+
 class PgAdapter {
   constructor() {
-    this.DATA_DIR = process.cwd();
-    this.STORAGE_DIR = path.join(process.cwd(), 'storage');
+    const resolvedDataDir = process.env.SCHOOLJUDGE_DATA_DIR
+      ? path.resolve(process.env.SCHOOLJUDGE_DATA_DIR)
+      : process.cwd();
+    this.DATA_DIR = resolvedDataDir;
+    this.STORAGE_DIR = path.join(resolvedDataDir, 'storage');
+    this._testCasesMap = new Map();
+    this._writeChain = Promise.resolve();
+
+    // O(1) In-Memory Index Maps
+    this._userById = new Map();
+    this._userByUsername = new Map();
+    this._problemById = new Map();
+    this._problemByCode = new Map();
+    this._contestById = new Map();
+    this._contestsByProblemId = new Map();
+    this._submissionById = new Map();
+    this._classById = new Map();
+
+    // Memoized RAM Derived Caches
+    this._leaderboardCache = new Map();
+    this._problemsListCache = null;
+    this._sortedClassesCache = null;
+    this._pendingSubmissionPayloads = new Map();
+    this._pendingSubmissionSeq = 0;
+
+    // Domain Cache Generation Counters (for responseCache ETag + RAM invalidation)
+    this.cacheVersions = {
+      users: 1,
+      classes: 1,
+      problems: 1,
+      contests: 1,
+      submissions: 1,
+      settings: 1,
+      achievements: 1,
+      rewards: 1,
+      roadmap: 1,
+      attendance: 1,
+      virtualSessions: 1,
+      global: 1
+    };
+
     this.cache = {
       settings: { ...settingsRepo.DEFAULT_SETTINGS },
       classes: [],
@@ -34,16 +124,218 @@ class PgAdapter {
       virtual_sessions: [],
       contest_attendance: {},
       achievements: [],
-      rewards: []
+      rewards: [],
+      student_achievements: [],
+      reward_redemptions: [],
+      student_custom_contests: [],
+      roadmap_class_pacing: {}
     };
     this.isReady = false;
+    cosmeticsStore.setPointsSyncHooks({
+      getCachedUserPoints: (uid) => {
+        const u = this._userById.get(String(uid));
+        return u ? Number(u.points) || 0 : null;
+      },
+      syncCachedUserPoints: (uid, newPoints) => {
+        const u = this._userById.get(String(uid));
+        if (u) {
+          u.points = Number(newPoints) || 0;
+          this.bumpCacheVersion('users');
+        }
+      }
+    });
     this._syncPromise = this.initCache();
+  }
+
+  bumpCacheVersion(...rawDomains) {
+    const flat = rawDomains.flat().filter(Boolean);
+    this.cacheVersions.global = (this.cacheVersions.global || 0) + 1;
+
+    if (flat.length === 0 || flat.includes('global') || flat.includes('*')) {
+      for (const d of CACHE_DOMAINS) {
+        if (d !== 'global') {
+          this.cacheVersions[d] = (this.cacheVersions[d] || 0) + 1;
+        }
+      }
+      this._problemsListCache = null;
+      this._sortedClassesCache = null;
+      this._leaderboardCache.clear();
+      return this.cacheVersions;
+    }
+
+    for (const d of flat) {
+      this.cacheVersions[d] = (this.cacheVersions[d] || 0) + 1;
+      if (d === 'problems') this._problemsListCache = null;
+      if (d === 'classes') this._sortedClassesCache = null;
+      if (
+        d === 'submissions' ||
+        d === 'users' ||
+        d === 'classes' ||
+        d === 'contests' ||
+        d === 'problems' ||
+        d === 'attendance' ||
+        d === 'virtualSessions'
+      ) {
+        this._leaderboardCache.clear();
+      }
+    }
+    return this.cacheVersions;
+  }
+
+  getCacheVersion(domains) {
+    let list;
+    if (!domains) {
+      list = ['global'];
+    } else if (typeof domains === 'string') {
+      list = [domains];
+    } else if (Array.isArray(domains) && domains.length > 0) {
+      list = domains;
+    } else {
+      list = ['global'];
+    }
+
+    const uniqueSorted = [...new Set(list.filter(Boolean))].sort();
+    if (uniqueSorted.length === 0) {
+      return `g${this.cacheVersions.global || 1}`;
+    }
+
+    let out = '';
+    for (let i = 0; i < uniqueSorted.length; i++) {
+      const d = uniqueSorted[i];
+      const prefix = DOMAIN_SHORT_PREFIX[d] || d;
+      const ver = this.cacheVersions[d] !== undefined ? this.cacheVersions[d] : (this.cacheVersions.global || 1);
+      out += (i > 0 ? ':' : '') + prefix + ver;
+    }
+    return out;
+  }
+
+  _setBoundedLeaderboardCache(key, value) {
+    if (this._leaderboardCache.size >= LEADERBOARD_CACHE_MAX && !this._leaderboardCache.has(key)) {
+      const oldestKey = this._leaderboardCache.keys().next().value;
+      if (oldestKey !== undefined) this._leaderboardCache.delete(oldestKey);
+    }
+    this._leaderboardCache.set(key, value);
+    return value;
+  }
+
+  _rebuildContestProblemIndex() {
+    this._contestsByProblemId.clear();
+    const contests = this.cache.contests || [];
+    for (let i = 0; i < contests.length; i++) {
+      const c = contests[i];
+      if (!c || !Array.isArray(c.problemIds) || c.problemIds.length === 0) continue;
+      const keysForContest = new Set();
+      for (let j = 0; j < c.problemIds.length; j++) {
+        const rawRef = c.problemIds[j];
+        if (!rawRef) continue;
+        const refStr = String(rawRef);
+        const upperRef = refStr.trim().toUpperCase();
+        keysForContest.add(refStr);
+        if (upperRef) keysForContest.add(upperRef);
+
+        const resolvedProb = this._problemById.get(refStr) || this._problemByCode.get(upperRef);
+        if (resolvedProb) {
+          if (resolvedProb.id) keysForContest.add(resolvedProb.id);
+          const resolvedCode = String(resolvedProb.code || '').trim().toUpperCase();
+          if (resolvedCode) keysForContest.add(resolvedCode);
+        }
+      }
+
+      for (const k of keysForContest) {
+        let bucket = this._contestsByProblemId.get(k);
+        if (!bucket) {
+          bucket = [];
+          this._contestsByProblemId.set(k, bucket);
+        }
+        bucket.push(c);
+      }
+    }
+  }
+
+  _rebuildIndexes() {
+    this._userById.clear();
+    this._userByUsername.clear();
+    for (const u of (this.cache.users || [])) {
+      if (!u) continue;
+      if (u.id) this._userById.set(u.id, u);
+      if (u.username) this._userByUsername.set(String(u.username).trim().toLowerCase(), u);
+    }
+
+    this._problemById.clear();
+    this._problemByCode.clear();
+    for (const p of (this.cache.problems || [])) {
+      if (!p) continue;
+      if (p.id) this._problemById.set(p.id, p);
+      if (p.code) this._problemByCode.set(String(p.code).trim().toUpperCase(), p);
+    }
+
+    this._classById.clear();
+    for (const cls of (this.cache.classes || [])) {
+      if (cls && cls.id) this._classById.set(cls.id, cls);
+    }
+
+    this._submissionById.clear();
+    for (const s of (this.cache.submissions || [])) {
+      if (s && s.id) this._submissionById.set(s.id, s);
+    }
+
+    this._contestById.clear();
+    for (const c of (this.cache.contests || [])) {
+      if (c && c.id) this._contestById.set(c.id, c);
+    }
+
+    this._rebuildContestProblemIndex();
+    this._problemsListCache = null;
+    this._sortedClassesCache = null;
+    this._leaderboardCache.clear();
+  }
+
+  getContestsByProblemMap() {
+    return this._contestsByProblemId;
+  }
+
+  getContestsForProblem(problemOrId) {
+    if (!problemOrId) return [];
+    if (typeof problemOrId === 'object') {
+      if (problemOrId.id) {
+        const byId = this._contestsByProblemId.get(problemOrId.id);
+        if (byId) return byId;
+      }
+      if (problemOrId.code) {
+        const byCode = this._contestsByProblemId.get(String(problemOrId.code).trim().toUpperCase());
+        if (byCode) return byCode;
+      }
+      return [];
+    }
+    const key = String(problemOrId);
+    return (
+      this._contestsByProblemId.get(key) ||
+      this._contestsByProblemId.get(key.trim().toUpperCase()) ||
+      []
+    );
   }
 
   async waitForReady() {
     if (this.isReady) return true;
     if (this._syncPromise) await this._syncPromise;
     return this.isReady;
+  }
+
+  _enqueueWrite(label, taskFn) {
+    this._writeChain = (this._writeChain || Promise.resolve())
+      .then(() => taskFn())
+      .catch(err => {
+        console.error(`[PgAdapter] ${label}:`, err);
+      });
+    return this._writeChain;
+  }
+
+  async flushWrites() {
+    while (this._writeChain) {
+      const current = this._writeChain;
+      await current;
+      if (this._writeChain === current) break;
+    }
   }
 
   async initCache() {
@@ -54,7 +346,7 @@ class PgAdapter {
         isConnected = await pool.testConnection();
       }
       if (!isConnected.ok) {
-            console.warn('⚠️ [PgAdapter] Lỗi chạy migration:', mf, mErr.message);
+        console.warn('⚠️ [PgAdapter] Không kết nối được SQLite, chuyển sang fallback JSON:', isConnected.error || 'unknown error');
         try {
           const fallbackDb = require('../db.cjs');
           const fbData = fallbackDb.load();
@@ -66,7 +358,12 @@ class PgAdapter {
           this.cache.submissions = fbData.submissions || [];
           this.cache.achievements = fbData.achievements || [];
           this.cache.rewards = fbData.rewards || [];
+          this.cache.student_achievements = fbData.student_achievements || [];
+          this.cache.reward_redemptions = fbData.reward_redemptions || [];
+          this.cache.student_custom_contests = fbData.student_custom_contests || [];
           this.ensureRoadmapInitialized();
+          this._rebuildIndexes();
+          this.bumpCacheVersion();
           this.isReady = true;
         } catch (e) {
           console.error('[PgAdapter] Fallback nạp JSON thất bại:', e);
@@ -74,13 +371,14 @@ class PgAdapter {
         return;
       }
 
-      // Đảm bảo schema PostgreSQL luôn tương thích và cập nhật
+      // Đảm bảo schema PostgreSQL/SQLite luôn tương thích và cập nhật
       await this.ensurePostgresSchema();
 
-      // Nạp dữ liệu song song từ PostgreSQL vào cache
+      // Nạp dữ liệu song song từ SQLite vào cache
       const [
         settings, classes, users, problems, contests, submissions, achievements, rewards,
-        attendanceRows, virtualSessionRows, studentAchRows, redemptionRows
+        attendanceRows, virtualSessionRows, studentAchRows, redemptionRows,
+        customContestRows, customOfficialReportsMap
       ] = await Promise.all([
         settingsRepo.getSettings().catch(() => settingsRepo.DEFAULT_SETTINGS),
         classesRepo.getClasses().catch(() => []),
@@ -92,9 +390,19 @@ class PgAdapter {
         achievementsRepo.getRewards().catch(() => []),
         pool.query('SELECT contest_id, user_id, status, extra_minutes, reopened, joined_at FROM contest_attendance').then(r => r.rows).catch(() => []),
         pool.query('SELECT id, contest_id AS "contestId", user_id AS "userId", status, start_time AS "startTime", end_time AS "endTime", duration_minutes AS "durationMinutes", created_at AS "createdAt" FROM virtual_sessions').then(r => r.rows).catch(() => []),
-        pool.query('SELECT user_id AS "userId", achievement_id AS "achievementId", unlocked_at AS "unlockedAt" FROM student_achievements').then(r => r.rows).catch(() => []),
-        pool.query('SELECT id, user_id AS "userId", reward_id AS "rewardId", redeemed_at AS "redeemedAt" FROM reward_redemptions').then(r => r.rows).catch(() => [])
+        achievementsRepo.getAllStudentAchievements().catch(() => []),
+        achievementsRepo.getRewardRedemptions().catch(() => []),
+        achievementsRepo.getStudentCustomContests().catch(() => []),
+        achievementsRepo.getCustomOfficialReportsMap().catch(() => new Map())
       ]);
+
+      if (customOfficialReportsMap && customOfficialReportsMap.size > 0) {
+        for (const c of contests) {
+          if (c && customOfficialReportsMap.has(c.id)) {
+            c.customOfficialReport = customOfficialReportsMap.get(c.id);
+          }
+        }
+      }
 
       const attendanceMap = {};
       for (const row of attendanceRows) {
@@ -112,63 +420,91 @@ class PgAdapter {
       this.cache.users = users;
       this.cache.problems = problems;
       this.cache.contests = contests;
-      this.cache.submissions = submissions;
+      this.cache.submissions = Array.isArray(submissions) ? submissions.map(stripHeavySubmissionFields) : [];
       this.cache.achievements = achievements;
       this.cache.rewards = rewards;
       this.cache.contest_attendance = attendanceMap;
       this.cache.virtual_sessions = virtualSessionRows;
       this.cache.student_achievements = studentAchRows;
       this.cache.reward_redemptions = redemptionRows;
+      this.cache.student_custom_contests = this._hydratePersonalContestsFromSqlite(customContestRows);
 
-      const [dbSkills, dbStages, dbLessons] = await Promise.all([
+      const [dbSkills, dbStages, dbLessons, dbClassPacing] = await Promise.all([
         roadmapRepo.getRoadmapSkills().catch(() => []),
         roadmapRepo.getRoadmapStages().catch(() => []),
-        roadmapRepo.getRoadmapLessons().catch(() => [])
+        roadmapRepo.getRoadmapLessons().catch(() => []),
+        roadmapRepo.getRoadmapClassPacing().catch(() => ({}))
       ]);
-      this.cache.roadmap_skills = dbSkills.length > 0 ? dbSkills : JSON.parse(JSON.stringify(SKILLS_SEED));
-      this.cache.roadmap_stages = dbStages.length > 0 ? dbStages : JSON.parse(JSON.stringify(STAGES_SEED));
-      this.cache.roadmap_lessons = dbLessons.length > 0 ? dbLessons : JSON.parse(JSON.stringify(LESSONS_SEED));
+      this.cache.roadmap_skills = dbSkills.length > 0 ? dbSkills : JSON.parse(JSON.stringify(getRoadmapData().SKILLS_SEED));
+      this.cache.roadmap_stages = dbStages.length > 0 ? dbStages : JSON.parse(JSON.stringify(getRoadmapData().STAGES_SEED));
+      this.cache.roadmap_lessons = dbLessons.length > 0 ? dbLessons : JSON.parse(JSON.stringify(getRoadmapData().LESSONS_SEED));
+      this.cache.roadmap_class_pacing = dbClassPacing || {};
       this.ensureRoadmapInitialized();
+      cosmeticsStore.reloadPublicCache();
+      this._rebuildIndexes();
+      this.bumpCacheVersion();
       this.isReady = true;
 
-      console.log('⚡ [PgAdapter] Đã đồng bộ cache từ PostgreSQL vào bộ nhớ thành công.');
+      console.log('⚡ [PgAdapter] Đã đồng bộ cache từ SQLite vào bộ nhớ thành công.');
     } catch (err) {
-      console.error('[PgAdapter] Lỗi khởi tạo cache từ PostgreSQL:', err);
+      console.error('[PgAdapter] Lỗi khởi tạo cache từ SQLite:', err);
     }
   }
 
 
   async ensurePostgresSchema() {
     try {
-      // 1. Chạy schema_sqlite.sql để khởi tạo bảng nếu chưa có
-      const schemaSqlitePath = path.join(__dirname, 'schema_sqlite.sql');
-      const schemaPath = fs.existsSync(schemaSqlitePath) ? schemaSqlitePath : path.join(__dirname, 'schema.sql');
-      if (fs.existsSync(schemaPath)) {
-        const ddl = fs.readFileSync(schemaPath, 'utf8');
-        await pool.query(ddl);
+      const fastPathReady = typeof pool.isSchemaUpToDateFast === 'function' && pool.isSchemaUpToDateFast();
+
+      if (!fastPathReady) {
+        // 1. Chạy schema_sqlite.sql để khởi tạo bảng nếu chưa có
+        const schemaSqlitePath = path.join(__dirname, 'schema_sqlite.sql');
+        const schemaPath = fs.existsSync(schemaSqlitePath) ? schemaSqlitePath : path.join(__dirname, 'schema.sql');
+        if (fs.existsSync(schemaPath)) {
+          const ddl = fs.readFileSync(schemaPath, 'utf8');
+          await pool.query(ddl);
+        }
+
+        // 2. Tự động áp dụng migrations chưa chạy (không blocking backup)
+        try {
+          const { runMigrations } = require('./migrator.cjs');
+          await runMigrations({ backup: false });
+        } catch {
+          // Ignored
+        }
       }
 
-      // 2. Tự động áp dụng migrations chưa chạy (không blocking backup)
-      try {
-        const { runMigrations } = require('./migrator.cjs');
-        await runMigrations({ backup: false });
-      } catch (mErr) {
-        // Ignored
-      }
+      // 2b. Đảm bảo các cột mở rộng (achievements, rewards, reward_redemptions, student_custom_contests, contests) & roadmap_class_pacing
+      achievementsRepo.ensureGamificationSchemaAndSeed();
+      roadmapRepo.ensureClassPacingTable();
 
-      // 3. Nếu roadmap_stages chưa có dữ liệu, mới tự động đồng bộ seed
-      const countRes = await pool.query('SELECT count(*) AS count FROM roadmap_stages').catch(() => ({ rows: [{ count: 0 }] }));
-      const stageCount = parseInt(countRes.rows[0]?.count ?? countRes.rows[0]?.['count(*)'] ?? 0, 10);
-      if (stageCount === 0) {
-        console.log('🌱 [PgAdapter] Bảng roadmap_stages trống. Đang nạp seed lộ trình...');
-        await roadmapRepo.syncCurriculumToPostgres({
-          skills: SKILLS_SEED,
-          stages: STAGES_SEED,
-          lessons: LESSONS_SEED,
-          allProblems: ALL_ROADMAP_PROBLEMS_SEED
-        }).catch(err => {
-          console.warn('⚠️ [PgAdapter] Lỗi đồng bộ seed roadmap:', err.message);
-        });
+      // 3. Nếu roadmap_stages chưa có dữ liệu (và không phải môi trường test cô lập), tự động đồng bộ seed
+      const tmpRoot = path.resolve(require('os').tmpdir()).toLowerCase();
+      const normDataDir = path.resolve(this.DATA_DIR || '').toLowerCase();
+      const isTempDataDir = normDataDir === tmpRoot || normDataDir.startsWith(tmpRoot + path.sep);
+      const skipAutoSeed =
+        String(process.env.SCHOOLJUDGE_SKIP_SEED || '') === '1' ||
+        Boolean(process.env.NODE_TEST_CONTEXT) ||
+        process.env.NODE_ENV === 'test' ||
+        (process.env.PG_DATABASE && /_test$/i.test(process.env.PG_DATABASE)) ||
+        isTempDataDir;
+
+      if (!skipAutoSeed) {
+        const hasStage = pool.dbInstance && pool.dbInstance.open
+          ? !!pool.dbInstance.prepare('SELECT 1 FROM roadmap_stages LIMIT 1').get()
+          : false;
+        if (!hasStage) {
+          console.log('🌱 [PgAdapter] Bảng roadmap_stages trống. Đang nạp seed lộ trình...');
+          const rmSeed = getRoadmapData();
+          await roadmapRepo.syncCurriculumToPostgres({
+            skills: rmSeed.SKILLS_SEED,
+            stages: rmSeed.STAGES_SEED,
+            lessons: rmSeed.LESSONS_SEED,
+            allProblems: rmSeed.ALL_ROADMAP_PROBLEMS_SEED
+          }).catch(err => {
+            console.warn('⚠️ [PgAdapter] Lỗi đồng bộ seed roadmap:', err.message);
+          });
+        }
       }
     } catch (e) {
       console.error('⚠️ [PgAdapter] Lỗi trong quá trình đảm bảo schema:', e.message);
@@ -192,8 +528,10 @@ class PgAdapter {
       parsed[k] = settingsRepo.parseSettingValue ? settingsRepo.parseSettingValue(k, v) : v;
     }
     this.cache.settings = { ...this.cache.settings, ...parsed };
+    this.bumpCacheVersion('settings');
     settingsRepo.updateSettings(newSettings).then(updated => {
       this.cache.settings = updated;
+      this.bumpCacheVersion('settings');
     }).catch(err => {
       console.error('[PgAdapter] Lỗi ghi settings vào PG:', err);
     });
@@ -211,7 +549,7 @@ class PgAdapter {
         if (fbData?.users?.some(u => u.role === 'host' || u.role === 'admin')) {
           return false;
         }
-      } catch (e) {}
+      } catch {}
     }
     return !this.cache.users.some(u => u.role === 'host' || u.role === 'admin');
   }
@@ -223,22 +561,22 @@ class PgAdapter {
       throw error;
     }
 
+    const defaultClass = {
+      id: newId('cls'),
+      name: adminData.className || "Lớp Tin Học 1",
+      teacher: adminData.fullName || "Quản trị viên / Giáo viên",
+      joinCode: "TIN01"
+    };
+
     const admin = {
       id: newId('usr'),
       username: adminData.username.trim().toLowerCase(),
       passwordHash: adminData.passwordHash,
       fullName: adminData.fullName || "Quản trị viên / Giáo viên",
       role: 'host',
-      classId: 'admin-class',
-      classes: ['admin-class'],
+      classId: defaultClass.id,
+      classes: [defaultClass.id],
       createdAt: new Date().toISOString()
-    };
-
-    const defaultClass = {
-      id: newId('cls'),
-      name: adminData.className || "Lớp Tin Học 1",
-      teacher: admin.fullName,
-      joinCode: "TIN01"
     };
 
     if (adminData.serverName) {
@@ -247,40 +585,50 @@ class PgAdapter {
 
     this.cache.users = [admin];
     this.cache.classes = [defaultClass];
+    this._rebuildIndexes();
+    this.bumpCacheVersion('users', 'classes', 'settings');
 
-    // Ghi vào PostgreSQL ngầm
-    usersRepo.setupFirstAdmin(adminData).catch(err => {
-      console.error('[PgAdapter] Lỗi ghi setupFirstAdmin vào PG:', err);
-    });
+    // Ghi vào SQLite ngầm theo thứ tự FIFO với đúng ID đồng nhất
+    this._enqueueWrite('Lỗi ghi setupFirstAdmin vào SQLite', () =>
+      usersRepo.setupFirstAdmin({
+        ...adminData,
+        id: admin.id,
+        classId: defaultClass.id
+      })
+    );
 
-    return { admin, defaultClass };
+    return { admin: this._enrichUserWithCosmetics(admin), defaultClass };
   }
 
   // --------------------------------------------------------------------------
   // Problems
   // --------------------------------------------------------------------------
-  getProblems(options = {}) {
-    return this.cache.problems.map(p => {
-      const tc = p.testCount || 0;
-      return {
-        ...p,
-        testCount: tc,
-        testCases: tc > 0 
-          ? Array.from({ length: tc }, (_, idx) => ({
-              id: `${p.id}-tc${idx + 1}`,
-              name: `test${String(idx + 1).padStart(2, '0')}`,
-              score: Math.round((100 / tc) * 10) / 10,
-              isSample: false
-            }))
-          : []
-      };
-    });
+  getProblems(_options = {}) {
+    if (!this._problemsListCache) {
+      this._problemsListCache = this.cache.problems.map(p => {
+        const tc = p.testCount || 0;
+        return {
+          ...p,
+          testCount: tc,
+          testCases: tc > 0
+            ? Array.from({ length: tc }, (_, idx) => ({
+                id: `${p.id}-tc${idx + 1}`,
+                name: `test${String(idx + 1).padStart(2, '0')}`,
+                score: Math.round((100 / tc) * 10) / 10,
+                isSample: false
+              }))
+            : []
+        };
+      });
+    }
+    return this._problemsListCache.map(p => ({ ...p }));
   }
 
   getProblem(idOrCode, options = {}) {
     if (!idOrCode) return null;
-    const clean = String(idOrCode).trim().toUpperCase();
-    const prob = this.cache.problems.find(p => p.id === idOrCode || String(p.code).toUpperCase() === clean);
+    const key = String(idOrCode);
+    const clean = key.trim().toUpperCase();
+    const prob = this._problemById.get(key) || this._problemByCode.get(clean);
     if (!prob) return null;
 
     if (options.includeTestCases !== false) {
@@ -310,14 +658,91 @@ class PgAdapter {
 
   getProblemTestCases(problemId) {
     if (!problemId) return [];
+
+    // 1. Ưu tiên cache testcase trên RAM (đảm bảo đọc đồng bộ tức thời ngay sau createProblem/setProblemTestCases)
+    if (this._testCasesMap && this._testCasesMap.has(problemId)) {
+      const cached = this._testCasesMap.get(problemId);
+      if (Array.isArray(cached) && cached.length > 0) {
+        return cached.map(tc => ({ ...tc }));
+      }
+    }
+
     const candidates = [
       path.join(this.STORAGE_DIR, 'testcases', problemId),
+      problemsRepo.getStorageDir ? path.join(problemsRepo.getStorageDir(), problemId) : '',
       path.join(process.cwd(), 'storage', 'testcases', problemId),
       path.join(__dirname, '..', '..', 'storage', 'testcases', problemId),
-      path.join('D:\\Manager_Student\\storage\\testcases', problemId)
-    ];
-    let probDir = candidates.find(dir => fs.existsSync(dir));
+      process.resourcesPath ? path.join(process.resourcesPath, 'storage', 'testcases', problemId) : ''
+    ].filter(Boolean);
+    const probDir = candidates.find(dir => fs.existsSync(dir));
 
+    // 2. Tra cứu metadata chuẩn (is_sample, is_trap, score, input_path, output_path) từ bảng test_cases trong SQLite
+    if (pool.dbInstance && pool.dbInstance.open) {
+      try {
+        const metaRows = pool.dbInstance.prepare(`
+          SELECT id, name, score, is_sample, is_trap, input_path, output_path
+          FROM test_cases
+          WHERE problem_id = ?
+          ORDER BY test_index ASC
+        `).all(problemId);
+
+        if (metaRows && metaRows.length > 0) {
+          let loadedAnyContent = false;
+          const mapped = metaRows.map((tc, idx) => {
+            let input = '';
+            let expectedOutput = '';
+            const baseName = tc.name || `test${String(idx + 1).padStart(2, '0')}`;
+
+            let resolvedInPath = '';
+            const inPath = problemsRepo.resolveTestcasePath ? problemsRepo.resolveTestcasePath(tc.input_path) : '';
+            if (inPath && fs.existsSync(inPath)) {
+              resolvedInPath = inPath;
+              try { input = fs.readFileSync(inPath, 'utf8'); loadedAnyContent = true; } catch {}
+            } else if (probDir) {
+              const altIn = path.join(probDir, `${baseName}.inp`);
+              if (fs.existsSync(altIn)) {
+                resolvedInPath = altIn;
+                try { input = fs.readFileSync(altIn, 'utf8'); loadedAnyContent = true; } catch {}
+              }
+            }
+
+            let resolvedOutPath = '';
+            const outPath = problemsRepo.resolveTestcasePath ? problemsRepo.resolveTestcasePath(tc.output_path) : '';
+            if (outPath && fs.existsSync(outPath)) {
+              resolvedOutPath = outPath;
+              try { expectedOutput = fs.readFileSync(outPath, 'utf8'); loadedAnyContent = true; } catch {}
+            } else if (probDir) {
+              const altOut = path.join(probDir, `${baseName}.out`);
+              if (fs.existsSync(altOut)) {
+                resolvedOutPath = altOut;
+                try { expectedOutput = fs.readFileSync(altOut, 'utf8'); loadedAnyContent = true; } catch {}
+              }
+            }
+
+            const item = {
+              id: tc.id || `${problemId}-tc-${idx + 1}`,
+              name: baseName,
+              score: Number(tc.score) || 0,
+              isSample: !!tc.is_sample,
+              isTrap: !!tc.is_trap,
+              input,
+              expectedOutput
+            };
+            Object.defineProperties(item, {
+              inputPath: { value: resolvedInPath || undefined, enumerable: false },
+              expectedPath: { value: resolvedOutPath || undefined, enumerable: false }
+            });
+            return item;
+          });
+
+          if (loadedAnyContent || !probDir) {
+            return mapped;
+          }
+        }
+      } catch {}
+    }
+
+    // 3. Fallback đọc trực tiếp cặp file .inp/.out từ thư mục testcase trên đĩa
     if (probDir) {
       try {
         const files = fs.readdirSync(probDir);
@@ -338,28 +763,45 @@ class PgAdapter {
             };
           });
         }
-      } catch (e) {}
+      } catch {}
     }
 
-    const appDataTc = path.join(process.env.APPDATA || '', 'chaucaojudge', 'data', 'testcases', `${problemId}.json`);
-    if (fs.existsSync(appDataTc)) {
-      try {
-        const list = JSON.parse(fs.readFileSync(appDataTc, 'utf8'));
-        if (Array.isArray(list) && list.length > 0) return list;
-      } catch (e) {}
+    const appDataTc = path.join(this.DATA_DIR, 'testcases', `${problemId}.json`);
+    const roamingTc = path.join(process.env.APPDATA || '', 'chaucaojudge', 'data', 'testcases', `${problemId}.json`);
+    for (const tcJsonPath of [appDataTc, roamingTc]) {
+      if (tcJsonPath && fs.existsSync(tcJsonPath)) {
+        try {
+          const list = JSON.parse(fs.readFileSync(tcJsonPath, 'utf8'));
+          if (Array.isArray(list) && list.length > 0) return list;
+        } catch {}
+      }
     }
 
     return [];
   }
 
   setProblemTestCases(problemId, testCases = []) {
-    problemsRepo.setProblemTestCases(problemId, testCases).catch(err => {
-      console.error('[PgAdapter] Lỗi ghi testcases vào PG/disk:', err);
+    const normalizedList = Array.isArray(testCases)
+      ? testCases.map((tc, idx) => ({
+          id: tc.id || `${problemId}-tc${idx + 1}`,
+          name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+          score: tc.score !== undefined && tc.score !== null ? Number(tc.score) : 10,
+          isSample: !!tc.isSample,
+          isTrap: !!tc.isTrap,
+          input: tc.input || '',
+          expectedOutput: (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || ''
+        }))
+      : [];
+    this._testCasesMap.set(problemId, normalizedList);
+
+    problemsRepo.setProblemTestCases(problemId, normalizedList).catch(err => {
+      console.error('[PgAdapter] Lỗi ghi testcases vào SQLite/disk:', err);
     });
-    const prob = this.cache.problems.find(p => p.id === problemId);
+    const prob = this._problemById.get(problemId) || this.cache.problems.find(p => p.id === problemId);
     if (prob) {
-      prob.testCount = Array.isArray(testCases) ? testCases.length : 0;
+      prob.testCount = normalizedList.length;
     }
+    this.bumpCacheVersion('problems');
   }
 
   createProblem(probData) {
@@ -398,52 +840,134 @@ class PgAdapter {
     };
 
     this.cache.problems.unshift(newProb);
+    this._problemById.set(newProb.id, newProb);
+    if (newProb.code) this._problemByCode.set(newProb.code, newProb);
+    this._rebuildContestProblemIndex();
 
-    problemsRepo.createProblem({ ...newProb, testCases: probData.testCases }).catch(err => {
-      console.error('[PgAdapter] Lỗi ghi bài tập vào PG:', err);
-    });
+    if (Array.isArray(probData.testCases) && probData.testCases.length > 0) {
+      this._testCasesMap.set(
+        id,
+        probData.testCases.map((tc, idx) => ({
+          id: tc.id || `${id}-tc${idx + 1}`,
+          name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+          score: tc.score !== undefined && tc.score !== null ? Number(tc.score) : 10,
+          isSample: !!tc.isSample,
+          isTrap: !!tc.isTrap,
+          input: tc.input || '',
+          expectedOutput: (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || ''
+        }))
+      );
+    }
 
-    return { ...newProb, testCases: probData.testCases || [] };
+    this.bumpCacheVersion('problems', 'contests', 'roadmap');
+    this._enqueueWrite('Lỗi ghi bài tập vào SQLite', () =>
+      problemsRepo.createProblem({ ...newProb, testCases: probData.testCases })
+    );
+
+    return { ...newProb, testCases: this.getProblemTestCases(id) };
   }
 
   updateProblem(id, updates = {}) {
     const idx = this.cache.problems.findIndex(p => p.id === id);
     if (idx === -1) return null;
 
+    const prevCode = String(this.cache.problems[idx].code || '').trim().toUpperCase();
     const merged = { ...this.cache.problems[idx], ...updates };
+    if (merged.code) merged.code = String(merged.code).trim().toUpperCase();
     this.cache.problems[idx] = merged;
+
+    if (prevCode && prevCode !== merged.code) {
+      this._problemByCode.delete(prevCode);
+    }
+    this._problemById.set(id, merged);
+    if (merged.code) this._problemByCode.set(merged.code, merged);
+    if (prevCode !== merged.code) {
+      this._rebuildContestProblemIndex();
+    }
 
     if (Array.isArray(updates.testCases)) {
       merged.testCount = updates.testCases.length;
+      this._testCasesMap.set(
+        id,
+        updates.testCases.map((tc, tcIdx) => ({
+          id: tc.id || `${id}-tc${tcIdx + 1}`,
+          name: tc.name || `test${String(tcIdx + 1).padStart(2, '0')}`,
+          score: tc.score !== undefined && tc.score !== null ? Number(tc.score) : 10,
+          isSample: !!tc.isSample,
+          isTrap: !!tc.isTrap,
+          input: tc.input || '',
+          expectedOutput: (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || ''
+        }))
+      );
     }
 
+    this.bumpCacheVersion('problems', 'contests', 'roadmap');
     problemsRepo.updateProblem(id, updates).catch(err => {
-      console.error('[PgAdapter] Lỗi cập nhật bài tập vào PG:', err);
+      console.error('[PgAdapter] Lỗi cập nhật bài tập vào SQLite:', err);
     });
 
     return merged;
   }
 
   deleteProblem(id) {
+    const existing = this._problemById.get(id);
     const initialLen = this.cache.problems.length;
     this.cache.problems = this.cache.problems.filter(p => p.id !== id);
+    this._problemById.delete(id);
+    if (existing && existing.code) {
+      this._problemByCode.delete(String(existing.code).trim().toUpperCase());
+    }
+    this._testCasesMap.delete(id);
+    this._rebuildContestProblemIndex();
+    this.bumpCacheVersion('problems', 'contests', 'roadmap');
     problemsRepo.deleteProblem(id).catch(err => {
-      console.error('[PgAdapter] Lỗi xóa bài tập trong PG:', err);
+      console.error('[PgAdapter] Lỗi xóa bài tập trong SQLite:', err);
     });
     return this.cache.problems.length !== initialLen;
   }
 
   // --------------------------------------------------------------------------
-  // Users & Auth
+  // Users & Auth (enriched in O(1) with avatarUrl & equippedCosmetics)
   // --------------------------------------------------------------------------
+  getUserCosmeticsPublic(userId) {
+    const pub = cosmeticsStore.getPublicProfileCosmetics(userId);
+    return {
+      avatarUrl: pub.avatarUrl,
+      equippedCosmetics: pub.equipped,
+      equipped: pub.equipped
+    };
+  }
+
+  _enrichUserWithCosmetics(u) {
+    if (!u || !u.id) return u;
+    const pub = cosmeticsStore.getPublicProfileCosmetics(u.id);
+    u.avatarUrl = pub.avatarUrl;
+    u.equippedCosmetics = pub.equipped;
+    return u;
+  }
+
   getUsers() {
-    return this.cache.users;
+    const list = this.cache.users || [];
+    for (let i = 0; i < list.length; i++) {
+      this._enrichUserWithCosmetics(list[i]);
+    }
+    return list;
   }
 
   getUser(idOrUsername) {
     if (!idOrUsername) return null;
-    const clean = String(idOrUsername).trim().toLowerCase();
-    return this.cache.users.find(u => u.id === idOrUsername || u.username.toLowerCase() === clean) || null;
+    const key = String(idOrUsername);
+    const byId = this._userById.get(key);
+    if (byId) return this._enrichUserWithCosmetics(byId);
+    const clean = key.trim().toLowerCase();
+    const byName = this._userByUsername.get(clean) || null;
+    return this._enrichUserWithCosmetics(byName);
+  }
+
+  getUserById(id) {
+    if (!id) return null;
+    const byId = this._userById.get(String(id)) || null;
+    return this._enrichUserWithCosmetics(byId);
   }
 
   createUser(user) {
@@ -482,10 +1006,11 @@ class PgAdapter {
     };
 
     this.cache.users.push(newUser);
-    usersRepo.createUser(newUser).catch(err => {
-      console.error('[PgAdapter] Lỗi thêm user vào PG:', err);
-    });
-    return newUser;
+    this._userById.set(newUser.id, newUser);
+    this._userByUsername.set(newUser.username, newUser);
+    this.bumpCacheVersion('users', 'classes');
+    this._enqueueWrite('Lỗi thêm user vào SQLite', () => usersRepo.createUser(newUser));
+    return this._enrichUserWithCosmetics(newUser);
   }
 
   updateUser(id, updates = {}) {
@@ -513,6 +1038,7 @@ class PgAdapter {
     if (updates.room !== undefined) user.room = updates.room;
     if (updates.computerNumber !== undefined) user.computerNumber = updates.computerNumber;
 
+    this.bumpCacheVersion('users', ...(updates.classes || updates.classId ? ['classes'] : []));
     usersRepo.updateUser(user.id, updates).catch(err => {
       console.error('[PgAdapter] Lỗi cập nhật user vào PG:', err);
     });
@@ -525,6 +1051,7 @@ class PgAdapter {
     user.passwordHash = passwordHash;
     user.mustChangePassword = !!mustChangePassword;
 
+    this.bumpCacheVersion('users');
     usersRepo.setUserPasswordHash(user.id, passwordHash, mustChangePassword).catch(err => {
       console.error('[PgAdapter] Lỗi đổi mật khẩu trong PG:', err);
     });
@@ -536,6 +1063,7 @@ class PgAdapter {
     if (!user) return null;
     user.isLocked = !user.isLocked;
 
+    this.bumpCacheVersion('users');
     usersRepo.toggleUserLock(user.id).catch(err => {
       console.error('[PgAdapter] Lỗi khóa user trong PG:', err);
     });
@@ -543,8 +1071,17 @@ class PgAdapter {
   }
 
   deleteUser(id) {
+    const target = this.getUser(id);
     const initialLen = this.cache.users.length;
     this.cache.users = this.cache.users.filter(u => u.id !== id && u.username !== id);
+    if (target) {
+      this._userById.delete(target.id);
+      if (target.username) this._userByUsername.delete(String(target.username).trim().toLowerCase());
+    } else {
+      this._userById.delete(id);
+      this._userByUsername.delete(String(id || '').trim().toLowerCase());
+    }
+    this.bumpCacheVersion('users', 'classes', 'submissions');
     usersRepo.deleteUser(id).catch(err => {
       console.error('[PgAdapter] Lỗi xóa user trong PG:', err);
     });
@@ -553,7 +1090,7 @@ class PgAdapter {
 
   authenticate(username, password) {
     const cleanUser = String(username || '').trim().toLowerCase();
-    const user = this.cache.users.find(u => u.username === cleanUser);
+    const user = this._userByUsername.get(cleanUser);
     if (!user) return null;
 
     const hash = crypto.createHash('sha256').update(password).digest('hex');
@@ -567,13 +1104,21 @@ class PgAdapter {
   // Classes
   // --------------------------------------------------------------------------
   getClasses() {
-    return classesRepo.sortClassesNaturally(this.cache.classes || []);
+    if (!this._sortedClassesCache) {
+      this._sortedClassesCache = classesRepo.sortClassesNaturally(this.cache.classes || []);
+    }
+    return [...this._sortedClassesCache];
   }
 
   async promoteSchoolYear() {
     const res = await classesRepo.promoteSchoolYear();
     const freshClasses = await classesRepo.getClasses();
     this.cache.classes = freshClasses;
+    this._classById.clear();
+    for (const cls of (this.cache.classes || [])) {
+      if (cls && cls.id) this._classById.set(cls.id, cls);
+    }
+    this.bumpCacheVersion('classes', 'users', 'contests');
     return res;
   }
 
@@ -588,10 +1133,10 @@ class PgAdapter {
       joinCode: (cls.joinCode || Math.random().toString(36).substring(2, 8)).toUpperCase()
     };
     this.cache.classes.push(newClass);
+    this._classById.set(newClass.id, newClass);
+    this.bumpCacheVersion('classes');
 
-    classesRepo.createClass(newClass).catch(err => {
-      console.error('[PgAdapter] Lỗi tạo lớp vào PG:', err);
-    });
+    this._enqueueWrite('Lỗi tạo lớp vào SQLite', () => classesRepo.createClass(newClass));
     return newClass;
   }
 
@@ -600,6 +1145,8 @@ class PgAdapter {
     if (idx !== -1) {
       this.cache.classes.splice(idx, 1);
     }
+    this._classById.delete(id);
+    this.bumpCacheVersion('classes', 'users', 'contests');
     await classesRepo.deleteClass(id).catch(err => {
       console.error('[PgAdapter] Lỗi xóa lớp trong PG:', err);
     });
@@ -614,7 +1161,8 @@ class PgAdapter {
   }
 
   getContest(id) {
-    return this.cache.contests.find(c => c.id === id) || null;
+    if (!id) return null;
+    return this._contestById.get(id) || null;
   }
 
   createContest(contest) {
@@ -673,9 +1221,10 @@ class PgAdapter {
     };
 
     this.cache.contests.unshift(newContest);
-    contestsRepo.createContest(newContest).catch(err => {
-      console.error('[PgAdapter] Lỗi ghi kỳ thi vào PG:', err);
-    });
+    this._contestById.set(newContest.id, newContest);
+    this._rebuildContestProblemIndex();
+    this.bumpCacheVersion('contests', 'problems');
+    this._enqueueWrite('Lỗi ghi kỳ thi vào SQLite', () => contestsRepo.createContest(newContest));
     return newContest;
   }
 
@@ -685,6 +1234,9 @@ class PgAdapter {
 
     const merged = { ...this.cache.contests[idx], ...updates };
     this.cache.contests[idx] = merged;
+    this._contestById.set(id, merged);
+    this._rebuildContestProblemIndex();
+    this.bumpCacheVersion('contests', 'problems');
 
     contestsRepo.updateContest(id, updates).catch(err => {
       console.error('[PgAdapter] Lỗi cập nhật kỳ thi vào PG:', err);
@@ -692,9 +1244,27 @@ class PgAdapter {
     return merged;
   }
 
+  updateContestCandidates(contestId, candidateIds = []) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+    const cleanIds = Array.isArray(candidateIds)
+      ? [...new Set(candidateIds.filter(Boolean).map(String))]
+      : [];
+    contest.candidateIds = cleanIds;
+    contest.targetStudents = cleanIds;
+    this.bumpCacheVersion('contests');
+    this._enqueueWrite('Lỗi cập nhật danh sách thí sinh kỳ thi vào SQLite', () =>
+      contestsRepo.updateContest(contestId, { candidateIds: cleanIds, targetStudents: cleanIds })
+    );
+    return contest;
+  }
+
   deleteContest(id) {
     const initialLen = this.cache.contests.length;
     this.cache.contests = this.cache.contests.filter(c => c.id !== id);
+    this._contestById.delete(id);
+    this._rebuildContestProblemIndex();
+    this.bumpCacheVersion('contests', 'problems');
     contestsRepo.deleteContest(id).catch(err => {
       console.error('[PgAdapter] Lỗi xóa kỳ thi trong PG:', err);
     });
@@ -723,9 +1293,9 @@ class PgAdapter {
     if (scopeType === 'GRADE') {
       const targetGrades = Array.isArray(contest.targetGrades) ? contest.targetGrades.map(Number) : [];
       if (targetGrades.length === 0) return true;
-      const allClasses = this.getClasses() || [];
+      const allClasses = this.cache.classes || [];
       return studentClasses.some(cId => {
-        const cls = allClasses.find(c => c.id === cId || c.name === cId);
+        const cls = this._classById.get(cId) || allClasses.find(c => c.name === cId);
         const grade = cls && cls.grade !== undefined ? Number(cls.grade) : parseInt(String(cls ? cls.name : cId).match(/\d+/)?.[0] || '0', 10);
         return targetGrades.includes(grade);
       });
@@ -773,29 +1343,83 @@ class PgAdapter {
     return list.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
   }
 
+  _setPendingSubmissionPayload(id, patch) {
+    const seq = ++this._pendingSubmissionSeq;
+    const prev = this._pendingSubmissionPayloads.get(id) || {};
+    this._pendingSubmissionPayloads.set(id, {
+      ...prev,
+      ...patch,
+      _seq: seq
+    });
+    return seq;
+  }
+
+  _clearPendingSubmissionPayload(id, seq) {
+    const cur = this._pendingSubmissionPayloads.get(id);
+    if (cur && cur._seq === seq) {
+      this._pendingSubmissionPayloads.delete(id);
+    }
+  }
+
   getSubmission(id) {
-    return this.cache.submissions.find(s => s.id === id) || null;
+    if (!id) return null;
+    const key = String(id);
+    const cached = this._submissionById.get(key) || null;
+    const pending = this._pendingSubmissionPayloads.get(key) || null;
+    const dbFull = typeof submissionsRepo.getSubmissionSync === 'function'
+      ? submissionsRepo.getSubmissionSync(key)
+      : null;
+
+    if (!cached && !dbFull && !pending) return null;
+
+    const merged = {
+      ...cached,
+      ...dbFull
+    };
+    if (cached && cached.requireFreopen !== undefined && merged.requireFreopen === undefined) {
+      merged.requireFreopen = cached.requireFreopen;
+    }
+    if (pending) {
+      if (pending.code !== undefined) merged.code = pending.code;
+      if (pending.details !== undefined) merged.details = pending.details;
+      if (pending.compileError !== undefined) merged.compileError = pending.compileError;
+    }
+    if (merged.code === undefined) merged.code = '';
+    if (!Array.isArray(merged.details)) merged.details = [];
+    return merged;
+  }
+
+  getSubmissionById(id) {
+    return this.getSubmission(id);
   }
 
   async getSubmissionWithCode(id) {
-    let cached = this.cache.submissions.find(s => s.id === id);
-    if (!cached) {
-      try {
-        const full = await submissionsRepo.getSubmission(id);
-        if (full) return full;
-      } catch (e) {}
-      return null;
+    if (!id) return null;
+    if (typeof this.flushWrites === 'function') {
+      try { await this.flushWrites(); } catch {}
     }
-    if (cached.code === undefined) {
-      try {
-        const full = await submissionsRepo.getSubmission(id);
-        if (full) {
-          cached.code = full.code;
-          cached.details = full.details;
+    try {
+      const full = await submissionsRepo.getSubmission(id);
+      if (full) {
+        const cached = this._submissionById.get(String(id));
+        if (cached && cached.requireFreopen !== undefined && full.requireFreopen === undefined) {
+          full.requireFreopen = cached.requireFreopen;
         }
-      } catch (e) {}
+        return full;
+      }
+    } catch {}
+    return this.getSubmission(id);
+  }
+
+  async getSubmissionsPaginated(filter = {}, pagination = {}) {
+    if (typeof this.flushWrites === 'function') {
+      try { await this.flushWrites(); } catch {}
     }
-    return cached;
+    return await submissionsRepo.getSubmissionsPage(filter, pagination);
+  }
+
+  addSubmission(sub) {
+    return this.createSubmission(sub);
   }
 
   createSubmission(sub) {
@@ -806,9 +1430,10 @@ class PgAdapter {
     const newSub = {
       id,
       userId: sub.userId,
-      userName: user ? user.fullName : sub.userId,
+      userName: user ? user.fullName : (sub.userName || sub.userId),
       problemId: sub.problemId,
-      problemCode: prob ? prob.code : 'CODE',
+      problemCode: prob ? prob.code : (sub.problemCode || 'CODE'),
+      problemTitle: prob ? prob.title : (sub.problemTitle || ''),
       contestId: sub.contestId || null,
       code: sub.code || "",
       status: sub.status || 'QUEUED',
@@ -817,46 +1442,77 @@ class PgAdapter {
       totalTests: Number(sub.totalTests) || 0,
       executionTime: Number(sub.executionTime) || 0,
       memoryUsed: Number(sub.memoryUsed) || 0,
-      submittedAt: new Date().toISOString(),
-      compileError: null,
+      submittedAt: sub.submittedAt || new Date().toISOString(),
+      compileError: sub.compileError || null,
       isVirtual: !!sub.isVirtual,
       participationType: sub.participationType || (sub.isVirtual ? 'VIRTUAL' : 'REAL'),
       virtualSessionId: sub.virtualSessionId || null,
-      details: []
+      ...(sub.requireFreopen !== undefined ? { requireFreopen: !!sub.requireFreopen } : {}),
+      details: Array.isArray(sub.details) ? sub.details : []
     };
 
-    this.cache.submissions.unshift(newSub);
-    submissionsRepo.createSubmission(newSub).catch(err => {
-      console.error('[PgAdapter] Lỗi ghi bài nộp vào PG:', err);
+    const liteSub = stripHeavySubmissionFields(newSub);
+    this.cache.submissions.unshift(liteSub);
+    this._submissionById.set(liteSub.id, liteSub);
+    const pendingSeq = this._setPendingSubmissionPayload(liteSub.id, {
+      code: newSub.code,
+      details: newSub.details,
+      compileError: newSub.compileError
+    });
+    this.bumpCacheVersion('submissions');
+    this._enqueueWrite('Lỗi ghi bài nộp vào SQLite', async () => {
+      try {
+        await submissionsRepo.createSubmission(newSub);
+        if (Array.isArray(newSub.details) && newSub.details.length > 0) {
+          await submissionsRepo.updateSubmission(newSub.id, { details: newSub.details });
+        }
+      } finally {
+        this._clearPendingSubmissionPayload(liteSub.id, pendingSeq);
+      }
     });
     return newSub;
   }
 
-  updateSubmission(id, updates) {
-    const idx = this.cache.submissions.findIndex(s => s.id === id);
-    if (idx === -1) return null;
+  updateSubmission(id, updates = {}) {
+    const existing = id ? this._submissionById.get(id) : null;
+    let idx = existing ? this.cache.submissions.indexOf(existing) : -1;
+    if (idx === -1) {
+      idx = this.cache.submissions.findIndex(s => s.id === id);
+      if (idx === -1) return null;
+    }
 
-    const merged = { ...this.cache.submissions[idx], ...updates };
-    this.cache.submissions[idx] = merged;
+    const mergedLite = stripHeavySubmissionFields({ ...this.cache.submissions[idx], ...updates });
+    this.cache.submissions[idx] = mergedLite;
+    this._submissionById.set(id, mergedLite);
+    const pendingPatch = {};
+    if (updates.code !== undefined) pendingPatch.code = updates.code;
+    if (Array.isArray(updates.details)) pendingPatch.details = updates.details;
+    if (updates.compileError !== undefined) pendingPatch.compileError = updates.compileError;
+    const pendingSeq = this._setPendingSubmissionPayload(id, pendingPatch);
+    this.bumpCacheVersion('submissions');
 
-    submissionsRepo.updateSubmission(id, updates).catch(err => {
-      console.error('[PgAdapter] Lỗi cập nhật bài nộp trong PG:', err);
+    this._enqueueWrite('Lỗi cập nhật bài nộp vào SQLite', async () => {
+      try {
+        await submissionsRepo.updateSubmission(id, updates);
+      } finally {
+        this._clearPendingSubmissionPayload(id, pendingSeq);
+      }
     });
-    return merged;
+    return {
+      ...mergedLite,
+      ...(updates.code !== undefined ? { code: updates.code } : {}),
+      ...(Array.isArray(updates.details) ? { details: updates.details } : {}),
+      ...(updates.compileError !== undefined ? { compileError: updates.compileError } : {})
+    };
   }
 
   normalizeSubmissionScores() {
-    const problemsMap = (this.cache.problems || []).reduce((acc, p) => {
-      acc[p.id] = p;
-      return acc;
-    }, {});
-
     let fixedCount = 0;
     const finalStatuses = ['AC', 'WA', 'TLE', 'MLE', 'CE', 'RE', 'SKIPPED'];
 
     for (const sub of (this.cache.submissions || [])) {
       if (!sub.problemId || !finalStatuses.includes(sub.status)) continue;
-      const prob = problemsMap[sub.problemId];
+      const prob = this._problemById.get(sub.problemId);
       if (!prob) continue;
 
       const maxProbPoints = Number(prob.points) || 100;
@@ -893,13 +1549,58 @@ class PgAdapter {
   }
 
   // --------------------------------------------------------------------------
-  // Leaderboards
+  // Leaderboards (RAM-Cached < 0.1ms with Strongly Consistent Domain Version Key)
   // --------------------------------------------------------------------------
-  getLeaderboard() {
-    return leaderboardRepo.getLeaderboard();
+  async getLeaderboard(contestId = null, options = null) {
+    const lbDomains = ['submissions', 'users', 'classes', 'contests', 'problems', 'attendance', 'virtualSessions'];
+    const optStr = options ? JSON.stringify(options) : '';
+    const scopeId = contestId || 'global';
+    const fastKey = `${scopeId}|${optStr}|${this.getCacheVersion(lbDomains)}`;
+
+    if (this._leaderboardCache.has(fastKey)) {
+      return this._leaderboardCache.get(fastKey);
+    }
+
+    if (contestId) {
+      const rows = this.getContestLeaderboard(
+        contestId,
+        Boolean(options && options.isVirtual),
+        options || {}
+      );
+      return this._setBoundedLeaderboardCache(fastKey, rows);
+    }
+
+    // Đảm bảo mọi tác vụ ghi FIFO (createSubmission / updateSubmission / createUser) đã commit vào SQLite trước khi tính CTE
+    if (this._writeChain) {
+      try { await this._writeChain; } catch {}
+    }
+
+    const postSyncKey = `${scopeId}|${optStr}|${this.getCacheVersion(lbDomains)}`;
+    if (this._leaderboardCache.has(postSyncKey)) {
+      return this._leaderboardCache.get(postSyncKey);
+    }
+
+    const rawRows = await leaderboardRepo.getLeaderboard();
+    const rows = (rawRows || []).map(row => {
+      const uid = row.userId || row.id;
+      const pub = cosmeticsStore.getPublicProfileCosmetics(uid);
+      return {
+        ...row,
+        avatarUrl: pub.avatarUrl,
+        equippedCosmetics: pub.equipped
+      };
+    });
+    return this._setBoundedLeaderboardCache(postSyncKey, rows);
   }
 
   getContestLeaderboard(contestId, isVirtual = false, options = {}) {
+    const lbDomains = ['submissions', 'users', 'classes', 'contests', 'problems', 'attendance', 'virtualSessions'];
+    const optStr = options && Object.keys(options).length > 0 ? JSON.stringify(options) : '';
+    const cacheKey = `contest:${contestId}:${isVirtual ? 1 : 0}|${optStr}|${this.getCacheVersion(lbDomains)}`;
+    if (this._leaderboardCache.has(cacheKey)) {
+      return this._leaderboardCache.get(cacheKey);
+    }
+
     const contest = this.getContest(contestId);
     if (!contest) return [];
 
@@ -1020,8 +1721,11 @@ class PgAdapter {
         total += u.solvedProblems[pId].score;
         if (u.solvedProblems[pId].status === 'AC') solved++;
       }
+      const pub = cosmeticsStore.getPublicProfileCosmetics(u.userId);
       return {
         ...u,
+        avatarUrl: pub.avatarUrl,
+        equippedCosmetics: pub.equipped,
         totalScore: total,
         officialScore: (!isPretest && !isVirtual) ? total : 0,
         problemsSolved: solved,
@@ -1037,13 +1741,23 @@ class PgAdapter {
       ? leaderboard 
       : leaderboard.filter(u => u.totalSubmissions > 0 || this.cache.contest_attendance?.[contestId]?.[u.userId]);
 
-    return result.sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved);
+    const sortedResult = result.sort((a, b) => b.totalScore - a.totalScore || b.problemsSolved - a.problemsSolved);
+    return this._setBoundedLeaderboardCache(cacheKey, sortedResult);
   }
 
   // Official Report: Strictly participationType === 'REAL' (excludes virtual!)
   getOfficialContestReport(contestId) {
     const contest = this.getContest(contestId);
     if (!contest) return null;
+
+    if (contest.customOfficialReport && Array.isArray(contest.customOfficialReport.rows)) {
+      return {
+        ...contest.customOfficialReport,
+        contestId: contest.id,
+        contestTitle: contest.customOfficialReport.contestTitle || contest.title,
+        isCustom: true
+      };
+    }
 
     const classMap = {};
     (this.getClasses() || []).forEach(c => { classMap[c.id] = c.name; });
@@ -1140,8 +1854,40 @@ class PgAdapter {
       totalScore: contest.totalScore || 100,
       participantCount: rows.length,
       problems: contestProblems,
-      rows
+      rows,
+      isCustom: false
     };
+  }
+
+  saveOfficialContestReport(contestId, reportData) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+    const customReport = {
+      ...(reportData && typeof reportData === 'object' ? reportData : {}),
+      updatedAt: new Date().toISOString()
+    };
+    contest.customOfficialReport = customReport;
+    this.bumpCacheVersion('contests');
+    this._enqueueWrite('Lỗi lưu báo cáo chính thức kỳ thi vào SQLite', () =>
+      achievementsRepo.saveOfficialContestReport(contestId, customReport)
+    );
+    return {
+      ...customReport,
+      contestId: contest.id,
+      contestTitle: customReport.contestTitle || contest.title,
+      isCustom: true
+    };
+  }
+
+  resetOfficialContestReport(contestId) {
+    const contest = this.getContest(contestId);
+    if (!contest) return null;
+    delete contest.customOfficialReport;
+    this.bumpCacheVersion('contests');
+    this._enqueueWrite('Lỗi đặt lại báo cáo chính thức kỳ thi trong SQLite', () =>
+      achievementsRepo.resetOfficialContestReport(contestId)
+    );
+    return this.getOfficialContestReport(contestId);
   }
 
   // --------------------------------------------------------------------------
@@ -1174,6 +1920,7 @@ class PgAdapter {
 
     if (!this.cache.virtual_sessions) this.cache.virtual_sessions = [];
     this.cache.virtual_sessions.unshift(sess);
+    this.bumpCacheVersion('virtualSessions');
 
     // Persist to PostgreSQL database
     pool.query(
@@ -1193,6 +1940,7 @@ class PgAdapter {
     if (sess) {
       sess.status = endReason === 'timeout' ? 'timeout' : 'completed';
       sess.endReason = endReason;
+      this.bumpCacheVersion('virtualSessions');
       pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', [sess.status, sess.id]).catch(() => {});
       return sess;
     }
@@ -1228,6 +1976,7 @@ class PgAdapter {
     const sess = this.getVirtualSession(id);
     if (sess) {
       sess.status = 'left';
+      this.bumpCacheVersion('virtualSessions');
       pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', ['left', sess.id]).catch(() => {});
       return sess;
     }
@@ -1238,6 +1987,7 @@ class PgAdapter {
     const sess = this.getVirtualSession(id);
     if (sess) {
       sess.status = 'running';
+      this.bumpCacheVersion('virtualSessions');
       pool.query('UPDATE virtual_sessions SET status = $1 WHERE id = $2', ['running', sess.id]).catch(() => {});
       return sess;
     }
@@ -1337,6 +2087,16 @@ class PgAdapter {
     if (data.allowDifferentDevice !== undefined) existing.allowDifferentDevice = !!data.allowDifferentDevice;
 
     this.cache.contest_attendance[contestId][userId] = existing;
+    this.bumpCacheVersion('attendance');
+    pool.query(
+      `INSERT INTO contest_attendance (contest_id, user_id, status, extra_minutes, reopened, joined_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (contest_id, user_id) DO UPDATE SET
+         status = EXCLUDED.status,
+         extra_minutes = EXCLUDED.extra_minutes,
+         reopened = EXCLUDED.reopened`,
+      [contestId, userId, existing.status || 'present', Number(existing.extraMinutes) || 0, !!existing.reopened, existing.joinedAt || new Date().toISOString()]
+    ).catch(() => {});
     return existing;
   }
 
@@ -1347,6 +2107,13 @@ class PgAdapter {
     const existing = this.cache.contest_attendance[contestId][userId] || { status: 'present', extraMinutes: 0, reason: '', reopened: false };
     existing.extraMinutes = (existing.extraMinutes || 0) + Number(extraMinutes);
     this.cache.contest_attendance[contestId][userId] = existing;
+    this.bumpCacheVersion('attendance');
+    pool.query(
+      `INSERT INTO contest_attendance (contest_id, user_id, status, extra_minutes, reopened)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (contest_id, user_id) DO UPDATE SET extra_minutes = EXCLUDED.extra_minutes`,
+      [contestId, userId, existing.status || 'present', existing.extraMinutes, !!existing.reopened]
+    ).catch(() => {});
     return existing;
   }
 
@@ -1359,6 +2126,13 @@ class PgAdapter {
     existing.reopened = true;
     if (existing.joinedAt) existing.joinedAt = new Date().toISOString();
     this.cache.contest_attendance[contestId][userId] = existing;
+    this.bumpCacheVersion('attendance');
+    pool.query(
+      `INSERT INTO contest_attendance (contest_id, user_id, status, extra_minutes, reopened, joined_at)
+       VALUES ($1, $2, 'present', $3, true, $4)
+       ON CONFLICT (contest_id, user_id) DO UPDATE SET status = 'present', reopened = true, joined_at = EXCLUDED.joined_at`,
+      [contestId, userId, Number(existing.extraMinutes) || 0, existing.joinedAt || new Date().toISOString()]
+    ).catch(() => {});
     return existing;
   }
 
@@ -1640,6 +2414,7 @@ class PgAdapter {
         }
       }
     }
+    this.bumpCacheVersion('users', 'contests');
     return { success: true, processedCount: processed.length, details: processed };
   }
 
@@ -1647,6 +2422,11 @@ class PgAdapter {
   // Student Rating Leaderboard (Codeforces)
   // --------------------------------------------------------------------------
   getRatingLeaderboard(filterClassId = null) {
+    const cacheKey = `rating:${filterClassId || 'ALL'}|${this.getCacheVersion(['users', 'classes'])}`;
+    if (this._leaderboardCache.has(cacheKey)) {
+      return this._leaderboardCache.get(cacheKey);
+    }
+
     const users = (this.getUsers() || []).filter(u => u.role === 'user' || !u.role || u.role === 'student');
     const classes = this.getClasses() || [];
     const classMap = {};
@@ -1671,11 +2451,14 @@ class PgAdapter {
         ? Math.max(...history.map(h => typeof h.newRating === 'number' ? h.newRating : 1200), rating)
         : rating;
 
+      const pub = cosmeticsStore.getPublicProfileCosmetics(u.id);
       return {
         userId: u.id,
         username: u.username,
         fullName: u.fullName || u.username,
-        avatar: u.avatar || null,
+        avatar: pub.avatarUrl || u.avatar || null,
+        avatarUrl: pub.avatarUrl,
+        equippedCosmetics: pub.equipped,
         classId: u.classId || (userClasses[0] || ''),
         classes: userClasses,
         className: primaryClassName,
@@ -1701,10 +2484,11 @@ class PgAdapter {
       return (a.fullName || a.username).localeCompare(b.fullName || b.username);
     });
 
-    return list.map((item, index) => ({
+    const ranked = list.map((item, index) => ({
       ...item,
       rank: index + 1
     }));
+    return this._setBoundedLeaderboardCache(cacheKey, ranked);
   }
 
   // --------------------------------------------------------------------------
@@ -1832,7 +2616,7 @@ class PgAdapter {
 
   migrateRoadmapData() {
     const fallbackDb = require('../db.cjs');
-    const res = migrateAndSeedRoadmapState(this.cache, {
+    const res = getRoadmapData().migrateAndSeedRoadmapState(this.cache, {
       setProblemTestCases: (probId, tcs) => fallbackDb.setProblemTestCases(probId, tcs)
     });
     return res;
@@ -1840,7 +2624,7 @@ class PgAdapter {
 
   getRoadmapSkills() {
     this.ensureRoadmapInitialized();
-    return [...(this.cache.roadmap_skills || SKILLS_SEED)];
+    return [...(this.cache.roadmap_skills || getRoadmapData().SKILLS_SEED)];
   }
 
   getRoadmapStages() {
@@ -1865,6 +2649,7 @@ class PgAdapter {
       next.checkpointProblemIds = [...new Set(updates.checkpointProblemIds.map(x => String(x).toUpperCase().trim()))];
     }
     list[idx] = next;
+    this.bumpCacheVersion('roadmap');
     roadmapRepo.updateRoadmapStage(id, updates).catch(() => {});
     return list[idx];
   }
@@ -1889,6 +2674,7 @@ class PgAdapter {
     const fallbackDb = require('../db.cjs');
     const created = fallbackDb.createRoadmapLesson(lesson);
     this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    this.bumpCacheVersion('roadmap');
     roadmapRepo.createRoadmapLesson(created).catch(() => {});
     return created;
   }
@@ -1897,6 +2683,7 @@ class PgAdapter {
     const fallbackDb = require('../db.cjs');
     const updated = fallbackDb.updateRoadmapLesson(id, updates);
     this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    this.bumpCacheVersion('roadmap');
     roadmapRepo.updateRoadmapLesson(id, updates).catch(() => {});
     return updated;
   }
@@ -1905,6 +2692,7 @@ class PgAdapter {
     const fallbackDb = require('../db.cjs');
     const deleted = fallbackDb.deleteRoadmapLesson(id);
     this.cache.roadmap_lessons = fallbackDb.getRoadmapLessons();
+    this.bumpCacheVersion('roadmap');
     roadmapRepo.deleteRoadmapLesson(id).catch(() => {});
     return deleted;
   }
@@ -1917,13 +2705,16 @@ class PgAdapter {
   markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp = null) {
     const fallbackDb = require('../db.cjs');
     const res = fallbackDb.markRoadmapLessonRead(userId, lessonId, isRead, timestamp);
+    this.bumpCacheVersion('roadmap');
     roadmapRepo.markRoadmapLessonRead(userId, lessonId, isRead, timestamp).catch(() => {});
     return res;
   }
 
   markSpacedReviewCompleted(userId, reviewKey) {
     const fallbackDb = require('../db.cjs');
-    return fallbackDb.markSpacedReviewCompleted(userId, reviewKey);
+    const res = fallbackDb.markSpacedReviewCompleted(userId, reviewKey);
+    this.bumpCacheVersion('roadmap');
+    return res;
   }
 
   getStudentRoadmapProgress(userId, options = {}) {
@@ -1948,54 +2739,662 @@ class PgAdapter {
 
   createRoadmapTopic(topic) {
     const fallbackDb = require('../db.cjs');
-    return fallbackDb.createRoadmapTopic(topic);
+    const created = fallbackDb.createRoadmapTopic(topic);
+    this.bumpCacheVersion('roadmap');
+    return created;
   }
 
   updateRoadmapTopic(id, updates) {
     const fallbackDb = require('../db.cjs');
-    return fallbackDb.updateRoadmapTopic(id, updates);
+    const updated = fallbackDb.updateRoadmapTopic(id, updates);
+    this.bumpCacheVersion('roadmap');
+    return updated;
   }
 
   deleteRoadmapTopic(id) {
     const fallbackDb = require('../db.cjs');
-    return fallbackDb.deleteRoadmapTopic(id);
+    const deleted = fallbackDb.deleteRoadmapTopic(id);
+    this.bumpCacheVersion('roadmap');
+    return deleted;
+  }
+
+  getRoadmapClassPacing() {
+    return { ...this.cache.roadmap_class_pacing };
+  }
+
+  setRoadmapClassPacing(classId, targetWeek, note = '') {
+    const cid = String(classId || '').trim();
+    if (!cid) return this.getRoadmapClassPacing();
+    this.cache.roadmap_class_pacing = this.cache.roadmap_class_pacing || {};
+
+    if (targetWeek === null || targetWeek === undefined || targetWeek === '' || Number(targetWeek) <= 0) {
+      delete this.cache.roadmap_class_pacing[cid];
+      this.bumpCacheVersion('roadmap');
+      this._enqueueWrite('Lỗi xóa điều tốc lớp lộ trình trong SQLite', () =>
+        roadmapRepo.setRoadmapClassPacing(cid, null, '')
+      );
+      return this.getRoadmapClassPacing();
+    }
+
+    const weekNum = Math.max(1, Math.min(200, Math.round(Number(targetWeek))));
+    const cleanNote = String(note || '').trim().slice(0, 300);
+    const updatedAt = new Date().toISOString();
+    this.cache.roadmap_class_pacing[cid] = {
+      targetWeek: weekNum,
+      note: cleanNote,
+      updatedAt
+    };
+    this.bumpCacheVersion('roadmap');
+    this._enqueueWrite('Lỗi lưu điều tốc lớp lộ trình vào SQLite', () =>
+      roadmapRepo.setRoadmapClassPacing(cid, weekNum, cleanNote, updatedAt)
+    );
+    return this.getRoadmapClassPacing();
   }
 
   // --------------------------------------------------------------------------
-  // Gamification & Achievements
+  // Gamification: Achievements & Rewards
   // --------------------------------------------------------------------------
-  checkAndAwardAchievements(studentId) {
-    const fallbackDb = require('../db.cjs');
-    if (typeof fallbackDb.checkAndAwardAchievements === 'function') {
-      return fallbackDb.checkAndAwardAchievements(studentId);
-    }
-    return [];
-  }
-
-  getStudentAchievements(studentId) {
-    const fallbackDb = require('../db.cjs');
-    if (typeof fallbackDb.getStudentAchievements === 'function') {
-      return fallbackDb.getStudentAchievements(studentId);
-    }
-    return [];
+  getAchievements() {
+    return this.cache.achievements || [];
   }
 
   getAllAchievements() {
-    const fallbackDb = require('../db.cjs');
-    if (typeof fallbackDb.getAllAchievements === 'function') {
-      return fallbackDb.getAllAchievements();
+    return this.getAchievements();
+  }
+
+  getAchievement(idOrCode) {
+    if (!idOrCode) return null;
+    return (this.cache.achievements || []).find(a => a.id === idOrCode || a.code === idOrCode) || null;
+  }
+
+  createAchievement(data = {}) {
+    const rand = Math.random().toString(36).substring(2, 6);
+    const nowIso = new Date().toISOString();
+    const nameVal = (data.name || data.title || 'Thành tựu mới').trim();
+    const ach = {
+      id: data.id || `ach_${Date.now()}_${rand}`,
+      code: data.code || `ACH_${Date.now()}_${rand.toUpperCase()}`,
+      name: nameVal,
+      title: data.title || nameVal,
+      description: data.description || '',
+      icon: data.icon || '🏆',
+      category: data.category || 'SPECIAL',
+      conditionType: data.conditionType || 'MANUAL',
+      conditionValue: Number(data.conditionValue) || 1,
+      points: data.points !== undefined && data.points !== null ? Number(data.points) : 10,
+      rarity: data.rarity || 'COMMON',
+      isActive: data.isActive !== undefined ? !!data.isActive : true,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.cache.achievements = this.cache.achievements || [];
+    this.cache.achievements.push(ach);
+    this.bumpCacheVersion('achievements');
+    this._enqueueWrite('Lỗi thêm thành tựu vào SQLite', () => achievementsRepo.createAchievement(ach));
+    return ach;
+  }
+
+  updateAchievement(id, updates = {}) {
+    const ach = this.getAchievement(id);
+    if (!ach) return null;
+    Object.assign(ach, updates, { id: ach.id, updatedAt: new Date().toISOString() });
+    if (updates.name !== undefined && updates.title === undefined) ach.title = updates.name;
+    if (updates.title !== undefined && updates.name === undefined) ach.name = updates.title;
+    if (updates.points !== undefined) ach.points = Number(updates.points) || 0;
+    if (updates.conditionValue !== undefined) ach.conditionValue = Number(updates.conditionValue) || 1;
+    if (updates.isActive !== undefined) ach.isActive = !!updates.isActive;
+    this.bumpCacheVersion('achievements');
+    this._enqueueWrite('Lỗi cập nhật thành tựu trong SQLite', () =>
+      achievementsRepo.updateAchievement(ach.id, ach)
+    );
+    return ach;
+  }
+
+  deleteAchievement(id) {
+    const list = this.cache.achievements || [];
+    const idx = list.findIndex(a => a.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    if (Array.isArray(this.cache.student_achievements)) {
+      this.cache.student_achievements = this.cache.student_achievements.filter(
+        sa => sa.achievementId !== id
+      );
     }
-    return [];
+    this.bumpCacheVersion('achievements');
+    this._enqueueWrite('Lỗi xóa thành tựu trong SQLite', () => achievementsRepo.deleteAchievement(id));
+    return true;
+  }
+
+  getStudentAchievements(studentId) {
+    if (!studentId) return [];
+    return (this.cache.student_achievements || []).filter(
+      sa => sa.studentId === studentId || sa.userId === studentId
+    );
+  }
+
+  awardAchievement(studentId, achievementId) {
+    if (!studentId || !achievementId) return null;
+    const ach = this.getAchievement(achievementId);
+    if (!ach || ach.isActive === false) return null;
+
+    const user = this.getUserById(studentId) || this.getUser(studentId);
+    const resolvedStudentId = user ? user.id : studentId;
+
+    this.cache.student_achievements = this.cache.student_achievements || [];
+    const existing = this.cache.student_achievements.find(
+      sa =>
+        (sa.studentId === resolvedStudentId || sa.userId === resolvedStudentId) &&
+        sa.achievementId === ach.id
+    );
+    if (existing) return existing;
+
+    const nowIso = new Date().toISOString();
+    const award = {
+      id: `sa_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      studentId: resolvedStudentId,
+      userId: resolvedStudentId,
+      achievementId: ach.id,
+      awardedAt: nowIso,
+      unlockedAt: nowIso
+    };
+    this.cache.student_achievements.push(award);
+
+    let updatedPoints;
+    if (user) {
+      user.points = (Number(user.points) || 0) + (Number(ach.points) || 0);
+      updatedPoints = user.points;
+    }
+
+    this.bumpCacheVersion('achievements', 'users');
+    this._enqueueWrite('Lỗi trao thành tựu vào SQLite', () =>
+      achievementsRepo.awardAchievement(resolvedStudentId, ach.id, {
+        awardedAt: nowIso,
+        userPoints: updatedPoints
+      })
+    );
+    return award;
+  }
+
+  checkAndAwardAchievements(studentId) {
+    if (!studentId) return [];
+    const user = this.getUserById(studentId) || this.getUser(studentId);
+    if (!user) return [];
+
+    const existingAwards = new Set(
+      this.getStudentAchievements(user.id).map(sa => sa.achievementId)
+    );
+
+    const submissions = this.getSubmissions({ userId: user.id });
+    const acSubmissions = submissions.filter(
+      s => s.status === 'AC' || s.status === 'Accepted'
+    );
+    const solvedProblemIds = new Set(acSubmissions.map(s => s.problemId).filter(Boolean));
+    const contestIds = new Set(submissions.filter(s => s.contestId).map(s => s.contestId));
+
+    const newlyAwarded = [];
+    const allAchievements = this.getAchievements();
+
+    for (const ach of allAchievements) {
+      if (ach.isActive === false) continue;
+      if (existingAwards.has(ach.id)) continue;
+
+      let eligible = false;
+      const targetVal = Number(ach.conditionValue) || 1;
+
+      switch (ach.conditionType) {
+        case 'FIRST_SUBMISSION':
+          eligible = submissions.length >= 1;
+          break;
+        case 'FIRST_AC':
+          eligible = acSubmissions.length >= 1;
+          break;
+        case 'AC_COUNT':
+          eligible = acSubmissions.length >= targetVal;
+          break;
+        case 'SUBMISSION_COUNT':
+          eligible = submissions.length >= targetVal;
+          break;
+        case 'SOLVE_COUNT':
+          eligible = solvedProblemIds.size >= targetVal;
+          break;
+        case 'CONTEST_COUNT':
+          eligible = contestIds.size >= targetVal;
+          break;
+        case 'POINTS':
+          eligible = (Number(user.points) || 0) >= targetVal;
+          break;
+        case 'STREAK':
+          eligible = (Number(user.streak) || 0) >= targetVal;
+          break;
+        default:
+          break;
+      }
+
+      if (eligible) {
+        const award = this.awardAchievement(user.id, ach.id);
+        if (award) {
+          existingAwards.add(ach.id);
+          newlyAwarded.push({ ...award, achievement: ach });
+        }
+      }
+    }
+
+    return newlyAwarded;
+  }
+
+  getRewards() {
+    return this.cache.rewards || [];
+  }
+
+  getReward(id) {
+    if (!id) return null;
+    return (this.cache.rewards || []).find(r => r.id === id) || null;
+  }
+
+  createReward(data = {}) {
+    const rand = Math.random().toString(36).substring(2, 6);
+    const nowIso = new Date().toISOString();
+    const pts = data.pointsRequired !== undefined && data.pointsRequired !== null
+      ? Number(data.pointsRequired)
+      : (data.pointsCost !== undefined && data.pointsCost !== null ? Number(data.pointsCost) : 50);
+    const stockVal = data.stock !== undefined && data.stock !== null ? Math.max(0, Number(data.stock)) : 10;
+    const reward = {
+      id: data.id || `rew_${Date.now()}_${rand}`,
+      name: (data.name || 'Phần thưởng mới').trim(),
+      description: data.description || '',
+      icon: data.icon || '🎁',
+      image: data.image || '',
+      pointsRequired: pts || 50,
+      pointsCost: pts || 50,
+      stock: stockVal,
+      isActive: data.isActive !== undefined ? !!data.isActive : true,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.cache.rewards = this.cache.rewards || [];
+    this.cache.rewards.push(reward);
+    this.bumpCacheVersion('rewards', 'achievements');
+    this._enqueueWrite('Lỗi thêm phần thưởng vào SQLite', () => achievementsRepo.createReward(reward));
+    return reward;
+  }
+
+  updateReward(id, updates = {}) {
+    const reward = this.getReward(id);
+    if (!reward) return null;
+    Object.assign(reward, updates, { id: reward.id, updatedAt: new Date().toISOString() });
+    if (updates.pointsRequired !== undefined) {
+      reward.pointsRequired = Number(updates.pointsRequired) || 0;
+      reward.pointsCost = reward.pointsRequired;
+    } else if (updates.pointsCost !== undefined) {
+      reward.pointsCost = Number(updates.pointsCost) || 0;
+      reward.pointsRequired = reward.pointsCost;
+    }
+    if (updates.stock !== undefined) {
+      reward.stock = Math.max(0, Number(updates.stock) || 0);
+    }
+    if (updates.isActive !== undefined) {
+      reward.isActive = !!updates.isActive;
+    }
+    this.bumpCacheVersion('rewards', 'achievements');
+    this._enqueueWrite('Lỗi cập nhật phần thưởng trong SQLite', () =>
+      achievementsRepo.updateReward(reward.id, reward)
+    );
+    return reward;
+  }
+
+  deleteReward(id) {
+    const list = this.cache.rewards || [];
+    const idx = list.findIndex(r => r.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    if (Array.isArray(this.cache.reward_redemptions)) {
+      this.cache.reward_redemptions = this.cache.reward_redemptions.filter(r => r.rewardId !== id);
+    }
+    this.bumpCacheVersion('rewards', 'achievements');
+    this._enqueueWrite('Lỗi xóa phần thưởng trong SQLite', () => achievementsRepo.deleteReward(id));
+    return true;
+  }
+
+  redeemReward(studentId, rewardId) {
+    const reward = this.getReward(rewardId);
+    if (!reward || reward.isActive === false) {
+      throw new Error('Phần thưởng không tồn tại hoặc đã tạm dừng đổi');
+    }
+    const currentStock = reward.stock !== undefined && reward.stock !== null ? Number(reward.stock) : 0;
+    if (currentStock <= 0) {
+      throw new Error('Phần thưởng đã hết hàng trong kho');
+    }
+    const user = this.getUserById(studentId) || this.getUser(studentId);
+    if (!user) {
+      throw new Error('Không tìm thấy tài khoản người dùng');
+    }
+    const cost = Number(reward.pointsRequired ?? reward.pointsCost) || 0;
+    const currentPoints = Number(user.points) || 0;
+    if (currentPoints < cost) {
+      throw new Error(`Bạn cần ${cost} điểm để đổi, hiện chỉ có ${currentPoints} điểm`);
+    }
+
+    reward.stock = Math.max(0, currentStock - 1);
+    user.points = currentPoints - cost;
+
+    const nowIso = new Date().toISOString();
+    const redemption = {
+      id: `red_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      studentId: user.id,
+      userId: user.id,
+      studentName: user.fullName || user.name || user.username,
+      rewardId: reward.id,
+      rewardName: reward.name,
+      rewardIcon: reward.icon || '🎁',
+      pointsSpent: cost,
+      status: 'PENDING',
+      requestedAt: nowIso,
+      redeemedAt: nowIso
+    };
+
+    this.cache.reward_redemptions = this.cache.reward_redemptions || [];
+    this.cache.reward_redemptions.unshift(redemption);
+    this.bumpCacheVersion('rewards', 'achievements', 'users');
+    this._enqueueWrite('Lỗi ghi yêu cầu đổi thưởng vào SQLite', () =>
+      achievementsRepo.redeemReward(redemption, reward.id, {
+        rewardStock: reward.stock,
+        userPoints: user.points
+      })
+    );
+    return redemption;
+  }
+
+  getRewardRedemptions(studentId = null) {
+    const list = this.cache.reward_redemptions || [];
+    if (studentId) {
+      return list.filter(r => r.studentId === studentId || r.userId === studentId);
+    }
+    return list;
+  }
+
+  updateRedemptionStatus(redemptionId, status) {
+    const red = (this.cache.reward_redemptions || []).find(r => r.id === redemptionId);
+    if (!red) return null;
+
+    const oldStatus = red.status;
+    red.status = status;
+    red.processedAt = new Date().toISOString();
+
+    let refundState = null;
+    if (status === 'REJECTED' && oldStatus !== 'REJECTED') {
+      const targetUserId = red.studentId || red.userId;
+      const user = this.getUserById(targetUserId) || this.getUser(targetUserId);
+      if (user) {
+        user.points = (Number(user.points) || 0) + (Number(red.pointsSpent) || 0);
+      }
+      const reward = this.getReward(red.rewardId);
+      if (reward) {
+        reward.stock = (Number(reward.stock) || 0) + 1;
+      }
+      refundState = {
+        userId: user ? user.id : null,
+        userPoints: user ? user.points : undefined,
+        rewardId: reward ? reward.id : null,
+        rewardStock: reward ? reward.stock : undefined
+      };
+    }
+
+    this.bumpCacheVersion('rewards', 'achievements', 'users');
+    const snapshot = { ...red };
+    this._enqueueWrite('Lỗi cập nhật trạng thái đổi thưởng trong SQLite', () =>
+      achievementsRepo.updateRedemptionStatus(snapshot, refundState)
+    );
+    return red;
+  }
+
+  // --------------------------------------------------------------------------
+  // Student Custom Contests & Private Personal Contest Studio (Owner-Only)
+  // --------------------------------------------------------------------------
+  _ensurePersonalContestPayloadColumn() {
+    const sqliteDb = pool.dbInstance;
+    if (!sqliteDb || !sqliteDb.open) return false;
+    try {
+      const cols = new Set(
+        sqliteDb.prepare('PRAGMA table_info("student_custom_contests")').all().map((c) => c.name)
+      );
+      if (!cols.has('contest_payload')) {
+        sqliteDb.exec('ALTER TABLE student_custom_contests ADD COLUMN contest_payload TEXT DEFAULT NULL');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  _normalizePersonalProblem(rawProb = {}, idx = 0, defaults = {}) {
+    const fallbackTime = Number(defaults.timeLimit) || 1000;
+    const fallbackMem = Number(defaults.memoryLimit) || 256;
+    const tLim = Math.min(5000, Math.max(100, Number(rawProb.timeLimit) || fallbackTime));
+    const mLim = Math.min(512, Math.max(32, Number(rawProb.memoryLimit) || fallbackMem));
+    const pts = Number(rawProb.points) > 0 ? Number(rawProb.points) : 100;
+    const ioMode = rawProb.ioMode === 'freopen' ? 'freopen' : 'stdin';
+    const rawTcs = Array.isArray(rawProb.testCases) ? rawProb.testCases : [];
+    const testCases = rawTcs.map((tc, tIdx) => ({
+      id: tc?.id || `tc-${tIdx + 1}`,
+      name: tc?.name || `Test #${tIdx + 1}`,
+      input: tc?.input !== undefined && tc?.input !== null ? String(tc.input) : '',
+      expectedOutput: tc?.expectedOutput !== undefined && tc?.expectedOutput !== null ? String(tc.expectedOutput) : '',
+      score: Number(tc?.score) > 0 ? Number(tc.score) : undefined,
+      isSample: Boolean(tc?.isSample)
+    }));
+    const samples = Array.isArray(rawProb.samples)
+      ? rawProb.samples.map((s) => ({
+          input: s?.input !== undefined ? String(s.input) : '',
+          output: s?.output !== undefined ? String(s.output) : (s?.expectedOutput !== undefined ? String(s.expectedOutput) : ''),
+          explanation: s?.explanation ? String(s.explanation) : ''
+        }))
+      : [];
+
+    return {
+      id: rawProb.id || `p-${idx + 1}-${crypto.randomUUID().slice(0, 8)}`,
+      code: String(rawProb.code || `BAI${idx + 1}`).trim() || `BAI${idx + 1}`,
+      title: String(rawProb.title || `Bài ${idx + 1}`).trim() || `Bài ${idx + 1}`,
+      description: rawProb.description !== undefined && rawProb.description !== null ? String(rawProb.description) : '',
+      timeLimit: tLim,
+      memoryLimit: mLim,
+      points: pts,
+      ioMode,
+      inputFile: rawProb.inputFile ? String(rawProb.inputFile) : '',
+      outputFile: rawProb.outputFile ? String(rawProb.outputFile) : '',
+      samples,
+      testCases,
+      sourceProblemId: rawProb.sourceProblemId ? String(rawProb.sourceProblemId) : null,
+      lastCode: rawProb.lastCode !== undefined && rawProb.lastCode !== null ? String(rawProb.lastCode) : '',
+      bestScore: Number(rawProb.bestScore) || 0,
+      bestStatus: rawProb.bestStatus || null,
+      attempts: Number(rawProb.attempts) || 0,
+      lastRunResult: rawProb.lastRunResult || null
+    };
+  }
+
+  _normalizePersonalContestRecord(raw = {}, existing = null) {
+    const nowIso = new Date().toISOString();
+    const baseTimeLimit = Math.min(5000, Math.max(100, Number(raw.timeLimit || (existing && existing.timeLimit)) || 1000));
+    const baseMemLimit = Math.min(512, Math.max(32, Number(raw.memoryLimit || (existing && existing.memoryLimit)) || 256));
+    const rawScoring = String(raw.scoringMode || (existing && existing.scoringMode) || 'IOI').toUpperCase();
+    const scoringMode = ['IOI', 'ACM', 'LIVE_BEST'].includes(rawScoring) ? rawScoring : 'IOI';
+    const rawStatus = String(raw.status || (existing && existing.status) || 'draft').toLowerCase();
+    const status = ['draft', 'running', 'finished'].includes(rawStatus) ? rawStatus : 'draft';
+    const durationMinutes = Number(raw.durationMinutes !== undefined ? raw.durationMinutes : (existing && existing.durationMinutes));
+    const safeDuration = Number.isFinite(durationMinutes) && durationMinutes > 0
+      ? Math.min(360, Math.max(5, Math.round(durationMinutes)))
+      : 45;
+
+    const rawProblems = Array.isArray(raw.problems)
+      ? raw.problems
+      : (existing && Array.isArray(existing.problems) ? existing.problems : []);
+    const problems = rawProblems.map((p, idx) =>
+      this._normalizePersonalProblem(p, idx, { timeLimit: baseTimeLimit, memoryLimit: baseMemLimit })
+    );
+
+    const legacyTestCases = Array.isArray(raw.testCases)
+      ? raw.testCases
+      : (existing && Array.isArray(existing.testCases) ? existing.testCases : []);
+
+    return {
+      ...existing,
+      ...raw,
+      id: raw.id || (existing && existing.id) || newId('custom-contest'),
+      userId: raw.userId !== undefined ? raw.userId : (existing ? existing.userId : null),
+      title: String(raw.title || (existing ? existing.title : 'Bài tự luyện')).trim() || 'Bài tự luyện',
+      description: raw.description !== undefined ? String(raw.description) : (existing ? existing.description || '' : ''),
+      timeLimit: baseTimeLimit,
+      memoryLimit: baseMemLimit,
+      durationMinutes: safeDuration,
+      scoringMode,
+      requireFreopen: raw.requireFreopen !== undefined ? Boolean(raw.requireFreopen) : Boolean(existing && existing.requireFreopen),
+      status,
+      startedAt: raw.startedAt !== undefined ? raw.startedAt : (existing ? existing.startedAt || null : null),
+      finishedAt: raw.finishedAt !== undefined ? raw.finishedAt : (existing ? existing.finishedAt || null : null),
+      problems,
+      testCases: legacyTestCases,
+      createdAt: (existing && existing.createdAt) || raw.createdAt || nowIso,
+      updatedAt: raw.updatedAt || nowIso
+    };
+  }
+
+  _hydratePersonalContestsFromSqlite(rows = []) {
+    const list = Array.isArray(rows) ? rows : [];
+    const payloadById = new Map();
+    if (this._ensurePersonalContestPayloadColumn()) {
+      try {
+        const pRows = pool.dbInstance
+          .prepare('SELECT id, contest_payload FROM student_custom_contests WHERE contest_payload IS NOT NULL')
+          .all();
+        for (const r of pRows) {
+          if (!r || !r.id || !r.contest_payload) continue;
+          try {
+            const parsed = JSON.parse(r.contest_payload);
+            if (parsed && typeof parsed === 'object') {
+              payloadById.set(String(r.id), parsed);
+            }
+          } catch {}
+        }
+      } catch {}
+    }
+    return list.map((row) => {
+      const extra = payloadById.get(String(row.id)) || {};
+      return this._normalizePersonalContestRecord({ ...row, ...extra }, null);
+    });
+  }
+
+  getStudentCustomContests(userId = null) {
+    this.cache.student_custom_contests = this.cache.student_custom_contests || [];
+    if (userId) {
+      return this.cache.student_custom_contests.filter(c => String(c.userId) === String(userId));
+    }
+    return this.cache.student_custom_contests;
+  }
+
+  getStudentCustomContest(id, ownerUserId = null) {
+    if (!id) return null;
+    this.cache.student_custom_contests = this.cache.student_custom_contests || [];
+    const found = this.cache.student_custom_contests.find(c => c.id === id) || null;
+    if (!found) return null;
+    if (ownerUserId !== null && ownerUserId !== undefined && String(found.userId) !== String(ownerUserId)) {
+      return null;
+    }
+    return found;
+  }
+
+  saveStudentCustomContest(userIdOrContest, maybeContestData) {
+    let userId = null;
+    let contestData = {};
+    if (maybeContestData !== undefined && maybeContestData !== null && typeof maybeContestData === 'object') {
+      userId = userIdOrContest || maybeContestData.userId || null;
+      contestData = maybeContestData;
+    } else if (userIdOrContest && typeof userIdOrContest === 'object') {
+      userId = userIdOrContest.userId || userIdOrContest.user_id || null;
+      contestData = userIdOrContest;
+    } else {
+      userId = userIdOrContest || null;
+    }
+
+    this.cache.student_custom_contests = this.cache.student_custom_contests || [];
+    const id = contestData.id || newId('custom-contest');
+    const existingIdx = this.cache.student_custom_contests.findIndex(c => c.id === id);
+    const existing = existingIdx >= 0 ? this.cache.student_custom_contests[existingIdx] : null;
+    const nowIso = new Date().toISOString();
+
+    const record = this._normalizePersonalContestRecord(
+      {
+        ...contestData,
+        id,
+        userId: userId !== null ? userId : (existing ? existing.userId : null),
+        updatedAt: nowIso
+      },
+      existing
+    );
+
+    if (existingIdx >= 0) {
+      this.cache.student_custom_contests[existingIdx] = record;
+    } else {
+      this.cache.student_custom_contests.unshift(record);
+    }
+
+    const payloadJson = JSON.stringify({
+      durationMinutes: record.durationMinutes,
+      scoringMode: record.scoringMode,
+      requireFreopen: record.requireFreopen,
+      status: record.status,
+      startedAt: record.startedAt,
+      finishedAt: record.finishedAt,
+      problems: record.problems
+    });
+
+    this.bumpCacheVersion('contests');
+    this._enqueueWrite('Lỗi lưu bài tự luyện học sinh vào SQLite', async () => {
+      await achievementsRepo.upsertStudentCustomContest(record);
+      if (this._ensurePersonalContestPayloadColumn()) {
+        pool.dbInstance
+          .prepare('UPDATE student_custom_contests SET contest_payload = ? WHERE id = ?')
+          .run(payloadJson, record.id);
+      }
+    });
+    return record;
+  }
+
+  deleteStudentCustomContest(id, userId = null) {
+    this.cache.student_custom_contests = this.cache.student_custom_contests || [];
+    const initialLen = this.cache.student_custom_contests.length;
+    this.cache.student_custom_contests = this.cache.student_custom_contests.filter(
+      c => c.id !== id || (userId && c.userId !== userId)
+    );
+    const deleted = this.cache.student_custom_contests.length < initialLen;
+    if (deleted) {
+      this.bumpCacheVersion('contests');
+      this._enqueueWrite('Lỗi xóa bài tự luyện học sinh trong SQLite', () =>
+        achievementsRepo.deleteStudentCustomContest(id, userId)
+      );
+    }
+    return deleted;
   }
 
   save() {
-    // Không làm gì - PostgreSQL ghi tự động bằng transaction
+    // SQLite tự động ghi bền vững qua WAL & ACID transaction
     return true;
   }
 
   flushSync() {
-    // Không làm gì - PostgreSQL đã có WAL & ACID
+    try {
+      if (pool.dbInstance && pool.dbInstance.open) {
+        pool.dbInstance.pragma('wal_checkpoint(PASSIVE)');
+      }
+    } catch {}
     return true;
+  }
+
+  async close() {
+    try {
+      if (this._writeChain) await this._writeChain;
+    } catch {}
+    this.flushSync();
+    return pool.close();
   }
 }
 

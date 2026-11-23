@@ -1,17 +1,69 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { apiFetch } from '../../lib/api';
+
+gsap.registerPlugin(useGSAP);
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 
 // Configure Monaco locally bundled without CDN
 loader.config({ monaco });
 
-import confetti from 'canvas-confetti';
+// Register Cozy Pastel Bento warm cream theme for Monaco Editor
+let cozyMonacoThemeRegistered = false;
+function ensureCozyMonacoTheme() {
+  if (cozyMonacoThemeRegistered) return;
+  try {
+    monaco.editor.defineTheme('cozy-pastel', {
+      base: 'vs',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '8C7E71', fontStyle: 'italic' },
+        { token: 'keyword', foreground: '7250A3', fontStyle: 'bold' },
+        { token: 'type', foreground: '1F6E50', fontStyle: 'bold' },
+        { token: 'string', foreground: 'A5304D' },
+        { token: 'number', foreground: '8A5A0C' },
+        { token: 'delimiter', foreground: '5A5149' },
+      ],
+      colors: {
+        'editor.background': '#FFFDF7',
+        'editor.foreground': '#38322C',
+        'editorLineNumber.foreground': '#9A8D80',
+        'editorLineNumber.activeForeground': '#7250A3',
+        'editor.lineHighlightBackground': '#FFF4D4',
+        'editor.selectionBackground': '#E6D6F8',
+        'editorCursor.foreground': '#7250A3',
+        'editorIndentGuide.background1': '#EFE6D8',
+        'editorGutter.background': '#FAF4E8',
+      },
+    });
+    cozyMonacoThemeRegistered = true;
+  } catch {
+    // Fallback cleanly to 'light' if Monaco theme registration is unavailable
+  }
+}
+
+function resolveMonacoTheme(appTheme?: string | null, customBase?: string | null): 'vs-dark' | 'light' | 'cozy-pastel' {
+  const effective = appTheme === 'custom'
+    ? (customBase || (typeof document !== 'undefined' ? document.documentElement.getAttribute('data-custom-base') : null) || 'dark')
+    : appTheme;
+  if (effective === 'cozy') {
+    ensureCozyMonacoTheme();
+    return cozyMonacoThemeRegistered ? 'cozy-pastel' : 'light';
+  }
+  if (effective === 'light') return 'light';
+  return 'vs-dark';
+}
+
+import { triggerCelebration3D } from '../../components/Celebration3D';
+import { isReducedMotionActive } from '../../context/ThemeContext';
 import { Problem, Submission, Verdict, Contest } from '../../types';
 import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
+import { RollingNumber } from '../../components/RollingNumber';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
@@ -39,6 +91,9 @@ import {
   Code2,
   FileCode2,
   Shield,
+  ShieldAlert,
+  Hourglass,
+  Wrench,
   Save,
   LogOut,
   Eye,
@@ -115,8 +170,11 @@ export const ProblemDetail: React.FC<Props> = ({
   const saveDraftTimerRef = useRef<any>(null);
   const [codeSaveStatus, setCodeSaveStatus] = useState<string>('Đã lưu nháp');
   const [splitPercent, setSplitPercent] = useState<number | null>(null);
-  const [editorTheme, setEditorTheme] = useState<'vs-dark' | 'light'>(() =>
-    document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'vs-dark'
+  const [editorTheme, setEditorTheme] = useState<'vs-dark' | 'light' | 'cozy-pastel'>(() =>
+    resolveMonacoTheme(
+      document.documentElement.getAttribute('data-theme'),
+      document.documentElement.getAttribute('data-custom-base')
+    )
   );
 
   // IDE Preferences & States (Persisted in localStorage)
@@ -150,7 +208,14 @@ export const ProblemDetail: React.FC<Props> = ({
   useEffect(() => {
     const onThemeChange = (e: any) => {
       const nextTheme = e?.detail?.theme || document.documentElement.getAttribute('data-theme');
-      setEditorTheme(nextTheme === 'light' ? 'light' : 'vs-dark');
+      const nextBase = e?.detail?.baseMode || document.documentElement.getAttribute('data-custom-base');
+      const resolved = resolveMonacoTheme(nextTheme, nextBase);
+      setEditorTheme(resolved);
+      try {
+        monaco.editor.setTheme(resolved);
+      } catch {
+        // Editor will sync via theme prop
+      }
     };
     window.addEventListener('schooljudge-theme-change', onThemeChange);
     return () => window.removeEventListener('schooljudge-theme-change', onThemeChange);
@@ -263,11 +328,20 @@ export const ProblemDetail: React.FC<Props> = ({
   // Editor instance and container ref for smooth zero-recreate resizing
   const editorRef = useRef<any>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const runCustomShortcutRef = useRef<() => void>(() => {});
+  const submitShortcutRef = useRef<() => void>(() => {});
+  const userEditedCustomInputRef = useRef<boolean>(false);
 
   const handleEditorDidMount = (editor: any, monaco: any) => {
     editorRef.current = editor;
     if (monaco) {
       registerCppSuggestions(monaco);
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+        runCustomShortcutRef.current();
+      });
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+        submitShortcutRef.current();
+      });
     }
     const model = editor.getModel();
     if (model) {
@@ -380,8 +454,11 @@ export const ProblemDetail: React.FC<Props> = ({
     codeRef.current = initialCode;
     // Reset custom run output
     setCustomOutput('');
+    setCustomStderr('');
     setCustomError('');
     setCustomTime(null);
+    setCustomMemory(null);
+    userEditedCustomInputRef.current = false;
     setIsSubmitting(false);
     setJudgeProgress(null);
     // Populate customInput from first sample if available
@@ -417,7 +494,9 @@ export const ProblemDetail: React.FC<Props> = ({
     return (problem.samples && problem.samples.length > 0) ? problem.samples[0].input : '';
   });
   const [customOutput, setCustomOutput] = useState<string>('');
+  const [customStderr, setCustomStderr] = useState<string>('');
   const [customTime, setCustomTime] = useState<number | null>(null);
+  const [customMemory, setCustomMemory] = useState<number | null>(null);
   const [isRunningCustom, setIsRunningCustom] = useState<boolean>(false);
   const [customError, setCustomError] = useState<string>('');
   const [copiedCustomOutput, setCopiedCustomOutput] = useState<boolean>(false);
@@ -425,6 +504,42 @@ export const ProblemDetail: React.FC<Props> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [currentSubmission, setCurrentSubmission] = useState<Submission | null>(null);
   const [judgeProgress, setJudgeProgress] = useState<{ current: number; total: number; message: string } | null>(null);
+  const [liveProgressChips, setLiveProgressChips] = useState<Array<{ key: string; index: number; status?: Verdict }>>([]);
+  const verdictStampScopeRef = useRef<HTMLDivElement | null>(null);
+  const poppedTestKeysRef = useRef<Set<string>>(new Set());
+  const spectacleMetaBySubRef = useRef<Map<string, { isFirstBlood: boolean; acStreak: number }>>(new Map());
+
+  useEffect(() => {
+    poppedTestKeysRef.current.clear();
+    setLiveProgressChips([]);
+  }, [currentSubmission?.id]);
+
+  // GSAP 3D Verdict Stamp entrance for non-AC verdicts (transform + autoAlpha only, zero Monaco remount)
+  useGSAP(
+    () => {
+      if (!currentSubmission || !verdictStampScopeRef.current) return;
+      if (!['WA', 'TLE', 'RE', 'MLE', 'CE'].includes(currentSubmission.status)) return;
+      const skip =
+        isReducedMotionActive() ||
+        document.documentElement.getAttribute('data-ui-3d') === 'off' ||
+        document.documentElement.getAttribute('data-exam-focus') === 'true';
+      if (skip) return;
+      gsap.fromTo(
+        '.pd-verdict-stamp',
+        { autoAlpha: 0, scale: 1.2, rotation: -6, y: -6 },
+        {
+          autoAlpha: 1,
+          scale: 1,
+          rotation: 0,
+          y: 0,
+          duration: 0.3,
+          ease: 'back.out(1.6)',
+          clearProps: 'transform,opacity,visibility',
+        }
+      );
+    },
+    { scope: verdictStampScopeRef, dependencies: [currentSubmission?.id, currentSubmission?.status], revertOnUpdate: true }
+  );
   const [copiedSampleIdx, setCopiedSampleIdx] = useState<{ type: 'in' | 'out'; idx: number } | null>(null);
   const [expandedTestIdx, setExpandedTestIdx] = useState<number | null>(null);
   const [loadingFullTestIdx, setLoadingFullTestIdx] = useState<number | null>(null);
@@ -474,21 +589,92 @@ export const ProblemDetail: React.FC<Props> = ({
         .then(data => {
           if (data && !data.error) {
             setFullProblem(data);
+            if (Array.isArray(data.samples) && data.samples.length > 0 && !userEditedCustomInputRef.current) {
+              setCustomInput(prev => (prev === '' ? (data.samples[0]?.input || '') : prev));
+            }
           }
         })
         .catch(() => {});
     }
   }, [problem.id, serverUrl]);
 
-  const docFileUrl = activeProblem.pdfUrl || contestDocUrl || activeProblem.contestDocUrl || contestInfo?.pdfUrl;
-  const rawDocFileName = activeProblem.pdfFileName || contestDocFileName || activeProblem.contestDocFileName || contestInfo?.pdfFileName;
-  const isLikelyDocx = (rawDocFileName && /\.docx?$/i.test(rawDocFileName)) ||
-                       (contestDocFileName && /\.docx?$/i.test(contestDocFileName)) ||
-                       (docFileUrl && /\.docx?$/i.test(docFileUrl));
-  const docFileName = rawDocFileName || (isLikelyDocx
+  const problemDocUrl = activeProblem.pdfUrl || '';
+  const problemDocFileName = activeProblem.pdfFileName || '';
+  const problemStatementPdf = activeProblem.statementPdf || '';
+
+  const contestOriginalDocUrl = contestInfo?.pdfUrl || contestDocUrl || activeProblem.contestDocUrl || '';
+  const contestOriginalDocFileName = contestInfo?.pdfFileName || contestDocFileName || activeProblem.contestDocFileName || '';
+  const contestOriginalStatementPdf = contestInfo?.statementPdf || activeProblem.contestStatementPdf || '';
+
+  const hasAnyOriginalDoc = Boolean(problemDocUrl || contestOriginalDocUrl);
+  const hasBothDocSources = Boolean(problemDocUrl && contestOriginalDocUrl && problemDocUrl !== contestOriginalDocUrl);
+
+  const [statementViewMode, setStatementViewMode] = useState<'original' | 'parsed'>(() =>
+    (problem.pdfUrl || contestDocUrl || problem.contestDocUrl) ? 'original' : 'parsed'
+  );
+  const [docSourceMode, setDocSourceMode] = useState<'problem' | 'contest'>(() =>
+    problem.pdfUrl ? 'problem' : 'contest'
+  );
+  const [isFullExamOpen, setIsFullExamOpen] = useState<boolean>(false);
+  const userPickedStatementModeRef = useRef<boolean>(false);
+
+  // Reset statement view mode defaults cleanly on problem switch
+  useEffect(() => {
+    userPickedStatementModeRef.current = false;
+    setIsFullExamOpen(false);
+    setDocSourceMode(problem.pdfUrl ? 'problem' : 'contest');
+    setStatementViewMode((problem.pdfUrl || contestDocUrl || problem.contestDocUrl) ? 'original' : 'parsed');
+  }, [problem.id]);
+
+  // Auto-select 'original' mode as soon as async problem/contest doc URL arrives (unless user explicitly switched)
+  useEffect(() => {
+    if (hasAnyOriginalDoc && !userPickedStatementModeRef.current) {
+      setStatementViewMode('original');
+    } else if (!hasAnyOriginalDoc) {
+      setStatementViewMode('parsed');
+    }
+  }, [hasAnyOriginalDoc]);
+
+  useEffect(() => {
+    if (problemDocUrl && !contestOriginalDocUrl) {
+      setDocSourceMode('problem');
+    } else if (!problemDocUrl && contestOriginalDocUrl) {
+      setDocSourceMode('contest');
+    }
+  }, [problemDocUrl, contestOriginalDocUrl]);
+
+  // ESC closes Full Original Exam Overlay without affecting Monaco Editor
+  useEffect(() => {
+    if (!isFullExamOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullExamOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullExamOpen]);
+
+  const usingContestDoc = !problemDocUrl || (hasBothDocSources && docSourceMode === 'contest');
+  const activeDocUrl = usingContestDoc ? contestOriginalDocUrl : problemDocUrl;
+  const rawActiveDocFileName = usingContestDoc ? contestOriginalDocFileName : problemDocFileName;
+  const activeStatementPdf = usingContestDoc ? contestOriginalStatementPdf : problemStatementPdf;
+  const isLikelyDocx = (rawActiveDocFileName && /\.docx?$/i.test(rawActiveDocFileName)) ||
+                       (contestOriginalDocFileName && usingContestDoc && /\.docx?$/i.test(contestOriginalDocFileName)) ||
+                       (activeDocUrl && /\.docx?$/i.test(activeDocUrl));
+  const activeDocFileName = rawActiveDocFileName || (isLikelyDocx
     ? `${activeProblem.title || 'de_thi'}.docx`
     : (activeProblem.title ? `${activeProblem.title}.pdf` : undefined));
-  const hasDocFile = !!docFileUrl;
+  const hasDocFile = hasAnyOriginalDoc;
+  const isOriginalDocMode = leftTab === 'statement' && statementViewMode === 'original' && Boolean(activeDocUrl);
+
+  const effPoints = activeProblem.points ?? problem.points ?? 100;
+  const effTimeLimit = activeProblem.timeLimit ?? problem.timeLimit ?? 1000;
+  const effMemoryLimit = activeProblem.memoryLimit ?? problem.memoryLimit ?? 256;
+  const effTestCount = activeProblem.testCount ?? problem.testCount ?? 0;
+  const effIoMode = activeProblem.ioMode || problem.ioMode;
+  const effCodeLower = (activeProblem.code || problem.code || 'solution').toLowerCase();
+  const effInputFile = activeProblem.inputFile || problem.inputFile || `${effCodeLower}.inp`;
+  const effOutputFile = activeProblem.outputFile || problem.outputFile || `${effCodeLower}.out`;
+  const isFreopenMode = effIoMode === 'freopen' || Boolean(contestInfo?.requireFreopen);
 
   const rawStatementHtml = activeProblem.statementHtml || contestStatementHtml || activeProblem.contestStatementHtml || contestInfo?.statementHtml;
   const effectiveStatementHtml = useMemo(() => {
@@ -497,6 +683,27 @@ export const ProblemDetail: React.FC<Props> = ({
   const effectiveContestTitle = contestTitle || contestInfo?.title || activeProblem.contestTitle || currentSubmission?.contestTitle;
 
   const activeScoringMode = contestInfo?.scoringMode || scoringMode || 'LIVE_BEST';
+
+  // Capture server-enriched First Blood & AC Streak metadata from submission:finished
+  useEffect(() => {
+    if (!socket) return;
+    const onFinished = (data: any) => {
+      const id = data?.id || data?.submissionId;
+      if (!id) return;
+      spectacleMetaBySubRef.current.set(String(id), {
+        isFirstBlood: Boolean(data.isFirstBlood),
+        acStreak: typeof data.acStreak === 'number' ? data.acStreak : 0,
+      });
+      if (spectacleMetaBySubRef.current.size > 50) {
+        const firstKey = spectacleMetaBySubRef.current.keys().next().value;
+        if (firstKey) spectacleMetaBySubRef.current.delete(firstKey);
+      }
+    };
+    socket.on('submission:finished', onFinished);
+    return () => {
+      socket.off('submission:finished', onFinished);
+    };
+  }, [socket]);
 
   // Live submission progress via Socket.io
   useEffect(() => {
@@ -508,23 +715,70 @@ export const ProblemDetail: React.FC<Props> = ({
       setCurrentSubmission(prev => prev ? { ...prev, status: data.status } : null);
     });
 
-    socket.on(`submission:${subId}:progress`, (data: { currentTest: number; totalTests: number; message: string }) => {
+    socket.on(`submission:${subId}:progress`, (data: { currentTest: number; totalTests: number; message: string; status?: Verdict }) => {
       setJudgeProgress({ current: data.currentTest, total: data.totalTests, message: data.message });
+      if (typeof data.currentTest === 'number' && data.currentTest > 0) {
+        setLiveProgressChips(prev => {
+          const chipKey = `${subId}:prog:${data.currentTest}`;
+          if (prev.some(c => c.key === chipKey)) return prev;
+          return [...prev, { key: chipKey, index: data.currentTest, status: data.status }];
+        });
+      }
     });
 
     socket.on(`submission:${subId}:result`, (sub: Submission) => {
       setCurrentSubmission(sub);
       setIsSubmitting(false);
       setJudgeProgress(null);
+      setLiveProgressChips([]);
       fetchProblemHistory();
 
-      // Trigger celebratory confetti if AC!
+      // Trigger GPU 3D Celebration on AC (auto-mutes sound during official exams)
       if (sub.status === 'AC') {
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 }
-        });
+        const subAny = sub as any;
+        const memKb = typeof subAny.memoryUsed === 'number'
+          ? subAny.memoryUsed
+          : typeof subAny.maxMemory === 'number'
+            ? subAny.maxMemory
+            : undefined;
+        // Brief 45ms settle allows sibling `submission:finished` Socket event to populate server First-Blood / Streak meta
+        window.setTimeout(() => {
+          const cachedMeta = spectacleMetaBySubRef.current.get(String(sub.id));
+          const isFirstBlood = Boolean(subAny.isFirstBlood || cachedMeta?.isFirstBlood);
+          let comboStreak =
+            typeof subAny.acStreak === 'number' && subAny.acStreak > 0
+              ? subAny.acStreak
+              : cachedMeta?.acStreak || 0;
+          if (comboStreak <= 0) {
+            try {
+              const raw = sessionStorage.getItem('schooljudge_ac_streak');
+              const parsed = raw ? JSON.parse(raw) : { count: 0, lastProblemId: '' };
+              const nextCount = parsed.lastProblemId === problem.id ? Math.max(1, parsed.count || 1) : (parsed.count || 0) + 1;
+              comboStreak = nextCount;
+              sessionStorage.setItem('schooljudge_ac_streak', JSON.stringify({ count: nextCount, lastProblemId: problem.id }));
+            } catch {}
+          } else {
+            try {
+              sessionStorage.setItem('schooljudge_ac_streak', JSON.stringify({ count: comboStreak, lastProblemId: problem.id }));
+            } catch {}
+          }
+          triggerCelebration3D({
+            title: activeProblem?.title || activeProblem?.code || problem.title,
+            subtitle: effectiveContestTitle || 'Luyện tập thuật toán',
+            score: sub.score,
+            maxScore: activeProblem?.points || 100,
+            timeMs: typeof sub.executionTime === 'number' ? Math.round(sub.executionTime) : undefined,
+            memoryMb: typeof memKb === 'number' ? Number((memKb > 256 ? memKb / 1024 : memKb).toFixed(1)) : undefined,
+            isOfficialExam: Boolean(effectiveContestId && !isVirtualSession),
+            isFirstBlood,
+            comboStreak: comboStreak >= 2 ? comboStreak : undefined,
+            acEffectId: (user as any)?.equippedCosmetics?.ac_effect || null,
+          });
+        }, 45);
+      } else if (sub.status && sub.status !== 'QUEUED' && sub.status !== 'COMPILING' && sub.status !== 'JUDGING') {
+        try {
+          sessionStorage.setItem('schooljudge_ac_streak', JSON.stringify({ count: 0, lastProblemId: '' }));
+        } catch {}
       }
     });
 
@@ -540,49 +794,104 @@ export const ProblemDetail: React.FC<Props> = ({
     flushCodeDraft();
     const inputToUse = typeof overrideInput === 'string' ? overrideInput : customInput;
     if (typeof overrideInput === 'string') {
+      userEditedCustomInputRef.current = true;
       setCustomInput(overrideInput);
     }
     setIsConsoleCollapsed(false);
     setIsRunningCustom(true);
     setActiveConsoleTab('custom');
     setCustomOutput('');
+    setCustomStderr('');
     setCustomError('');
     setCustomTime(null);
+    setCustomMemory(null);
+
+    const effCode = activeProblem.code;
+    const effTimeLimit = activeProblem.timeLimit || 1000;
+    const effMemoryLimit = activeProblem.memoryLimit || 256;
+    const effInputFile = activeProblem.inputFile;
+    const effOutputFile = activeProblem.outputFile;
 
     try {
       const res = await apiFetch(`${serverUrl}/api/custom-run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          code: codeRef.current, 
-          input: inputToUse, 
-          problemCode: problem.code,
-          timeLimit: problem.timeLimit || 1000,
-          memoryLimit: problem.memoryLimit || 256
-        })
+        body: JSON.stringify({
+          code: codeRef.current,
+          input: inputToUse,
+          problemCode: effCode,
+          inputFile: effInputFile,
+          outputFile: effOutputFile,
+          timeLimit: effTimeLimit,
+          memoryLimit: effMemoryLimit,
+        }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
       setIsRunningCustom(false);
 
+      if (!res.ok) {
+        setCustomError(data?.error || data?.message || `Lỗi máy chủ (${res.status})`);
+        return;
+      }
+
+      if (!data || typeof data !== 'object') {
+        setCustomError('Máy chủ trả về phản hồi không hợp lệ.');
+        return;
+      }
+
+      if (typeof data.time === 'number' && Number.isFinite(data.time)) {
+        setCustomTime(data.time);
+      }
+      if (typeof data.memory === 'number' && Number.isFinite(data.memory)) {
+        setCustomMemory(data.memory);
+      }
+
       if (data.status === 'CE') {
-        setCustomError(`COMPILATION ERROR (LỖI BIÊN DỊCH):\n${data.stderr || 'Lỗi cú pháp'}`);
+        setCustomError(`COMPILATION ERROR (LỖI BIÊN DỊCH):\n${data.stderr || data.error || 'Lỗi cú pháp'}`);
       } else if (data.status === 'RE') {
-        setCustomError(`RUNTIME ERROR (LỖI THỰC THI):\n${data.stderr || 'Chương trình dừng đột ngột (Segmentation fault / division by zero...)'}`);
+        setCustomError(`RUNTIME ERROR (LỖI THỰC THI):\n${data.stderr || data.error || 'Chương trình dừng đột ngột (Segmentation fault / division by zero...)'}`);
         if (data.stdout) setCustomOutput(data.stdout);
       } else if (data.status === 'TLE') {
-        setCustomError(`TIME LIMIT EXCEEDED (QUÁ THỜI GIAN):\nChương trình chạy vượt quá giới hạn thời gian (${problem.timeLimit || 1000}ms).`);
+        setCustomError(`TIME LIMIT EXCEEDED (QUÁ THỜI GIAN):\nChương trình chạy vượt quá giới hạn thời gian (${effTimeLimit}ms).`);
+        if (data.stdout) setCustomOutput(data.stdout);
       } else if (data.status === 'MLE') {
-        setCustomError(`MEMORY LIMIT EXCEEDED (VƯỢT GIỚI HẠN BỘ NHỚ):\nChương trình sử dụng quá mức RAM (${problem.memoryLimit || 256}MB).`);
+        setCustomError(`MEMORY LIMIT EXCEEDED (VƯỢT GIỚI HẠN BỘ NHỚ):\nChương trình sử dụng quá mức RAM (${effMemoryLimit}MB).`);
+        if (data.stdout) setCustomOutput(data.stdout);
+      } else if (data.status === 'INFRASTRUCTURE_ERROR') {
+        setCustomError(`INFRASTRUCTURE ERROR (LỖI HỆ THỐNG CHẤM):\n${data.stderr || data.error || 'Không thể khởi chạy trình biên dịch trên máy chủ.'}`);
+      } else if (data.status === 'WA') {
+        setCustomError(`SAI ĐỊNH DẠNG / FILE I/O:\n${data.stderr || data.error || 'Chương trình chưa ghi đúng file output theo yêu cầu của đề bài.'}`);
+        if (data.stdout) setCustomOutput(data.stdout);
       } else {
-        setCustomOutput(data.stdout || '(Chương trình không in ra gì)');
-        setCustomTime(data.time || 0);
+        setCustomOutput(data.stdout ? String(data.stdout) : '(Chương trình không in ra gì)');
+        if (data.stderr && String(data.stderr).trim()) {
+          setCustomStderr(String(data.stderr));
+        }
+        if (typeof data.time !== 'number' || !Number.isFinite(data.time)) {
+          setCustomTime(0);
+        }
       }
     } catch (e: any) {
       setIsRunningCustom(false);
-      setCustomError('Không thể gửi lệnh chạy thử tới máy chủ: ' + e.message);
+      setCustomError('Không thể gửi lệnh chạy thử tới máy chủ: ' + (e?.message || String(e)));
     }
-  }, [flushCodeDraft, customInput, serverUrl, problem.code, problem.timeLimit, problem.memoryLimit]);
+  }, [
+    flushCodeDraft,
+    customInput,
+    serverUrl,
+    activeProblem.code,
+    activeProblem.inputFile,
+    activeProblem.outputFile,
+    activeProblem.timeLimit,
+    activeProblem.memoryLimit,
+  ]);
 
   // Handle Official Submission (Graded on server against secret test cases)
   const handleSubmitCode = useCallback(async () => {
@@ -831,6 +1140,20 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     setCodeSaveStatus(`Đã lưu thành công ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
   }, [flushCodeDraft]);
 
+  // Keep Monaco command refs synced to latest handlers & busy/lock guards
+  useEffect(() => {
+    runCustomShortcutRef.current = () => {
+      if (!isRunningCustom && !isSubmitting && !isExamLocked) {
+        void handleRunCustom();
+      }
+    };
+    submitShortcutRef.current = () => {
+      if (!isSubmitting && !isRunningCustom && !isExamLocked) {
+        void handleSubmitCode();
+      }
+    };
+  }, [handleRunCustom, handleSubmitCode, isRunningCustom, isSubmitting, isExamLocked]);
+
   // Global keyboard shortcuts: Ctrl+S (Save draft), Ctrl+Enter (Run custom), Ctrl+Shift+Enter (Submit)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -859,12 +1182,14 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
   // Automatic Sample Verification when running custom input that matches a public sample input
   const matchedSampleCheck = useMemo(() => {
     if (!customOutput || customOutput === '(Chương trình không in ra gì)' || customError || isRunningCustom) return null;
-    const normalizedInput = customInput.trim().replace(/\r\n/g, '\n');
+    const normalizeLines = (s: string) =>
+      s.replace(/\r\n/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').trim();
+    const normalizedInput = normalizeLines(customInput);
     if (!normalizedInput) return null;
-    const idx = samples.findIndex(s => (s.input || '').trim().replace(/\r\n/g, '\n') === normalizedInput);
+    const idx = samples.findIndex(s => normalizeLines(s.input || '') === normalizedInput);
     if (idx === -1) return null;
-    const expected = (samples[idx].output || '').trim().replace(/\r\n/g, '\n');
-    const actual = customOutput.trim().replace(/\r\n/g, '\n');
+    const expected = normalizeLines(samples[idx].output || '');
+    const actual = normalizeLines(customOutput);
     return {
       sampleIndex: idx + 1,
       isMatch: expected === actual,
@@ -1228,23 +1553,23 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             }}>
               {/* Left Pane Sticky Sub-Header (Tabs + Reading Controls) */}
               <div style={{
-                height: '38px',
-                minHeight: '38px',
+                minHeight: '40px',
                 flexShrink: 0,
                 background: 'var(--bg-surface-elevated)',
                 borderBottom: '1px solid var(--border-subtle)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '0 14px',
-                gap: '8px'
+                flexWrap: 'wrap',
+                padding: '6px 12px',
+                gap: '6px 10px'
               }}>
-                <div className="linear-tabs">
+                <div className="linear-tabs" style={{ flexShrink: 0 }}>
                   <button
                     type="button"
                     className={`linear-tab ${leftTab === 'statement' ? 'active' : ''}`}
                     onClick={() => setLeftTab('statement')}
-                    style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                    style={{ fontSize: '0.74rem', padding: '3px 9px', whiteSpace: 'nowrap' }}
                   >
                     <BookOpen size={13} /> Đề Bài
                   </button>
@@ -1252,7 +1577,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     type="button"
                     className={`linear-tab ${leftTab === 'history' ? 'active' : ''}`}
                     onClick={() => setLeftTab('history')}
-                    style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                    style={{ fontSize: '0.74rem', padding: '3px 9px', whiteSpace: 'nowrap' }}
                   >
                     <History size={13} /> Lịch Sử Nộp ({problemSubmissions.length})
                     {bestSubmissionScore !== null && (
@@ -1262,8 +1587,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         borderRadius: '8px',
                         fontSize: '0.68rem',
                         fontWeight: 800,
-                        background: bestSubmissionScore >= (problem.points || 100) ? 'rgba(16, 185, 129, 0.2)' : 'rgba(56, 189, 248, 0.15)',
-                        color: bestSubmissionScore >= (problem.points || 100) ? 'var(--accent-emerald)' : 'var(--accent-cyan)'
+                        background: bestSubmissionScore >= effPoints ? 'rgba(16, 185, 129, 0.2)' : 'rgba(56, 189, 248, 0.15)',
+                        color: bestSubmissionScore >= effPoints ? 'var(--accent-emerald)' : 'var(--accent-cyan)'
                       }}>
                         {bestSubmissionScore}đ
                       </span>
@@ -1271,44 +1596,261 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   </button>
                 </div>
 
-                {/* Font Scale Controls for Reading Comfort */}
-                {leftTab === 'statement' && !hasDocFile && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} title="Chỉnh cỡ chữ đề bài">
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginRight: '2px' }}>Cỡ chữ:</span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setStatementFontScale(s => Math.max(85, s - 10))}
-                      style={{ padding: '1px 6px', fontSize: '0.72rem', height: '22px' }}
-                    >
-                      A-
-                    </button>
-                    <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', minWidth: '34px', textAlign: 'center' }}>
-                      {statementFontScale}%
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setStatementFontScale(s => Math.min(135, s + 10))}
-                      style={{ padding: '1px 6px', fontSize: '0.72rem', height: '22px' }}
-                    >
-                      A+
-                    </button>
-                  </div>
-                )}
+                {/* Right Controls: Original Exam <-> Parsed Toggle OR Reading Font Scale */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {leftTab === 'statement' && hasAnyOriginalDoc && (
+                    <>
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '2px',
+                          borderRadius: '999px',
+                          background: 'var(--bg-surface-elevated)',
+                          border: '1px solid var(--border-subtle)',
+                          gap: '2px',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          data-testid="btn-statement-mode-original"
+                          onClick={() => {
+                            userPickedStatementModeRef.current = true;
+                            setStatementViewMode('original');
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '999px',
+                            padding: '3px 9px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: statementViewMode === 'original' ? 'var(--primary)' : 'transparent',
+                            color: statementViewMode === 'original' ? '#ffffff' : 'var(--text-secondary)',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Xem đúng file đề gốc đã upload (giữ nguyên 100% định dạng Word/PDF)"
+                        >
+                          📑 Full Đề Gốc
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="btn-statement-mode-parsed"
+                          onClick={() => {
+                            userPickedStatementModeRef.current = true;
+                            setStatementViewMode('parsed');
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '999px',
+                            padding: '3px 9px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: statementViewMode === 'parsed' ? 'var(--primary)' : 'transparent',
+                            color: statementViewMode === 'parsed' ? '#ffffff' : 'var(--text-secondary)',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Xem bản tóm tắt đề, công thức KaTeX và danh sách Ví dụ mẫu"
+                        >
+                          📝 Tóm tắt & Ví dụ
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="btn-open-full-exam"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setIsFullExamOpen(true)}
+                        style={{
+                          padding: '3px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          height: '24px',
+                          border: '1px solid var(--border-subtle)',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title="Mở toàn bộ đề gốc toàn màn hình (không mất code đang viết)"
+                      >
+                        ⛶ Toàn màn hình
+                      </button>
+                    </>
+                  )}
+
+                  {leftTab === 'statement' && (!hasDocFile || statementViewMode === 'parsed') && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} title="Chỉnh cỡ chữ đề bài">
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginRight: '2px' }}>Cỡ chữ:</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setStatementFontScale(s => Math.max(85, s - 10))}
+                        style={{ padding: '1px 6px', fontSize: '0.72rem', height: '22px' }}
+                      >
+                        A-
+                      </button>
+                      <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', minWidth: '34px', textAlign: 'center' }}>
+                        {statementFontScale}%
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setStatementFontScale(s => Math.min(135, s + 10))}
+                        style={{ padding: '1px 6px', fontSize: '0.72rem', height: '22px' }}
+                      >
+                        A+
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Left Pane Scrollable Content Area */}
-              <div style={{
-                flex: 1,
-                minHeight: 0,
-                height: '100%',
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                padding: '20px 24px 40px 24px',
-                display: 'block'
-              }}>
+              {/* Left Pane Content Area (Zero double scrollbar in Original Document mode!) */}
+              <div
+                data-testid="problem-left-pane-body"
+                data-statement-mode={isOriginalDocMode ? 'original' : 'parsed'}
+                style={
+                  isOriginalDocMode
+                    ? {
+                        flex: 1,
+                        minHeight: 0,
+                        height: '100%',
+                        overflow: 'hidden',
+                        padding: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                      }
+                    : {
+                        flex: 1,
+                        minHeight: 0,
+                        height: '100%',
+                        overflowY: 'auto',
+                        overflowX: 'hidden',
+                        padding: '20px 24px 40px 24px',
+                        display: 'block',
+                      }
+                }
+              >
                 {leftTab === 'statement' ? (
+                  isOriginalDocMode ? (
+                    <>
+                      {/* Compact 1-Line Info & Quick-Sample Strip above Full Original Exam */}
+                      <div
+                        data-testid="compact-original-info-strip"
+                        style={{
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '6px 10px',
+                          padding: '7px 12px',
+                          background: 'var(--bg-surface)',
+                          borderBottom: '1px solid var(--border-subtle)',
+                          fontSize: '0.74rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                            {activeProblem.code || problem.code}
+                          </span>
+                          <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>
+                            {effPoints}đ
+                          </span>
+                          <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                            ⏱ {effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}
+                          </span>
+                          <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                            💾 {effMemoryLimit}MB
+                          </span>
+                          {isFreopenMode ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--accent-amber)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                              File: {effInputFile} → {effOutputFile}
+                              <button
+                                type="button"
+                                onClick={handleInsertFreopen}
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: '4px',
+                                  background: 'rgba(245, 158, 11, 0.2)',
+                                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                                  color: 'var(--accent-amber)',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                + Chèn freopen
+                              </button>
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                              cin / cout
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          {samples.slice(0, 4).map((sample, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => handleRunCustom(sample.input)}
+                              disabled={isRunningCustom || isSubmitting || isExamLocked}
+                              style={{
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                border: '1px solid rgba(56, 189, 248, 0.35)',
+                                background: 'rgba(56, 189, 248, 0.12)',
+                                color: 'var(--accent-cyan)',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                              title={`Chạy thử ngay với Ví dụ ${idx + 1}`}
+                            >
+                              ▶ Ví dụ {idx + 1}
+                            </button>
+                          ))}
+                          {hasBothDocSources && (
+                            <button
+                              type="button"
+                              data-testid="btn-toggle-doc-source"
+                              onClick={() => setDocSourceMode(prev => (prev === 'problem' ? 'contest' : 'problem'))}
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                border: '1px solid var(--border-medium)',
+                                background: 'var(--bg-surface-elevated)',
+                                color: 'var(--text-main)',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                              title="Chuyển giữa file riêng của bài này và Full Đề Cả Kỳ Thi"
+                            >
+                              {docSourceMode === 'problem' ? '📚 Xem Full đề kỳ thi' : '📄 Về file bài này'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 100%-Height Original Document Viewer (single clean inner scroll!) */}
+                      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                        <StatementViewer
+                          url={activeDocUrl}
+                          fileName={activeDocFileName}
+                          statementPdf={activeStatementPdf}
+                          title={activeProblem.title || problem.title}
+                          serverUrl={serverUrl}
+                          height="100%"
+                          fallbackHtml={effectiveStatementHtml}
+                          style={{ borderRadius: 0, border: 'none', boxShadow: 'none' }}
+                        />
+                      </div>
+                    </>
+                  ) : (
                   <div style={{ fontSize: `${statementFontScale}%` }}>
                     {/* Problem Title & Metadata Card */}
                     <div style={{
@@ -1349,7 +1891,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           alignItems: 'center',
                           gap: '4px'
                         }}>
-                          <Sparkles size={12} /> {problem.points || 100} điểm
+                          <Sparkles size={12} /> {effPoints} điểm
                         </span>
                       </div>
 
@@ -1367,7 +1909,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           color: 'var(--text-secondary)'
                         }}>
                           <Clock size={12} style={{ color: 'var(--accent-amber)' }} />
-                          <span>Giới hạn thời gian: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{(problem.timeLimit || 1000) >= 1000 ? `${(problem.timeLimit || 1000) / 1000}s` : `${problem.timeLimit || 1000}ms`}</strong></span>
+                          <span>Giới hạn thời gian: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}</strong></span>
                         </div>
 
                         <div style={{ 
@@ -1382,7 +1924,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           color: 'var(--text-secondary)'
                         }}>
                           <Cpu size={12} style={{ color: 'var(--accent-cyan)' }} />
-                          <span>Bộ nhớ: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{problem.memoryLimit || 256} MB</strong></span>
+                          <span>Bộ nhớ: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{effMemoryLimit} MB</strong></span>
                         </div>
 
                         <div style={{ 
@@ -1397,11 +1939,11 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           color: 'var(--text-secondary)'
                         }}>
                           <Shield size={12} style={{ color: 'var(--accent-emerald)' }} />
-                          <span>Bộ test: <strong style={{ color: 'var(--text-main)' }}>{problem.testCount || 0} test</strong></span>
+                          <span>Bộ test: <strong style={{ color: 'var(--text-main)' }}>{effTestCount} test</strong></span>
                         </div>
 
                         {/* IO Mode Badge */}
-                        {(problem.ioMode === 'freopen' || contestInfo?.requireFreopen) ? (
+                        {isFreopenMode ? (
                           <div style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -1415,7 +1957,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             fontWeight: 600
                           }}>
                             <FileCode2 size={13} />
-                            <span>File I/O: <strong style={{ fontFamily: 'var(--font-mono)' }}>{problem.inputFile || `${problem.code.toLowerCase()}.inp`}</strong> → <strong style={{ fontFamily: 'var(--font-mono)' }}>{problem.outputFile || `${problem.code.toLowerCase()}.out`}</strong></span>
+                            <span>File I/O: <strong style={{ fontFamily: 'var(--font-mono)' }}>{effInputFile}</strong> → <strong style={{ fontFamily: 'var(--font-mono)' }}>{effOutputFile}</strong></span>
                             <button
                               type="button"
                               onClick={handleInsertFreopen}
@@ -1455,59 +1997,45 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       </div>
                     </div>
 
-                    {/* Statement Content Body: Original Document or Formatted Text */}
-                    {hasDocFile && docFileUrl ? (
-                      <div style={{ minHeight: '520px', borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1px solid var(--border-subtle)', marginBottom: '18px' }}>
-                        <StatementViewer 
-                          url={docFileUrl}
-                          fileName={docFileName}
-                          statementPdf={activeProblem.statementPdf || activeProblem.contestStatementPdf || contestInfo?.statementPdf}
-                          title={activeProblem.title || problem.title}
-                          serverUrl={serverUrl}
-                          height="620px"
-                          fallbackHtml={effectiveStatementHtml}
+                    {/* Statement Content Body: Parsed Text / HTML + KaTeX */}
+                    <div style={{ 
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-lg)',
+                      padding: '18px 20px',
+                      marginBottom: '16px'
+                    }}>
+                      {effectiveStatementHtml ? (
+                        <div 
+                          className="problem-statement-html"
+                          style={{
+                            fontSize: '0.94em',
+                            lineHeight: 1.75,
+                            color: 'var(--text-main)'
+                          }}
+                          dangerouslySetInnerHTML={{ __html: effectiveStatementHtml }}
                         />
-                      </div>
-                    ) : (
-                      <div style={{ 
-                        background: 'var(--bg-surface)',
-                        border: '1px solid var(--border-subtle)',
-                        borderRadius: 'var(--radius-lg)',
-                        padding: '18px 20px',
-                        marginBottom: '16px'
-                      }}>
-                        {effectiveStatementHtml ? (
-                          <div 
-                            className="problem-statement-html"
-                            style={{
-                              fontSize: '0.94em',
-                              lineHeight: 1.75,
-                              color: 'var(--text-main)'
-                            }}
-                            dangerouslySetInnerHTML={{ __html: effectiveStatementHtml }}
-                          />
-                        ) : (activeProblem.statement || problem.statement) ? (
-                          <MathText
-                            content={activeProblem.statement || problem.statement}
-                            style={{ 
-                              fontSize: '0.94em', 
-                              lineHeight: 1.78, 
-                              color: 'var(--text-main)', 
-                              fontFamily: 'var(--font-sans)'
-                            }}
-                          />
-                        ) : (
-                          <MathText
-                            content={activeProblem.description || problem.description || '(Đề bài chưa có mô tả chi tiết)'}
-                            style={{ 
-                              fontSize: '0.94em', 
-                              lineHeight: 1.78, 
-                              color: 'var(--text-main)'
-                            }}
-                          />
-                        )}
-                      </div>
-                    )}
+                      ) : (activeProblem.statement || problem.statement) ? (
+                        <MathText
+                          content={activeProblem.statement || problem.statement}
+                          style={{ 
+                            fontSize: '0.94em', 
+                            lineHeight: 1.78, 
+                            color: 'var(--text-main)', 
+                            fontFamily: 'var(--font-sans)'
+                          }}
+                        />
+                      ) : (
+                        <MathText
+                          content={activeProblem.description || problem.description || '(Đề bài chưa có mô tả chi tiết — bạn có thể chuyển sang tab "Full Đề Gốc" ở trên)'}
+                          style={{ 
+                            fontSize: '0.94em', 
+                            lineHeight: 1.78, 
+                            color: 'var(--text-main)'
+                          }}
+                        />
+                      )}
+                    </div>
 
                     {/* Input / Output / Constraints sections if structured */}
                     {(activeProblem.inputDescription || problem.inputDescription) && (
@@ -1750,6 +2278,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       </div>
                     )}
                   </div>
+                  )
                 ) : (
                   /* ======================================================== */
                   /* LEFT PANE TAB 2: SUBMISSION HISTORY FOR THIS PROBLEM     */
@@ -1959,7 +2488,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={handleInsertFreopen}
-                    title={`Chèn nhanh freopen("${problem.inputFile || problem.code.toLowerCase() + '.inp'}", ...)`}
+                    title={`Chèn nhanh freopen("${effInputFile}", ...)`}
                     style={{ fontSize: '0.72rem', padding: '2px 7px', height: '24px', color: 'var(--accent-amber)' }}
                   >
                     + freopen
@@ -2174,9 +2703,15 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    {activeConsoleTab === 'custom' && customTime !== null && !isConsoleCollapsed && (
-                      <div style={{ fontSize: '0.74rem', color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}>
-                        ⏱ <strong>{customTime}ms</strong>
+                    {activeConsoleTab === 'custom' && (customTime !== null || customMemory !== null) && !isConsoleCollapsed && (
+                      <div
+                        data-testid="custom-run-metrics"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '0.74rem', color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}
+                      >
+                        {customTime !== null && <span>⏱ <strong>{customTime}ms</strong></span>}
+                        {customMemory !== null && (
+                          <span style={{ color: 'var(--accent-cyan)' }}>💾 <strong>{customMemory}MB</strong></span>
+                        )}
                       </div>
                     )}
 
@@ -2208,7 +2743,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         {customInput && (
                           <button
                             type="button"
-                            onClick={() => setCustomInput('')}
+                            onClick={() => {
+                              userEditedCustomInputRef.current = true;
+                              setCustomInput('');
+                            }}
                             style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
                           >
                             Xóa trắng
@@ -2229,7 +2767,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           padding: '8px 10px'
                         }}
                         value={customInput}
-                        onChange={(e) => setCustomInput(e.target.value)}
+                        onChange={(e) => {
+                          userEditedCustomInputRef.current = true;
+                          setCustomInput(e.target.value);
+                        }}
                         placeholder="Nhập dữ liệu đầu vào để kiểm tra chương trình (hoặc chọn Ví dụ ở thanh trên)..."
                       />
                     </div>
@@ -2303,14 +2844,47 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             <span>Đang biên dịch C++ và chạy thử...</span>
                           </div>
                         ) : customError ? (
-                          <pre style={{ color: 'var(--accent-rose)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-                            {customError}
-                          </pre>
-                        ) : customOutput ? (
                           <div>
-                            <pre style={{ color: 'var(--text-main)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-                              {customOutput}
+                            <pre style={{ color: 'var(--accent-rose)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                              {customError}
                             </pre>
+                            {customOutput && (
+                              <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed var(--border-medium)' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '3px' }}>
+                                  STDOUT trước khi dừng:
+                                </div>
+                                <pre style={{ color: 'var(--text-main)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem' }}>
+                                  {customOutput}
+                                </pre>
+                              </div>
+                            )}
+                          </div>
+                        ) : (customOutput || customStderr) ? (
+                          <div>
+                            {customOutput && (
+                              <pre style={{ color: 'var(--text-main)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                                {customOutput}
+                              </pre>
+                            )}
+                            {customStderr && (
+                              <div
+                                data-testid="custom-run-stderr"
+                                style={{
+                                  marginTop: customOutput ? '8px' : 0,
+                                  padding: '6px 8px',
+                                  borderRadius: '6px',
+                                  background: 'rgba(245, 158, 11, 0.12)',
+                                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                                }}
+                              >
+                                <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--accent-amber)', marginBottom: '3px', letterSpacing: '0.02em' }}>
+                                  STDERR / DEBUG (cerr):
+                                </div>
+                                <pre style={{ color: 'var(--accent-amber)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem' }}>
+                                  {customStderr}
+                                </pre>
+                              </div>
+                            )}
                             {matchedSampleCheck && !matchedSampleCheck.isMatch && (
                               <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed var(--border-medium)' }}>
                                 <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '3px' }}>
@@ -2336,42 +2910,124 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                 {!isConsoleCollapsed && activeConsoleTab === 'result' && (
                   <div style={{ flex: 1, minHeight: 0, padding: '12px 16px', overflowY: 'auto' }}>
                     {judgeProgress && (
-                      <div style={{ marginBottom: '12px', background: 'rgba(99, 102, 241, 0.1)', padding: '10px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glow)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                          <RefreshCw size={15} className="animate-spin" style={{ color: 'var(--primary-light)' }} />
-                          <span style={{ fontSize: '0.86rem', fontWeight: 600 }}>{judgeProgress.message}</span>
+                      <div
+                        data-testid="pd-live-plasma-bar"
+                        style={{ marginBottom: '12px', background: 'rgba(99, 102, 241, 0.1)', padding: '10px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glow)' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '7px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <RefreshCw size={15} className="animate-spin" style={{ color: 'var(--primary-light)' }} />
+                            <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>{judgeProgress.message}</span>
+                          </div>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                            {judgeProgress.total
+                              ? `${Math.min(100, Math.round((judgeProgress.current / judgeProgress.total) * 100))}%`
+                              : '...'}
+                          </span>
                         </div>
-                        <div style={{ height: '6px', background: 'var(--bg-surface-elevated)', borderRadius: '4px', overflow: 'hidden' }}>
-                          <div style={{ 
-                            height: '100%', 
-                            width: `${judgeProgress.total ? (judgeProgress.current / judgeProgress.total) * 100 : 30}%`, 
-                            background: 'linear-gradient(90deg, var(--primary) 0%, var(--accent-cyan) 100%)',
-                            transition: 'width 200ms ease'
-                          }} />
+                        <div className="pd-plasma-track">
+                          <div
+                            className="pd-plasma-fill"
+                            style={{
+                              width: `${judgeProgress.total ? Math.max(8, Math.min(100, (judgeProgress.current / judgeProgress.total) * 100)) : 32}%`,
+                            }}
+                          />
                         </div>
+                        {liveProgressChips.length > 0 && (() => {
+                          const isStrictHiddenExam = Boolean(
+                            effectiveContestId && !isVirtualSession && contestInfo?.hideTestDetailsForStudents
+                          );
+                          const canFlipLive =
+                            !isStrictHiddenExam &&
+                            !isReducedMotionActive() &&
+                            document.documentElement.getAttribute('data-ui-3d') !== 'off';
+
+                          return (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '8px' }}>
+                              {liveProgressChips.map(chip => {
+                                const verdictToneClass =
+                                  chip.status === 'AC'
+                                    ? 'tc3d-verdict-ac'
+                                    : chip.status === 'TLE' || chip.status === 'MLE'
+                                      ? 'tc3d-verdict-tle'
+                                      : chip.status === 'RE'
+                                        ? 'tc3d-verdict-re'
+                                        : chip.status
+                                          ? 'tc3d-verdict-wa'
+                                          : 'badge-primary';
+
+                                return canFlipLive ? (
+                                  <span key={chip.key} className="tc3d-live-chip-scene">
+                                    <span className={`tc3d-live-chip ${verdictToneClass}`}>
+                                      T{String(chip.index).padStart(2, '0')}
+                                      {chip.status ? ` ${chip.status}` : ''}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    key={chip.key}
+                                    className={`badge ${chip.status === 'AC' ? 'badge-ac' : chip.status ? 'badge-wa' : 'badge-primary'}`}
+                                    style={{ fontSize: '0.68rem', padding: '2px 8px' }}
+                                  >
+                                    T{String(chip.index).padStart(2, '0')}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
                     {currentSubmission ? (
                       <div>
                         {/* Verdict Summary Header */}
-                        <div style={{ 
-                          display: 'flex', 
-                          alignItems: 'center', 
-                          justifyContent: 'space-between',
-                          background: 'var(--bg-surface-elevated)',
-                          padding: '10px 14px',
-                          borderRadius: 'var(--radius-md)',
-                          marginBottom: '12px',
-                          border: '1px solid var(--border-subtle)',
-                          flexWrap: 'wrap',
-                          gap: '10px'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <VerdictBadge status={currentSubmission.status} size="lg" />
+                        <div
+                          ref={verdictStampScopeRef}
+                          style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            justifyContent: 'space-between',
+                            background: 'var(--bg-surface-elevated)',
+                            padding: '10px 14px',
+                            borderRadius: 'var(--radius-md)',
+                            marginBottom: '12px',
+                            border: '1px solid var(--border-subtle)',
+                            flexWrap: 'wrap',
+                            gap: '10px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                            <VerdictBadge
+                              key={`${currentSubmission.id}-${currentSubmission.status}`}
+                              status={currentSubmission.status}
+                              size="lg"
+                              animate={true}
+                            />
+                            {(['WA', 'TLE', 'RE', 'MLE', 'CE'] as const).includes(currentSubmission.status as any) && (() => {
+                              const stampMap: Record<string, { color: string; label: string; icon: React.ReactNode }> = {
+                                WA: { color: '#f59e0b', label: 'SAI KẾT QUẢ · WA', icon: <ShieldAlert size={16} /> },
+                                TLE: { color: '#a855f7', label: 'QUÁ THỜI GIAN · TLE', icon: <Hourglass size={16} /> },
+                                RE: { color: '#f43f5e', label: 'LỖI THỰC THI · RE', icon: <Zap size={16} /> },
+                                MLE: { color: '#fb923c', label: 'QUÁ BỘ NHỚ · MLE', icon: <Cpu size={16} /> },
+                                CE: { color: '#ef4444', label: 'LỖI BIÊN DỊCH · CE', icon: <Wrench size={16} /> },
+                              };
+                              const st = stampMap[currentSubmission.status];
+                              return st ? (
+                                <div
+                                  data-testid="pd-verdict-stamp"
+                                  data-verdict={currentSubmission.status}
+                                  className="pd-verdict-stamp"
+                                  style={{ '--stamp-color': st.color } as React.CSSProperties}
+                                >
+                                  {st.icon}
+                                  <span>{st.label}</span>
+                                </div>
+                              ) : null;
+                            })()}
                             <div>
                               <div style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                                Điểm: <span style={{ color: 'var(--accent-emerald)' }}>{currentSubmission.score}</span> / {problem.points || 100} điểm
+                                Điểm: <RollingNumber value={Number(currentSubmission.score) || 0} style={{ color: 'var(--accent-emerald)' }} /> / {problem.points || 100} điểm
                               </div>
                               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                 <span>Đạt: <strong>{currentSubmission.passedTests}/{currentSubmission.totalTests}</strong> test</span>
@@ -2387,7 +3043,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           <div style={{ display: 'flex', gap: '16px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
                             <div>
                               <span style={{ color: 'var(--text-muted)' }}>Time: </span>
-                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>{currentSubmission.executionTime || 0}ms</span>
+                              <RollingNumber value={Number(currentSubmission.executionTime) || 0} suffix="ms" style={{ color: 'var(--accent-cyan)', fontWeight: 700 }} />
                             </div>
                             <div>
                               <span style={{ color: 'var(--text-muted)' }}>RAM: </span>
@@ -2464,67 +3120,141 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                             <div style={{ 
                               display: 'grid', 
-                              gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', 
-                              gap: '6px' 
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', 
+                              gap: '8px' 
                             }}>
-                              {currentSubmission.details.map((detail, idx) => {
-                                const isPassed = detail.status === 'AC';
-                                const testIndex = detail.testIndex || (idx + 1);
-                                const isSelected = expandedTestIdx === idx;
-                                return (
-                                  <div
-                                    key={idx}
-                                    onClick={() => handleToggleTestDetail(idx, detail)}
-                                    style={{
-                                      background: isSelected ? 'var(--bg-surface-elevated)' : 'var(--bg-app)',
-                                      border: isSelected 
-                                        ? `2px solid ${isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)'}`
-                                        : `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.35)'}`,
-                                      borderRadius: '6px',
-                                      padding: '6px 10px',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      gap: '6px',
-                                      cursor: 'pointer',
-                                      transition: 'all 0.15s ease'
-                                    }}
-                                    title={currentSubmission.canViewDetails ? `Bấm để xem chi tiết Test ${testIndex}` : `Test ${testIndex}`}
-                                  >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                      <span style={{
-                                        display: 'inline-flex',
+                              {(() => {
+                                const isStrictHiddenExam = Boolean(
+                                  effectiveContestId &&
+                                  !isVirtualSession &&
+                                  (contestInfo?.hideTestDetailsForStudents || currentSubmission.canViewDetails === false)
+                                );
+                                const allow3dFlip =
+                                  !isStrictHiddenExam &&
+                                  !isReducedMotionActive() &&
+                                  document.documentElement.getAttribute('data-ui-3d') !== 'off';
+
+                                return currentSubmission.details.map((detail, idx) => {
+                                  const isPassed = detail.status === 'AC';
+                                  const isTleMle = detail.status === 'TLE' || detail.status === 'MLE';
+                                  const isRe = detail.status === 'RE';
+                                  const accentVar = isPassed
+                                    ? 'var(--status-ac-text)'
+                                    : isTleMle
+                                      ? 'var(--status-tle-text)'
+                                      : isRe
+                                        ? 'var(--status-re-text)'
+                                        : 'var(--status-wa-text)';
+                                  const borderColor = isPassed
+                                    ? 'var(--status-ac-border)'
+                                    : isTleMle
+                                      ? 'var(--status-tle-border)'
+                                      : isRe
+                                        ? 'var(--status-re-border)'
+                                        : 'var(--status-wa-border)';
+                                  const tintBg = isPassed
+                                    ? 'var(--status-ac-bg)'
+                                    : isTleMle
+                                      ? 'var(--status-tle-bg)'
+                                      : isRe
+                                        ? 'var(--status-re-bg)'
+                                        : 'var(--status-wa-bg)';
+
+                                  const testIndex = detail.testIndex || (idx + 1);
+                                  const isSelected = expandedTestIdx === idx;
+                                  const chipKey = `${currentSubmission.id}:tc:${testIndex}`;
+                                  const shouldFlip = !poppedTestKeysRef.current.has(chipKey);
+                                  if (shouldFlip) poppedTestKeysRef.current.add(chipKey);
+
+                                  const cardInner = (
+                                    <div
+                                      onClick={() => handleToggleTestDetail(idx, detail)}
+                                      style={{
+                                        background: isSelected ? 'var(--bg-surface-elevated)' : 'var(--bg-app)',
+                                        border: isSelected ? `2px solid ${accentVar}` : `1px solid ${borderColor}`,
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                        display: 'flex',
                                         alignItems: 'center',
-                                        justifyContent: 'center',
-                                        width: '18px',
-                                        height: '18px',
-                                        borderRadius: '50%',
-                                        background: isPassed ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
-                                        color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)',
-                                        fontWeight: 800,
-                                        fontSize: '0.74rem'
-                                      }}>
-                                        {isPassed ? '✓' : '✗'}
-                                      </span>
-                                      <div>
-                                        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                          <span>Test {String(testIndex).padStart(2, '0')}</span>
-                                          {currentSubmission.canViewDetails ? (
-                                            <Eye size={11} style={{ color: 'var(--accent-cyan)' }} />
-                                          ) : (
-                                            <Lock size={10} style={{ color: 'var(--text-muted)' }} />
-                                          )}
+                                        justifyContent: 'space-between',
+                                        gap: '6px',
+                                        cursor: 'pointer',
+                                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                                      }}
+                                      title={currentSubmission.canViewDetails ? `Bấm để xem chi tiết Test ${testIndex}` : `Test ${testIndex}`}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                        <span style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          width: '20px',
+                                          height: '20px',
+                                          borderRadius: '50%',
+                                          background: tintBg,
+                                          color: accentVar,
+                                          fontWeight: 800,
+                                          fontSize: '0.74rem',
+                                          flexShrink: 0
+                                        }}>
+                                          {isPassed ? '✓' : '✗'}
+                                        </span>
+                                        <div style={{ minWidth: 0 }}>
+                                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                                            <span>Test {String(testIndex).padStart(2, '0')}</span>
+                                            {currentSubmission.canViewDetails ? (
+                                              <Eye size={11} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+                                            ) : (
+                                              <Lock size={10} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                                            )}
+                                          </div>
+                                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+                                            {detail.time || 0}ms • {detail.scoreEarned || 0}đ
+                                          </div>
                                         </div>
-                                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                          {detail.time || 0}ms • {detail.scoreEarned || 0}đ
+                                      </div>
+
+                                      <span
+                                        className="badge"
+                                        title={`Trạng thái Test ${testIndex}: ${detail.status}`}
+                                        style={{
+                                          background: tintBg,
+                                          color: accentVar,
+                                          border: `1px solid ${borderColor}`,
+                                          fontSize: '0.7rem',
+                                          fontWeight: 800,
+                                          padding: '2px 8px',
+                                          whiteSpace: 'nowrap',
+                                          flexShrink: 0,
+                                          letterSpacing: '0.03em'
+                                        }}
+                                      >
+                                        {detail.status}
+                                      </span>
+                                    </div>
+                                  );
+
+                                  if (!allow3dFlip) {
+                                    return <div key={chipKey}>{cardInner}</div>;
+                                  }
+
+                                  return (
+                                    <div key={chipKey} className="tc3d-flip-scene" data-testid={`tc3d-tile-${testIndex}`}>
+                                      <div
+                                        className={`tc3d-flip-inner ${shouldFlip ? 'is-flipping' : ''}`}
+                                        style={{ animationDelay: shouldFlip ? `${Math.min(idx, 12) * 18}ms` : undefined }}
+                                      >
+                                        <div className="tc3d-flip-front" aria-hidden="true">
+                                          Test #{String(testIndex).padStart(2, '0')}
+                                        </div>
+                                        <div className="tc3d-flip-back">
+                                          {cardInner}
                                         </div>
                                       </div>
                                     </div>
-
-                                    <VerdictBadge status={detail.status} size="sm" />
-                                  </div>
-                                );
-                              })}
+                                  );
+                                });
+                              })()}
                             </div>
 
                             {/* Selected Test Detail Panel */}
@@ -2766,7 +3496,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              color: '#fbbf24',
+              color: 'var(--medal-gold-text)',
               borderColor: 'rgba(245, 158, 11, 0.4)'
             }}
           >
@@ -2848,8 +3578,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <HelpCircle size={22} color="#fbbf24" />
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                <HelpCircle size={22} style={{ color: 'var(--medal-gold-text)' }} />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
                   Gợi Ý Giải Pháp - [{problem.code}]
                 </h3>
               </div>
@@ -2899,20 +3629,20 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontWeight: 800, fontSize: '0.9rem', color: '#f8fafc' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-main)' }}>
                             {getLvlTitle(lvl.muc)}
                           </span>
-                          <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', fontSize: '0.72rem' }}>
+                          <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: 'var(--status-wa-text)', fontSize: '0.72rem' }}>
                             Trừ {lvl.diemTru} điểm tự lực
                           </span>
                         </div>
 
                         {lvl.isOpened ? (
-                          <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.72rem' }}>
+                          <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-ac-text)', fontSize: '0.72rem' }}>
                             ✅ Đã mở
                           </span>
                         ) : !lvl.canUnlock ? (
-                          <span style={{ fontSize: '0.72rem', color: '#f87171', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--status-wa-text)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <Lock size={12} /> Cần nộp sai ≥ 3 lần
                           </span>
                         ) : null}
@@ -2920,14 +3650,14 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                       {lvl.isOpened ? (
                         <div style={{
-                          background: 'rgba(0,0,0,0.3)',
+                          background: 'var(--bg-code)',
                           padding: '12px 14px',
                           borderRadius: '6px',
                           fontSize: '0.84rem',
-                          color: '#cbd5e1',
+                          color: 'var(--text-main)',
                           whiteSpace: 'pre-wrap',
                           fontFamily: lvl.muc === 3 ? 'var(--font-mono)' : 'inherit',
-                          border: '1px solid rgba(16, 185, 129, 0.2)'
+                          border: '1px solid rgba(16, 185, 129, 0.25)'
                         }}>
                           {lvl.noiDung}
                         </div>
@@ -2956,6 +3686,91 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Full Original Exam Overlay (96vw x 94vh, Esc to close — NEVER touches/remounts Monaco Editor!) */}
+      {isFullExamOpen && activeDocUrl && (
+        <div
+          data-testid="full-exam-modal"
+          onClick={() => setIsFullExamOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2300,
+            background: 'rgba(8, 12, 24, 0.78)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '2vh 2vw',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '96vw',
+              height: '94vh',
+              borderRadius: '14px',
+              overflow: 'hidden',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              boxShadow: '0 28px 80px rgba(0, 0, 0, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '10px 16px',
+                background: 'var(--bg-surface-elevated)',
+                borderBottom: '1px solid var(--border-subtle)',
+                flexShrink: 0,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  📑 Full Đề Gốc — {activeDocFileName || activeProblem.title || problem.title}
+                </span>
+                {hasBothDocSources && (
+                  <button
+                    type="button"
+                    onClick={() => setDocSourceMode(prev => (prev === 'problem' ? 'contest' : 'problem'))}
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.74rem', padding: '3px 10px', height: '26px' }}
+                  >
+                    {docSourceMode === 'problem' ? '📚 Chuyển sang Full Đề Kỳ Thi' : '📄 Chuyển sang File Bài Này'}
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="btn-close-full-exam"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setIsFullExamOpen(false)}
+                style={{ fontSize: '0.76rem', fontWeight: 700, padding: '4px 12px' }}
+              >
+                ✕ Đóng (Esc)
+              </button>
+            </div>
+
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <StatementViewer
+                url={activeDocUrl}
+                fileName={activeDocFileName}
+                statementPdf={activeStatementPdf}
+                title={activeProblem.title || problem.title}
+                serverUrl={serverUrl}
+                height="100%"
+                fallbackHtml={effectiveStatementHtml}
+                style={{ borderRadius: 0, border: 'none', boxShadow: 'none' }}
+              />
+            </div>
           </div>
         </div>
       )}

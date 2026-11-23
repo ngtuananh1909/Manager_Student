@@ -70,7 +70,12 @@ async function getAllMasteryForClass(classId) {
   return res.rows.map(r => ({ ...r, diem: Number(r.diem) }));
 }
 
-async function saveMastery(userId, topicId, { diem, trangThai, chiTietDiem, ngayDat }) {
+async function saveMastery(userId, topicId, payload = {}) {
+  const diem = payload.diem ?? 0;
+  const trangThai = payload.trangThai ?? payload.trang_thai ?? 'chua_hoc';
+  const chiTietDiem = payload.chiTietDiem ?? payload.chi_tiet_diem ?? {};
+  const ngayDat = payload.ngayDat ?? payload.ngay_dat ?? null;
+
   const sql = `
     INSERT INTO mastery (user_id, topic_id, diem, trang_thai, chi_tiet_diem, ngay_dat, cap_nhat_luc)
     VALUES ($1, $2, $3, $4, $5, $6, NOW())
@@ -166,7 +171,7 @@ async function savePredictionAnswer(userId, questionId, chosenIndex) {
   const dung = chosenIndex === dapAnDung;
 
   // Lấy lần thử tiếp theo
-  const countSql = `SELECT count(*) FROM prediction_answer WHERE user_id = $1 AND question_id = $2`;
+  const countSql = `SELECT count(*) AS count FROM prediction_answer WHERE user_id = $1 AND question_id = $2`;
   const cRes = await pool.query(countSql, [userId, questionId]);
   const lanThu = parseInt(cRes.rows[0].count, 10) + 1;
 
@@ -258,7 +263,7 @@ async function getExamSessions(userId, topicId) {
     sql += ` AND topic_id = $2`;
     params.push(topicId);
   }
-  sql += ` ORDER BY tao_luc DESC`;
+  sql += ` ORDER BY julianday(tao_luc) DESC, rowid DESC`;
   const res = await pool.query(sql, params);
   return res.rows.map(r => ({
     ...r,
@@ -274,7 +279,7 @@ async function getActiveExamSession(userId, topicId) {
            trang_thai AS "trangThai", diem, tao_luc AS "taoLuc"
     FROM exam_session
     WHERE user_id = $1 AND topic_id = $2 AND trang_thai = 'dang_lam'
-    ORDER BY tao_luc DESC
+    ORDER BY julianday(tao_luc) DESC, rowid DESC
     LIMIT 1
   `;
   const res = await pool.query(sql, [userId, topicId]);
@@ -341,7 +346,7 @@ async function getReviewSchedules(userId, topicId = null) {
 }
 
 async function getTodayReviews(userId) {
-  // Lấy các bài ôn đã đến hạn (ngay_den_han <= CURRENT_DATE) và chưa hoàn thành AC
+  // Lấy các bài ôn đã đến hạn (ngay_den_han <= ngày hiện tại giờ VN) và chưa hoàn thành AC
   const sql = `
     SELECT rs.id, rs.user_id AS "userId", rs.topic_id AS "topicId", rs.problem_id AS "problemId",
            rs.interval_day AS "intervalDay", rs.ngay_den_han AS "ngayDenHan",
@@ -350,8 +355,8 @@ async function getTodayReviews(userId) {
     FROM review_schedule rs
     JOIN problems p ON p.id = rs.problem_id
     WHERE rs.user_id = $1
-      AND rs.ngay_den_han <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-      AND (rs.da_lam = false OR rs.ket_qua != 'AC')
+      AND rs.ngay_den_han <= vn_date(NOW())
+      AND (rs.da_lam = 0 OR rs.ket_qua IS NULL OR rs.ket_qua != 'AC')
     ORDER BY rs.ngay_den_han ASC
   `;
   const res = await pool.query(sql, [userId]);
@@ -364,7 +369,7 @@ async function createReviewSchedule({ userId, topicId, problemId, intervalDay, d
       user_id, topic_id, problem_id, interval_day, ngay_den_han, da_lam, tao_luc, cap_nhat_luc
     )
     VALUES (
-      $1, $2, $3, $4, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + ($5 || ' days')::INTERVAL, false, NOW(), NOW()
+      $1, $2, $3, $4, date(vn_date(NOW()), '+' || $5 || ' days'), 0, NOW(), NOW()
     )
     RETURNING id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
               interval_day AS "intervalDay", ngay_den_han AS "ngayDenHan", da_lam AS "daLam", ket_qua AS "ketQua"
@@ -434,7 +439,7 @@ async function getFlags({ userId, topicId, loaiCo = null, mau = null, daXem = nu
     params.push(trangThai);
   }
   if (loaiTinHieu) {
-    conditions.push(`f.chi_tiet::text LIKE $${idx++}`);
+    conditions.push(`f.chi_tiet LIKE $${idx++}`);
     params.push(`%"${loaiTinHieu}"%`);
   }
 
@@ -482,7 +487,11 @@ async function updateFlagStatus(flagId, trangThai) {
   const sql = `
     UPDATE flag 
     SET trang_thai = $2, da_xem = $3,
-        chi_tiet = jsonb_set(COALESCE(chi_tiet, '{}'::jsonb), '{resolvedAt}', to_jsonb(NOW()::text))
+        chi_tiet = json_set(
+          COALESCE(chi_tiet, '{}'),
+          '$.resolvedAt', NOW(),
+          '$.resolvedSignalId', COALESCE((SELECT MAX(id) FROM flag_signal WHERE user_id = flag.user_id AND topic_id = flag.topic_id), 0)
+        )
     WHERE id = $1 
     RETURNING id, user_id AS "userId", topic_id AS "topicId", loai_co AS "loaiCo", mau, ly_do AS "lyDo", chi_tiet AS "chiTiet", da_xem AS "daXem", trang_thai AS "trangThai"
   `;
@@ -506,7 +515,7 @@ async function autoResolveConsecutiveFailFlags(userId, problemId) {
     UPDATE flag
     SET trang_thai = 'tu_dong_dong'
     WHERE user_id = $1 AND loai_co = 'sai_lien_tiep' AND trang_thai = 'mo' 
-      AND (chi_tiet->>'problemId' = $2 OR (chi_tiet IS NULL AND $2 IS NULL))
+      AND (json_extract(chi_tiet, '$.problemId') = $2 OR (chi_tiet IS NULL AND $2 IS NULL))
     RETURNING id, trang_thai AS "trangThai"
   `;
   const res = await pool.query(sql, [userId, problemId]);
@@ -530,7 +539,7 @@ async function createFlagSignal({ userId, topicId, problemId = null, loaiTinHieu
     const checkSql = `
       SELECT id FROM flag_signal
       WHERE user_id = $1 AND topic_id = $2 AND loai_tin_hieu = $3 
-        AND (chi_tiet->>'submissionId') = $4
+        AND json_extract(chi_tiet, '$.submissionId') = $4
       LIMIT 1
     `;
     const checkRes = await pool.query(checkSql, [userId, topicId, loaiTinHieu, String(chiTiet.submissionId)]);
@@ -608,33 +617,50 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
 
   const windowDays = Number(config.signal_window_days) || 14;
 
-  // 1. Tìm thời điểm cờ 'nghi_hoc_vet' gần nhất được giáo viên đóng (nếu có)
+  // 1. Tìm thời điểm & mốc id tín hiệu của cờ 'nghi_hoc_vet' gần nhất được giáo viên đóng (nếu có)
   const lastResolvedSql = `
-    SELECT MAX(
+    SELECT
       COALESCE(
-        NULLIF((chi_tiet->>'resolvedAt')::timestamptz, NULL),
+        NULLIF(json_extract(chi_tiet, '$.resolvedAt'), ''),
         tao_luc
-      )
-    ) AS last_resolved
+      ) AS last_resolved,
+      CAST(json_extract(chi_tiet, '$.resolvedSignalId') AS INTEGER) AS last_resolved_signal_id
     FROM flag
     WHERE user_id = $1 AND topic_id = $2 AND loai_co = 'nghi_hoc_vet'
       AND (trang_thai = 'da_xem' OR trang_thai = 'da_xu_ly')
       AND trang_thai != 'tu_dong_dong'
+    ORDER BY COALESCE(NULLIF(json_extract(chi_tiet, '$.resolvedAt'), ''), tao_luc) DESC, id DESC
+    LIMIT 1
   `;
   const resolvedRes = await pool.query(lastResolvedSql, [userId, topicId]);
-  const lastResolvedAt = resolvedRes.rows[0]?.last_resolved || null;
+  const lastResolvedRow = resolvedRes.rows[0] || null;
+  const lastResolvedAt = lastResolvedRow?.last_resolved || null;
+  const lastResolvedSignalId =
+    lastResolvedRow && lastResolvedRow.last_resolved_signal_id !== null && lastResolvedRow.last_resolved_signal_id !== undefined
+      ? Number(lastResolvedRow.last_resolved_signal_id)
+      : null;
 
-  // 2. Lấy các tín hiệu trong cửa sổ thời gian và SAU lần đóng cờ gần nhất
+  // 2. Lấy các tín hiệu trong cửa sổ thời gian và SAU lần đóng cờ gần nhất (xử lý chống trùng mili-giây bằng id > resolvedSignalId)
   const signalsSql = `
     SELECT id, user_id AS "userId", topic_id AS "topicId", problem_id AS "problemId",
            loai_tin_hieu AS "loaiTinHieu", chi_tiet AS "chiTiet", tao_luc AS "taoLuc"
     FROM flag_signal
     WHERE user_id = $1 AND topic_id = $2
-      AND tao_luc >= (NOW() - ($3 || ' days')::interval)
-      AND ($4::timestamptz IS NULL OR tao_luc > $4)
-    ORDER BY tao_luc DESC
+      AND tao_luc >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $3 || ' days')
+      AND (
+        $4 IS NULL
+        OR tao_luc > $4
+        OR ($5 IS NOT NULL AND tao_luc = $4 AND id > $5)
+      )
+    ORDER BY tao_luc DESC, id DESC
   `;
-  const sRes = await pool.query(signalsSql, [userId, topicId, windowDays, lastResolvedAt]);
+  const sRes = await pool.query(signalsSql, [
+    userId,
+    topicId,
+    windowDays,
+    lastResolvedAt,
+    lastResolvedSignalId
+  ]);
   const activeSignals = sRes.rows;
 
   if (activeSignals.length === 0) {
@@ -664,7 +690,7 @@ async function checkAndTriggerYellowFlag(userId, topicId) {
   // - Mỗi strong signal type là 1 loại riêng biệt.
   // - Hai tín hiệu "bí bài" cùng bài chỉ tính là 1 loại (stuck type).
   let distinctStuckTypes = new Set();
-  for (const [pid, types] of stuckProblems.entries()) {
+  for (const [_pid, types] of stuckProblems.entries()) {
     if (types.has('loi_lap_lai') && types.has('goi_y_muc_3')) {
       distinctStuckTypes.add('bi_bai_ket_hop'); // gom 2 tín hiệu bí bài trên cùng 1 bài thành 1
     } else {

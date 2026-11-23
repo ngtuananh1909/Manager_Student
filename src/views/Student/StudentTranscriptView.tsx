@@ -1,11 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
+import { isReducedMotionActive } from '../../context/ThemeContext';
 import { getRatingTier, ColoredUsername } from '../../lib/rating';
+import { Tilt3DCard } from '../../components/Tilt3DCard';
+import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from '../../components/UserAvatar3D';
+import type { EquippedCosmetics } from '../../types/cosmetics';
 import { 
-  GraduationCap, 
   Trophy, 
   Award, 
   TrendingUp, 
@@ -18,8 +23,11 @@ import {
   BookOpen,
   Sparkles,
   Zap,
-  Info
+  Info,
+  X
 } from 'lucide-react';
+
+gsap.registerPlugin(useGSAP);
 
 interface ProblemDetail {
   problemId: string;
@@ -53,6 +61,8 @@ interface TranscriptData {
     username: string;
     fullName: string;
     classId?: string;
+    avatarUrl?: string | null;
+    equippedCosmetics?: EquippedCosmetics;
     contestRating: number;
     achievementPoints: number;
     arenaWins: number;
@@ -85,6 +95,68 @@ export const StudentTranscriptView: React.FC = () => {
   const [data, setData] = useState<TranscriptData | null>(null);
   const [selectedContest, setSelectedContest] = useState<ContestTranscript | null>(null);
   const [activeGraph, setActiveGraph] = useState<'score' | 'rating'>('score');
+  const [certShowcaseOpen, setCertShowcaseOpen] = useState(false);
+  const certScopeRef = useRef<HTMLDivElement | null>(null);
+  const certCardRef = useRef<HTMLDivElement | null>(null);
+
+  // ESC dismisses 3D Certificate Showcase cleanly
+  useEffect(() => {
+    if (!certShowcaseOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCertShowcaseOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [certShowcaseOpen]);
+
+  // Interactive GSAP quickTo() 3D mouse-tilt Holographic Rainbow Foil Certificate
+  useGSAP(
+    () => {
+      if (!certShowcaseOpen || !certCardRef.current) return;
+      const card = certCardRef.current;
+      const skipMotion =
+        isReducedMotionActive() ||
+        document.documentElement.getAttribute('data-ui-3d') === 'off' ||
+        document.documentElement.getAttribute('data-exam-focus') === 'true';
+
+      if (!skipMotion) {
+        gsap.fromTo(
+          card,
+          { autoAlpha: 0, scale: 0.96, rotationX: 8, y: 14 },
+          { autoAlpha: 1, scale: 1, rotationX: 0, y: 0, duration: 0.36, ease: 'power2.out' }
+        );
+      }
+
+      if (skipMotion) return;
+      const rotXTo = gsap.quickTo(card, 'rotationX', { duration: 0.35, ease: 'power3.out' });
+      const rotYTo = gsap.quickTo(card, 'rotationY', { duration: 0.35, ease: 'power3.out' });
+
+      const onMove = (e: PointerEvent) => {
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        rotYTo((nx - 0.5) * 18);
+        rotXTo((0.5 - ny) * 14);
+        card.style.setProperty('--holo-x', `${Math.round(nx * 100)}%`);
+        card.style.setProperty('--holo-y', `${Math.round(ny * 100)}%`);
+      };
+      const onLeave = () => {
+        rotXTo(0);
+        rotYTo(0);
+        card.style.setProperty('--holo-x', '50%');
+        card.style.setProperty('--holo-y', '50%');
+      };
+
+      card.addEventListener('pointermove', onMove, { passive: true });
+      card.addEventListener('pointerleave', onLeave);
+      return () => {
+        card.removeEventListener('pointermove', onMove);
+        card.removeEventListener('pointerleave', onLeave);
+      };
+    },
+    { scope: certScopeRef, dependencies: [certShowcaseOpen], revertOnUpdate: true }
+  );
 
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -98,6 +170,26 @@ export const StudentTranscriptView: React.FC = () => {
   useEffect(() => {
     fetchTranscript();
   }, [serverUrl, queryUserId, location.key]);
+
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ userId?: string; avatarUrl?: string | null; equipped?: EquippedCosmetics }>).detail;
+      if (!detail?.userId) return;
+      setData((prev) => {
+        if (!prev?.student || prev.student.id !== detail.userId) return prev;
+        return {
+          ...prev,
+          student: {
+            ...prev.student,
+            ...(detail.avatarUrl !== undefined ? { avatarUrl: detail.avatarUrl } : {}),
+            ...(detail.equipped ? { equippedCosmetics: detail.equipped } : {}),
+          },
+        };
+      });
+    };
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, []);
 
   const fetchTranscript = async () => {
     try {
@@ -127,6 +219,10 @@ export const StudentTranscriptView: React.FC = () => {
   }
 
   const student = data?.student;
+  const isOwnTranscript = !queryUserId || queryUserId === user?.id || student?.id === user?.id;
+  const effectiveAvatarUrl = student?.avatarUrl !== undefined ? student.avatarUrl : (isOwnTranscript ? user?.avatarUrl ?? null : null);
+  const effectiveCosmetics: EquippedCosmetics | undefined = student?.equippedCosmetics ?? (isOwnTranscript ? (user as any)?.equippedCosmetics : undefined);
+  const displayStudentName = student?.fullName || student?.username || user?.fullName || user?.username || '';
   const summary = data?.summary || { totalExams: 0, gpa10: 0, academicRank: 'Chưa xếp loại', totalProblemsSolved: 0, currentRating: 1200 };
   const contests = data?.contests || [];
   const currentTier = getRatingTier(student?.contestRating || 1200);
@@ -191,78 +287,163 @@ export const StudentTranscriptView: React.FC = () => {
 
   return (
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
-      {/* 1. Header Profile Banner */}
-      <div 
-        className="glass-card" 
-        style={{ 
-          padding: '24px 28px', 
-          marginBottom: '24px', 
-          background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.85) 100%)',
-          border: '1px solid var(--border-medium)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '20px'
-        }}
+      {/* 1. Header Profile Certificate Banner (Profile Aura + 3D Foil Tilt + Avatar Frame + Rotating Embossed Authenticity Seal) */}
+      <ProfileAuraWrapper
+        auraId={effectiveCosmetics?.profile_aura}
+        style={{ marginBottom: '24px' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-          <div 
-            style={{ 
-              width: '64px', 
-              height: '64px', 
-              borderRadius: '16px', 
-              background: currentTier.bg, 
-              border: `2px solid ${currentTier.border}`, 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center' 
-            }}
-          >
-            <GraduationCap size={32} color={currentTier.color} />
-          </div>
+        <Tilt3DCard
+          holographic
+          maxTilt={5}
+          className="glass-card"
+          data-testid="transcript-3d-foil-card"
+          style={{
+            padding: '24px 28px',
+            marginBottom: 0,
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-medium)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '20px',
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px', position: 'relative', zIndex: 1 }}>
+            <UserAvatar3D
+              size="lg"
+              avatarUrl={effectiveAvatarUrl}
+              frameId={effectiveCosmetics?.avatar_frame}
+              name={displayStudentName}
+              serverUrl={serverUrl}
+              onClick={
+                isOwnTranscript
+                  ? () => window.dispatchEvent(new CustomEvent('schooljudge-open-avatar-picker'))
+                  : undefined
+              }
+              title={isOwnTranscript ? 'Nhấn để đổi Avatar & Khung 3D' : displayStudentName}
+            />
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-              <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0 }}>
-                Học Bạ Cá Nhân & Báo Cáo Kết Quả
-              </h1>
-              <span 
-                style={{ 
-                  fontSize: '0.72rem', 
-                  fontWeight: 800, 
-                  color: currentTier.color, 
-                  background: currentTier.bg, 
-                  border: `1px solid ${currentTier.border}`,
-                  padding: '2px 8px', 
-                  borderRadius: '12px',
-                  textTransform: 'uppercase'
-                }}
-              >
-                {currentTier.name}
-              </span>
-            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                  Học Bạ Cá Nhân & Báo Cáo Kết Quả
+                </h1>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    color: currentTier.color,
+                    background: currentTier.bg,
+                    border: `1px solid ${currentTier.border}`,
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {currentTier.name}
+                </span>
+              </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              <span>Thí sinh: <ColoredUsername username={student?.username || user?.username || ''} fullName={student?.fullName || user?.fullName} rating={student?.contestRating || 1200} /></span>
-              <span>•</span>
-              <span>Mã thí sinh: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>@{student?.username || user?.username}</strong></span>
-              <span>•</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--accent-amber)', fontWeight: 700 }}>
-                <Sparkles size={14} /> {student?.achievementPoints || 0} Điểm Thành Tựu
-              </span>
-            </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.86rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+                <span>
+                  Thí sinh:{' '}
+                  {effectiveCosmetics?.nameplate ? (
+                    <CodeforcesNameplate
+                      name={displayStudentName}
+                      nameplateId={effectiveCosmetics.nameplate}
+                      style={{ fontSize: '0.94rem' }}
+                    />
+                  ) : (
+                    <ColoredUsername
+                      username={student?.username || user?.username || ''}
+                      fullName={student?.fullName || user?.fullName}
+                      rating={student?.contestRating || 1200}
+                    />
+                  )}
+                </span>
+                <span>•</span>
+                <span>Mã thí sinh: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>@{student?.username || user?.username}</strong></span>
+                <span>•</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--medal-amber-text)', fontWeight: 700 }}>
+                  <Sparkles size={14} /> {student?.achievementPoints || 0} Điểm Thành Tựu
+                </span>
+              </div>
+              <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  data-testid="btn-open-cert-showcase"
+                  className="btn btn-primary btn-xs ccj-pressable"
+                  onClick={() => setCertShowcaseOpen(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
+                >
+                  <Sparkles size={14} /> Trình Chiếu Chứng Nhận 3D
+                </button>
+              </div>
           </div>
         </div>
 
-        <button 
-          className="btn btn-secondary btn-sm"
-          onClick={fetchTranscript}
-          style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-        >
-          <RefreshCw size={14} /> Làm Mới Dữ Liệu
-        </button>
-      </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', position: 'relative', zIndex: 1 }}>
+          {/* Pure-CSS 3D Embossed Authenticity Seal */}
+          {(() => {
+            const gpaNum = Number(summary.gpa10) || 0;
+            const rankUpper = (summary.academicRank || '').toUpperCase();
+            const sealTierClass =
+              gpaNum >= 8.5 || rankUpper.includes('XUẤT SẮC')
+                ? 'tier-gold'
+                : gpaNum >= 7.0 || rankUpper.includes('GIỎI')
+                  ? 'tier-silver'
+                  : 'tier-indigo';
+            const sealRankLabel =
+              gpaNum >= 8.5 || rankUpper.includes('XUẤT SẮC')
+                ? 'XUẤT SẮC'
+                : gpaNum >= 7.0 || rankUpper.includes('GIỎI')
+                  ? 'GIỎI'
+                  : 'CHỨNG NHẬN';
+
+            return (
+              <div
+                className="transcript3d-seal-scene"
+                data-testid="transcript-3d-seal"
+                title={`Con dấu xác thực THPT Trí Đức — Xếp loại: ${sealRankLabel}`}
+              >
+                <div className="transcript3d-seal-spin">
+                  <div className={`transcript3d-seal-face ${sealTierClass}`}>
+                    <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em', opacity: 0.88 }}>
+                      THPT TRÍ ĐỨC
+                    </span>
+                    <Award size={18} strokeWidth={2.4} style={{ margin: '2px 0' }} />
+                    <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.04em', lineHeight: 1.1 }}>
+                      {sealRankLabel}
+                    </span>
+                  </div>
+                  <div className={`transcript3d-seal-face transcript3d-seal-back ${sealTierClass}`}>
+                    <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em', opacity: 0.88 }}>
+                      XÁC THỰC
+                    </span>
+                    <span style={{ fontSize: '0.96rem', fontWeight: 900, lineHeight: 1.15 }}>
+                      {summary.gpa10}
+                    </span>
+                    <span style={{ fontSize: '0.52rem', fontWeight: 800 }}>
+                      GPA / 10
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={fetchTranscript}
+            style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <RefreshCw size={14} /> Làm Mới Dữ Liệu
+          </button>
+        </div>
+        </Tilt3DCard>
+      </ProfileAuraWrapper>
 
       {/* 2. Key Metrics Row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
@@ -386,7 +567,7 @@ export const StudentTranscriptView: React.FC = () => {
         </div>
 
         {/* SVG Container */}
-        <div style={{ width: '100%', overflowX: 'auto', background: 'rgba(10, 15, 29, 0.4)', borderRadius: '8px', padding: '10px 0' }}>
+        <div style={{ width: '100%', overflowX: 'auto', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '10px', padding: '10px 0' }}>
           {activeGraph === 'score' ? (
             contests.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-muted)' }}>
@@ -424,8 +605,8 @@ export const StudentTranscriptView: React.FC = () => {
                 {/* Data Points */}
                 {scorePoints.map((pt, idx) => (
                   <g key={idx} className="graph-node-group">
-                    <circle cx={pt.x} cy={pt.y} r="5.5" fill="#10b981" stroke="#090d16" strokeWidth="2.5" />
-                    <text x={pt.x} y={pt.y - 10} fill="#f1f5f9" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-mono)">
+                    <circle cx={pt.x} cy={pt.y} r="5.5" fill="#10b981" stroke="var(--bg-surface)" strokeWidth="2.5" />
+                    <text x={pt.x} y={pt.y - 10} fill="var(--text-main)" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-mono)">
                       {pt.val}đ
                     </text>
                     <text x={pt.x} y={chartH - 12} fill="#94a3b8" fontSize="10" textAnchor="middle">
@@ -640,6 +821,167 @@ export const StudentTranscriptView: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Interactive GSAP quickTo() 3D Holographic Rainbow Foil Certificate Showcase */}
+      {certShowcaseOpen && (
+        <div
+          ref={certScopeRef}
+          className="cert-showcase-overlay"
+          data-testid="transcript-cert-showcase"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Trình Chiếu Chứng Nhận Học Bạ 3D"
+          onClick={() => setCertShowcaseOpen(false)}
+        >
+          <div
+            ref={certCardRef}
+            className="cert-holo-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cert-holo-foil" aria-hidden="true" />
+
+            {/* Top Header */}
+            <div style={{ position: 'relative', zIndex: 3, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', marginBottom: '22px' }}>
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 900, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--primary)' }}>
+                  ✦ CHỨNG NHẬN THÀNH TÍCH LẬP TRÌNH THI ĐẤU · THPT TRÍ ĐỨC
+                </div>
+                <h2 style={{ fontSize: '1.55rem', fontWeight: 900, margin: '6px 0 2px', color: 'var(--text-main)' }}>
+                  Bằng Chứng Nhận Học Bạ 3D
+                </h2>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  Di chuyển chuột trên thẻ để nghiêng hiệu ứng Hologram cầu vồng • Bấm Esc để đóng
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs ccj-pressable"
+                onClick={() => setCertShowcaseOpen(false)}
+                aria-label="Đóng trình chiếu chứng nhận"
+                style={{ padding: '7px' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Center Student Identity Showcase */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 3,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '22px',
+                flexWrap: 'wrap',
+                padding: '20px 22px',
+                borderRadius: '18px',
+                background: 'var(--bg-app)',
+                border: '1px solid var(--border-medium)',
+                marginBottom: '20px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+                <UserAvatar3D
+                  size="xl"
+                  avatarUrl={effectiveAvatarUrl}
+                  frameId={effectiveCosmetics?.avatar_frame}
+                  name={displayStudentName}
+                  serverUrl={serverUrl}
+                />
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    TRAO TẶNG THÍ SINH
+                  </div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: 900, marginTop: '4px' }}>
+                    {effectiveCosmetics?.nameplate ? (
+                      <CodeforcesNameplate
+                        name={displayStudentName}
+                        nameplateId={effectiveCosmetics.nameplate}
+                      />
+                    ) : (
+                      <span style={{ color: 'var(--text-main)' }}>{displayStudentName}</span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        color: currentTier.color,
+                        background: currentTier.bg,
+                        border: `1px solid ${currentTier.border}`,
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      {currentTier.name} · {student?.contestRating || 1200} Rating
+                    </span>
+                    <span style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+                      @{student?.username || user?.username}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {(() => {
+                const gpaNum = Number(summary.gpa10) || 0;
+                const rankUpper = (summary.academicRank || '').toUpperCase();
+                const certSealLabel =
+                  gpaNum >= 8.5 || rankUpper.includes('XUẤT SẮC')
+                    ? 'XUẤT SẮC'
+                    : gpaNum >= 7.0 || rankUpper.includes('GIỎI')
+                      ? 'GIỎI'
+                      : 'CHỨNG NHẬN';
+                return (
+                  <div className="transcript3d-seal-scene" aria-hidden="true">
+                    <div className="transcript3d-seal-spin">
+                      <div className="transcript3d-seal-face tier-gold">
+                        <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em' }}>THPT TRÍ ĐỨC</span>
+                        <Award size={18} strokeWidth={2.4} style={{ margin: '2px 0' }} />
+                        <span style={{ fontSize: '0.56rem', fontWeight: 900 }}>{certSealLabel}</span>
+                      </div>
+                      <div className="transcript3d-seal-face transcript3d-seal-back tier-gold">
+                        <span style={{ fontSize: '0.5rem', fontWeight: 900 }}>XÁC THỰC</span>
+                        <Sparkles size={16} />
+                        <span style={{ fontSize: '0.55rem', fontWeight: 800 }}>CHAUCAO</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* 4 Key Certificate Metrics */}
+            <div style={{ position: 'relative', zIndex: 3, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px' }}>
+              <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>GPA Hệ 10</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+                  {Number(summary.gpa10 || 0).toFixed(2)}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Xếp Loại</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: 'var(--primary)', marginTop: '8px' }}>
+                  {summary.academicRank}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Bài Đã Giải</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-cyan)', marginTop: '4px' }}>
+                  {summary.totalProblemsSolved}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Điểm Thành Tựu</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-amber)', marginTop: '4px' }}>
+                  {student?.achievementPoints || 0}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

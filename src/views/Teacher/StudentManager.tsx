@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
 import { User, ClassGroup, Contest, StudentAttendance, UserExamRecord, AttendanceStatus } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
 import { 
   GraduationCap,
   Users, 
@@ -37,7 +39,8 @@ import {
   Layers,
   Edit2,
   FileDown,
-  Eye
+  Eye,
+  ImageOff
 } from 'lucide-react';
 
 interface OnlineClient {
@@ -132,14 +135,15 @@ export const StudentManager: React.FC = () => {
   const [showReportModal, setShowReportModal] = useState(false);
 
   // Load Initial Data
-  const loadData = async () => {
+  const loadData = async (forceRefresh = false, silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [resUsers, resClasses, resContests, resOnline] = await Promise.all([
-        apiFetch(`${serverUrl}/api/users`),
-        apiFetch(`${serverUrl}/api/classes`),
-        apiFetch(`${serverUrl}/api/contests`),
-        apiFetch(`${serverUrl}/api/users/online`)
+        apiFetch(`${serverUrl}/api/users`, reqInit),
+        apiFetch(`${serverUrl}/api/classes`, reqInit),
+        apiFetch(`${serverUrl}/api/contests`, reqInit),
+        apiFetch(`${serverUrl}/api/users/online`, reqInit)
       ]);
 
       if (resUsers.ok) setUsers(await resUsers.json());
@@ -172,9 +176,13 @@ export const StudentManager: React.FC = () => {
     } catch (e) {
       console.error('Lỗi tải dữ liệu học sinh:', e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  useCacheRevalidate(['/api/users', '/api/classes', '/api/contests'], () => {
+    void loadData(false, true);
+  }, '/teacher/students');
 
   useEffect(() => {
     loadData();
@@ -202,11 +210,12 @@ export const StudentManager: React.FC = () => {
   }, [socket, selectedContestId]);
 
   // Load Attendance for selected contest
-  const loadAttendance = async (contestId: string) => {
+  const loadAttendance = async (contestId: string, forceRefresh = false) => {
     if (!contestId) return;
     try {
       setLoadingAttendance(true);
-      const res = await apiFetch(`${serverUrl}/api/contests/${contestId}/attendance`);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
+      const res = await apiFetch(`${serverUrl}/api/contests/${contestId}/attendance`, reqInit);
       if (res.ok) {
         setAttendanceList(await res.json());
       }
@@ -222,6 +231,51 @@ export const StudentManager: React.FC = () => {
       loadAttendance(selectedContestId);
     }
   }, [selectedContestId]);
+
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail || !detail.userId) return;
+      const targetId = String(detail.userId);
+      const nextEquipped = detail.equippedCosmetics || detail.equipped || null;
+      setUsers(prev =>
+        prev.map(u =>
+          String(u.id) === targetId
+            ? ({
+                ...u,
+                avatarUrl: detail.avatarUrl !== undefined ? detail.avatarUrl : (u as any).avatarUrl,
+                equippedCosmetics: nextEquipped !== null ? nextEquipped : (u as any).equippedCosmetics
+              } as User)
+            : u
+        )
+      );
+    };
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, []);
+
+  const handleDeleteStudentAvatar = async (student: User) => {
+    const confirmed = window.confirm(
+      `Xóa ảnh đại diện tải lên của học sinh "${student.fullName || student.username}"? Ảnh trên đĩa sẽ bị xóa vĩnh viễn và đặt lại về mặc định.`
+    );
+    if (!confirmed) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/admin/users/${student.id}/avatar`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Không thể xóa ảnh đại diện của học sinh.');
+        return;
+      }
+      setUsers(prev =>
+        prev.map(u => (u.id === student.id ? ({ ...u, avatarUrl: null } as User) : u))
+      );
+    } catch (e) {
+      console.error('Lỗi xóa avatar học sinh:', e);
+      alert('Lỗi kết nối khi xóa ảnh đại diện.');
+    }
+  };
 
   // Students list (exclude teacher/admin host accounts)
   const students = users.filter(u => u.role !== 'host');
@@ -954,12 +1008,19 @@ export const StudentManager: React.FC = () => {
                       <tr key={s.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: s.isLocked ? 'rgba(244, 63, 94, 0.04)' : 'transparent' }}>
                         <td style={{ padding: '12px 16px', color: 'var(--text-muted)' }}>{idx + 1}</td>
                         <td style={{ padding: '12px 16px', fontWeight: 600 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary-light), var(--accent-cyan))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '0.74rem', fontWeight: 700 }}>
-                              {s.fullName?.charAt(0).toUpperCase() || s.username.charAt(0).toUpperCase()}
-                            </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <UserAvatar3D
+                              avatarUrl={(s as any).avatarUrl}
+                              frameId={(s as any).equippedCosmetics?.avatar_frame}
+                              name={s.fullName || s.username}
+                              serverUrl={serverUrl}
+                              size="sm"
+                            />
                             <div>
-                              <span>{s.fullName}</span>
+                              <CodeforcesNameplate
+                                name={s.fullName || s.username}
+                                nameplateId={(s as any).equippedCosmetics?.nameplate}
+                              />
                               {(s.sbd || s.room || s.computerNumber) && (
                                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', gap: '8px', marginTop: '2px' }}>
                                   {s.sbd && <span>SBD: <strong style={{ color: 'var(--accent-cyan)' }}>{s.sbd}</strong></span>}
@@ -1013,7 +1074,23 @@ export const StudentManager: React.FC = () => {
                           )}
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            {typeof (s as any).avatarUrl === 'string' && (s as any).avatarUrl.startsWith('/api/avatars/') && (
+                              <button
+                                data-testid={`delete-avatar-${s.id}`}
+                                className="btn btn-outline btn-sm"
+                                style={{
+                                  padding: '4px 8px',
+                                  fontSize: '0.74rem',
+                                  color: 'var(--verdict-wa, #f43f5e)',
+                                  borderColor: 'var(--verdict-wa, #f43f5e)'
+                                }}
+                                onClick={() => handleDeleteStudentAvatar(s)}
+                                title="Kiểm duyệt: Xóa ảnh đại diện tải lên của học sinh này"
+                              >
+                                <ImageOff size={13} /> Xóa Avatar
+                              </button>
+                            )}
                             <button
                               className="btn btn-outline btn-sm"
                               style={{ padding: '4px 8px', fontSize: '0.74rem', color: 'var(--accent-cyan)' }}
@@ -1129,7 +1206,7 @@ export const StudentManager: React.FC = () => {
               </button>
               <button
                 className="btn btn-outline btn-sm"
-                onClick={() => selectedContestId && loadAttendance(selectedContestId)}
+                onClick={() => selectedContestId && void loadAttendance(selectedContestId, true)}
                 title="Làm mới trạng thái"
               >
                 <RefreshCw size={14} />
@@ -1787,7 +1864,7 @@ export const StudentManager: React.FC = () => {
                             </td>
                             <td style={{ padding: '10px 14px' }}>
                               {isAttended && rec.rank > 0 ? (
-                                <span className="badge" style={{ background: rec.rank === 1 ? 'rgba(234, 179, 8, 0.2)' : 'var(--bg-app)', color: rec.rank === 1 ? '#eab308' : 'inherit' }}>
+                                <span className="badge" style={{ background: rec.rank === 1 ? 'rgba(234, 179, 8, 0.2)' : 'var(--bg-app)', color: rec.rank === 1 ? 'var(--medal-gold-text)' : 'inherit' }}>
                                   #{rec.rank}/{rec.totalParticipants}
                                 </span>
                               ) : '-'}

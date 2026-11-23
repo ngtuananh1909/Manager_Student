@@ -1,15 +1,19 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Role } from '../types';
+import type { EquippedCosmetics } from '../types/cosmetics';
 import { useNetwork } from './NetworkContext';
 import { apiFetch, AUTH_CHANGED_EVENT, clearAccessToken, getAccessToken, setAccessToken, isElectron } from '../lib/api';
+import { apiCache } from '../lib/apiCache';
 
 interface AuthResult {
   success: boolean;
   error?: string;
 }
 
+export type AuthUser = User & { avatarUrl?: string | null; equippedCosmetics?: EquippedCosmetics };
+
 interface AuthContextType {
-  user: User | null;
+  user: AuthUser | null;
   role: Role;
   isFirstRun: boolean;
   isLoading: boolean;
@@ -28,41 +32,112 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const isLocalHostServer = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  } catch {
+    return url.includes('localhost') || url.includes('127.0.0.1');
+  }
+};
+
+const readCachedUser = (): AuthUser | null => {
+  if (!getAccessToken()) return null;
+  try {
+    const saved =
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('schooljudge_user') : null) ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('schooljudge_user') : null);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed?.id && parsed?.username) return parsed;
+    }
+  } catch {}
+  return null;
+};
+
+const waitMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { serverUrl, socket } = useNetwork();
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const saved = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('schooljudge_user') : null) ||
-                    (isElectron() && typeof localStorage !== 'undefined' ? localStorage.getItem('schooljudge_user') : null);
-      if (saved && getAccessToken()) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.id && parsed?.username) return parsed;
-      }
-    } catch {}
-    return null;
-  });
+  const [user, setUser] = useState<AuthUser | null>(() => readCachedUser());
   const [isFirstRun, setIsFirstRun] = useState(false);
-  const [isLoading, setIsLoading] = useState(!user && !!getAccessToken());
+  const [isLoading, setIsLoading] = useState(() => !readCachedUser() && !!getAccessToken());
   const role: Role = user?.role === 'host' ? 'host' : 'user';
 
-  const checkSystemStatus = async () => {
-    try {
-      const res = await apiFetch(`${serverUrl}/api/system/status`, { signal: AbortSignal.timeout(8000) });
+  const fetchSystemStatus = async (isCancelled?: () => boolean) => {
+    const attemptFetch = async (): Promise<boolean> => {
+      const res = await apiFetch(`${serverUrl}/api/system/status`, { signal: AbortSignal.timeout(3500) });
       if (res.ok) {
         const data = await res.json();
-        setIsFirstRun(!!data.isFirstRun);
+        if (!isCancelled?.()) {
+          setIsFirstRun(!!data.isFirstRun);
+        }
+        return true;
       }
+      return false;
+    };
+
+    try {
+      await attemptFetch();
     } catch {
-      // The server can still be starting; connection UI reports that state.
+      // Local Electron host boots asynchronously via setImmediate; do 1 quick retry while warming up.
+      if (isLocalHostServer(serverUrl) && !isCancelled?.()) {
+        await waitMs(400);
+        if (!isCancelled?.()) {
+          try {
+            await attemptFetch();
+          } catch {
+            // The server can still be starting; connection UI reports that state.
+          }
+        }
+      }
     }
   };
 
+  const checkSystemStatus = async () => {
+    await fetchSystemStatus();
+  };
+  // Realtime sync of current user Avatar & Equipped Cosmetics across Sidebar, Studio & Reloads
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail || !detail.userId) return;
+      setUser((prev) => {
+        if (!prev || prev.id !== detail.userId) return prev;
+        const nextUser: any = {
+          ...prev,
+          ...(detail.avatarUrl !== undefined ? { avatarUrl: detail.avatarUrl } : {}),
+          ...(detail.equipped !== undefined ? { equippedCosmetics: detail.equipped } : {}),
+        };
+        try { sessionStorage.setItem('schooljudge_user', JSON.stringify(nextUser)); } catch {}
+        try { localStorage.setItem('schooljudge_user', JSON.stringify(nextUser)); } catch {}
+        return nextUser;
+      });
+    };
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
+    const isCancelled = () => cancelled;
+
+    const fetchMeWithQuickRetry = async (): Promise<Response> => {
+      try {
+        return await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(3000) });
+      } catch (err) {
+        if (cancelled) throw err;
+        // 1 fast 400ms retry on transient network error while local Electron host boots asynchronously
+        await waitMs(400);
+        if (cancelled) throw err;
+        return await apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(3000) });
+      }
+    };
+
     const restore = async () => {
-      // If we don't have cached user, show loading indicator
-      if (!user && getAccessToken()) setIsLoading(true);
-      const statusPromise = checkSystemStatus();
+      // Run system status independently in background so it never blocks isLoading/first paint.
+      void fetchSystemStatus(isCancelled);
+
       if (!getAccessToken()) {
         if (!cancelled) {
           setUser(null);
@@ -70,11 +145,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         return;
       }
+
+      const cached = readCachedUser();
+      if (cached) {
+        // Cached user available: show app immediately without spinner while refreshing in background.
+        if (!cancelled) {
+          setUser(prev => prev || cached);
+          setIsLoading(false);
+        }
+      } else if (!cancelled) {
+        setIsLoading(true);
+      }
+
       try {
-        const [_, res] = await Promise.all([
-          statusPromise,
-          apiFetch(`${serverUrl}/api/auth/me`, { signal: AbortSignal.timeout(6000) })
-        ]);
+        const res = await fetchMeWithQuickRetry();
         if (res.ok) {
           const body = await res.json().catch(() => ({}));
           if (!cancelled) {
@@ -97,24 +181,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!cancelled) setUser(null);
         } else if (!cancelled && res.status === 404) {
           // Legacy server fallback
-          try {
-            const saved = localStorage.getItem('schooljudge_user');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed?.id && parsed?.username) setUser(parsed);
-            }
-          } catch {}
+          const fallbackUser = readCachedUser();
+          if (fallbackUser) setUser(fallbackUser);
         }
       } catch {
         // Network timeout / connection error - retain current cached user if available
         if (!cancelled) {
-          try {
-            const saved = localStorage.getItem('schooljudge_user');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed?.id && parsed?.username) setUser(parsed);
-            }
-          } catch {}
+          const fallbackUser = readCachedUser();
+          if (fallbackUser) setUser(prev => prev || fallbackUser);
           if (!getAccessToken()) {
             setUser(null);
           }
@@ -139,6 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!socket) return;
     const handleLocked = (data: { message?: string }) => {
       alert(data?.message || 'Tài khoản của bạn đã bị khóa bởi giáo viên');
+      apiCache.clearAll();
       clearAccessToken();
       try { localStorage.removeItem('schooljudge_user'); } catch {}
       setUser(null);
@@ -269,6 +344,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Local logout still completes if the server is unavailable.
     } finally {
+      apiCache.clearAll();
       clearAccessToken();
       try { sessionStorage.removeItem('schooljudge_user'); } catch {}
       try { sessionStorage.removeItem('schooljudge_device_role'); } catch {}

@@ -66,6 +66,40 @@ class ArenaManager {
     return fullUser?.points || 0;
   }
 
+  getPlayerCosmetics(userId, isBot = false, botDifficulty = 'medium') {
+    if (isBot) {
+      const frame = botDifficulty === 'hard' ? 'frame_master' : (botDifficulty === 'easy' ? 'frame_pupil' : 'frame_specialist');
+      return {
+        avatarUrl: 'preset:pixel_bot',
+        equippedCosmetics: {
+          ac_effect: null,
+          avatar_frame: frame,
+          nameplate: null,
+          profile_aura: null
+        }
+      };
+    }
+    try {
+      const raw = typeof this.db?.getUserCosmeticsPublic === 'function'
+        ? this.db.getUserCosmeticsPublic(userId)
+        : null;
+      const fullUser = !raw && typeof this.db?.getUser === 'function' ? this.db.getUser(userId) : null;
+      const avatarUrl = raw?.avatarUrl ?? fullUser?.avatarUrl ?? null;
+      const equippedCosmetics = raw?.equippedCosmetics ?? raw?.equipped ?? fullUser?.equippedCosmetics ?? {
+        ac_effect: null,
+        avatar_frame: null,
+        nameplate: null,
+        profile_aura: null
+      };
+      return { avatarUrl, equippedCosmetics };
+    } catch {
+      return {
+        avatarUrl: null,
+        equippedCosmetics: { ac_effect: null, avatar_frame: null, nameplate: null, profile_aura: null }
+      };
+    }
+  }
+
   joinQueue(socket, user) {
     // If user already in active match, send reconnect info
     if (this.userMatchMap.has(user.id)) {
@@ -81,12 +115,15 @@ class ArenaManager {
     this.waitingQueue = this.waitingQueue.filter(p => p.userId !== user.id);
 
     const rating = this.getUserRating(user);
+    const cos = this.getPlayerCosmetics(user.id, false);
     const entry = {
       socketId: socket.id,
       userId: user.id,
       username: user.username,
       fullName: user.fullName || user.username,
       rating,
+      avatarUrl: cos.avatarUrl,
+      equippedCosmetics: cos.equippedCosmetics,
       joinedAt: Date.now()
     };
 
@@ -262,6 +299,7 @@ class ArenaManager {
         username: player1.username,
         fullName: player1.fullName,
         rating: player1.rating,
+        ...this.getPlayerCosmetics(player1.userId, !!player1.isBot),
         score: 0,
         submissionsCount: 0,
         bestStatus: 'QUEUED',
@@ -274,6 +312,7 @@ class ArenaManager {
         username: player2.username,
         fullName: player2.fullName,
         rating: player2.rating,
+        ...this.getPlayerCosmetics(player2.userId, !!player2.isBot, player2.botDifficulty || 'medium'),
         score: 0,
         submissionsCount: 0,
         bestStatus: 'QUEUED',
@@ -522,17 +561,23 @@ class ArenaManager {
     match.p1Delta = p1Delta;
     match.p2Delta = p2Delta;
 
+    const p1Cos = this.getPlayerCosmetics(p1.userId, !!p1.isBot);
+    const p2Cos = this.getPlayerCosmetics(p2.userId, !!p2.isBot, p2.botDifficulty || 'medium');
     const summary = {
       matchId,
       winnerId,
       winReason: reason,
       player1: {
         ...p1,
+        avatarUrl: p1Cos.avatarUrl,
+        equippedCosmetics: p1Cos.equippedCosmetics,
         ratingDelta: p1Delta,
         newRating: p1.rating + p1Delta
       },
       player2: {
         ...p2,
+        avatarUrl: p2Cos.avatarUrl,
+        equippedCosmetics: p2Cos.equippedCosmetics,
         ratingDelta: p2Delta,
         newRating: p2.rating + p2Delta
       }
@@ -576,6 +621,8 @@ class ArenaManager {
     const isP1 = match.player1.userId === userId;
     const me = isP1 ? match.player1 : match.player2;
     const opponent = isP1 ? match.player2 : match.player1;
+    const meCos = this.getPlayerCosmetics(me.userId, !!me.isBot, me.botDifficulty || 'medium');
+    const oppCos = this.getPlayerCosmetics(opponent.userId, !!opponent.isBot, opponent.botDifficulty || 'medium');
 
     return {
       matchId: match.id,
@@ -597,12 +644,18 @@ class ArenaManager {
         contestId: match.contestId,
         samples: match.samples
       },
-      me,
+      me: {
+        ...me,
+        avatarUrl: meCos.avatarUrl,
+        equippedCosmetics: meCos.equippedCosmetics
+      },
       opponent: {
         userId: opponent.userId,
         username: opponent.username,
         fullName: opponent.fullName,
         rating: opponent.rating,
+        avatarUrl: oppCos.avatarUrl,
+        equippedCosmetics: oppCos.equippedCosmetics,
         score: opponent.score,
         bestStatus: opponent.bestStatus,
         submissionsCount: opponent.submissionsCount,
@@ -615,29 +668,37 @@ class ArenaManager {
     const users = this.db.getUsers() || [];
     return users
       .filter(u => u.role === 'user')
-      .map(u => ({
-        id: u.id,
-        username: u.username,
-        fullName: u.fullName || u.username,
-        points: u.points || 0,
-        rating: u.contestRating || 1200,
-        wins: u.arenaWins || 0,
-        losses: u.arenaLosses || 0,
-        draws: u.arenaDraws || 0,
-        winRate: (u.arenaWins || 0) + (u.arenaLosses || 0) > 0 
-          ? Math.round(((u.arenaWins || 0) / ((u.arenaWins || 0) + (u.arenaLosses || 0))) * 100) 
-          : 0
-      }))
+      .map(u => {
+        const cos = this.getPlayerCosmetics(u.id, false);
+        return {
+          id: u.id,
+          username: u.username,
+          fullName: u.fullName || u.username,
+          avatarUrl: cos.avatarUrl,
+          equippedCosmetics: cos.equippedCosmetics,
+          points: u.points || 0,
+          rating: u.contestRating || 1200,
+          wins: u.arenaWins || 0,
+          losses: u.arenaLosses || 0,
+          draws: u.arenaDraws || 0,
+          winRate: (u.arenaWins || 0) + (u.arenaLosses || 0) > 0 
+            ? Math.round(((u.arenaWins || 0) / ((u.arenaWins || 0) + (u.arenaLosses || 0))) * 100) 
+            : 0
+        };
+      })
       .sort((a, b) => (b.points - a.points) || (b.wins - a.wins) || (b.rating - a.rating));
   }
 
   getUserArenaProfile(userId) {
     const user = this.db.getUser(userId);
     if (!user) return null;
+    const cos = this.getPlayerCosmetics(user.id, false);
     return {
       userId: user.id,
       username: user.username,
       fullName: user.fullName || user.username,
+      avatarUrl: cos.avatarUrl,
+      equippedCosmetics: cos.equippedCosmetics,
       points: user.points || 0,
       rating: user.contestRating || 1200,
       wins: user.arenaWins || 0,

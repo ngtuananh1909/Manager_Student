@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { apiFetch } from '../../lib/api';
+import { liveFrameBus } from '../../lib/liveFrameBus';
 import { Submission, BatchGradeProgress, Contest, Problem } from '../../types';
 import { resolveProblemSubmission } from '../../lib/scoring';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
+import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
 import { 
   Activity, 
   Code, 
@@ -32,8 +34,437 @@ import {
   RotateCcw,
   Sparkles,
   CheckCircle2,
-  Clock
+  Clock,
+  Pause,
+  Play,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
+
+interface StudentScreenTileProps {
+  student: StudentRow;
+  serverUrl: string;
+  isLocked: boolean;
+  isHovered: boolean;
+  hasActiveBurst: boolean;
+  burstReason?: string;
+  acBurst?: { problemCode: string; timestamp: number } | null;
+  telemetryActiveWindow?: string;
+  telemetryIsIdle?: boolean;
+  gridFps: number;
+  isPaused: boolean;
+  onMouseEnter: (userId: string) => void;
+  onMouseLeave: (userId: string) => void;
+  onInspect: (student: StudentRow) => void;
+  onQuickAlert: (userId: string) => void;
+  onLock: (userId: string) => void;
+  onUnlock: (userId: string) => void;
+}
+
+// Zero-Re-Render Memoized CCTV Tile: subscribes directly to liveFrameBus DOM updates (0 React re-renders per frame!)
+const StudentScreenTile = React.memo<StudentScreenTileProps>(({
+  student,
+  serverUrl,
+  isLocked,
+  isHovered,
+  hasActiveBurst,
+  burstReason,
+  acBurst,
+  telemetryActiveWindow,
+  telemetryIsIdle,
+  gridFps,
+  isPaused,
+  onMouseEnter,
+  onMouseLeave,
+  onInspect,
+  onQuickAlert,
+  onLock,
+  onUnlock
+}) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const placeholderRef = useRef<HTMLDivElement | null>(null);
+  const badgeRef = useRef<HTMLSpanElement | null>(null);
+  const windowLabelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = liveFrameBus.subscribe(student.userId, (entry) => {
+      if (imgRef.current) {
+        imgRef.current.src = entry.url;
+        imgRef.current.style.display = 'block';
+      }
+      if (placeholderRef.current) {
+        placeholderRef.current.style.display = 'none';
+      }
+      if (badgeRef.current) {
+        const kb = entry.bytes > 0 ? `${Math.max(1, Math.round(entry.bytes / 1024))} KB` : '';
+        const fpsVal = entry.fps || gridFps;
+        badgeRef.current.textContent = isPaused ? '⏸ TẠM DỪNG' : `${fpsVal} FPS${kb ? ` • ${kb}` : ''}`;
+      }
+      if (windowLabelRef.current && entry.activeWindow && !hasActiveBurst) {
+        windowLabelRef.current.textContent = entry.activeWindow;
+      }
+    });
+    return unsubscribe;
+  }, [student.userId, gridFps, isPaused, hasActiveBurst]);
+
+  const hasWarning = student.warningsCount > 0;
+  const isSuspiciousWindow = Boolean(
+    telemetryActiveWindow &&
+    (telemetryActiveWindow.includes('RỜI') ||
+      telemetryActiveWindow.includes('NGOÀI') ||
+      telemetryActiveWindow.startsWith('⚠️'))
+  );
+
+  return (
+    <div
+      data-student-id={student.userId}
+      data-testid={`cctv-tile-${student.userId}`}
+      onMouseEnter={() => onMouseEnter(student.userId)}
+      onMouseLeave={() => onMouseLeave(student.userId)}
+      onClick={() => onInspect(student)}
+      className={`cctv-card ${isLocked ? 'is-locked' : ''} ${hasWarning ? 'has-warning' : ''} ${(hasActiveBurst || isSuspiciousWindow || hasWarning) ? 'lm-alert-pulse-card' : ''}`}
+      style={{
+        position: 'relative',
+        borderRadius: '10px',
+        overflow: 'hidden',
+        background: 'var(--bg-surface)',
+        border: `1.5px solid ${(hasActiveBurst || isSuspiciousWindow) ? '#ef4444' : isHovered ? 'var(--primary)' : isLocked ? 'rgba(239,68,68,0.55)' : 'var(--border-subtle)'}`,
+        cursor: 'pointer',
+        transform: isHovered ? 'scale(1.03)' : 'none',
+        transformOrigin: 'center center',
+        willChange: 'transform',
+        zIndex: isHovered ? 20 : (hasActiveBurst || acBurst) ? 15 : 1,
+        boxShadow: isHovered
+          ? '0 12px 28px rgba(0,0,0,0.28)'
+          : (hasActiveBurst || isSuspiciousWindow)
+          ? '0 0 18px rgba(239, 68, 68, 0.58)'
+          : acBurst
+          ? '0 0 18px rgba(16, 185, 129, 0.55)'
+          : 'none',
+        transition: 'transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease'
+      }}
+    >
+      {/* Header siêu mỏng */}
+      <div style={{
+        padding: '6px 10px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        background: 'var(--bg-surface-elevated)',
+        borderBottom: '1px solid var(--border-subtle)',
+        fontSize: '0.8rem'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', minWidth: 0 }}>
+          <span
+            className={student.isOnline ? 'lm-radar-dot-pulse' : ''}
+            data-testid={student.isOnline ? `radar-online-${student.userId}` : undefined}
+            style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '50%',
+              background: student.isOnline ? 'var(--verdict-ac, #10b981)' : 'var(--text-muted)',
+              flexShrink: 0,
+              position: 'relative',
+              display: 'inline-block'
+            }}
+          />
+          <UserAvatar3D
+            avatarUrl={student.avatarUrl}
+            frameId={student.equippedCosmetics?.avatar_frame}
+            name={student.fullName || student.userName}
+            serverUrl={serverUrl}
+            size="xs"
+          />
+          <span
+            style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}
+            title={`${student.fullName} (@${student.userName}) • IP: ${student.ip || 'LAN'}`}
+          >
+            <CodeforcesNameplate
+              name={student.fullName}
+              nameplateId={student.equippedCosmetics?.nameplate}
+            />
+          </span>
+          {student.className && (
+            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+              ({student.className})
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+          {isLocked ? (
+            <span style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--status-wa-text)', background: 'var(--status-wa-bg)', padding: '1px 6px', borderRadius: '4px' }}>
+              🔒 KHÓA
+            </span>
+          ) : (
+            <span style={{
+              fontSize: '0.74rem',
+              fontWeight: 800,
+              fontFamily: 'var(--font-mono)',
+              color: student.totalScore > 0 ? 'var(--primary)' : 'var(--text-muted)',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              padding: '1px 6px',
+              borderRadius: '4px'
+            }}>
+              {student.totalScore}đ
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Khung hình 16:9 Stream (DOM-direct img src via liveFrameBus) */}
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: '#05070e' }}>
+        <img
+          ref={imgRef}
+          alt={`Màn hình ${student.fullName}`}
+          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'none' }}
+        />
+        <div
+          ref={placeholderRef}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}
+        >
+          <Tv size={26} opacity={0.35} />
+          <span style={{ fontSize: '0.7rem', marginTop: '4px' }}>
+            {isPaused ? 'Đã tạm dừng luồng' : 'Chờ tín hiệu JPEG'}
+          </span>
+        </div>
+
+        {/* Top-left: Minimal FPS + KB pill */}
+        <span
+          ref={badgeRef}
+          style={{
+            position: 'absolute',
+            top: '6px',
+            left: '6px',
+            background: 'rgba(0,0,0,0.68)',
+            color: '#fff',
+            padding: '2px 6px',
+            borderRadius: '4px',
+            fontSize: '0.62rem',
+            fontWeight: 700,
+            fontFamily: 'var(--font-mono)',
+            backdropFilter: 'blur(4px)'
+          }}
+        >
+          {isPaused ? '⏸ TẠM DỪNG' : hasActiveBurst ? '🚨 BURST' : telemetryIsIdle ? '💤 IDLE' : `${gridFps} FPS`}
+        </span>
+
+        {/* Top-right: Mini-AC 3D Spark Burst overlay (~3.5s on AC 100%) */}
+        {acBurst && (
+          <div
+            className="lm-ac-spark-badge"
+            data-testid={`ac-mini-burst-${student.userId}`}
+            style={{
+              position: 'absolute',
+              top: '6px',
+              right: '6px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '3px 9px',
+              borderRadius: '999px',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 65%, #f59e0b 100%)',
+              color: '#ffffff',
+              fontSize: '0.68rem',
+              fontWeight: 900,
+              letterSpacing: '0.04em',
+              boxShadow: '0 0 18px rgba(16, 185, 129, 0.85), 0 0 8px rgba(251, 191, 36, 0.7)',
+              border: '1px solid rgba(255, 255, 255, 0.65)',
+              pointerEvents: 'none',
+              zIndex: 6
+            }}
+          >
+            <span>⚡</span> AC 100%!{acBurst.problemCode ? ` · ${acBurst.problemCode}` : ''}
+          </div>
+        )}
+
+        {/* Bottom-left: Telemetry Window Pill */}
+        <div
+          ref={windowLabelRef}
+          style={{
+            position: 'absolute',
+            bottom: '6px',
+            left: '6px',
+            maxWidth: '65%',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            fontSize: '0.65rem',
+            fontWeight: 600,
+            padding: '2px 6px',
+            borderRadius: '4px',
+            background: hasActiveBurst || isSuspiciousWindow ? 'rgba(239, 68, 68, 0.95)' : 'rgba(0, 0, 0, 0.75)',
+            color: '#fff',
+            backdropFilter: 'blur(4px)',
+            border: hasActiveBurst || isSuspiciousWindow ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.12)'
+          }}
+        >
+          {hasActiveBurst
+            ? (burstReason === 'PASTE_LARGE' ? '⚠️ VỪA DÁN CODE' : '⚠️ VỪA RỜI TAB')
+            : isSuspiciousWindow
+            ? '⚠️ RỜI PHÒNG THI'
+            : student.deviceWarning
+            ? '🖥️ KHÁC MÁY'
+            : (telemetryActiveWindow || 'ChauCaoJudge')}
+        </div>
+
+        {/* Bottom-right: Hover Quick Actions */}
+        {isHovered && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '6px',
+              right: '6px',
+              display: 'flex',
+              gap: '4px',
+              zIndex: 5
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => onQuickAlert(student.userId)}
+              style={{
+                background: 'rgba(15, 23, 42, 0.9)',
+                border: '1px solid rgba(255,255,255,0.2)',
+                color: '#38bdf8',
+                borderRadius: '4px',
+                padding: '3px 7px',
+                fontSize: '0.7rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px'
+              }}
+              title="Nhắc nhở học sinh"
+            >
+              <MessageSquare size={12} />
+            </button>
+
+            {isLocked ? (
+              <button
+                type="button"
+                onClick={() => onUnlock(student.userId)}
+                style={{
+                  background: 'rgba(16, 185, 129, 0.9)',
+                  border: 'none',
+                  color: '#fff',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  fontSize: '0.7rem',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+                title="Mở khóa máy"
+              >
+                <Unlock size={12} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onLock(student.userId)}
+                style={{
+                  background: 'rgba(239, 68, 68, 0.9)',
+                  border: 'none',
+                  color: '#fff',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  fontSize: '0.7rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+                title="Khóa bài thi"
+              >
+                <Lock size={12} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onInspect(student)}
+              style={{
+                background: 'rgba(99, 102, 241, 0.9)',
+                border: 'none',
+                color: '#fff',
+                borderRadius: '4px',
+                padding: '3px 7px',
+                fontSize: '0.7rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px'
+              }}
+              title="Soi chi tiết 960×540 (6 FPS)"
+            >
+              <Maximize2 size={12} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const FocusedScreenViewport = React.memo<{ userId: string; fullName: string }>(({ userId, fullName }) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const emptyRef = useRef<HTMLDivElement | null>(null);
+  const metaRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    const unsub = liveFrameBus.subscribe(userId, (entry) => {
+      if (imgRef.current) {
+        imgRef.current.src = entry.url;
+        imgRef.current.style.display = 'block';
+      }
+      if (emptyRef.current) {
+        emptyRef.current.style.display = 'none';
+      }
+      if (metaRef.current) {
+        const kb = entry.bytes > 0 ? ` • ${Math.max(1, Math.round(entry.bytes / 1024))} KB` : '';
+        metaRef.current.textContent = `LIVE ${entry.fps || 6} FPS HD (960×540 JPEG${kb})`;
+      }
+    });
+    return unsub;
+  }, [userId]);
+
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        aspectRatio: '16 / 9',
+        background: '#04060c',
+        borderRadius: '8px',
+        overflow: 'hidden',
+        border: '1px solid rgba(255,255,255,0.1)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}
+    >
+      <img
+        ref={imgRef}
+        alt={`Màn hình ${fullName}`}
+        style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'none' }}
+      />
+      <div ref={emptyRef} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+        <Tv size={48} opacity={0.3} style={{ marginBottom: '6px' }} />
+        <div style={{ fontSize: '0.86rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
+        <div style={{ fontSize: '0.74rem', opacity: 0.6 }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
+      </div>
+      <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.72)', padding: '3px 8px', borderRadius: '14px', backdropFilter: 'blur(4px)', fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>
+        <div className="live-indicator-dot" />
+        <span ref={metaRef}>LIVE 6 FPS HD (960×540 JPEG)</span>
+      </div>
+    </div>
+  );
+});
 
 interface LiveProgress {
   currentTest: number;
@@ -56,6 +487,8 @@ interface StudentRow {
   userName: string;
   fullName: string;
   className: string;
+  avatarUrl?: string | null;
+  equippedCosmetics?: Record<string, string | null> | null;
   isOnline: boolean;
   ip?: string;
   status: 'IN_PROGRESS' | 'LEFT' | 'COMPLETED' | 'NOT_STARTED';
@@ -111,24 +544,31 @@ export const LiveMonitor: React.FC = () => {
 
   // 2 View Modes: CCTV Grid (Lưới Màn Hình) & Scoreboard Matrix (Bảng Điểm & Bài Nộp)
   const [viewMode, setViewMode] = useState<'cctv' | 'matrix'>('cctv');
-  const [screenFrames, setScreenFrames] = useState<Record<string, { frame: string; timestamp: number }>>({});
+  const [gridFps, setGridFps] = useState<0.5 | 1 | 2>(1);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [pageSize, setPageSize] = useState<12 | 16>(12);
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [lockStates, setLockStates] = useState<Record<string, { isLocked: boolean; reason?: string; lockedAt?: number }>>({});
   const [studentPings, setStudentPings] = useState<Array<{ studentId: string; username: string; fullName: string; message: string; timestamp: number }>>([]);
   const [onlineUsersMap, setOnlineUsersMap] = useState<Record<string, any>>({});
-  const [fpsStatus, setFpsStatus] = useState<{
-    baseFps: number;
-    baseInterval: number;
-    studentCount: number;
-    focusedStudentId: string | null;
-  }>({ baseFps: 8, baseInterval: 125, studentCount: 1, focusedStudentId: null });
+  const [userCosmeticsMap, setUserCosmeticsMap] = useState<Record<string, { avatarUrl?: string | null; equippedCosmetics?: Record<string, string | null> | null }>>({});
 
-  // 4-Tier Streaming, Hover-to-Boost & Radar Telemetry states
+  // Hover quick-actions & Radar Telemetry states
   const [hoveredStudentId, setHoveredStudentId] = useState<string | null>(null);
   const hoverDebounceTimerRef = useRef<any>(null);
-  const visibleStudentIdsRef = useRef<Set<string>>(new Set());
-  const cardElementsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const selectedContestIdRef = useRef<string>(selectedContestId);
+  selectedContestIdRef.current = selectedContestId;
+  const lastSentPageIdsRef = useRef<string>('');
   const [telemetryMap, setTelemetryMap] = useState<Record<string, { isIdle?: boolean; activeWindow?: string; fps?: number; tier?: string }>>({});
   const [burstAlerts, setBurstAlerts] = useState<Record<string, { reason: string; details: string; timestamp: number }>>({});
+  const [acBurstMap, setAcBurstMap] = useState<Record<string, { problemCode: string; timestamp: number }>>({});
+  const acBurstTimersRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    return () => {
+      Object.values(acBurstTimersRef.current).forEach(t => window.clearTimeout(t));
+      acBurstTimersRef.current = {};
+    };
+  }, []);
 
   // Unified Student Inspector states (Thay thế 4 modal rời rạc)
   const [inspectStudent, setInspectStudent] = useState<StudentRow | null>(null);
@@ -153,7 +593,45 @@ export const LiveMonitor: React.FC = () => {
     fetchSubmissions();
     fetchSettings();
     fetchOnlineUsers();
+    (async () => {
+      try {
+        const res = await apiFetch(`${serverUrl}/api/users`);
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list)) {
+            const nextMap: Record<string, { avatarUrl?: string | null; equippedCosmetics?: Record<string, string | null> | null }> = {};
+            for (const u of list) {
+              if (u && u.id) {
+                nextMap[String(u.id)] = {
+                  avatarUrl: u.avatarUrl ?? null,
+                  equippedCosmetics: u.equippedCosmetics ?? null
+                };
+              }
+            }
+            setUserCosmeticsMap(nextMap);
+          }
+        }
+      } catch {}
+    })();
   }, [serverUrl]);
+
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail || !detail.userId) return;
+      const uid = String(detail.userId);
+      const nextEquipped = detail.equippedCosmetics || detail.equipped || null;
+      setUserCosmeticsMap(prev => ({
+        ...prev,
+        [uid]: {
+          avatarUrl: detail.avatarUrl !== undefined ? detail.avatarUrl : prev[uid]?.avatarUrl ?? null,
+          equippedCosmetics: nextEquipped !== null ? nextEquipped : prev[uid]?.equippedCosmetics ?? null
+        }
+      }));
+    };
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, []);
 
   // When contest selection changes, fetch attendance & virtual sessions
   useEffect(() => {
@@ -166,19 +644,17 @@ export const LiveMonitor: React.FC = () => {
     }
   }, [selectedContestId, serverUrl]);
 
-  // Socket.IO realtime listeners
+  // Socket.IO realtime listeners — DECOUPLED from selectedContestId so switching contests NEVER kicks teacher out of monitoring!
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('submission:created', (newSub: Submission) => {
+    const onSubCreated = (newSub: Submission) => {
       setSubmissions(prev => [newSub, ...prev]);
-    });
-
-    socket.on('submission:update', (data: { id: string; status: any }) => {
+    };
+    const onSubUpdate = (data: { id: string; status: any }) => {
       setSubmissions(prev => prev.map(s => s.id === data.id ? { ...s, status: data.status } : s));
-    });
-
-    socket.on('submission:progress', (data: { id: string; currentTest: number; totalTests: number; lastTestStatus?: string; lastTestTime?: number; lastTestMemory?: number; details?: any[]; message?: string }) => {
+    };
+    const onSubProgress = (data: { id: string; currentTest: number; totalTests: number; lastTestStatus?: string; lastTestTime?: number; lastTestMemory?: number; details?: any[]; message?: string }) => {
       setLiveProgressMap(prev => ({
         ...prev,
         [data.id]: {
@@ -191,32 +667,43 @@ export const LiveMonitor: React.FC = () => {
           message: data.message
         }
       }));
-    });
-
-    socket.on('submission:finished', (finishedSub: Submission) => {
+    };
+    const onSubFinished = (finishedSub: Submission) => {
       setSubmissions(prev => prev.map(s => s.id === finishedSub.id ? finishedSub : s));
       setLiveProgressMap(prev => {
         const next = { ...prev };
         delete next[finishedSub.id];
         return next;
       });
-    });
-
-    socket.on('queue:status', (status: any) => {
-      setQueueStatus(status);
-    });
-
-    socket.on('settings:update', (newSettings: any) => {
-      if (newSettings.submissionsClosed !== undefined) setSubmissionsClosed(newSettings.submissionsClosed);
-    });
-
-    socket.on('contest:attendance_changed', () => {
-      if (selectedContestId && selectedContestId !== 'all') {
-        fetchContestAttendance(selectedContestId);
+      if (finishedSub?.userId && (finishedSub.status === 'AC' || Number(finishedSub.score) >= 100)) {
+        const uid = String(finishedSub.userId);
+        const code = String((finishedSub as any).problemCode || '');
+        const now = Date.now();
+        setAcBurstMap(prev => ({ ...prev, [uid]: { problemCode: code, timestamp: now } }));
+        if (acBurstTimersRef.current[uid]) {
+          window.clearTimeout(acBurstTimersRef.current[uid]);
+        }
+        acBurstTimersRef.current[uid] = window.setTimeout(() => {
+          setAcBurstMap(prev => {
+            const copy = { ...prev };
+            if (copy[uid]?.timestamp === now) delete copy[uid];
+            return copy;
+          });
+          delete acBurstTimersRef.current[uid];
+        }, 3500);
       }
-    });
-
-    socket.on('virtual_session:updated', (vs: any) => {
+    };
+    const onQueueStatus = (status: any) => setQueueStatus(status);
+    const onSettingsUpdate = (newSettings: any) => {
+      if (newSettings.submissionsClosed !== undefined) setSubmissionsClosed(newSettings.submissionsClosed);
+    };
+    const onAttendanceChanged = () => {
+      const cid = selectedContestIdRef.current;
+      if (cid && cid !== 'all') {
+        fetchContestAttendance(cid);
+      }
+    };
+    const onVirtualSessionUpdated = (vs: any) => {
       setVirtualSessions(prev => {
         const idx = prev.findIndex(item => item.id === vs.id);
         if (idx >= 0) {
@@ -226,37 +713,19 @@ export const LiveMonitor: React.FC = () => {
         }
         return [vs, ...prev];
       });
-    });
-
-    socket.on('batch:grade:progress', (progress: BatchGradeProgress) => {
+    };
+    const onBatchProgress = (progress: BatchGradeProgress) => {
       setBatchProgress(progress);
       if (progress.finished || progress.cancelled) {
         setBatchRunning(false);
         fetchSubmissions();
       }
-    });
+    };
 
-    // Join Live Monitor room to trigger student frame capture
-    socket.emit('monitor:join');
-
-    socket.on('monitor:frame_received', (data: any) => {
+    // Zero-React-re-render binary JPEG screen frame handler -> pushes directly to liveFrameBus!
+    const onIncomingFrame = (data: any) => {
       if (!data || !data.userId) return;
-      setScreenFrames(prev => ({
-        ...prev,
-        [data.userId]: { frame: data.frame, timestamp: data.timestamp, fps: data.fps }
-      }));
-      if (data.activeWindow || data.isIdle !== undefined) {
-        setTelemetryMap(prev => ({
-          ...prev,
-          [data.userId]: {
-            ...prev[data.userId],
-            activeWindow: data.activeWindow,
-            isIdle: !!data.isIdle,
-            fps: data.fps,
-            tier: data.tier
-          }
-        }));
-      }
+      liveFrameBus.pushFrame(data);
       if (data.burstReason) {
         setBurstAlerts(prev => ({
           ...prev,
@@ -267,9 +736,24 @@ export const LiveMonitor: React.FC = () => {
           }
         }));
       }
-    });
+    };
 
-    socket.on('monitor:student_burst', (data: { studentId: string; reason: string; details: string; timestamp: number }) => {
+    const onInitialFrames = (frames: any[]) => {
+      if (!Array.isArray(frames)) return;
+      for (const f of frames) {
+        if (f && f.userId) {
+          liveFrameBus.pushFrame(f);
+        }
+      }
+    };
+
+    const onMonitorConfig = (cfg: any) => {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (cfg.fps === 0.5 || cfg.fps === 1 || cfg.fps === 2) setGridFps(cfg.fps);
+      if (typeof cfg.paused === 'boolean') setIsPaused(cfg.paused);
+    };
+
+    const onStudentBurst = (data: { studentId: string; reason: string; details: string; timestamp: number }) => {
       setBurstAlerts(prev => ({
         ...prev,
         [data.studentId]: {
@@ -278,9 +762,9 @@ export const LiveMonitor: React.FC = () => {
           timestamp: data.timestamp || Date.now()
         }
       }));
-    });
+    };
 
-    socket.on('monitor:telemetry_update', (data: { userId: string; isIdle: boolean; activeWindow?: string }) => {
+    const onTelemetryUpdate = (data: { userId: string; isIdle: boolean; activeWindow?: string }) => {
       setTelemetryMap(prev => ({
         ...prev,
         [data.userId]: {
@@ -289,29 +773,10 @@ export const LiveMonitor: React.FC = () => {
           activeWindow: data.activeWindow
         }
       }));
-    });
+    };
 
-    socket.on('monitor:fps_status', (data: any) => {
-      if (data) setFpsStatus(data);
-    });
-
-    socket.on('monitor:initial_frames', (frames: any[]) => {
-      setScreenFrames(prev => {
-        const next = { ...prev };
-        if (Array.isArray(frames)) {
-          for (const f of frames) {
-            if (f && f.userId) next[f.userId] = f;
-          }
-        }
-        return next;
-      });
-    });
-
-    socket.on('monitor:all_lock_states', (locks: Record<string, any>) => {
-      setLockStates(locks || {});
-    });
-
-    socket.on('monitor:lock_updated', (data: { studentId: string; isLocked: boolean; reason?: string; lockedAt?: number }) => {
+    const onAllLocks = (locks: Record<string, any>) => setLockStates(locks || {});
+    const onLockUpdated = (data: { studentId: string; isLocked: boolean; reason?: string; lockedAt?: number }) => {
       setLockStates(prev => {
         if (data.isLocked) {
           return { ...prev, [data.studentId]: data };
@@ -320,13 +785,11 @@ export const LiveMonitor: React.FC = () => {
         delete next[data.studentId];
         return next;
       });
-    });
-
-    socket.on('student:ping_received', (ping: { studentId: string; username: string; fullName: string; message: string; timestamp: number }) => {
+    };
+    const onStudentPing = (ping: { studentId: string; username: string; fullName: string; message: string; timestamp: number }) => {
       setStudentPings(prev => [ping, ...prev.slice(0, 19)]);
-    });
-
-    socket.on('users:online_update', (onlineList: any[]) => {
+    };
+    const onOnlineUpdate = (onlineList: any[]) => {
       const map: Record<string, any> = {};
       if (Array.isArray(onlineList)) {
         for (const u of onlineList) {
@@ -334,66 +797,103 @@ export const LiveMonitor: React.FC = () => {
         }
       }
       setOnlineUsersMap(map);
-      if (selectedContestId && selectedContestId !== 'all') {
-        fetchContestAttendance(selectedContestId);
+      const cid = selectedContestIdRef.current;
+      if (cid && cid !== 'all') {
+        fetchContestAttendance(cid);
       }
-    });
+    };
+
+    socket.on('submission:created', onSubCreated);
+    socket.on('submission:update', onSubUpdate);
+    socket.on('submission:progress', onSubProgress);
+    socket.on('submission:finished', onSubFinished);
+    socket.on('queue:status', onQueueStatus);
+    socket.on('settings:update', onSettingsUpdate);
+    socket.on('contest:attendance_changed', onAttendanceChanged);
+    socket.on('virtual_session:updated', onVirtualSessionUpdated);
+    socket.on('batch:grade:progress', onBatchProgress);
+    socket.on('monitor:screen_frame', onIncomingFrame);
+    socket.on('monitor:frame_received', onIncomingFrame);
+    socket.on('monitor:initial_frames', onInitialFrames);
+    socket.on('monitor:config', onMonitorConfig);
+    socket.on('monitor:student_burst', onStudentBurst);
+    socket.on('monitor:telemetry_update', onTelemetryUpdate);
+    socket.on('monitor:all_lock_states', onAllLocks);
+    socket.on('monitor:lock_updated', onLockUpdated);
+    socket.on('student:ping_received', onStudentPing);
+    socket.on('users:online_update', onOnlineUpdate);
+
+    // Join Live Monitor room once per socket mount
+    socket.emit('monitor:join');
 
     return () => {
+      socket.emit('monitor:focus_student', { userId: null });
       socket.emit('monitor:unfocus_student');
       socket.emit('monitor:leave');
-      socket.off('submission:created');
-      socket.off('submission:update');
-      socket.off('submission:progress');
-      socket.off('submission:finished');
-      socket.off('queue:status');
-      socket.off('settings:update');
-      socket.off('contest:attendance_changed');
-      socket.off('virtual_session:updated');
-      socket.off('batch:grade:progress');
-      socket.off('monitor:frame_received');
-      socket.off('monitor:initial_frames');
-      socket.off('monitor:all_lock_states');
-      socket.off('monitor:lock_updated');
-      socket.off('monitor:fps_status');
-      socket.off('monitor:student_burst');
-      socket.off('monitor:telemetry_update');
-      socket.off('student:ping_received');
-      socket.off('users:online_update');
+      socket.off('submission:created', onSubCreated);
+      socket.off('submission:update', onSubUpdate);
+      socket.off('submission:progress', onSubProgress);
+      socket.off('submission:finished', onSubFinished);
+      socket.off('queue:status', onQueueStatus);
+      socket.off('settings:update', onSettingsUpdate);
+      socket.off('contest:attendance_changed', onAttendanceChanged);
+      socket.off('virtual_session:updated', onVirtualSessionUpdated);
+      socket.off('batch:grade:progress', onBatchProgress);
+      socket.off('monitor:screen_frame', onIncomingFrame);
+      socket.off('monitor:frame_received', onIncomingFrame);
+      socket.off('monitor:initial_frames', onInitialFrames);
+      socket.off('monitor:config', onMonitorConfig);
+      socket.off('monitor:student_burst', onStudentBurst);
+      socket.off('monitor:telemetry_update', onTelemetryUpdate);
+      socket.off('monitor:all_lock_states', onAllLocks);
+      socket.off('monitor:lock_updated', onLockUpdated);
+      socket.off('student:ping_received', onStudentPing);
+      socket.off('users:online_update', onOnlineUpdate);
+      liveFrameBus.clearAll();
+      lastSentPageIdsRef.current = '';
     };
-  }, [socket, selectedContestId]);
+  }, [socket]);
 
-  // Đồng bộ học sinh đang phóng to để server đẩy luồng 30 FPS siêu mượt
+  // Focus Modal: boost ONLY the inspected student to ~6 FPS (960x540 JPEG) on open, restore on close
   useEffect(() => {
     if (!socket) return;
     if (inspectStudent && inspectStudent.userId) {
-      socket.emit('monitor:focus_student', { studentId: inspectStudent.userId });
+      socket.emit('monitor:focus_student', { userId: inspectStudent.userId, studentId: inspectStudent.userId });
     } else {
+      socket.emit('monitor:focus_student', { userId: null });
       socket.emit('monitor:unfocus_student');
     }
   }, [inspectStudent, socket]);
 
-  // Hover-to-Boost (150ms debounce)
-  const handleCardMouseEnter = (studentId: string) => {
+  const handleChangeGridFps = (nextFps: 0.5 | 1 | 2) => {
+    setGridFps(nextFps);
+    if (socket) {
+      socket.emit('monitor:set_fps', { fps: nextFps });
+    }
+  };
+
+  const handleTogglePaused = () => {
+    setIsPaused(prev => {
+      const next = !prev;
+      if (socket) {
+        socket.emit('monitor:set_paused', { paused: next });
+      }
+      return next;
+    });
+  };
+
+  // Hover quick-actions state (local UI only — no extra FPS churn on grid hover)
+  const handleCardMouseEnter = useCallback((studentId: string) => {
     if (hoverDebounceTimerRef.current) clearTimeout(hoverDebounceTimerRef.current);
     hoverDebounceTimerRef.current = setTimeout(() => {
       setHoveredStudentId(studentId);
-      if (socket) {
-        socket.emit('monitor:set_student_tier', { studentId, tier: 'HOVER_OR_BURST' });
-      }
-    }, 150);
-  };
+    }, 120);
+  }, []);
 
-  const handleCardMouseLeave = (studentId: string) => {
+  const handleCardMouseLeave = useCallback((studentId: string) => {
     if (hoverDebounceTimerRef.current) clearTimeout(hoverDebounceTimerRef.current);
-    if (hoveredStudentId === studentId) {
-      setHoveredStudentId(null);
-      if (socket) {
-        const isVisible = visibleStudentIdsRef.current.has(studentId);
-        socket.emit('monitor:set_student_tier', { studentId, tier: isVisible ? 'GRID_VISIBLE' : 'HIDDEN' });
-      }
-    }
-  };
+    setHoveredStudentId(prev => (prev === studentId ? null : prev));
+  }, []);
 
   const fetchOnlineUsers = async () => {
     try {
@@ -627,67 +1127,132 @@ export const LiveMonitor: React.FC = () => {
       }
     }
 
-    // Build problem metrics per student
+    // Build problem lookup maps in O(P) and group submissions by (userId, problemKey) in a SINGLE O(S) pass!
+    // Eliminates O(U * 248) cartesian blow-up when selectedContestId === 'all'.
+    const probById = new Map<string, Problem>();
+    const probByCode = new Map<string, Problem>();
+    for (let i = 0; i < problems.length; i += 1) {
+      const p = problems[i];
+      if (!p) continue;
+      probById.set(p.id, p);
+      if (p.code) probByCode.set(p.code.toUpperCase(), p);
+    }
+
+    const subsByUserAndProb = new Map<string, Map<string, Submission[]>>();
+    for (let i = 0; i < contestSubmissions.length; i += 1) {
+      const sub = contestSubmissions[i];
+      if (!sub || !sub.userId) continue;
+      const matchedProb = probById.get(sub.problemId) || (sub.problemCode ? probByCode.get(sub.problemCode.toUpperCase()) : undefined);
+      const canonicalProbKey = matchedProb ? matchedProb.id : (sub.problemId || (sub.problemCode || '').toUpperCase());
+      if (!canonicalProbKey) continue;
+      let userMap = subsByUserAndProb.get(sub.userId);
+      if (!userMap) {
+        userMap = new Map();
+        subsByUserAndProb.set(sub.userId, userMap);
+      }
+      let arr = userMap.get(canonicalProbKey);
+      if (!arr) {
+        arr = [];
+        userMap.set(canonicalProbKey, arr);
+      }
+      arr.push(sub);
+    }
+
     const result: StudentRow[] = [];
-    const targetProbs = activeContestProblems;
-    const maxContestScore = Math.round(targetProbs.reduce((sum, p) => sum + (Number(p.points) || 100), 0) * 10) / 10 || 100;
     const scoringMode = activeContest?.scoringMode || 'LIVE_BEST';
+    const isAllContestsMode = !activeContest;
+    const explicitContestProbs = isAllContestsMode ? [] : activeContestProblems;
+    const maxContestScore = isAllContestsMode
+      ? 100
+      : (Math.round(explicitContestProbs.reduce((sum, p) => sum + (Number(p.points) || 100), 0) * 10) / 10 || 100);
+
+    const buildProblemRow = (prob: Problem | undefined, probKey: string, probSubs: Submission[]) => {
+      const problemResult = resolveProblemSubmission(probSubs, scoringMode);
+      const finalSub = problemResult.finalSubmission;
+      let bestSub: Submission | null = null;
+      let judgingSub: Submission | null = null;
+      for (let i = 0; i < probSubs.length; i += 1) {
+        const cur = probSubs[i];
+        if (!bestSub || (cur.score || 0) > (bestSub.score || 0)) bestSub = cur;
+        if (!judgingSub && (cur.status === 'JUDGING' || cur.status === 'QUEUED' || cur.status === 'COMPILING')) {
+          judgingSub = cur;
+        }
+      }
+      const latestSub = probSubs.length > 0 ? probSubs[0] : null;
+      const points = Number(prob?.points) || 100;
+      const code = prob?.code || latestSub?.problemCode || probKey;
+      const title = prob?.title || (latestSub as any)?.problemTitle || code;
+      const isJudging = Boolean(judgingSub);
+      return {
+        problemId: prob?.id || probKey,
+        code,
+        title,
+        points,
+        bestSubmission: bestSub,
+        latestSubmission: latestSub,
+        finalSubmission: finalSub,
+        finalScore: problemResult.finalScore,
+        submissionCount: probSubs.length,
+        isJudging,
+        judgingProgress: judgingSub ? liveProgressMap[judgingSub.id] : null
+      };
+    };
 
     for (const [userId, base] of studentMap.entries()) {
-      const studentSubs = contestSubmissions.filter(s => s.userId === userId);
+      const userProbMap = subsByUserAndProb.get(userId);
       let totalEarnedScore = 0;
       let solvedCount = 0;
       let submittedCount = 0;
       let currentJudgingProblem: string | undefined = undefined;
+      const problemRows: StudentRow['problems'] = [];
 
-      const problemRows = targetProbs.map(prob => {
-        const probSubs = studentSubs.filter(s => s.problemId === prob.id || s.problemCode?.toUpperCase() === prob.code.toUpperCase());
-        const problemResult = resolveProblemSubmission(probSubs, scoringMode);
-        const finalSub = problemResult.finalSubmission;
-        const bestSub = probSubs.reduce((best, cur) => ((cur.score || 0) > (best?.score || 0) ? cur : best), null as Submission | null);
-        const latestSub = probSubs.length > 0 ? probSubs[0] : null;
-
-        if (probSubs.length > 0) submittedCount++;
-        if (finalSub && (finalSub.status === 'AC' || problemResult.finalScore >= (Number(prob.points) || 100))) {
-          solvedCount++;
+      if (isAllContestsMode) {
+        // O(S_user): iterate ONLY problems this student actually touched!
+        if (userProbMap) {
+          for (const [probKey, probSubs] of userProbMap.entries()) {
+            const prob = probById.get(probKey) || probByCode.get(probKey.toUpperCase());
+            const row = buildProblemRow(prob, probKey, probSubs);
+            submittedCount += 1;
+            if (row.finalSubmission && (row.finalSubmission.status === 'AC' || row.finalScore >= row.points)) {
+              solvedCount += 1;
+            }
+            totalEarnedScore += row.finalScore;
+            if (row.isJudging && !currentJudgingProblem) currentJudgingProblem = row.code;
+            problemRows.push(row);
+          }
         }
-        totalEarnedScore += problemResult.finalScore;
-
-        const isJudging = probSubs.some(s => s.status === 'JUDGING' || s.status === 'QUEUED' || s.status === 'COMPILING');
-        const judgingSub = probSubs.find(s => s.status === 'JUDGING' || s.status === 'QUEUED' || s.status === 'COMPILING');
-        if (isJudging && !currentJudgingProblem) {
-          currentJudgingProblem = prob.code;
+      } else {
+        for (let i = 0; i < explicitContestProbs.length; i += 1) {
+          const prob = explicitContestProbs[i];
+          const probSubs = userProbMap?.get(prob.id) || [];
+          const row = buildProblemRow(prob, prob.id, probSubs);
+          if (probSubs.length > 0) submittedCount += 1;
+          if (row.finalSubmission && (row.finalSubmission.status === 'AC' || row.finalScore >= row.points)) {
+            solvedCount += 1;
+          }
+          totalEarnedScore += row.finalScore;
+          if (row.isJudging && !currentJudgingProblem) currentJudgingProblem = row.code;
+          problemRows.push(row);
         }
+      }
 
-        return {
-          problemId: prob.id,
-          code: prob.code,
-          title: prob.title,
-          points: Number(prob.points) || 100,
-          bestSubmission: bestSub,
-          latestSubmission: latestSub,
-          finalSubmission: finalSub,
-          finalScore: problemResult.finalScore,
-          submissionCount: probSubs.length,
-          isJudging,
-          judgingProgress: judgingSub ? liveProgressMap[judgingSub.id] : null
-        };
-      });
-
+      const cosmetics = userCosmeticsMap[userId] || onlineUsersMap[userId] || null;
       result.push({
         ...base,
+        avatarUrl: cosmetics?.avatarUrl ?? null,
+        equippedCosmetics: cosmetics?.equippedCosmetics ?? null,
         totalScore: Math.round(totalEarnedScore * 10) / 10,
-        maxPossibleScore: maxContestScore,
+        maxPossibleScore: isAllContestsMode ? Math.max(100, problemRows.reduce((s, r) => s + r.points, 0)) : maxContestScore,
         solvedCount,
         submittedCount,
-        totalProblems: targetProbs.length,
+        totalProblems: isAllContestsMode ? problemRows.length : explicitContestProbs.length,
         currentJudgingProblem,
         problems: problemRows
       });
     }
 
     return result;
-  }, [activeContestProblems, contestSubmissions, attendanceList, virtualSessions, liveProgressMap, onlineUsersMap, activeContest]);
+  }, [activeContestProblems, problems, contestSubmissions, attendanceList, virtualSessions, liveProgressMap, onlineUsersMap, userCosmeticsMap, activeContest]);
 
   // ── 5 INTERACTIVE KPI STATS ──
   const kpiStats = useMemo(() => {
@@ -699,7 +1264,7 @@ export const LiveMonitor: React.FC = () => {
       s.warningsCount > 0 || 
       !!s.deviceWarning || 
       !s.isOnline || 
-      (telemetryMap[s.userId]?.activeWindow && (telemetryMap[s.userId].activeWindow.includes('RỜI') || telemetryMap[s.userId].activeWindow.startsWith('⚠️')))
+      (telemetryMap[s.userId]?.activeWindow && (telemetryMap[s.userId]?.activeWindow?.includes('RỜI') || telemetryMap[s.userId]?.activeWindow?.startsWith('⚠️')))
     ).length;
     const locked = Object.keys(lockStates).length;
     const pendingPings = studentPings.length;
@@ -725,8 +1290,8 @@ export const LiveMonitor: React.FC = () => {
         if (student.submittedCount === 0 && !student.currentJudgingProblem) return false;
       } else if (kpiFilter === 'attention') {
         const isSuspicious = telemetryMap[student.userId]?.activeWindow && (
-          telemetryMap[student.userId].activeWindow.includes('RỜI') || 
-          telemetryMap[student.userId].activeWindow.startsWith('⚠️')
+          telemetryMap[student.userId]?.activeWindow?.includes('RỜI') || 
+          telemetryMap[student.userId]?.activeWindow?.startsWith('⚠️')
         );
         const hasWarning = student.warningsCount > 0 || !!student.deviceWarning || !student.isOnline || isSuspicious;
         if (!hasWarning) return false;
@@ -760,53 +1325,29 @@ export const LiveMonitor: React.FC = () => {
     });
   }, [studentsList, searchQuery, kpiFilter, problemFilter, sortBy, lockStates, studentPings, telemetryMap]);
 
-  // Viewport Culling (IntersectionObserver): Tự động hạ Tier 0 (0.5 FPS) cho các ô bị cuộn khuất
+  // CCTV Pagination (12 or 16 screens/page) & server page subscription sync (saves 90% bandwidth for off-page PCs!)
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
   useEffect(() => {
-    if (!socket || viewMode !== 'cctv') return;
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
-    let debounceTimer: any = null;
-    const sendVisibleBatch = () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        socket.emit('monitor:set_visible_students', {
-          visibleStudentIds: Array.from(visibleStudentIdsRef.current)
-        });
-      }, 250);
-    };
+  const paginatedStudents = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize;
+    return filteredStudents.slice(start, start + pageSize);
+  }, [filteredStudents, safeCurrentPage, pageSize]);
 
-    const observer = new IntersectionObserver((entries) => {
-      let changed = false;
-      entries.forEach(entry => {
-        const studentId = entry.target.getAttribute('data-student-id');
-        if (!studentId) return;
-
-        if (entry.isIntersecting) {
-          if (!visibleStudentIdsRef.current.has(studentId)) {
-            visibleStudentIdsRef.current.add(studentId);
-            changed = true;
-          }
-        } else {
-          if (visibleStudentIdsRef.current.has(studentId)) {
-            visibleStudentIdsRef.current.delete(studentId);
-            changed = true;
-          }
-        }
-      });
-
-      if (changed) {
-        sendVisibleBatch();
-      }
-    }, { root: null, rootMargin: '80px', threshold: 0.1 });
-
-    cardElementsRef.current.forEach((el) => {
-      if (el) observer.observe(el);
-    });
-
-    return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      observer.disconnect();
-    };
-  }, [socket, viewMode, filteredStudents.length]);
+  useEffect(() => {
+    if (!socket) return;
+    const pageIds = viewMode === 'cctv' ? paginatedStudents.map(s => s.userId) : [];
+    const signature = pageIds.join(',');
+    if (signature === lastSentPageIdsRef.current) return;
+    lastSentPageIdsRef.current = signature;
+    socket.emit('monitor:set_page_users', { userIds: pageIds });
+  }, [socket, viewMode, paginatedStudents]);
 
   // Remote Lock / Unlock / Alert handlers
   const handleLockStudent = (studentId: string, reason?: string) => {
@@ -1210,8 +1751,76 @@ export const LiveMonitor: React.FC = () => {
               <option value="recent">Mới hoạt động</option>
             </select>
 
+            {/* CCTV Bandwidth Controls: FPS (0.5 / 1 / 2) + Pause + Page Size (12 / 16) */}
+            {viewMode === 'cctv' && (
+              <div
+                data-testid="live-monitor-fps-toolbar"
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+              >
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '2px',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: '6px',
+                    padding: '2px'
+                  }}
+                  title="Tốc độ khung hình lưới CCTV (mặc định 1 FPS để siêu mượt 50–100 máy)"
+                >
+                  {([0.5, 1, 2] as const).map((fpsOpt) => (
+                    <button
+                      key={fpsOpt}
+                      type="button"
+                      data-testid={`monitor-fps-${fpsOpt}`}
+                      onClick={() => handleChangeGridFps(fpsOpt)}
+                      style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '3px 7px',
+                        borderRadius: '4px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: gridFps === fpsOpt ? 'var(--primary)' : 'transparent',
+                        color: gridFps === fpsOpt ? '#fff' : 'var(--text-secondary)'
+                      }}
+                    >
+                      {fpsOpt} FPS
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="monitor-pause-btn"
+                  className={`btn btn-sm ${isPaused ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={handleTogglePaused}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', height: '30px', padding: '0 10px' }}
+                  title={isPaused ? 'Tiếp tục nhận luồng màn hình' : 'Tạm dừng toàn bộ luồng màn hình'}
+                >
+                  {isPaused ? <><Play size={13} /> Tiếp tục</> : <><Pause size={13} /> Tạm dừng</>}
+                </button>
+
+                <select
+                  data-testid="monitor-pagesize-select"
+                  className="input-field"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value) === 16 ? 16 : 12);
+                    setCurrentPage(1);
+                  }}
+                  style={{ fontSize: '0.75rem', padding: '2px 8px', height: '30px', width: '108px' }}
+                  title="Số màn hình trên mỗi trang CCTV"
+                >
+                  <option value={12}>12 máy/trang</option>
+                  <option value={16}>16 máy/trang</option>
+                </select>
+              </div>
+            )}
+
             {/* 2 Chế độ xem: CCTV Grid & Scoreboard Matrix */}
-            <div style={{ display: 'flex', background: 'rgba(0,0,0,0.3)', padding: '3px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
               <button
                 type="button"
                 className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
@@ -1293,271 +1902,138 @@ export const LiveMonitor: React.FC = () => {
           </p>
         </div>
       ) : viewMode === 'cctv' ? (
-        /* ── VIEW 1: LƯỚI MÀN HÌNH CCTV TINH GỌN (85% DIỆN TÍCH CHO HÌNH ẢNH) ── */
-        <div 
-          className="cctv-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-            gap: '14px',
-            overflowX: 'clip',
-            padding: '4px 2px',
-            position: 'relative'
-          }}
-        >
-          {filteredStudents.map(student => {
-            const isLocked = !!lockStates[student.userId]?.isLocked;
-            const frameData = screenFrames[student.userId];
-            const hasWarning = student.warningsCount > 0;
-            const isHovered = hoveredStudentId === student.userId;
-            const burstAlert = burstAlerts[student.userId];
-            const hasActiveBurst = !!(burstAlert && (Date.now() - burstAlert.timestamp < 5000));
-            const telemetry = telemetryMap[student.userId];
-            const isSuspiciousWindow = telemetry?.activeWindow && (
-              telemetry.activeWindow.includes('RỜI') || 
-              telemetry.activeWindow.includes('NGOÀI') ||
-              telemetry.activeWindow.startsWith('⚠️')
-            );
+        /* ── VIEW 1: LƯỚI MÀN HÌNH CCTV ZERO-RE-RENDER (BINARY JPEG + PHÂN TRANG) ── */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <style>{`
+            @keyframes lmRadarSonar {
+              0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.72); }
+              70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+              100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+            }
+            @keyframes lmAlertPulseBorder {
+              0%, 100% { box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.65), 0 0 14px rgba(239, 68, 68, 0.45); }
+              50% { box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.95), 0 0 26px rgba(239, 68, 68, 0.78); }
+            }
+            @keyframes lmAcSparkPop {
+              0% { transform: scale(0.55) rotateY(-28deg); opacity: 0; }
+              22% { transform: scale(1.08) rotateY(8deg); opacity: 1; }
+              36% { transform: scale(1) rotateY(0deg); opacity: 1; }
+              85% { transform: scale(1) translateY(0); opacity: 1; }
+              100% { transform: scale(0.92) translateY(-6px); opacity: 0; }
+            }
+            .lm-radar-dot-pulse {
+              animation: lmRadarSonar 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+            }
+            .lm-alert-pulse-card {
+              animation: lmAlertPulseBorder 1.5s ease-in-out infinite;
+            }
+            .lm-ac-spark-badge {
+              animation: lmAcSparkPop 3.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+              transform-style: preserve-3d;
+            }
+            html[data-ui-3d="off"] .lm-radar-dot-pulse,
+            html[data-ui-3d="off"] .lm-alert-pulse-card,
+            html[data-ui-3d="off"] .lm-ac-spark-badge,
+            html[data-reduced-motion="true"] .lm-radar-dot-pulse,
+            html[data-reduced-motion="true"] .lm-alert-pulse-card,
+            html[data-reduced-motion="true"] .lm-ac-spark-badge {
+              animation: none !important;
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .lm-radar-dot-pulse, .lm-alert-pulse-card, .lm-ac-spark-badge {
+                animation: none !important;
+              }
+            }
+          `}</style>
+          <div
+            className="cctv-grid"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+              gap: '14px',
+              overflowX: 'clip',
+              padding: '4px 2px',
+              position: 'relative'
+            }}
+          >
+            {paginatedStudents.map(student => {
+              const isLocked = !!lockStates[student.userId]?.isLocked;
+              const isHovered = hoveredStudentId === student.userId;
+              const burstAlert = burstAlerts[student.userId];
+              const hasActiveBurst = !!(burstAlert && (Date.now() - burstAlert.timestamp < 5000));
+              const acBurst = acBurstMap[student.userId] || null;
+              const telemetry = telemetryMap[student.userId];
 
-            return (
-              <div 
-                key={student.userId} 
-                data-student-id={student.userId}
-                ref={(el) => {
-                  if (el) cardElementsRef.current.set(student.userId, el);
-                  else cardElementsRef.current.delete(student.userId);
-                }}
-                onMouseEnter={() => handleCardMouseEnter(student.userId)}
-                onMouseLeave={() => handleCardMouseLeave(student.userId)}
-                onClick={() => openUnifiedInspector(student)}
-                className={`cctv-card ${isLocked ? 'is-locked' : ''} ${hasWarning ? 'has-warning' : ''}`}
-                style={{
-                  position: 'relative',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  background: 'var(--bg-surface)',
-                  border: `1px solid ${hasActiveBurst ? '#ef4444' : isHovered ? '#818cf8' : isLocked ? 'rgba(239,68,68,0.5)' : 'var(--border-subtle)'}`,
-                  cursor: 'pointer',
-                  transform: isHovered ? 'scale(1.10)' : 'none',
-                  transformOrigin: 'center center',
-                  willChange: 'transform',
-                  zIndex: isHovered ? 40 : hasActiveBurst ? 15 : 1,
-                  boxShadow: isHovered 
-                    ? '0 16px 36px rgba(0,0,0,0.85), 0 0 20px rgba(99,102,241,0.45)' 
-                    : hasActiveBurst 
-                    ? '0 0 18px rgba(239, 68, 68, 0.75)' 
-                    : 'none',
-                  transition: 'transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease'
-                }}
+              return (
+                <StudentScreenTile
+                  key={student.userId}
+                  student={student}
+                  serverUrl={serverUrl}
+                  isLocked={isLocked}
+                  isHovered={isHovered}
+                  hasActiveBurst={hasActiveBurst}
+                  burstReason={burstAlert?.reason}
+                  acBurst={acBurst}
+                  telemetryActiveWindow={telemetry?.activeWindow}
+                  telemetryIsIdle={telemetry?.isIdle}
+                  gridFps={gridFps}
+                  isPaused={isPaused}
+                  onMouseEnter={handleCardMouseEnter}
+                  onMouseLeave={handleCardMouseLeave}
+                  onInspect={openUnifiedInspector}
+                  onQuickAlert={(uid) => handleSendQuickAlert(uid, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
+                  onLock={(uid) => handleLockStudent(uid, 'Nghi vấn chuyển tab / rời màn hình thi')}
+                  onUnlock={handleUnlockStudent}
+                />
+              );
+            })}
+          </div>
+
+          {/* CCTV Pagination Footer */}
+          <div
+            data-testid="live-monitor-pagination"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              padding: '8px 14px',
+              borderRadius: '8px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              fontSize: '0.78rem',
+              color: 'var(--text-secondary)'
+            }}
+          >
+            <span>
+              Đang hiển thị <strong>{paginatedStudents.length}</strong> / <strong>{filteredStudents.length}</strong> thí sinh
+              {' • '}Trang <strong>{safeCurrentPage}/{totalPages}</strong>
+              {' • '}Chỉ máy trên trang hiện tại gửi luồng JPEG ({isPaused ? 'Tạm dừng' : `${gridFps} FPS`})
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                data-testid="monitor-prev-page"
+                disabled={safeCurrentPage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                style={{ padding: '3px 10px', fontSize: '0.74rem' }}
               >
-                {/* Header siêu mỏng đè viền trên */}
-                <div style={{
-                  padding: '6px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  background: 'rgba(15, 23, 42, 0.85)',
-                  borderBottom: '1px solid var(--border-subtle)',
-                  fontSize: '0.8rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-                    <span style={{
-                      width: '7px',
-                      height: '7px',
-                      borderRadius: '50%',
-                      background: student.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)',
-                      flexShrink: 0
-                    }} />
-                    <span 
-                      style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}
-                      title={`${student.fullName} (@${student.userName}) • IP: ${student.ip || 'LAN'}`}
-                    >
-                      {student.fullName}
-                    </span>
-                    {student.className && (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>
-                        ({student.className})
-                      </span>
-                    )}
-                  </div>
-                  
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
-                    {isLocked ? (
-                      <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#f87171', background: 'rgba(239,68,68,0.2)', padding: '1px 5px', borderRadius: '3px' }}>
-                        🔒 KHÓA
-                      </span>
-                    ) : (
-                      <span style={{ 
-                        fontSize: '0.74rem', 
-                        fontWeight: 800, 
-                        fontFamily: 'var(--font-mono)', 
-                        color: student.totalScore > 0 ? 'var(--accent-cyan)' : 'var(--text-muted)',
-                        background: 'rgba(0,0,0,0.3)',
-                        padding: '1px 6px',
-                        borderRadius: '4px'
-                      }}>
-                        {student.totalScore}đ
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Khung hình 16:9 Stream */}
-                <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: '#05070e' }}>
-                  {frameData?.frame ? (
-                    <img src={frameData.frame} alt="Screen" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
-                      <Tv size={26} opacity={0.3} />
-                      <span style={{ fontSize: '0.7rem', marginTop: '4px' }}>Chờ tín hiệu</span>
-                    </div>
-                  )}
-
-                  {/* Top-left: Minimal FPS pill */}
-                  <span style={{
-                    position: 'absolute',
-                    top: '6px',
-                    left: '6px',
-                    background: 'rgba(0,0,0,0.65)',
-                    color: '#fff',
-                    padding: '2px 5px',
-                    borderRadius: '3px',
-                    fontSize: '0.62rem',
-                    fontWeight: 700,
-                    fontFamily: 'var(--font-mono)',
-                    backdropFilter: 'blur(4px)'
-                  }}>
-                    {isHovered ? '20 FPS' : hasActiveBurst ? '🚨 20 FPS' : telemetry?.isIdle ? '💤 0 FPS' : `${(frameData as any)?.fps || fpsStatus.baseFps || 8} FPS`}
-                  </span>
-
-                  {/* Bottom-left: Telemetry Window Pill */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '6px',
-                    left: '6px',
-                    maxWidth: '65%',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    fontSize: '0.65rem',
-                    fontWeight: 600,
-                    padding: '2px 6px',
-                    borderRadius: '3px',
-                    background: hasActiveBurst || isSuspiciousWindow ? 'rgba(239, 68, 68, 0.95)' : 'rgba(0, 0, 0, 0.75)',
-                    color: '#fff',
-                    backdropFilter: 'blur(4px)',
-                    border: hasActiveBurst || isSuspiciousWindow ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.1)'
-                  }}>
-                    {hasActiveBurst 
-                      ? (burstAlert.reason === 'PASTE_LARGE' ? '⚠️ VỪA DÁN CODE' : '⚠️ VỪA RỜI TAB') 
-                      : isSuspiciousWindow 
-                      ? '⚠️ RỜI PHÒNG THI'
-                      : student.deviceWarning
-                      ? '🖥️ KHÁC MÁY'
-                      : (telemetry?.activeWindow || 'ChauCaoJudge')}
-                  </div>
-
-                  {/* Bottom-right: Hover Quick Actions (Chỉ hiện khi hover) */}
-                  {isHovered && (
-                    <div 
-                      style={{
-                        position: 'absolute',
-                        bottom: '6px',
-                        right: '6px',
-                        display: 'flex',
-                        gap: '4px',
-                        zIndex: 5
-                      }}
-                      onClick={e => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleSendQuickAlert(student.userId, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
-                        style={{
-                          background: 'rgba(15, 23, 42, 0.9)',
-                          border: '1px solid rgba(255,255,255,0.2)',
-                          color: '#38bdf8',
-                          borderRadius: '4px',
-                          padding: '3px 7px',
-                          fontSize: '0.7rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '3px'
-                        }}
-                        title="Nhắc nhở học sinh"
-                      >
-                        <MessageSquare size={12} />
-                      </button>
-
-                      {isLocked ? (
-                        <button
-                          type="button"
-                          onClick={() => handleUnlockStudent(student.userId)}
-                          style={{
-                            background: 'rgba(16, 185, 129, 0.9)',
-                            border: 'none',
-                            color: '#fff',
-                            borderRadius: '4px',
-                            padding: '3px 7px',
-                            fontSize: '0.7rem',
-                            cursor: 'pointer',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '3px'
-                          }}
-                          title="Mở khóa máy"
-                        >
-                          <Unlock size={12} />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleLockStudent(student.userId, 'Nghi vấn chuyển tab / rời màn hình thi')}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.9)',
-                            border: 'none',
-                            color: '#fff',
-                            borderRadius: '4px',
-                            padding: '3px 7px',
-                            fontSize: '0.7rem',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '3px'
-                          }}
-                          title="Khóa bài thi"
-                        >
-                          <Lock size={12} />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => openUnifiedInspector(student)}
-                        style={{
-                          background: 'rgba(99, 102, 241, 0.9)',
-                          border: 'none',
-                          color: '#fff',
-                          borderRadius: '4px',
-                          padding: '3px 7px',
-                          fontSize: '0.7rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '3px'
-                        }}
-                        title="Soi chi tiết toàn diện"
-                      >
-                        <Maximize2 size={12} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                <ChevronLeft size={14} /> Trang trước
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                data-testid="monitor-next-page"
+                disabled={safeCurrentPage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                style={{ padding: '3px 10px', fontSize: '0.74rem' }}
+              >
+                Trang sau <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
         /* ── VIEW 2: BẢNG ĐIỂM MA TRẬN PHẲNG (CONTEST SCOREBOARD MATRIX) ── */
@@ -1800,42 +2276,9 @@ export const LiveMonitor: React.FC = () => {
             {/* Body: Layout 2 Cột (Cột Trái 62% Stream + Cột Phải 38% Code & Diff) */}
             <div style={{ flex: 1, display: 'flex', gap: '16px', overflow: 'hidden', marginTop: '12px' }}>
               
-              {/* CỘT TRÁI (62%): STREAM 30 FPS + ĐIỀU KHIỂN PHẢN ỨNG NHANH */}
+              {/* CỘT TRÁI (62%): STREAM 6 FPS HD (960×540 JPEG) + ĐIỀU KHIỂN PHẢN ỨNG NHANH */}
               <div style={{ flex: '1 1 62%', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto' }}>
-                {/* Frame Video 30 FPS */}
-                <div 
-                  style={{
-                    position: 'relative',
-                    width: '100%',
-                    aspectRatio: '16 / 9',
-                    background: '#04060c',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}
-                >
-                  {screenFrames[inspectStudent.userId]?.frame && screenFrames[inspectStudent.userId].frame.length > 100 ? (
-                    <img 
-                      src={screenFrames[inspectStudent.userId].frame} 
-                      alt={`Màn hình ${inspectStudent.fullName}`} 
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                    />
-                  ) : (
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                      <Tv size={48} opacity={0.3} style={{ marginBottom: '6px' }} />
-                      <div style={{ fontSize: '0.86rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
-                      <div style={{ fontSize: '0.74rem', opacity: 0.6 }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
-                    </div>
-                  )}
-
-                  {/* 30 FPS Live Stream Badge */}
-                  <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.7)', padding: '3px 8px', borderRadius: '14px', backdropFilter: 'blur(4px)', fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>
-                    <div className="live-indicator-dot" /> LIVE 30 FPS HD
-                  </div>
-                </div>
+                <FocusedScreenViewport userId={inspectStudent.userId} fullName={inspectStudent.fullName} />
 
                 {/* Dòng trạng thái phần cứng (Hardware Match check) */}
                 <div style={{

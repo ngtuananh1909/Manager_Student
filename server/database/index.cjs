@@ -16,7 +16,7 @@ const envPath = path.resolve(__dirname, '..', '..', '.env');
 if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
   try {
     process.loadEnvFile(envPath);
-  } catch (e) {}
+  } catch {}
 }
 
 const mode = (process.env.SCHOOLJUDGE_DB_MODE || 'sqlite').toLowerCase();

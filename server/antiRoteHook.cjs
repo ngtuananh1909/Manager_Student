@@ -65,7 +65,7 @@ async function processSingleSubmission(item, config = {}) {
     const countSql = `SELECT count(*)::int FROM submissions WHERE user_id = $1 AND problem_id = $2`;
     const cRes = await pool.query(countSql, [userId, problemId]);
     soLanNop = cRes.rows[0]?.count || 1;
-  } catch (e) {
+  } catch {
     // ignore
   }
 
@@ -82,7 +82,7 @@ async function processSingleSubmission(item, config = {}) {
           : Date.now();
         thoiGianDenAc = Math.max(0, Math.floor((submitAtMs - openedAtMs) / 1000));
       }
-    } catch (e) {
+    } catch {
       // ignore
     }
   }
@@ -92,7 +92,7 @@ async function processSingleSubmission(item, config = {}) {
   try {
     const usage = await antiRoteRepo.getUserHintUsage(userId, problemId);
     mucGoiYDaDung = usage?.mucCaoNhat || 0;
-  } catch (e) {
+  } catch {
     // ignore
   }
 
@@ -389,7 +389,7 @@ async function executeHookBatch(batch) {
   let config = {};
   try {
     config = await settingsRepo.getAntiRoteConfig();
-  } catch (e) {
+  } catch {
     // ignore
   }
 

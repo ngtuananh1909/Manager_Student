@@ -1,0 +1,1021 @@
+/* ==========================================================================
+   CODEFORCES 8-TIER MULTI-PALETTE COSMETICS ENGINE (80 Items: 20/Category)
+   Rarity Tier (1..8) drives 3D Craftsmanship & Geometry Complexity.
+   Item Palette (--cf-p1, --cf-p2, --cf-accent, --cf-glow) drives Colorway!
+   Pure GPU CSS 3D (transform / opacity / perspective only, ZERO Three.js).
+   Strict WCAG AA contrast across Dark, Light, Cozy Pastel Bento & Custom themes.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. USER AVATAR 3D CONTAINER & SIZE SCALE
+   -------------------------------------------------------------------------- */
+.cf-avatar-root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+  perspective: 480px;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cf-avatar-root.is-clickable {
+  cursor: pointer;
+}
+
+.cf-avatar-root[class*="cf-frame-"] {
+  margin: 4px;
+}
+
+.cf-avatar-xs { width: 28px; height: 28px; font-size: 0.68rem; }
+.cf-avatar-sm { width: 36px; height: 36px; font-size: 0.78rem; }
+.cf-avatar-md { width: 48px; height: 48px; font-size: 1rem; }
+.cf-avatar-lg { width: 64px; height: 64px; font-size: 1.28rem; }
+.cf-avatar-xl { width: 96px; height: 96px; font-size: 1.85rem; }
+
+.cf-avatar-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-elevated);
+  color: var(--text-main);
+  font-weight: 800;
+  border: 2px solid var(--border-medium);
+  transition-property: transform;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (hover: hover) {
+  .cf-avatar-root.is-clickable:hover .cf-avatar-inner {
+    transform: scale(1.05);
+  }
+}
+
+.cf-avatar-root.is-clickable:active .cf-avatar-inner {
+  transform: scale(0.96);
+}
+
+.cf-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cf-avatar-ring-a,
+.cf-avatar-ring-b {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  transform-style: preserve-3d;
+}
+
+.cf-avatar-crown {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.92em;
+  line-height: 1;
+  filter: drop-shadow(0 0 8px var(--cf-glow, rgba(239, 68, 68, 0.9))) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+  animation: cf-crown-float 2.4s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   2. 8 CRAFTSMANSHIP TIERS x 20 BESPOKE PALETTE AVATAR FRAMES
+   -------------------------------------------------------------------------- */
+/* Tier 1: Newbie — Clean Metallic Rim */
+.cf-frame-newbie .cf-avatar-inner {
+  border: 2.5px solid var(--cf-p1, #94a3b8);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--cf-p2, #e2e8f0) 55%, transparent),
+    0 0 10px color-mix(in srgb, var(--cf-glow, #94a3b8) 32%, transparent),
+    inset 0 1px 4px rgba(255, 255, 255, 0.35);
+}
+
+/* Tier 2: Pupil — Dual-Tone Breathing Pulse */
+.cf-frame-pupil .cf-avatar-inner {
+  border: 2.5px solid var(--cf-p1, #22c55e);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--cf-glow, #22c55e) 50%, transparent);
+}
+.cf-frame-pupil .cf-avatar-ring-a {
+  border: 2px solid color-mix(in srgb, var(--cf-p2, #4ade80) 75%, transparent);
+  animation: cf-pulse-ring 2.4s ease-in-out infinite;
+}
+
+/* Tier 3: Specialist — Rotating Crystal Facet Ring */
+.cf-frame-specialist .cf-avatar-inner {
+  border: 2.5px solid var(--cf-p1, #06b6d4);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--cf-glow, #06b6d4) 55%, transparent);
+}
+.cf-frame-specialist .cf-avatar-ring-a {
+  inset: -4px;
+  border: 2px dashed color-mix(in srgb, var(--cf-accent, #22d3ee) 88%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cf-glow, #06b6d4) 42%, transparent);
+  animation: cf-spin-slow 6.5s linear infinite;
+}
+
+/* Tier 4: Expert — Arc Reactor Energy Ring */
+.cf-frame-expert .cf-avatar-inner {
+  border: 2.5px solid var(--cf-p1, #3b82f6);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--cf-glow, #3b82f6) 58%, transparent);
+}
+.cf-frame-expert .cf-avatar-ring-a {
+  inset: -5px;
+  border: 2.5px solid transparent;
+  border-top-color: var(--cf-accent, #93c5fd);
+  border-bottom-color: var(--cf-p1, #2563eb);
+  border-left-color: color-mix(in srgb, var(--cf-p2, #38bdf8) 55%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cf-glow, #38bdf8) 45%, transparent);
+  animation: cf-spin-slow 4s linear infinite;
+}
+
+/* Tier 5: Candidate Master — Spinning Conic Bevel + 3D Orbital Spark */
+.cf-frame-candidate_master .cf-avatar-inner {
+  border: 2.5px solid var(--cf-p1, #c026d3);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--cf-glow, #c026d3) 62%, transparent);
+}
+.cf-frame-candidate_master .cf-avatar-ring-a {
+  inset: -4px;
+  background: conic-gradient(
+    from 0deg,
+    var(--cf-p1, #9333ea),
+    var(--cf-accent, #f0abfc),
+    var(--cf-p2, #7e22ce),
+    var(--cf-glow, #e879f9),
+    var(--cf-p1, #9333ea)
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  animation: cf-spin-slow 3.6s linear infinite;
+}
+.cf-frame-candidate_master .cf-avatar-ring-b {
+  inset: -7px;
+  border: 2px solid color-mix(in srgb, var(--cf-accent, #e879f9) 85%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cf-glow, #c026d3) 55%, transparent);
+  animation: cf-orbit-3d-a 3.8s linear infinite;
+}
+.cf-frame-candidate_master .cf-avatar-ring-b::after {
+  content: '';
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px 2px var(--cf-glow, #e879f9);
+}
+
+/* Tier 6: Master — Liquid Metallic Conic Bevel + Solar 3D Orbital Halo */
+.cf-frame-master .cf-avatar-inner {
+  border: 3px solid var(--cf-p1, #f59e0b);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--cf-glow, #f59e0b) 66%, transparent);
+}
+.cf-frame-master .cf-avatar-ring-a {
+  inset: -4.5px;
+  background: conic-gradient(
+    from 0deg,
+    var(--cf-p1, #ea580c),
+    var(--cf-accent, #fef08a),
+    var(--cf-p2, #f59e0b),
+    var(--cf-glow, #fbbf24),
+    var(--cf-p1, #ea580c)
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  animation: cf-spin-slow 3s linear infinite;
+}
+.cf-frame-master .cf-avatar-ring-b {
+  inset: -7px;
+  border: 2px solid color-mix(in srgb, var(--cf-p2, #fbbf24) 90%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--cf-glow, #f59e0b) 62%, transparent);
+  animation: cf-orbit-3d-b 3.4s linear infinite;
+}
+.cf-frame-master .cf-avatar-ring-b::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 10px 2px var(--cf-glow, #fbbf24);
+}
+
+/* Tier 7: Grandmaster — Blazing Multi-Stop Conic Bevel + Fast 3D Energy Halo */
+.cf-frame-grandmaster .cf-avatar-inner {
+  border: 3px solid var(--cf-p1, #ef4444);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--cf-glow, #ef4444) 72%, transparent);
+}
+.cf-frame-grandmaster .cf-avatar-ring-a {
+  inset: -5px;
+  background: conic-gradient(
+    from 0deg,
+    var(--cf-p1, #b91c1c),
+    var(--cf-p2, #fca5a5),
+    var(--cf-accent, #fcd34d),
+    var(--cf-glow, #dc2626),
+    var(--cf-p1, #b91c1c)
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  animation: cf-spin-slow 2.5s linear infinite;
+}
+.cf-frame-grandmaster .cf-avatar-ring-b {
+  inset: -7.5px;
+  border: 2.5px solid var(--cf-accent, #f87171);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--cf-glow, #ef4444) 70%, transparent);
+  animation: cf-orbit-3d-a 2.9s linear infinite;
+}
+.cf-frame-grandmaster .cf-avatar-ring-b::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 12px 3px var(--cf-glow, #ef4444);
+}
+
+/* Tier 8: Legendary Grandmaster — Plasma Corona + Dual 3D Orbital Rings + Floating 3D Emblem */
+.cf-frame-legendary_grandmaster .cf-avatar-inner {
+  border: 3px solid var(--cf-p1, #ef4444);
+  box-shadow:
+    0 0 0 2px var(--cf-p2, #0f0f12),
+    0 0 28px color-mix(in srgb, var(--cf-glow, #ef4444) 85%, transparent);
+  animation: cf-lgm-corona-pulse 2.2s ease-in-out infinite;
+}
+.cf-frame-legendary_grandmaster .cf-avatar-ring-a {
+  inset: -6.5px;
+  background: conic-gradient(
+    from 0deg,
+    var(--cf-p2, #09090b),
+    var(--cf-p1, #ef4444),
+    #ffffff,
+    var(--cf-accent, #dc2626),
+    var(--cf-glow, #ef4444),
+    var(--cf-p2, #09090b)
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--cf-glow, #ef4444) 75%, transparent);
+  animation: cf-orbit-3d-a 2.6s linear infinite;
+}
+.cf-frame-legendary_grandmaster .cf-avatar-ring-b {
+  inset: -8.5px;
+  border: 2.5px solid var(--cf-p2, #18181b);
+  border-top-color: #ffffff;
+  border-bottom-color: var(--cf-p1, #ef4444);
+  border-right-color: var(--cf-accent, #dc2626);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--cf-glow, #dc2626) 72%, transparent);
+  animation: cf-orbit-3d-b 3.1s linear infinite;
+}
+.cf-frame-legendary_grandmaster .cf-avatar-ring-b::after {
+  content: '';
+  position: absolute;
+  top: -4.5px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 12px 3px var(--cf-glow, #ef4444), 0 0 4px 1px #ffffff;
+}
+
+/* Special Prismatic Rainbow Ring for LGM Celestial Prism */
+.cf-frame-legendary_grandmaster.cf-style-celestial_prism .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #a855f7, #38bdf8, #34d399, #fde047, #ec4899, #ffffff, #a855f7);
+}
+.cf-frame-legendary_grandmaster.cf-style-celestial_prism .cf-avatar-ring-b {
+  border-color: rgba(168, 85, 247, 0.45);
+  border-top-color: #fde047;
+  border-bottom-color: #38bdf8;
+  border-right-color: #ec4899;
+}
+
+@keyframes cf-crown-float {
+  0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+  50% { transform: translateX(-50%) translateY(-3px) scale(1.06); }
+}
+
+@keyframes cf-lgm-corona-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px var(--cf-p2, #0f0f12), 0 0 20px color-mix(in srgb, var(--cf-glow, #ef4444) 70%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--cf-p2, #0f0f12), 0 0 34px color-mix(in srgb, var(--cf-glow, #ef4444) 98%, transparent);
+  }
+}
+
+@keyframes cf-pulse-ring {
+  0%, 100% { transform: scale(1); opacity: 0.78; }
+  50% { transform: scale(1.12); opacity: 0.28; }
+}
+
+@keyframes cf-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cf-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes cf-orbit-3d-a {
+  from { transform: rotateX(58deg) rotateY(16deg) rotateZ(0deg); }
+  to { transform: rotateX(58deg) rotateY(16deg) rotateZ(360deg); }
+}
+
+@keyframes cf-orbit-3d-b {
+  from { transform: rotateX(56deg) rotateY(-28deg) rotateZ(360deg); }
+  to { transform: rotateX(56deg) rotateY(-28deg) rotateZ(0deg); }
+}
+
+/* --------------------------------------------------------------------------
+   3. 20 MULTI-PALETTE CODEFORCES NAMEPLATES (Animated Metallic Sheen + WCAG AA)
+   -------------------------------------------------------------------------- */
+.cf-nameplate {
+  font-weight: 800;
+  display: inline-flex;
+  align-items: baseline;
+  letter-spacing: -0.01em;
+}
+
+/* Tiers 1-4: High-contrast palette tint (with smooth dual-tone gradient on multi-palette styles) */
+.cf-name-newbie { color: var(--cf-accent, #cbd5e1); }
+.cf-name-pupil { color: var(--cf-accent, #4ade80); }
+.cf-name-specialist { color: var(--cf-accent, #2dd4bf); }
+.cf-name-expert { color: var(--cf-accent, #60a5fa); }
+
+.cf-name-newbie.cf-style-pastel_cloud,
+.cf-name-pupil.cf-style-sakura_mint,
+.cf-name-specialist.cf-style-lavender_mist,
+.cf-name-expert.cf-style-amber_forge {
+  background-image: linear-gradient(105deg, var(--cf-p1) 15%, var(--cf-p2) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Tier 5: Candidate Master — Luminous Metallic Dual-Tone */
+.cf-name-candidate_master {
+  color: var(--cf-accent, #e879f9);
+  background-image: linear-gradient(105deg, var(--cf-p1, #c026d3) 10%, var(--cf-accent, #e879f9) 55%, var(--cf-p2, #a855f7) 95%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--cf-glow, #e879f9) 38%, transparent));
+}
+
+/* Tier 6: Master — Animated Metallic Sheen */
+.cf-name-master {
+  color: var(--cf-p1, #fb923c);
+  background-image: linear-gradient(105deg, var(--cf-p1, #fb923c) 18%, var(--cf-accent, #fef08a) 48%, var(--cf-p2, #f59e0b) 78%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--cf-glow, #fb923c) 38%, transparent));
+  animation: cf-name-sheen 3.2s linear infinite;
+}
+
+/* Tier 7: Grandmaster — High-Energy Animated Metallic Sheen */
+.cf-name-grandmaster {
+  color: var(--cf-p1, #f87171);
+  background-image: linear-gradient(105deg, var(--cf-p1, #f87171) 18%, var(--cf-accent, #fde68a) 48%, var(--cf-p2, #ef4444) 78%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--cf-glow, #ef4444) 45%, transparent));
+  animation: cf-name-sheen 2.8s linear infinite;
+}
+
+/* Tier 8 Classic LGM (`name_lgm`): Iconic Split First-Char Nameplate */
+.cf-name-legendary_grandmaster .cf-lgm-first {
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.95), 0 0 3px #dc2626;
+  font-weight: 900;
+}
+
+.cf-name-legendary_grandmaster .cf-lgm-rest {
+  color: #ef4444;
+  background-image: linear-gradient(105deg, #ef4444 18%, #fecaca 48%, #dc2626 78%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.45));
+  font-weight: 900;
+  animation: cf-name-sheen 2.5s linear infinite;
+}
+
+/* Tier 8 Multi-Palette LGM: Celestial Prism (Prismatic Rainbow Diamond) */
+.cf-name-legendary_grandmaster.cf-style-celestial_prism {
+  font-weight: 900;
+  background-image: linear-gradient(105deg, #c084fc 0%, #38bdf8 26%, #fde047 52%, #f472b6 76%, #c084fc 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.5));
+  animation: cf-name-sheen 2.4s linear infinite;
+}
+
+/* Tier 8 Multi-Palette LGM: Sakura Dragon (Rose-Gold Crimson Lightning) */
+.cf-name-legendary_grandmaster.cf-style-sakura_dragon {
+  font-weight: 900;
+  background-image: linear-gradient(105deg, #fb7185 0%, #fbcfe8 32%, #fbbf24 55%, #f43f5e 82%, #fb7185 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(244, 63, 94, 0.48));
+  animation: cf-name-sheen 2.5s linear infinite;
+}
+
+@keyframes cf-name-sheen {
+  0% { background-position: 180% 0; }
+  100% { background-position: -40% 0; }
+}
+
+/* Light & Cozy Pastel Bento WCAG AA >= 4.5:1 Nameplate Colors (Dark Saturated Palette Gradients) */
+html[data-theme="light"] .cf-name-newbie,
+html[data-theme="cozy"] .cf-name-newbie,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-newbie,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-newbie,
+html[data-theme="light"] .cf-name-pupil,
+html[data-theme="cozy"] .cf-name-pupil,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-pupil,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-pupil,
+html[data-theme="light"] .cf-name-specialist,
+html[data-theme="cozy"] .cf-name-specialist,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-specialist,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-specialist,
+html[data-theme="light"] .cf-name-expert,
+html[data-theme="cozy"] .cf-name-expert,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-expert,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-expert {
+  color: var(--cf-light-p1, #1d4ed8);
+  background-image: linear-gradient(105deg, var(--cf-light-p1, #1d4ed8) 15%, var(--cf-light-p2, #1e40af) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: none;
+}
+
+html[data-theme="light"] .cf-name-candidate_master,
+html[data-theme="cozy"] .cf-name-candidate_master,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-candidate_master,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-candidate_master,
+html[data-theme="light"] .cf-name-master,
+html[data-theme="cozy"] .cf-name-master,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-master,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-master,
+html[data-theme="light"] .cf-name-grandmaster,
+html[data-theme="cozy"] .cf-name-grandmaster,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-grandmaster,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-grandmaster {
+  color: var(--cf-light-p1, #86198f);
+  background-image: linear-gradient(105deg, var(--cf-light-p1, #86198f) 18%, var(--cf-light-p2, #581c87) 52%, var(--cf-light-p1, #86198f) 85%);
+  filter: none;
+}
+
+html[data-theme="light"] .cf-name-legendary_grandmaster.cf-style-celestial_prism,
+html[data-theme="cozy"] .cf-name-legendary_grandmaster.cf-style-celestial_prism,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster.cf-style-celestial_prism,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster.cf-style-celestial_prism {
+  background-image: linear-gradient(105deg, #6b21a8 0%, #0369a1 32%, #047857 58%, #be185d 84%, #6b21a8 100%);
+  filter: none;
+}
+
+html[data-theme="light"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon,
+html[data-theme="cozy"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon {
+  background-image: linear-gradient(105deg, #9f1239 0%, #be123c 36%, #b45309 62%, #881337 100%);
+  filter: none;
+}
+
+/* Iconic LGM on Light & Cozy: True Black first char + Rich Animated Crimson Sheen rest! */
+html[data-theme="light"] .cf-name-legendary_grandmaster .cf-lgm-first,
+html[data-theme="cozy"] .cf-name-legendary_grandmaster .cf-lgm-first,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster .cf-lgm-first,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster .cf-lgm-first {
+  color: #111111;
+  text-shadow: none;
+}
+
+html[data-theme="light"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-theme="cozy"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster .cf-lgm-rest {
+  color: #b91c1c;
+  background-image: linear-gradient(105deg, #991b1b 18%, #ef4444 48%, #b91c1c 80%);
+  filter: none;
+}
+
+/* --------------------------------------------------------------------------
+   4. 20 MULTI-PALETTE PROFILE AURAS (Volumetric Sweep + Ambient Motes + Rim)
+   -------------------------------------------------------------------------- */
+.cf-aura-wrap {
+  position: relative;
+  border-radius: var(--radius-lg, 16px);
+}
+
+.cf-aura-newbie {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cf-p1, #94a3b8) 55%, transparent);
+}
+.cf-aura-pupil {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--cf-p1, #22c55e) 60%, transparent),
+    0 8px 26px -6px color-mix(in srgb, var(--cf-glow, #22c55e) 30%, transparent);
+}
+.cf-aura-specialist {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--cf-p1, #03a89e) 65%, transparent),
+    0 10px 28px -6px color-mix(in srgb, var(--cf-glow, #06b6d4) 36%, transparent);
+}
+.cf-aura-expert {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--cf-p1, #3b82f6) 68%, transparent),
+    0 12px 30px -6px color-mix(in srgb, var(--cf-glow, #3b82f6) 40%, transparent);
+}
+.cf-aura-candidate_master {
+  --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #e879f9) 24%, transparent);
+  --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #c026d3) 62%, transparent);
+  box-shadow:
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #c026d3) 74%, transparent),
+    0 14px 36px -6px color-mix(in srgb, var(--cf-glow, #c026d3) 44%, transparent);
+}
+.cf-aura-master {
+  --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #fbbf24) 26%, transparent);
+  --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #f59e0b) 66%, transparent);
+  box-shadow:
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #f59e0b) 80%, transparent),
+    0 16px 38px -6px color-mix(in srgb, var(--cf-glow, #f59e0b) 48%, transparent);
+}
+.cf-aura-grandmaster {
+  --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #f87171) 26%, transparent);
+  --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #ef4444) 70%, transparent);
+  box-shadow:
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #ef4444) 84%, transparent),
+    0 16px 42px -6px color-mix(in srgb, var(--cf-glow, #ef4444) 54%, transparent);
+}
+.cf-aura-legendary_grandmaster {
+  --cf-aura-sweep: color-mix(in srgb, var(--cf-p1, #ef4444) 28%, transparent);
+  --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #ef4444) 80%, transparent);
+  box-shadow:
+    0 0 0 2.5px var(--cf-p1, #ef4444),
+    0 0 0 5.5px color-mix(in srgb, var(--cf-p2, #111114) 85%, transparent),
+    0 18px 46px -4px color-mix(in srgb, var(--cf-glow, #dc2626) 58%, transparent);
+}
+
+/* Volumetric diagonal light-sweep overlay on high-tier auras */
+.cf-aura-candidate_master::before,
+.cf-aura-master::before,
+.cf-aura-grandmaster::before,
+.cf-aura-legendary_grandmaster::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    var(--cf-aura-sweep, rgba(239, 68, 68, 0.22)) 48%,
+    rgba(255, 255, 255, 0.24) 50%,
+    var(--cf-aura-sweep, rgba(239, 68, 68, 0.22)) 52%,
+    transparent 76%
+  );
+  background-size: 240% 100%;
+  animation: cf-aura-sweep-move 4.2s ease-in-out infinite;
+}
+
+/* Prismatic rainbow sweep for Celestial Prism Aura */
+.cf-aura-legendary_grandmaster.cf-style-celestial_prism::before {
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(168, 85, 247, 0.24) 38%,
+    rgba(56, 189, 248, 0.26) 46%,
+    rgba(253, 224, 71, 0.26) 52%,
+    rgba(236, 72, 153, 0.24) 60%,
+    transparent 80%
+  );
+  background-size: 240% 100%;
+}
+
+/* Floating GPU ambient stardust motes on high-tier auras */
+.cf-aura-candidate_master::after,
+.cf-aura-master::after,
+.cf-aura-grandmaster::after,
+.cf-aura-legendary_grandmaster::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background-image:
+    radial-gradient(circle 2.5px at 14% 28%, var(--cf-aura-mote) 0%, transparent 100%),
+    radial-gradient(circle 2px at 38% 76%, var(--cf-aura-mote) 0%, transparent 100%),
+    radial-gradient(circle 3px at 66% 24%, var(--cf-aura-mote) 0%, transparent 100%),
+    radial-gradient(circle 2px at 84% 72%, var(--cf-aura-mote) 0%, transparent 100%),
+    radial-gradient(circle 2.5px at 92% 30%, rgba(255, 255, 255, 0.65) 0%, transparent 100%);
+  animation: cf-aura-motes 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes cf-aura-sweep-move {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+@keyframes cf-aura-motes {
+  0% { opacity: 0.45; transform: translateY(2px); }
+  100% { opacity: 0.92; transform: translateY(-3px); }
+}
+
+/* --------------------------------------------------------------------------
+   5. AVATAR PICKER MODAL (Upload Square Crop/Zoom + 12 Offline SVG Presets)
+   -------------------------------------------------------------------------- */
+.avatar-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  background: rgba(8, 11, 20, 0.72);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.avatar-picker-modal {
+  width: 100%;
+  max-width: 660px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 28px 64px -12px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.avatar-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.avatar-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface-elevated);
+  color: var(--text-main);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition-property: border-color, transform, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  .avatar-preset-btn:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+  }
+}
+
+.avatar-preset-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.avatar-preset-btn.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-glow);
+  background: var(--primary-subtle);
+}
+
+/* --------------------------------------------------------------------------
+   6. ROUND 13 APP-WIDE GSAP & BETTER-MOTION 3D VFX STYLES
+   -------------------------------------------------------------------------- */
+/* 6A. DesktopShell Rank/Palette-Colored Pure-DOM Click Ripple (0 React re-renders) */
+.ccj-click-ripple {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  margin-top: -14px;
+  border-radius: 50%;
+  border: 2px solid var(--ccj-ripple-color, var(--primary));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ccj-ripple-color, var(--primary)) 55%, transparent);
+  pointer-events: none;
+  z-index: 9998;
+  will-change: transform, opacity;
+  animation: ccj-ripple-burst 420ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@keyframes ccj-ripple-burst {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* Better-motion 0.96 press scale + sidebar glow trail */
+.ccj-pressable {
+  transition-property: transform, background-color, border-color;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ccj-pressable:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* 6B. SubmissionsHistory Newly-AC'd Emerald Shimmer Row */
+.sub-row-ac-shimmer {
+  position: relative;
+  background-image: linear-gradient(
+    110deg,
+    rgba(16, 185, 129, 0.03) 0%,
+    rgba(16, 185, 129, 0.14) 45%,
+    rgba(52, 211, 153, 0.22) 50%,
+    rgba(16, 185, 129, 0.14) 55%,
+    rgba(16, 185, 129, 0.03) 100%
+  );
+  background-size: 240% 100%;
+  animation: ccj-emerald-sweep 2.8s ease-in-out infinite;
+}
+
+@keyframes ccj-emerald-sweep {
+  0% { background-position: 180% 0; }
+  100% { background-position: -60% 0; }
+}
+
+/* 6C. ProblemDetail Live Judge Plasma Energy Progress Bar & Non-AC 3D Verdict Stamp */
+.pd-plasma-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.pd-plasma-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary) 0%, #38bdf8 50%, #a855f7 100%);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--primary) 72%, transparent);
+  transition-property: width;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+}
+
+.pd-plasma-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: pd-plasma-bolt 1.15s linear infinite;
+}
+
+@keyframes pd-plasma-bolt {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(180%); }
+}
+
+.pd-verdict-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--stamp-color, #f59e0b);
+  background: color-mix(in srgb, var(--stamp-color, #f59e0b) 14%, transparent);
+  color: var(--stamp-color, #f59e0b);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--stamp-color, #f59e0b) 45%, transparent);
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+/* 6D. StudentTranscriptView Interactive 3D Holographic Rainbow Foil Certificate Showcase */
+.cert-showcase-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: rgba(6, 9, 18, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  perspective: 1100px;
+}
+
+.cert-holo-card {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  border-radius: 24px;
+  padding: 34px 38px;
+  background: linear-gradient(145deg, var(--bg-surface) 0%, var(--bg-surface-elevated) 100%);
+  border: 2px solid color-mix(in srgb, var(--primary) 45%, var(--border-medium));
+  box-shadow:
+    0 34px 80px -18px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+  transform-style: preserve-3d;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.cert-holo-foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.34;
+  mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(
+      circle at var(--holo-x, 50%) var(--holo-y, 50%),
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(56, 189, 248, 0.3) 24%,
+      rgba(168, 85, 247, 0.25) 48%,
+      rgba(251, 191, 36, 0.22) 72%,
+      transparent 95%
+    ),
+    linear-gradient(
+      125deg,
+      rgba(236, 72, 153, 0.18) 0%,
+      rgba(56, 189, 248, 0.22) 28%,
+      rgba(52, 211, 153, 0.2) 52%,
+      rgba(250, 204, 21, 0.22) 76%,
+      rgba(168, 85, 247, 0.2) 100%
+    );
+}
+
+html[data-theme="light"] .cert-holo-foil,
+html[data-theme="cozy"] .cert-holo-foil {
+  mix-blend-mode: multiply;
+  opacity: 0.18;
+}
+
+/* 6E. Custom Theme Sharing Hub Cards & Modal Polish */
+.theme-studio-body {
+  overscroll-behavior: contain;
+}
+
+.theme-sharing-card {
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition-property: transform, border-color, box-shadow;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (hover: hover) {
+  .theme-sharing-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.theme-sharing-btn {
+  transition-property: transform, background-color, border-color;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-sharing-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* --------------------------------------------------------------------------
+   7. STRICT GUARDS: data-ui-3d="off", EXAM FOCUS, REDUCED MOTION
+   -------------------------------------------------------------------------- */
+html[data-ui-3d="off"] .cf-avatar-ring-a,
+html[data-ui-3d="off"] .cf-avatar-ring-b,
+html[data-ui-3d="off"] .cf-avatar-crown,
+html[data-ui-3d="off"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
+html[data-ui-3d="off"] .cf-name-master,
+html[data-ui-3d="off"] .cf-name-grandmaster,
+html[data-ui-3d="off"] .cf-name-legendary_grandmaster,
+html[data-ui-3d="off"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-ui-3d="off"] .cf-aura-wrap::before,
+html[data-ui-3d="off"] .cf-aura-wrap::after,
+html[data-ui-3d="off"] .sub-row-ac-shimmer,
+html[data-ui-3d="off"] .pd-plasma-fill::after,
+html[data-exam-focus="true"] .cf-avatar-ring-a,
+html[data-exam-focus="true"] .cf-avatar-ring-b,
+html[data-exam-focus="true"] .cf-avatar-crown,
+html[data-exam-focus="true"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
+html[data-exam-focus="true"] .cf-name-master,
+html[data-exam-focus="true"] .cf-name-grandmaster,
+html[data-exam-focus="true"] .cf-name-legendary_grandmaster,
+html[data-exam-focus="true"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-exam-focus="true"] .cf-aura-wrap::before,
+html[data-exam-focus="true"] .cf-aura-wrap::after,
+html[data-exam-focus="true"] .sub-row-ac-shimmer,
+html[data-exam-focus="true"] .pd-plasma-fill::after,
+html[data-reduced-motion="true"] .cf-avatar-ring-a,
+html[data-reduced-motion="true"] .cf-avatar-ring-b,
+html[data-reduced-motion="true"] .cf-avatar-crown,
+html[data-reduced-motion="true"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
+html[data-reduced-motion="true"] .cf-name-master,
+html[data-reduced-motion="true"] .cf-name-grandmaster,
+html[data-reduced-motion="true"] .cf-name-legendary_grandmaster,
+html[data-reduced-motion="true"] .cf-name-legendary_grandmaster .cf-lgm-rest,
+html[data-reduced-motion="true"] .cf-aura-wrap::before,
+html[data-reduced-motion="true"] .cf-aura-wrap::after,
+html[data-reduced-motion="true"] .sub-row-ac-shimmer,
+html[data-reduced-motion="true"] .pd-plasma-fill::after {
+  animation: none !important;
+}
+
+html[data-ui-3d="off"] .ccj-click-ripple,
+html[data-exam-focus="true"] .ccj-click-ripple,
+html[data-reduced-motion="true"] .ccj-click-ripple {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-avatar-ring-a,
+  .cf-avatar-ring-b,
+  .cf-avatar-crown,
+  .cf-frame-legendary_grandmaster .cf-avatar-inner,
+  .cf-name-master,
+  .cf-name-grandmaster,
+  .cf-name-legendary_grandmaster,
+  .cf-name-legendary_grandmaster .cf-lgm-rest,
+  .cf-aura-wrap::before,
+  .cf-aura-wrap::after,
+  .sub-row-ac-shimmer,
+  .pd-plasma-fill::after {
+    animation: none !important;
+  }
+  .ccj-click-ripple {
+    display: none !important;
+  }
+}

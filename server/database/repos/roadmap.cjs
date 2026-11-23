@@ -1,7 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
-const { query, transaction } = require('../pool.cjs');
+const pool = require('../pool.cjs');
+const { query, transaction } = pool;
 const problemsRepo = require('./problems.cjs');
 
 function newId(prefix) {
@@ -491,6 +492,73 @@ async function syncCurriculumToPostgres({ skills, stages, lessons, allProblems }
   return { success: true };
 }
 
+/**
+ * Đảm bảo bảng roadmap_class_pacing tồn tại (idempotent, không làm đổi schema_sqlite.sql invariant)
+ */
+function ensureClassPacingTable() {
+  if (pool.dbInstance && pool.dbInstance.open) {
+    pool.dbInstance.exec(`
+      CREATE TABLE IF NOT EXISTS roadmap_class_pacing (
+        class_id TEXT PRIMARY KEY,
+        target_week INTEGER NOT NULL,
+        note TEXT DEFAULT '',
+        updated_at TEXT NOT NULL
+      )
+    `);
+  }
+}
+
+/**
+ * Lấy bản đồ điều tốc lộ trình theo từng lớp: { [classId]: { targetWeek, note, updatedAt } }
+ */
+async function getRoadmapClassPacing() {
+  ensureClassPacingTable();
+  const res = await query(`
+    SELECT class_id AS "classId", target_week AS "targetWeek", note, updated_at AS "updatedAt"
+    FROM roadmap_class_pacing
+    ORDER BY class_id ASC
+  `);
+  const pacing = {};
+  for (const row of res.rows) {
+    if (!row || !row.classId) continue;
+    pacing[row.classId] = {
+      targetWeek: Number(row.targetWeek) || 1,
+      note: row.note || '',
+      updatedAt: row.updatedAt || null
+    };
+  }
+  return pacing;
+}
+
+/**
+ * Thiết lập (hoặc xóa khi targetWeek <= 0 / null) tuần mục tiêu cho một lớp
+ */
+async function setRoadmapClassPacing(classId, targetWeek, note = '', updatedAt = null) {
+  ensureClassPacingTable();
+  const cid = String(classId || '').trim();
+  if (!cid) return null;
+
+  if (targetWeek === null || targetWeek === undefined || targetWeek === '' || Number(targetWeek) <= 0) {
+    await query('DELETE FROM roadmap_class_pacing WHERE class_id = $1', [cid]);
+    return null;
+  }
+
+  const weekNum = Math.max(1, Math.min(200, Math.round(Number(targetWeek))));
+  const cleanNote = String(note || '').trim().slice(0, 300);
+  const ts = updatedAt || new Date().toISOString();
+
+  await query(`
+    INSERT INTO roadmap_class_pacing (class_id, target_week, note, updated_at)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (class_id) DO UPDATE SET
+      target_week = EXCLUDED.target_week,
+      note = EXCLUDED.note,
+      updated_at = EXCLUDED.updated_at
+  `, [cid, weekNum, cleanNote, ts]);
+
+  return { targetWeek: weekNum, note: cleanNote, updatedAt: ts };
+}
+
 module.exports = {
   getRoadmapSkills,
   getRoadmapStages,
@@ -503,5 +571,8 @@ module.exports = {
   deleteRoadmapLesson,
   getRoadmapLessonReads,
   markRoadmapLessonRead,
-  syncCurriculumToPostgres
+  syncCurriculumToPostgres,
+  ensureClassPacingTable,
+  getRoadmapClassPacing,
+  setRoadmapClassPacing
 };

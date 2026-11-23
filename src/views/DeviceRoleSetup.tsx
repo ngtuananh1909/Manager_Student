@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNetwork } from '../context/NetworkContext';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { Tilt3DCard } from '../components/Tilt3DCard';
 import { 
   Server, 
   Laptop, 
@@ -56,6 +58,15 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
   const { scanForServers } = useNetwork();
   const [selectedRole, setSelectedRole] = useState<'host' | 'student' | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+
+  const handleBackdropPointer = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = backdropRef.current;
+    if (!el || document.documentElement.getAttribute('data-ui-3d') === 'off') return;
+    const dx = ((e.clientX / window.innerWidth) - 0.5) * 16;
+    const dy = ((e.clientY / window.innerHeight) - 0.5) * 16;
+    el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+  };
 
   const handleConfirm = async (role: 'host' | 'student') => {
     if (isProcessing) return;
@@ -74,7 +85,9 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
   };
 
   return (
-    <div style={{ 
+    <div
+      onMouseMove={handleBackdropPointer}
+      style={{ 
       flex: 1, 
       display: 'flex', 
       flexDirection: 'column', 
@@ -82,10 +95,24 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
       justifyContent: 'center', 
       padding: '36px 24px', 
       overflowY: 'auto',
-      position: 'relative'
+      position: 'relative',
+      zIndex: 1
     }}>
+      {/* 3-Way Theme Switcher accessible before login */}
+      <div className="prelogin-theme-bar">
+        <ThemeSwitcher variant="segmented" />
+      </div>
+
+      {/* Pure-CSS 3D Geometric / Clay Floating Backdrop */}
+      <div ref={backdropRef} className="auth3d-backdrop" aria-hidden="true">
+        <div className="auth3d-shape auth3d-cube" style={{ top: '12%', left: '8%' }} />
+        <div className="auth3d-shape auth3d-ring" style={{ top: '16%', right: '9%' }} />
+        <div className="auth3d-shape auth3d-ring" style={{ bottom: '12%', left: '10%', width: '88px', height: '88px' }} />
+        <div className="auth3d-shape auth3d-cube" style={{ bottom: '14%', right: '11%', width: '56px', height: '56px', animationDelay: '-3s' }} />
+      </div>
+
       {/* Ambient Radial Spotlight */}
-      <div style={{
+      <div className="cozy-spotlight-glow" style={{
         position: 'absolute',
         width: '650px',
         height: '650px',
@@ -125,8 +152,9 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px', marginBottom: '28px' }}>
           
           {/* Option 1: Teacher Server */}
-          <div 
-            className="glass-card" 
+          <Tilt3DCard
+            maxTilt={5.5}
+            className="glass-card bento-tile bento-tile-taro cozy-sticker-interactive" 
             style={{ 
               padding: '30px', 
               display: 'flex', 
@@ -204,11 +232,12 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
             >
               Chọn Làm Máy Chủ Giáo Viên <ArrowRight size={16} />
             </button>
-          </div>
+          </Tilt3DCard>
 
           {/* Option 2: Student Client */}
-          <div 
-            className="glass-card" 
+          <Tilt3DCard
+            maxTilt={5.5}
+            className="glass-card bento-tile bento-tile-matcha cozy-sticker-interactive" 
             style={{ 
               padding: '30px', 
               display: 'flex', 
@@ -294,7 +323,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
             >
               Chọn Làm Máy Trạm Học Sinh <ArrowRight size={16} />
             </button>
-          </div>
+          </Tilt3DCard>
         </div>
 
         {/* Footer Note */}

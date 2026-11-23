@@ -6,14 +6,37 @@ const { execSync, spawn, spawnSync } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 
-let nativeJudge = null;
-try {
-  nativeJudge = require('./native_judge.node');
-} catch (e1) {
-  try {
-    nativeJudge = require('../native-judge/native_judge.node');
-  } catch (e2) {}
+function loadNativeJudgeAddon() {
+  const candidates = [
+    process.env.SCHOOLJUDGE_NATIVE_JUDGE_PATH ? path.resolve(process.env.SCHOOLJUDGE_NATIVE_JUDGE_PATH) : '',
+    __dirname.includes('app.asar')
+      ? path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'native_judge.node')
+      : '',
+    process.resourcesPath
+      ? path.join(process.resourcesPath, 'app.asar.unpacked', 'server', 'native_judge.node')
+      : '',
+    process.resourcesPath
+      ? path.join(process.resourcesPath, 'native_judge.node')
+      : '',
+    path.join(__dirname, 'native_judge.node'),
+    path.join(__dirname, '..', 'native-judge', 'native_judge.node')
+  ].filter(Boolean);
+
+  const seen = new Set();
+  for (const candidate of candidates) {
+    const norm = path.normalize(candidate);
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    try {
+      if (!norm.includes('app.asar' + path.sep) && !fs.existsSync(norm)) continue;
+      const loaded = require(norm);
+      if (loaded) return loaded;
+    } catch {}
+  }
+  return null;
 }
+
+const nativeJudge = loadNativeJudgeAddon();
 if (nativeJudge) {
   console.log('🚀 [Native Judge] Đã nạp thành công Rust Win32 Sandbox Addon (NAPI-RS)!');
 } else {
@@ -41,11 +64,245 @@ class JudgeEngine {
     this.tempDir = path.join(os.tmpdir(), 'schooljudge_runner');
     try {
       fs.mkdirSync(this.tempDir, { recursive: true });
-    } catch (e) {
+    } catch {
       this.tempDir = path.join(process.cwd(), '.temp_runner');
       fs.mkdirSync(this.tempDir, { recursive: true });
     }
     this._compilerInfo = null; // lazy
+    this._fallbackProfileConfig = {
+      vendorMode: 'auto',
+      performanceMode: 'balanced',
+      judgeWorkers: null,
+      compileConcurrency: null,
+      queueConcurrency: null,
+      appliedAt: new Date().toISOString()
+    };
+    const bootTimer = setTimeout(() => {
+      this.protectSensitiveDataPaths();
+    }, 50);
+    if (bootTimer && typeof bootTimer.unref === 'function') bootTimer.unref();
+  }
+
+  // ── Sandbox Sensitive Directory Protection (Medium-IL NO_READ_UP) ─────────
+
+  protectSensitiveDataPaths(extraPaths = []) {
+    if (!nativeJudge || typeof nativeJudge.protectSensitiveDirectory !== 'function' || process.platform !== 'win32') {
+      return;
+    }
+    const baseDataDir = process.env.SCHOOLJUDGE_DATA_DIR
+      ? path.resolve(process.env.SCHOOLJUDGE_DATA_DIR)
+      : process.cwd();
+    const candidates = extraPaths && extraPaths.length > 0
+      ? extraPaths
+      : [
+          path.join(baseDataDir, 'data'),
+          process.env.SCHOOLJUDGE_DB_PATH ? path.dirname(path.resolve(process.env.SCHOOLJUDGE_DB_PATH)) : '',
+          path.join(process.cwd(), 'data')
+        ].filter(Boolean);
+
+    const seen = new Set();
+    for (const dir of candidates) {
+      const norm = path.resolve(dir);
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      try {
+        if (fs.existsSync(norm)) {
+          nativeJudge.protectSensitiveDirectory(norm);
+        }
+      } catch {}
+    }
+  }
+
+  // ── Dynamic CPU Topology & Hot-Apply Profiles (NO Restart) ────────────────
+
+  _detectFallbackTopology() {
+    const cpus = os.cpus() || [];
+    const logicalThreads = Math.max(1, cpus.length);
+    const cpuName = (cpus[0] && cpus[0].model ? cpus[0].model.trim() : '') || `CPU (${logicalThreads} threads)`;
+    const lower = cpuName.toLowerCase();
+    const vendor = lower.includes('intel') ? 'intel' : ((lower.includes('amd') || lower.includes('ryzen') || lower.includes('epyc')) ? 'amd' : 'generic');
+    const isVm = /vmware|virtualbox|qemu|kvm|xen|virtual machine/i.test(cpuName);
+    const physicalCores = Math.max(1, Math.ceil(logicalThreads / 2));
+    const smtPairs = [];
+    for (let i = 0; i < logicalThreads; i += 2) {
+      smtPairs.push(i + 1 < logicalThreads ? [i, i + 1] : [i]);
+    }
+    const pCores = [
+      ...smtPairs.map(pair => pair[0]),
+      ...smtPairs.filter(pair => pair.length > 1).map(pair => pair[1])
+    ];
+    const architecture = isVm
+      ? 'generic_vm'
+      : (vendor === 'amd' ? 'amd_ryzen' : (vendor === 'intel' ? 'intel_standard' : 'generic_vm'));
+
+    return {
+      cpuName,
+      vendor,
+      architecture,
+      physicalCores,
+      logicalThreads,
+      pCores,
+      eCores: [],
+      l3Groups: [Array.from({ length: logicalThreads }, (_, i) => i)],
+      smtPairs,
+      recommendedVendorProfile: architecture,
+      recommendedPerformanceMode: logicalThreads <= 4 ? 'quiet' : 'balanced',
+      isVm
+    };
+  }
+
+  detectCpuTopology() {
+    if (nativeJudge && typeof nativeJudge.detectCpuTopology === 'function') {
+      try {
+        return nativeJudge.detectCpuTopology();
+      } catch (err) {
+        console.warn('[Judge detectCpuTopology fallback]:', err.message);
+      }
+    }
+    return this._detectFallbackTopology();
+  }
+
+  _normalizeCpuProfileInput(raw = {}) {
+    const vendorRaw = raw.vendorMode ?? raw.cpuVendorMode ?? 'auto';
+    const perfRaw = raw.performanceMode ?? raw.cpuPerformanceMode ?? 'balanced';
+    const workersRaw = raw.judgeWorkers ?? raw.cpuCustomJudgeWorkers ?? null;
+    const compileRaw = raw.compileConcurrency ?? raw.cpuCustomCompileLimit ?? null;
+    const queueRaw = raw.queueConcurrency ?? raw.cpuCustomQueueConcurrency ?? null;
+
+    const validVendors = new Set(['auto', 'intel_hybrid', 'intel_standard', 'amd_ryzen', 'generic_vm']);
+    const validPerfs = new Set(['quiet', 'balanced', 'turbo', 'strict_fair', 'custom']);
+
+    const vendorMode = validVendors.has(String(vendorRaw).trim().toLowerCase())
+      ? String(vendorRaw).trim().toLowerCase()
+      : 'auto';
+    const performanceMode = validPerfs.has(String(perfRaw).trim().toLowerCase())
+      ? String(perfRaw).trim().toLowerCase()
+      : 'balanced';
+
+    const toOptUInt = (v) => {
+      if (v === null || v === undefined || v === '') return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 1 ? Math.round(n) : undefined;
+    };
+
+    return {
+      vendorMode,
+      performanceMode,
+      judgeWorkers: toOptUInt(workersRaw),
+      compileConcurrency: toOptUInt(compileRaw),
+      queueConcurrency: toOptUInt(queueRaw)
+    };
+  }
+
+  _formatNativeProfileStatus(st) {
+    const rawTs = st.appliedAt;
+    let appliedAt = new Date().toISOString();
+    if (rawTs) {
+      const asNum = Number(rawTs);
+      if (Number.isFinite(asNum) && asNum > 1_000_000_000_000) {
+        appliedAt = new Date(asNum).toISOString();
+      } else if (typeof rawTs === 'string' && rawTs.includes('T')) {
+        appliedAt = rawTs;
+      }
+    }
+    return {
+      vendorMode: st.vendorMode,
+      effectiveArchitecture: st.effectiveArchitecture,
+      performanceMode: st.performanceMode,
+      pinAffinity: !!st.pinAffinity,
+      totalCpus: Number(st.totalCpus) || 1,
+      judgeWorkers: Number(st.judgeWorkers) || 1,
+      judgeCores: Array.isArray(st.judgeCores) ? st.judgeCores.map(Number) : [0],
+      compileConcurrency: Number(st.compileConcurrency) || 1,
+      compileCores: Array.isArray(st.compileCores) ? st.compileCores.map(Number) : [],
+      recommendedQueueConcurrency: Number(st.recommendedQueueConcurrency) || 4,
+      appliedAt
+    };
+  }
+
+  configureCpuProfile(config = {}) {
+    const normalized = this._normalizeCpuProfileInput(config);
+    this._fallbackProfileConfig = {
+      ...normalized,
+      appliedAt: new Date().toISOString()
+    };
+
+    if (nativeJudge && typeof nativeJudge.configureCpuProfile === 'function') {
+      try {
+        const st = nativeJudge.configureCpuProfile(normalized);
+        return this._formatNativeProfileStatus(st);
+      } catch (err) {
+        console.warn('[Judge configureCpuProfile fallback]:', err.message);
+      }
+    }
+    return this.getCpuProfileStatus();
+  }
+
+  getCpuProfileStatus() {
+    if (nativeJudge && typeof nativeJudge.getCpuProfileStatus === 'function') {
+      try {
+        return this._formatNativeProfileStatus(nativeJudge.getCpuProfileStatus());
+      } catch {}
+    }
+
+    const topo = this.detectCpuTopology();
+    const cfg = this._fallbackProfileConfig || {};
+    const total = Math.max(1, topo.logicalThreads);
+    const vendorMode = cfg.vendorMode || 'auto';
+    const effectiveArchitecture = vendorMode === 'auto' ? topo.recommendedVendorProfile : vendorMode;
+    const performanceMode = cfg.performanceMode || 'balanced';
+    const pinAffinity = effectiveArchitecture !== 'generic_vm';
+
+    let targetWorkers = Math.max(1, total >= 4 ? total - 2 : (total >= 2 ? total - 1 : 1));
+    let compileConcurrency = Math.max(1, Math.min(4, Math.floor(total / 2)));
+
+    if (performanceMode === 'quiet') {
+      targetWorkers = Math.max(1, Math.round(total * 0.4));
+      compileConcurrency = total >= 8 ? 2 : 1;
+    } else if (performanceMode === 'turbo') {
+      targetWorkers = Math.max(1, total >= 4 ? total - 1 : total);
+      compileConcurrency = Math.max(2, Math.min(12, Math.floor((total * 3) / 4)));
+    } else if (performanceMode === 'strict_fair') {
+      targetWorkers = Math.max(1, topo.physicalCores > 1 ? topo.physicalCores - 1 : 1);
+      compileConcurrency = Math.min(2, total);
+    } else if (performanceMode === 'custom') {
+      if (cfg.judgeWorkers) targetWorkers = Math.max(1, Math.min(total, cfg.judgeWorkers));
+      if (cfg.compileConcurrency) compileConcurrency = Math.max(1, Math.min(total, cfg.compileConcurrency));
+    }
+
+    const startCore = total >= 4 ? 2 : (total >= 2 ? 1 : 0);
+    const allOrdered = [
+      ...Array.from({ length: Math.max(0, total - startCore) }, (_, i) => i + startCore),
+      ...Array.from({ length: startCore }, (_, i) => i)
+    ];
+    const judgeCores = allOrdered.slice(0, targetWorkers);
+    const recommendedQueueConcurrency = cfg.queueConcurrency
+      ? Math.max(1, Math.min(64, cfg.queueConcurrency))
+      : Math.max(2, Math.min(16, Math.max(4, Math.floor(judgeCores.length / 2))));
+
+    return {
+      vendorMode,
+      effectiveArchitecture,
+      performanceMode,
+      pinAffinity,
+      totalCpus: total,
+      judgeWorkers: judgeCores.length,
+      judgeCores,
+      compileConcurrency,
+      compileCores: [],
+      recommendedQueueConcurrency,
+      appliedAt: cfg.appliedAt || new Date().toISOString()
+    };
+  }
+
+  async gradeBatch(batchOptions, onProgress) {
+    if (nativeJudge && typeof nativeJudge.gradeBatch === 'function' && process.platform === 'win32') {
+      if (typeof onProgress === 'function') {
+        return nativeJudge.gradeBatch(batchOptions, onProgress);
+      }
+      return nativeJudge.gradeBatch(batchOptions);
+    }
+    throw new Error('nativeJudge.gradeBatch is not available on this platform');
   }
 
   // ── Compiler detection ────────────────────────────────────────────────────
@@ -81,14 +338,21 @@ class JudgeEngine {
       }
     }
 
+    const execDir = process.execPath ? path.dirname(process.execPath) : '';
     const candidatePaths = [
+      process.resourcesPath ? path.join(process.resourcesPath, 'toolchain', 'w64devkit', 'bin', 'g++.exe') : '',
+      process.resourcesPath ? path.join(process.resourcesPath, 'toolchain', 'bin', 'g++.exe') : '',
+      execDir ? path.join(execDir, 'toolchain', 'w64devkit', 'bin', 'g++.exe') : '',
+      execDir ? path.join(execDir, 'toolchain', 'bin', 'g++.exe') : '',
+      path.join(__dirname, '..', 'toolchain', 'w64devkit', 'bin', 'g++.exe'),
+      path.join(__dirname, '..', 'toolchain', 'bin', 'g++.exe'),
       path.join(process.cwd(), 'toolchain', 'w64devkit', 'bin', 'g++.exe'),
       path.join(process.cwd(), 'toolchain', 'bin', 'g++.exe'),
       'g++',
       'C:\\w64devkit\\bin\\g++.exe',
       'C:\\MinGW\\bin\\g++.exe',
       'C:\\Program Files\\CodeBlocks\\MinGW\\bin\\g++.exe'
-    ];
+    ].filter(Boolean);
 
     for (const p of candidatePaths) {
       try {
@@ -101,19 +365,18 @@ class JudgeEngine {
         nativeGppPath = p;
         nativeGppVersion = out.split('\n')[0];
         break;
-      } catch (e) {}
+      } catch {}
     }
 
     const hasNativeSandbox = !!nativeJudge;
-    const mode = hasNativeSandbox
+    const mode = (hasNativeSandbox && hasNativeGpp)
       ? 'rust_sandbox'
       : ((hasDocker && imageAvailable) ? 'docker' : (hasNativeGpp ? 'native' : 'none'));
 
     return {
       mode,
       hasNativeSandbox,
-      sandboxEngine: hasNativeSandbox ? 'Rust Win32 Job Object (NAPI-RS)' : (mode === 'docker' ? 'Docker Sandbox' : (hasNativeGpp ? 'Native Spawn' : 'None')),
-      mode,
+      sandboxEngine: (hasNativeSandbox && hasNativeGpp) ? 'Rust Win32 Job Object (NAPI-RS)' : (mode === 'docker' ? 'Docker Sandbox' : (hasNativeGpp ? 'Native Spawn' : 'None')),
       hasDocker,
       dockerVersion,
       imageAvailable,
@@ -313,10 +576,12 @@ class JudgeEngine {
 
     // 1. Dò tìm file checker trong thư mục testcase của bài tập
     const candidates = [
+      process.env.SCHOOLJUDGE_DATA_DIR
+        ? path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), 'storage', 'testcases', problem.id || '')
+        : '',
       path.join(__dirname, '..', 'storage', 'testcases', problem.id || ''),
-      path.join('D:\\Manager_Student', 'storage', 'testcases', problem.id || ''),
       path.join(process.cwd(), 'storage', 'testcases', problem.id || '')
-    ];
+    ].filter(Boolean);
     const probStorageDir = candidates.find(d => fs.existsSync(d));
     if (probStorageDir) {
       const exts = ['.cpp', '.cc', '.py', '.pas'];
@@ -452,6 +717,28 @@ class JudgeEngine {
 
   // ── Unified Compile Code (Docker or Native G++) ──────────────────────────
 
+  async warmupPch() {
+    if (!nativeJudge || typeof nativeJudge.warmupCompilerPch !== 'function' || process.platform !== 'win32') {
+      return { ready: false, cached: false, elapsedMs: 0, error: 'Native PCH unavailable' };
+    }
+    const info = this._getCompilerInfo();
+    if (!info.hasNativeGpp) {
+      return { ready: false, cached: false, elapsedMs: 0, error: 'g++ not found' };
+    }
+    try {
+      const res = await nativeJudge.warmupCompilerPch(info.nativeGppPath || undefined);
+      if (res && res.ready) {
+        console.log(`⚡ [Judge PCH] bits/stdc++.h.gch sẵn sàng (${res.cached ? 'cached' : 'built'} trong ${res.elapsedMs}ms)`);
+      } else if (res && res.error) {
+        console.warn(`[Judge PCH Warning] ${res.error}`);
+      }
+      return res;
+    } catch (err) {
+      console.warn('[Judge PCH Warning]', err.message);
+      return { ready: false, cached: false, elapsedMs: 0, error: err.message };
+    }
+  }
+
   async compileCode(subId, code, memoryLimitMb = 256) {
     // 🛡️ BẢO MẬT: Kiểm tra chính sách an toàn tĩnh trước khi biên dịch (bảo vệ máy chủ giáo viên)
     const secViolation = this.checkCodeSecurity(code);
@@ -459,9 +746,10 @@ class JudgeEngine {
       return { success: false, error: secViolation };
     }
 
-    if (nativeJudge) {
+    if (nativeJudge && this._getCompilerInfo().hasNativeGpp) {
+      let subFolder = null;
       try {
-        const subFolder = path.join(this.tempDir, `sub_${subId}_${crypto.randomBytes(4).toString('hex')}`);
+        subFolder = path.join(this.tempDir, `sub_${subId}_${crypto.randomBytes(4).toString('hex')}`);
         fs.mkdirSync(subFolder, { recursive: true });
         const res = await nativeJudge.compileCode({
           sourceCode: code,
@@ -472,9 +760,16 @@ class JudgeEngine {
         if (res.success && res.binaryPath) {
           return { success: true, binaryPath: res.binaryPath, subFolder: res.subFolder || subFolder };
         } else {
+          try { fs.rmSync(subFolder, { recursive: true, force: true }); } catch {}
+          if (res.subFolder && res.subFolder !== subFolder) {
+            try { fs.rmSync(res.subFolder, { recursive: true, force: true }); } catch {}
+          }
           return { success: false, error: res.error || 'Lỗi biên dịch' };
         }
       } catch (err) {
+        if (subFolder) {
+          try { fs.rmSync(subFolder, { recursive: true, force: true }); } catch {}
+        }
         console.error('Rust native compile error, falling back:', err);
       }
     }
@@ -603,11 +898,90 @@ class JudgeEngine {
     });
   }
 
+  // ── File I/O Candidate Extraction (freopen / ifstream / ofstream / fstream / fopen) ──
+
+  _extractFileIoBase(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    let s = raw.trim();
+    if (!s) return '';
+    const lowerWhole = s.toLowerCase();
+    if (
+      lowerWhole === 'stdin' ||
+      lowerWhole === 'stdout' ||
+      lowerWhole === 'standard input' ||
+      lowerWhole === 'standard output' ||
+      lowerWhole === 'keyboard' ||
+      lowerWhole === 'screen'
+    ) {
+      return '';
+    }
+    if (s.startsWith('./')) s = s.slice(2);
+    const stripped = s.replace(/\.(inp|in|out)$/i, '');
+    if (!stripped || stripped.length > 128 || stripped.includes('..')) return '';
+    if (!/^[A-Za-z0-9_.-]+$/.test(stripped)) return '';
+    return stripped;
+  }
+
+  _collectFileIoCandidates(srcContent = '', problemCode = '', inputFile = '', outputFile = '') {
+    const candidateNames = new Set();
+    const addBase = (raw) => {
+      const base = this._extractFileIoBase(raw);
+      if (!base) return;
+      candidateNames.add(base);
+      candidateNames.add(base.toLowerCase());
+      candidateNames.add(base.toUpperCase());
+    };
+
+    addBase(inputFile);
+    addBase(outputFile);
+    addBase(problemCode);
+
+    if (typeof srcContent === 'string' && srcContent.length > 0) {
+      const taskMatch = srcContent.match(/#define\s+TASK\s+["']([^"'\\]+)["']/i);
+      if (taskMatch && taskMatch[1]) {
+        addBase(taskMatch[1]);
+      }
+
+      const lines = srcContent.split(/\r?\n/);
+      for (const line of lines) {
+        if (
+          line.includes('freopen') ||
+          line.includes('ifstream') ||
+          line.includes('ofstream') ||
+          line.includes('fstream') ||
+          line.includes('fopen') ||
+          line.includes('.open(')
+        ) {
+          const litMatches = line.matchAll(/["']([^"'\\]+\.(?:inp|in|out))["']/gi);
+          for (const lm of litMatches) {
+            if (lm && lm[1]) addBase(lm[1]);
+          }
+        }
+      }
+    }
+
+    return candidateNames;
+  }
+
   // ── Unified runSingleTest (Docker or Native) ──────────────────────────────
 
-  async runSingleTest(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode = '', requireFreopen = false) {
+  async runSingleTest(
+    binaryPath,
+    subFolder,
+    inputData,
+    timeLimitMs,
+    memoryLimitMb,
+    problemCode = '',
+    requireFreopen = false,
+    inputFile = '',
+    outputFile = ''
+  ) {
     if (nativeJudge && process.platform === 'win32') {
       try {
+        const effectiveCode =
+          this._extractFileIoBase(inputFile) ||
+          this._extractFileIoBase(outputFile) ||
+          (problemCode ? String(problemCode).trim() : '');
         const runOpts = {
           executablePath: binaryPath,
           workingDir: subFolder,
@@ -616,7 +990,7 @@ class JudgeEngine {
           memoryLimitMb: Math.max(16, Number(memoryLimitMb) || 256),
           requireFreopen: !!requireFreopen,
         };
-        if (problemCode) runOpts.problemCode = String(problemCode).trim();
+        if (effectiveCode) runOpts.problemCode = effectiveCode;
         const res = await nativeJudge.runTestcase(runOpts);
 
         const statusMap = {
@@ -629,13 +1003,14 @@ class JudgeEngine {
         };
 
         let status = statusMap[res.verdict] || 'RE';
+        const capturedStderr = (res.stderr || '').slice(0, 16384);
         let message = null;
         if (status === 'TLE') {
           message = `Chạy quá thời gian quy định (${timeLimitMs}ms - CPU: ${res.cpuTimeMs}ms)`;
         } else if (status === 'MLE') {
           message = `Vượt giới hạn bộ nhớ (${memoryLimitMb} MiB - Thực tế: ${Math.round(res.memoryKb / 1024)} MiB)`;
         } else if (status === 'RE') {
-          message = `Runtime Error (exit ${res.exitCode}): ${res.stderr || 'Lỗi thực thi'}`;
+          message = `Runtime Error (exit ${res.exitCode}): ${capturedStderr || 'Lỗi thực thi'}`;
         } else if (status === 'WA') {
           message = 'Quy chế thi bắt buộc dùng freopen. Không tìm thấy tệp đầu ra (.out).';
         }
@@ -645,6 +1020,7 @@ class JudgeEngine {
           time: res.cpuTimeMs,
           memory: Math.round(res.memoryKb / 1024),
           output: res.outputPreview || '',
+          stderr: capturedStderr,
           message,
         };
       } catch (err) {
@@ -654,50 +1030,40 @@ class JudgeEngine {
 
     const info = this._getCompilerInfo();
     if (info.mode === 'docker') {
-      return this.runSingleTestDocker(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode, requireFreopen);
+      return this.runSingleTestDocker(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode, requireFreopen, inputFile, outputFile);
     }
-    return this.runSingleTestNative(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode, requireFreopen);
+    return this.runSingleTestNative(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode, requireFreopen, inputFile, outputFile);
   }
 
-  async runSingleTestNative(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode = '', requireFreopen = false) {
-    const codeName = problemCode ? problemCode.trim() : '';
-
-    const candidateNames = new Set();
-    if (codeName) {
-      candidateNames.add(codeName);
-      candidateNames.add(codeName.toLowerCase());
-      candidateNames.add(codeName.toUpperCase());
-    }
-
+  async runSingleTestNative(
+    binaryPath,
+    subFolder,
+    inputData,
+    timeLimitMs,
+    memoryLimitMb,
+    problemCode = '',
+    requireFreopen = false,
+    inputFile = '',
+    outputFile = ''
+  ) {
+    let srcContent = '';
     try {
       const srcPath = path.join(subFolder, 'solution.cpp');
       if (fs.existsSync(srcPath)) {
-        const srcContent = fs.readFileSync(srcPath, 'utf8');
-        const taskMatch = srcContent.match(/#define\s+TASK\s+["']([^"'\\]+)["']/i);
-        if (taskMatch && taskMatch[1]) {
-          candidateNames.add(taskMatch[1]);
-          candidateNames.add(taskMatch[1].toLowerCase());
-          candidateNames.add(taskMatch[1].toUpperCase());
-        }
-        const freopenMatches = srcContent.matchAll(/freopen\s*\(\s*["']([^"'\\]+)\.inp["']/gi);
-        for (const fm of freopenMatches) {
-          if (fm && fm[1]) {
-            candidateNames.add(fm[1]);
-            candidateNames.add(fm[1].toLowerCase());
-            candidateNames.add(fm[1].toUpperCase());
-          }
-        }
+        srcContent = fs.readFileSync(srcPath, 'utf8');
       }
-    } catch (e) {}
+    } catch {}
+
+    const candidateNames = this._collectFileIoCandidates(srcContent, problemCode, inputFile, outputFile);
 
     try {
       const files = fs.readdirSync(subFolder);
       for (const f of files) {
         if (f.toLowerCase().endsWith('.out')) {
-          try { fs.unlinkSync(path.join(subFolder, f)); } catch (e) {}
+          try { fs.unlinkSync(path.join(subFolder, f)); } catch {}
         }
       }
-    } catch (e) {}
+    } catch {}
 
     const createdInpPaths = [];
     const writeInp = (filename) => {
@@ -705,14 +1071,18 @@ class JudgeEngine {
         const p = path.join(subFolder, filename);
         fs.writeFileSync(p, inputData, 'utf8');
         createdInpPaths.push(p);
-      } catch (e) {}
+      } catch {}
     };
 
     writeInp('.inp');
     writeInp('.INP');
+    writeInp('.in');
+    writeInp('.IN');
     for (const name of candidateNames) {
       writeInp(`${name}.inp`);
       writeInp(`${name}.INP`);
+      writeInp(`${name}.in`);
+      writeInp(`${name}.IN`);
     }
 
     return new Promise((resolve) => {
@@ -744,31 +1114,32 @@ class JudgeEngine {
           } else {
             child.kill('SIGKILL');
           }
-        } catch (e) {}
+        } catch {}
       }, timeLimitMs + 500);
 
       try {
         child.stdin.write(inputData);
         child.stdin.end();
-      } catch (e) {}
+      } catch {}
 
       child.stdout.on('data', (chunk) => {
         if (stdout.length < OUTPUT_CAP_BYTES) stdout += chunk.toString();
       });
 
       child.stderr.on('data', (chunk) => {
-        if (stderr.length < 8 * 1024) stderr += chunk.toString();
+        if (stderr.length < 16 * 1024) stderr += chunk.toString();
       });
 
       child.on('error', (err) => {
         clearTimeout(timer);
         const durationMs = Number((process.hrtime.bigint() - startTime) / 1000000n);
-        resolve({ status: 'RE', error: err.message, time: durationMs, memory: 0, output: stdout });
+        resolve({ status: 'RE', error: err.message, message: err.message, time: durationMs, memory: 0, output: stdout, stderr: stderr.slice(0, 16384) });
       });
 
       child.on('close', (code) => {
         clearTimeout(timer);
         const durationMs = Math.max(1, Number((process.hrtime.bigint() - startTime) / 1000000n));
+        const capturedStderr = stderr.slice(0, 16384);
 
         let effectiveOutput = stdout;
         let foundOutFile = false;
@@ -787,23 +1158,25 @@ class JudgeEngine {
               }
             }
           }
-        } catch (e) {}
+        } catch {}
 
         for (const p of createdInpPaths) {
-          try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) {}
+          try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
         }
         try {
           const files = fs.readdirSync(subFolder);
           for (const f of files) {
-            if (f.toLowerCase().endsWith('.out') || f.toLowerCase().endsWith('.inp') || f === '.inp' || f === '.out') {
-              try { fs.unlinkSync(path.join(subFolder, f)); } catch (e) {}
+            const fl = f.toLowerCase();
+            if (fl.endsWith('.out') || fl.endsWith('.inp') || fl.endsWith('.in') || fl === '.inp' || fl === '.out' || fl === '.in') {
+              try { fs.unlinkSync(path.join(subFolder, f)); } catch {}
             }
           }
-        } catch (e) {}
+        } catch {}
 
         if (requireFreopen && !foundOutFile) {
           return resolve({
             status: 'WA', time: durationMs, memory: 0, output: effectiveOutput,
+            stderr: capturedStderr,
             message: `Quy chế thi bắt buộc dùng freopen. Không tìm thấy tệp đầu ra (.out).`
           });
         }
@@ -812,6 +1185,7 @@ class JudgeEngine {
           return resolve({
             status: 'TLE', time: timeLimitMs, memory: memoryLimitMb || 0,
             output: effectiveOutput,
+            stderr: capturedStderr,
             message: `Chạy quá thời gian quy định (${timeLimitMs}ms)`
           });
         }
@@ -819,74 +1193,68 @@ class JudgeEngine {
         if (code !== 0 && !killed) {
           return resolve({
             status: 'RE', time: durationMs, memory: 0, output: effectiveOutput,
-            message: `Runtime Error (exit ${code}): ${stderr || 'Segmentation fault hoặc chia cho 0'}`
+            stderr: capturedStderr,
+            message: `Runtime Error (exit ${code}): ${capturedStderr || 'Segmentation fault hoặc chia cho 0'}`
           });
         }
 
-        resolve({ status: 'OK', time: durationMs, memory: 0, output: effectiveOutput });
+        resolve({ status: 'OK', time: durationMs, memory: 0, output: effectiveOutput, stderr: capturedStderr, message: null });
       });
     });
   }
 
-  async runSingleTestDocker(binaryPath, subFolder, inputData, timeLimitMs, memoryLimitMb, problemCode = '', requireFreopen = false) {
+  async runSingleTestDocker(
+    binaryPath,
+    subFolder,
+    inputData,
+    timeLimitMs,
+    memoryLimitMb,
+    problemCode = '',
+    requireFreopen = false,
+    inputFile = '',
+    outputFile = ''
+  ) {
     const memBytes = Math.min(memoryLimitMb * 1024 * 1024, DOCKER_MEMORY_BYTES);
-    const codeName = problemCode ? problemCode.trim() : '';
 
-    // Collect candidate problem/task names for file I/O (.inp / .out)
-    const candidateNames = new Set();
-    if (codeName) {
-      candidateNames.add(codeName);
-      candidateNames.add(codeName.toLowerCase());
-      candidateNames.add(codeName.toUpperCase());
-    }
-
-    // Inspect solution.cpp in subFolder to discover any defined TASK or freopen target
+    // Collect candidate problem/task names for file I/O (.inp / .in / .out)
+    let srcContent = '';
     try {
       const srcPath = path.join(subFolder, 'solution.cpp');
       if (fs.existsSync(srcPath)) {
-        const srcContent = fs.readFileSync(srcPath, 'utf8');
-        const taskMatch = srcContent.match(/#define\s+TASK\s+["']([^"'\\]+)["']/i);
-        if (taskMatch && taskMatch[1]) {
-          candidateNames.add(taskMatch[1]);
-          candidateNames.add(taskMatch[1].toLowerCase());
-          candidateNames.add(taskMatch[1].toUpperCase());
-        }
-        const freopenMatches = srcContent.matchAll(/freopen\s*\(\s*["']([^"'\\]+)\.inp["']/gi);
-        for (const fm of freopenMatches) {
-          if (fm && fm[1]) {
-            candidateNames.add(fm[1]);
-            candidateNames.add(fm[1].toLowerCase());
-            candidateNames.add(fm[1].toUpperCase());
-          }
-        }
+        srcContent = fs.readFileSync(srcPath, 'utf8');
       }
-    } catch (e) {}
+    } catch {}
+    const candidateNames = this._collectFileIoCandidates(srcContent, problemCode, inputFile, outputFile);
 
     // Clean up any stale .out files in subFolder before running
     try {
       const files = fs.readdirSync(subFolder);
       for (const f of files) {
         if (f.toLowerCase().endsWith('.out')) {
-          try { fs.unlinkSync(path.join(subFolder, f)); } catch (e) {}
+          try { fs.unlinkSync(path.join(subFolder, f)); } catch {}
         }
       }
-    } catch (e) {}
+    } catch {}
 
-    // Write .inp files for all candidate names and '.inp'
+    // Write .inp and .in files for all candidate names
     const createdInpPaths = [];
     const writeInp = (filename) => {
       try {
         const p = path.join(subFolder, filename);
         fs.writeFileSync(p, inputData, 'utf8');
         createdInpPaths.push(p);
-      } catch (e) {}
+      } catch {}
     };
 
     writeInp('.inp');
     writeInp('.INP');
+    writeInp('.in');
+    writeInp('.IN');
     for (const name of candidateNames) {
       writeInp(`${name}.inp`);
       writeInp(`${name}.INP`);
+      writeInp(`${name}.in`);
+      writeInp(`${name}.IN`);
     }
 
     const containerName = `judge_run_${crypto.randomBytes(6).toString('hex')}`;
@@ -922,32 +1290,33 @@ class JudgeEngine {
 
       const timer = setTimeout(() => {
         isTimeout = true;
-        try { child.kill('SIGKILL'); } catch (e) {}
-        try { execSync(`docker rm -f ${containerName}`, { stdio: 'ignore', timeout: 3000 }); } catch (e) {}
+        try { child.kill('SIGKILL'); } catch {}
+        try { execSync(`docker rm -f ${containerName}`, { stdio: 'ignore', timeout: 3000 }); } catch {}
       }, timeLimitMs + 1000); // +1s for Docker overhead
 
       try {
         child.stdin.write(inputData);
         child.stdin.end();
-      } catch (e) {}
+      } catch {}
 
       child.stdout.on('data', (chunk) => {
         if (stdout.length < OUTPUT_CAP_BYTES) stdout += chunk.toString();
       });
 
       child.stderr.on('data', (chunk) => {
-        if (stderr.length < 8 * 1024) stderr += chunk.toString();
+        if (stderr.length < 16 * 1024) stderr += chunk.toString();
       });
 
       child.on('error', (err) => {
         clearTimeout(timer);
         const durationMs = Number((process.hrtime.bigint() - startTime) / 1000000n);
-        resolve({ status: 'RE', error: err.message, time: durationMs, memory: 0, output: stdout });
+        resolve({ status: 'RE', error: err.message, message: err.message, time: durationMs, memory: 0, output: stdout, stderr: stderr.slice(0, 16384) });
       });
 
       child.on('close', (code) => {
         clearTimeout(timer);
         const durationMs = Math.max(1, Number((process.hrtime.bigint() - startTime) / 1000000n));
+        const capturedStderr = stderr.slice(0, 16384);
 
         // Read freopen .out file if present (check all candidate files or any file ending in .out)
         let effectiveOutput = stdout;
@@ -967,25 +1336,27 @@ class JudgeEngine {
               }
             }
           }
-        } catch (e) {}
+        } catch {}
 
         // Cleanup all created inp and generated out files
         for (const p of createdInpPaths) {
-          try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) {}
+          try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
         }
         try {
           const files = fs.readdirSync(subFolder);
           for (const f of files) {
-            if (f.toLowerCase().endsWith('.out') || f.toLowerCase().endsWith('.inp') || f === '.inp' || f === '.out') {
-              try { fs.unlinkSync(path.join(subFolder, f)); } catch (e) {}
+            const fl = f.toLowerCase();
+            if (fl.endsWith('.out') || fl.endsWith('.inp') || fl.endsWith('.in') || fl === '.inp' || fl === '.out' || fl === '.in') {
+              try { fs.unlinkSync(path.join(subFolder, f)); } catch {}
             }
           }
-        } catch (e) {}
+        } catch {}
 
         // Strict freopen check
         if (requireFreopen && !foundOutFile) {
           return resolve({
             status: 'WA', time: durationMs, memory: 0, output: effectiveOutput,
+            stderr: capturedStderr,
             message: `Quy chế thi bắt buộc dùng freopen. Không tìm thấy tệp đầu ra (.out).`
           });
         }
@@ -994,6 +1365,7 @@ class JudgeEngine {
           return resolve({
             status: 'TLE', time: timeLimitMs, memory: memoryLimitMb || 0,
             output: effectiveOutput,
+            stderr: capturedStderr,
             message: `Chạy quá thời gian quy định (${timeLimitMs}ms)`
           });
         }
@@ -1002,18 +1374,19 @@ class JudgeEngine {
         if (code === 137 && !isTimeout) {
           return resolve({
             status: 'MLE', time: durationMs, memory: memoryLimitMb,
-            output: '', message: `Vượt giới hạn bộ nhớ (${memoryLimitMb} MiB)`
+            output: '', stderr: capturedStderr, message: `Vượt giới hạn bộ nhớ (${memoryLimitMb} MiB)`
           });
         }
 
         if (code !== 0) {
           return resolve({
             status: 'RE', time: durationMs, memory: 0, output: effectiveOutput,
-            message: `Runtime Error (exit ${code}): ${stderr || 'Segmentation fault hoặc chia cho 0'}`
+            stderr: capturedStderr,
+            message: `Runtime Error (exit ${code}): ${capturedStderr || 'Segmentation fault hoặc chia cho 0'}`
           });
         }
 
-        resolve({ status: 'OK', time: durationMs, memory: 0, output: effectiveOutput });
+        resolve({ status: 'OK', time: durationMs, memory: 0, output: effectiveOutput, stderr: capturedStderr, message: null });
       });
     });
   }
@@ -1035,9 +1408,11 @@ class JudgeEngine {
     }
 
     const info = this._getCompilerInfo();
-    const modeLabel = info.mode === 'docker'
-      ? 'Docker Sandbox'
-      : `Trình biên dịch Native (${path.basename(info.nativeGppPath || 'g++')})`;
+    const modeLabel = info.mode === 'rust_sandbox'
+      ? `Rust Win32 Sandbox (${path.basename(info.nativeGppPath || 'g++')})`
+      : (info.mode === 'docker'
+          ? 'Docker Sandbox'
+          : `Trình biên dịch Native (${path.basename(info.nativeGppPath || 'g++')})`);
     if (onProgress) onProgress({ status: 'COMPILING', message: `Đang biên dịch C++ bằng ${modeLabel}...` });
 
     // Fail closed: either Docker or native g++ is required
@@ -1092,17 +1467,158 @@ class JudgeEngine {
       });
     }
 
-    for (let i = 0; i < testCases.length; i++) {
-      const tc = testCases[i];
-      let tcWeight;
+    const computeTestWeight = (tc) => {
       if (totalDefinedScore > 0) {
         const rawScore = (tc.score !== undefined && tc.score !== null && !isNaN(Number(tc.score)))
           ? Number(tc.score)
           : (totalDefinedScore / testCases.length);
-        tcWeight = (rawScore / totalDefinedScore) * maxProbPoints;
-      } else {
-        tcWeight = testCases.length > 0 ? (maxProbPoints / testCases.length) : 0;
+        return (rawScore / totalDefinedScore) * maxProbPoints;
       }
+      return testCases.length > 0 ? (maxProbPoints / testCases.length) : 0;
+    };
+
+    const canUseRustBatch =
+      Boolean(nativeJudge && typeof nativeJudge.gradeBatch === 'function') &&
+      process.platform === 'win32' &&
+      !checkerInfo &&
+      !submission.forceSequential;
+
+    if (canUseRustBatch) {
+      try {
+        const requireFreopen = !!submission.requireFreopen;
+        const batchInputs = testCases.map((tc, idx) => ({
+          index: idx + 1,
+          name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+          inputPath: tc.inputPath && fs.existsSync(tc.inputPath) ? tc.inputPath : undefined,
+          inputData: tc.inputPath && fs.existsSync(tc.inputPath) ? undefined : (tc.input || ''),
+          expectedPath: tc.expectedPath && fs.existsSync(tc.expectedPath) ? tc.expectedPath : undefined,
+          expectedData: tc.expectedPath && fs.existsSync(tc.expectedPath) ? undefined : (tc.expectedOutput || ''),
+          score: (tc.score !== undefined && tc.score !== null && !isNaN(Number(tc.score))) ? Number(tc.score) : undefined,
+          isSample: !!tc.isSample,
+          isTrap: !!tc.isTrap
+        }));
+
+        if (onProgress) {
+          onProgress({
+            status: 'TESTING',
+            currentTest: 1,
+            totalTests: testCases.length,
+            message: `Đang chấm song song ${testCases.length} bộ test trên Rust Core Pool...`
+          });
+        }
+
+        const liveDetailsMap = new Map();
+        const progressCb = onProgress
+          ? (itemRes) => {
+              if (!itemRes || !itemRes.index) return;
+              const memMb = Math.round((itemRes.memoryKb || 0) / 1024);
+              liveDetailsMap.set(itemRes.index, {
+                testIndex: itemRes.index,
+                name: itemRes.name || `test${String(itemRes.index).padStart(2, '0')}`,
+                status: itemRes.verdict,
+                time: itemRes.cpuTimeMs || 0,
+                memory: memMb
+              });
+              const sortedLive = Array.from(liveDetailsMap.values()).sort((a, b) => a.testIndex - b.testIndex);
+              onProgress({
+                status: 'TESTING',
+                currentTest: sortedLive.length,
+                totalTests: testCases.length,
+                lastTestIndex: itemRes.index,
+                lastTestStatus: itemRes.verdict,
+                lastTestTime: itemRes.cpuTimeMs || 0,
+                lastTestMemory: memMb,
+                details: sortedLive,
+                message: `Đã chấm ${sortedLive.length}/${testCases.length} test (Test #${itemRes.index}: ${itemRes.verdict})`
+              });
+            }
+          : undefined;
+
+        const batchProblemCode =
+          this._extractFileIoBase(problem.inputFile) ||
+          this._extractFileIoBase(problem.outputFile) ||
+          (problem.code ? String(problem.code).trim() : '');
+        const batchOpts = {
+          executablePath: binaryPath,
+          baseWorkDir: subFolder,
+          problemCode: batchProblemCode || undefined,
+          requireFreopen,
+          timeLimitMs: Math.max(50, Number(timeLimit) || 1000),
+          memoryLimitMb: Math.max(16, Number(memoryLimit) || 256),
+          includeIoPreview: true,
+          testcases: batchInputs
+        };
+
+        const batchResults = progressCb
+          ? await nativeJudge.gradeBatch(batchOpts, progressCb)
+          : await nativeJudge.gradeBatch(batchOpts);
+
+        for (let i = 0; i < testCases.length; i++) {
+          const tc = testCases[i];
+          const tcWeight = computeTestWeight(tc);
+          const item = batchResults[i] || batchResults.find(r => r.index === i + 1);
+          const testStatus = item ? item.verdict : 'RE';
+          const runTime = item ? (item.cpuTimeMs || 0) : 0;
+          const runMem = item ? Math.round((item.memoryKb || 0) / 1024) : 0;
+
+          maxTime = Math.max(maxTime, runTime);
+          maxMem = Math.max(maxMem, runMem);
+
+          if (testStatus === 'AC') {
+            passedCount++;
+            earnedScore += tcWeight;
+          } else if (overallStatus === 'AC') {
+            overallStatus = testStatus;
+          }
+
+          testResults.push({
+            testIndex: i + 1,
+            name: tc.name || (item && item.name) || `test${String(i + 1).padStart(2, '0')}`,
+            status: testStatus,
+            time: runTime,
+            memory: runMem,
+            isSample: tc.isSample,
+            isTrap: tc.isTrap,
+            scoreEarned: testStatus === 'AC' ? Math.round(tcWeight * 100) / 100 : 0,
+            message: item && item.message ? item.message : null,
+            input: (item && item.inputPreview !== undefined && item.inputPreview !== null) ? item.inputPreview : (tc.input || ''),
+            userOutput: (item && item.outputPreview !== undefined && item.outputPreview !== null) ? item.outputPreview : '',
+            expectedOutput: (item && item.expectedPreview !== undefined && item.expectedPreview !== null) ? item.expectedPreview : (tc.expectedOutput || ''),
+            diff: item && Array.isArray(item.diff) ? item.diff : undefined,
+            diffTruncated: item && item.diffTruncated !== undefined && item.diffTruncated !== null ? item.diffTruncated : undefined
+          });
+        }
+
+        try { fs.rmSync(subFolder, { recursive: true, force: true }); } catch {}
+
+        const finalScoreBatch = passedCount === testCases.length
+          ? maxProbPoints
+          : Math.min(maxProbPoints, Math.round(earnedScore * 10) / 10);
+
+        return {
+          status: overallStatus,
+          score: finalScoreBatch,
+          passedTests: passedCount,
+          totalTests: testCases.length,
+          executionTime: maxTime,
+          memoryUsed: maxMem,
+          details: testResults
+        };
+      } catch (batchErr) {
+        console.error('[Judge gradeBatch error, falling back to sequential]:', batchErr);
+        // Reset accumulators before sequential fallback
+        testResults.length = 0;
+        passedCount = 0;
+        earnedScore = 0;
+        maxTime = 0;
+        maxMem = 0;
+        overallStatus = 'AC';
+      }
+    }
+
+    for (let i = 0; i < testCases.length; i++) {
+      const tc = testCases[i];
+      const tcWeight = computeTestWeight(tc);
 
       if (onProgress) {
         onProgress({
@@ -1115,7 +1631,15 @@ class JudgeEngine {
 
       const requireFreopen = !!submission.requireFreopen;
       const runResult = await this.runSingleTest(
-        binaryPath, subFolder, tc.input, timeLimit, memoryLimit, problem.code, requireFreopen
+        binaryPath,
+        subFolder,
+        tc.input,
+        timeLimit,
+        memoryLimit,
+        problem.code,
+        requireFreopen,
+        problem.inputFile || '',
+        problem.outputFile || ''
       );
 
       maxTime = Math.max(maxTime, runResult.time || 0);
@@ -1247,42 +1771,52 @@ class JudgeEngine {
 
   // ── runCustomInput (student custom test — no score impact) ────────────────
 
-  async runCustomInput(code, customInput, timeLimit = 2000, memoryLimit = 256, problemCode = '') {
+  async runCustomInput(code, customInput, timeLimit = 2000, memoryLimit = 256, problemCode = '', inputFile = '', outputFile = '') {
     const info = this._getCompilerInfo();
     if (info.mode === 'none') {
       const reason = 'Không tìm thấy trình biên dịch C++ (Docker hoặc MinGW/G++).';
-      return { status: 'INFRASTRUCTURE_ERROR', time: 0, memory: 0, stdout: '', stderr: reason };
+      return { status: 'INFRASTRUCTURE_ERROR', time: 0, memory: 0, stdout: '', stderr: reason, message: reason };
     }
 
-    const compileRes = await this.compileCode('custom_' + Date.now(), code, memoryLimit);
+    const compileRes = await this.compileCode(`custom_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, code, memoryLimit);
     if (!compileRes.success) {
-      return { status: 'CE', time: 0, memory: 0, stdout: '', stderr: compileRes.error };
+      const ceError = compileRes.error || 'Lỗi biên dịch';
+      return { status: 'CE', time: 0, memory: 0, stdout: '', stderr: ceError, message: ceError };
     }
 
-    let targetCode = problemCode ? problemCode.trim() : '';
+    let targetCode =
+      this._extractFileIoBase(inputFile) ||
+      this._extractFileIoBase(outputFile) ||
+      (problemCode ? String(problemCode).trim() : '');
     if (!targetCode && code) {
-      const taskMatch = code.match(/#define\s+TASK\s+["']([^"'\\]+)["']/i);
-      if (taskMatch && taskMatch[1]) {
-        targetCode = taskMatch[1];
-      } else {
-        const m = code.match(/freopen\s*\(\s*["']([^"'\\]+)\.inp["']/i);
-        if (m) targetCode = m[1];
-      }
+      const discovered = Array.from(this._collectFileIoCandidates(code, '', '', ''));
+      if (discovered.length > 0) targetCode = discovered[0];
     }
 
     const result = await this.runSingleTest(
-      compileRes.binaryPath, compileRes.subFolder,
-      customInput, timeLimit, memoryLimit, targetCode
+      compileRes.binaryPath,
+      compileRes.subFolder,
+      customInput || '',
+      timeLimit,
+      memoryLimit,
+      targetCode,
+      false,
+      inputFile,
+      outputFile
     );
 
-    try { fs.rmSync(compileRes.subFolder, { recursive: true, force: true }); } catch (e) {}
+    try { fs.rmSync(compileRes.subFolder, { recursive: true, force: true }); } catch {}
 
+    const isOk = result.status === 'OK';
+    const rawStderr = (result.stderr || '').slice(0, 16384);
+    const detailMessage = result.message || result.error || '';
     return {
       status: result.status,
-      time: result.time,
-      memory: result.memory,
+      time: result.time || 0,
+      memory: result.memory || 0,
       stdout: result.output || '',
-      stderr: result.message || ''
+      stderr: isOk ? rawStderr : (detailMessage || rawStderr),
+      message: isOk ? '' : detailMessage
     };
   }
 }

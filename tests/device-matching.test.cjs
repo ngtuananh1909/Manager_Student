@@ -9,8 +9,8 @@ const argon2 = require('argon2');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schooljudge-device-test-'));
 process.env.SCHOOLJUDGE_DATA_DIR = dataDir;
 
-const db = require('../server/db.cjs');
-const { server } = require('../server/index.cjs');
+const db = require('../server/database/index.cjs');
+const { server, stopServer } = require('../server/index.cjs');
 
 let baseUrl = '';
 let hostSession;
@@ -42,6 +42,9 @@ async function login(username, password, device = null) {
 }
 
 before(async () => {
+  if (typeof db.waitForReady === 'function') {
+    await db.waitForReady();
+  }
   const hostHash = await argon2.hash('host-pass-123', {
     type: argon2.argon2id, memoryCost: 19 * 1024, timeCost: 2, parallelism: 1
   });
@@ -339,4 +342,17 @@ test('TEST 12: Giáo viên bấm "Đặt lại máy" -> Xóa cặp (a, b) đã l
   assert.equal(u.deviceOsHash, null);
   assert.equal(u.deviceRegisteredAt, null);
   assert.equal(u.deviceUnreliable, null);
+});
+
+after(async () => {
+  await new Promise(resolve => stopServer(resolve));
+  if (typeof db.close === 'function') {
+    await db.close();
+  }
+});
+
+process.on('exit', () => {
+  try {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  } catch {}
 });

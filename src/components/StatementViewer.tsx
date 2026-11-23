@@ -7,17 +7,12 @@ import {
   FileText, 
   Download, 
   ExternalLink, 
-  ZoomIn, 
-  ZoomOut, 
   Maximize2, 
   Minimize2,
   Check, 
   Copy,
   AlertCircle,
   RefreshCw,
-  RotateCcw,
-  Eye,
-  Sliders,
   MoveHorizontal
 } from 'lucide-react';
 
@@ -92,8 +87,8 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
 
   // Word docx HTML content state
   const [wordHtml, setWordHtml] = useState<string>(safeFallbackHtml || '');
-  const [loadingWord, setLoadingWord] = useState<boolean>(false);
-  const [wordError, setWordError] = useState<string>('');
+  const [, setLoadingWord] = useState<boolean>(false);
+  const [, setWordError] = useState<string>('');
   const [authenticatedFileUrl, setAuthenticatedFileUrl] = useState<string>('');
   const [serverStatementPdf, setServerStatementPdf] = useState<string>('');
   const [convertedPdfBlobUrl, setConvertedPdfBlobUrl] = useState<string>('');
@@ -106,12 +101,36 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
     }
   }, [safeFallbackHtml]);
 
-  // Zoom & View state: 70% -> 200%, Fit Width, Fit Page, Fullscreen
+  // Zoom & View state: default Fit Width so A4 pages never overflow narrow split panes
   const [zoomLevel, setZoomLevel] = useState<number>(100);
-  const [fitMode, setFitMode] = useState<'normal' | 'fit-width' | 'fit-page'>('normal');
+  const [fitMode, setFitMode] = useState<'normal' | 'fit-width' | 'fit-page'>('fit-width');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [preferRawDocx, setPreferRawDocx] = useState<boolean>(false);
   const viewerContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Reset per-document state cleanly whenever target URL changes
+  useEffect(() => {
+    setDetectedDocType(null);
+    setWordHtml(safeFallbackHtml || '');
+    setConvertedPdfBlobUrl('');
+    setServerStatementPdf('');
+    setTextContent('');
+    setWordError('');
+    setTextError('');
+    setFileFetchFailed(false);
+    setPreferRawDocx(false);
+  }, [fullUrl]);
+
+  // ESC exits Fullscreen cleanly
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
 
   useEffect(() => {
     if (!fullUrl) {
@@ -369,9 +388,33 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
     );
   }
 
+  const renderEngine: 'pdf-vector' | 'docx-native' | 'html-fallback' | 'image' | 'text' =
+    isPdf || (isWord && Boolean(convertedPdfBlobUrl) && !preferRawDocx)
+      ? 'pdf-vector'
+      : isWord
+        ? (renderUrl || fullUrl ? 'docx-native' : 'html-fallback')
+        : isImage
+          ? 'image'
+          : isText
+            ? 'text'
+            : 'html-fallback';
+
+  const fidelityBadge =
+    isWord && convertedPdfBlobUrl && !preferRawDocx
+      ? { label: '✓ Chuẩn in ấn 100% (Word → PDF)', bg: '#dcfce7', color: '#15803d', border: '#86efac' }
+      : isWord
+        ? { label: '✓ Bản gốc Word (.docx)', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' }
+        : isPdf
+          ? { label: '✓ PDF gốc 100%', bg: '#dcfce7', color: '#15803d', border: '#86efac' }
+          : isImage
+            ? { label: '✓ Ảnh gốc', bg: '#f0fdf4', color: '#15803d', border: '#86efac' }
+            : { label: 'VĂN BẢN', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' };
+
   return (
     <div 
       ref={viewerContainerRef}
+      data-testid="statement-viewer-root"
+      data-render-engine={renderEngine}
       style={{ 
         display: 'flex', 
         flexDirection: 'column', 
@@ -389,39 +432,72 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
         ...style 
       }}
     >
-      {/* 1. TOP TITLE & CONTROLS TOOLBAR */}
+      {/* 1. TOP TITLE & CONTROLS TOOLBAR (Compact responsive wrap) */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '8px 16px',
+        padding: '6px 12px',
         background: '#ffffff',
         borderBottom: '1px solid #e2e8f0',
-        fontSize: '0.82rem',
+        fontSize: '0.8rem',
         flexShrink: 0,
-        gap: '10px',
+        gap: '8px',
         flexWrap: 'wrap'
       }}>
-        {/* Title */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <FileText size={18} color="#2563eb" />
-          <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.88rem' }}>
-            📄 XEM ĐỀ: {fileName || title || 'Tài Liệu Đề Bài'}
-          </span>
+        {/* Title + Exact Fidelity Badge */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
+          <FileText size={16} color="#2563eb" style={{ flexShrink: 0 }} />
           <span style={{
-            fontSize: '0.7rem',
             fontWeight: 700,
-            padding: '2px 7px',
-            borderRadius: '4px',
-            background: isWord ? '#e0f2fe' : isPdf ? '#fee2e2' : '#f0fdf4',
-            color: isWord ? '#0284c7' : isPdf ? '#dc2626' : '#16a34a'
-          }}>
-            {isWord ? 'WORD (.DOCX)' : isPdf ? 'PDF' : isImage ? 'ẢNH' : 'VĂN BẢN'}
+            color: '#0f172a',
+            fontSize: '0.82rem',
+            maxWidth: '220px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
+          }} title={fileName || title || 'Tài Liệu Đề Bài'}>
+            {fileName || title || 'Tài Liệu Đề Bài'}
           </span>
+          <span
+            data-testid="statement-fidelity-badge"
+            style={{
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: '999px',
+              background: fidelityBadge.bg,
+              color: fidelityBadge.color,
+              border: `1px solid ${fidelityBadge.border}`,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {fidelityBadge.label}
+          </span>
+          {isWord && convertedPdfBlobUrl && (
+            <button
+              type="button"
+              onClick={() => setPreferRawDocx(prev => !prev)}
+              style={{
+                fontSize: '0.68rem',
+                fontWeight: 600,
+                padding: '2px 7px',
+                borderRadius: '5px',
+                border: '1px solid #cbd5e1',
+                background: preferRawDocx ? '#e0f2fe' : '#f8fafc',
+                color: preferRawDocx ? '#0369a1' : '#475569',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+              title="Chuyển giữa bản PDF chuẩn in ấn và kết xuất Word trực tiếp"
+            >
+              {preferRawDocx ? 'Xem PDF 100%' : 'Xem Word gốc'}
+            </button>
+          )}
         </div>
 
         {/* Action Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
           {/* Zoom controls: 🔍 − 100% + */}
           {/* Zoom controls: 🔍 − 100% + */}
           <div style={{ 
@@ -552,49 +628,57 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
             </button>
           )}
 
-          {/* Download button */}
+          {/* Download button (gracefully disabled until authenticated renderUrl is ready) */}
           <a
-            href={renderUrl}
+            href={renderUrl || undefined}
             download={fileName || 'de_bai'}
+            aria-disabled={!renderUrl}
+            onClick={(e) => { if (!renderUrl) e.preventDefault(); }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
-              padding: '4px 9px',
+              padding: '4px 8px',
               borderRadius: '5px',
               border: '1px solid #cbd5e1',
               background: '#ffffff',
               color: '#334155',
-              fontSize: '0.75rem',
+              fontSize: '0.73rem',
               fontWeight: 600,
               textDecoration: 'none',
-              cursor: 'pointer'
+              cursor: renderUrl ? 'pointer' : 'not-allowed',
+              opacity: renderUrl ? 1 : 0.45,
+              pointerEvents: renderUrl ? 'auto' : 'none'
             }}
-            title="Tải file về máy"
+            title={renderUrl ? 'Tải file gốc về máy' : 'Đang nạp file...'}
           >
             <Download size={13} /> Tải Về
           </a>
 
           {!fullUrl.startsWith('data:') && (
             <a
-              href={renderUrl}
+              href={renderUrl || undefined}
               target="_blank"
               rel="noreferrer"
+              aria-disabled={!renderUrl}
+              onClick={(e) => { if (!renderUrl) e.preventDefault(); }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px',
-                padding: '4px 9px',
+                padding: '4px 8px',
                 borderRadius: '5px',
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
                 color: '#334155',
-                fontSize: '0.75rem',
+                fontSize: '0.73rem',
                 fontWeight: 600,
                 textDecoration: 'none',
-                cursor: 'pointer'
+                cursor: renderUrl ? 'pointer' : 'not-allowed',
+                opacity: renderUrl ? 1 : 0.45,
+                pointerEvents: renderUrl ? 'auto' : 'none'
               }}
-              title="Mở trong tab mới"
+              title={renderUrl ? 'Mở trong tab mới' : 'Đang nạp file...'}
             >
               <ExternalLink size={13} /> Tab Mới
             </a>
@@ -615,8 +699,8 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
       }}>
         {/* WORD DOCUMENT PREVIEW */}
         {isWord && (
-          convertedPdfBlobUrl ? (
-            /* (1) Ưu tiên 1: Đã chuyển đổi sang PDF bằng LibreOffice Server -> Render PDF nét 100% Vector MathType */
+          convertedPdfBlobUrl && !preferRawDocx ? (
+            /* (1) Ưu tiên 1: Đã chuyển đổi sang PDF bằng Word/LibreOffice Server -> Render PDF nét 100% Vector */
             <PdfDocumentViewer
               url={convertedPdfBlobUrl}
               zoomLevel={zoomLevel}
@@ -627,7 +711,7 @@ export const StatementViewer: React.FC<StatementViewerProps> = ({
               fallbackHtml={safeFallbackHtml || wordHtml}
             />
           ) : (
-            /* (2) Dự phòng 2: Chưa có PDF server -> Dùng docx-preview; nếu lỗi -> fallbackHtml Word Sheet; nếu lỗi -> Tải file */
+            /* (2) Dự phòng 2: Chưa có PDF server hoặc người dùng chọn Word gốc -> Dùng docx-preview */
             <DocxDocumentViewer
               url={renderUrl || fullUrl}
               zoomLevel={zoomLevel}

@@ -44,13 +44,17 @@ async function getUsers() {
     ORDER BY u.created_at ASC
   `;
   const res = await query(sql);
-  return res.rows.map(row => ({
-    ...row,
-    contestRating: Number(row.contestRating) || 1200,
-    ratingHistory: Array.isArray(row.ratingHistory) ? row.ratingHistory : [],
-    points: Number(row.points) || 0,
-    classId: row.classes[0] || 'cls-1'
-  }));
+  return res.rows.map(row => {
+    const classes = Array.isArray(row.classes) ? row.classes : [];
+    return {
+      ...row,
+      classes,
+      contestRating: Number(row.contestRating) || 1200,
+      ratingHistory: Array.isArray(row.ratingHistory) ? row.ratingHistory : [],
+      points: Number(row.points) || 0,
+      classId: classes[0] || 'cls-1'
+    };
+  });
 }
 
 /**
@@ -88,6 +92,7 @@ async function getUser(idOrUsername) {
   const res = await query(sql, [idOrUsername]);
   if (res.rows.length === 0) return null;
   const user = res.rows[0];
+  user.classes = Array.isArray(user.classes) ? user.classes : [];
   user.contestRating = Number(user.contestRating) || 1200;
   user.ratingHistory = Array.isArray(user.ratingHistory) ? user.ratingHistory : [];
   user.points = Number(user.points) || 0;
@@ -113,14 +118,15 @@ async function createUser(user) {
   const isLocked = !!user.isLocked;
   const mustChangePassword = !!user.mustChangePassword;
 
-  // Xử lý các lớp học (N:N)
-  let classes = Array.isArray(user.classes) && user.classes.length > 0
+  // Xử lý các lớp học (N:N) - tôn trọng mảng rỗng `classes: []` khi caller truyền tường minh
+  const hasExplicitClasses = Array.isArray(user.classes);
+  let classes = hasExplicitClasses
     ? user.classes
     : (user.classId ? [user.classId] : []);
 
   return await transaction(async (client) => {
-    // Nếu chưa có lớp nào chỉ định và là user thường, tìm lớp đầu tiên
-    if (classes.length === 0 && role === 'user') {
+    // Nếu chưa chỉ định lớp nào và là user thường, mới gán mặc định lớp đầu tiên
+    if (!hasExplicitClasses && !user.classId && classes.length === 0 && role === 'user') {
       const clsRes = await client.query('SELECT id FROM classes ORDER BY created_at ASC LIMIT 1');
       if (clsRes.rows.length > 0) classes = [clsRes.rows[0].id];
     }
@@ -246,7 +252,7 @@ async function updateUser(id, updates = {}) {
     }
     if (updates.deviceUnreliable !== undefined) {
       fields.push(`device_unreliable = $${idx++}`);
-      values.push(!!updates.deviceUnreliable);
+      values.push(updates.deviceUnreliable === null ? null : !!updates.deviceUnreliable);
     }
 
 if (fields.length > 0) {
@@ -350,8 +356,8 @@ async function setupFirstAdmin(adminData) {
   }
 
   return await transaction(async (client) => {
-    const adminId = newId('usr');
-    const classId = newId('cls');
+    const adminId = adminData.id || newId('usr');
+    const classId = adminData.classId || newId('cls');
 
     // 1. Tạo lớp mặc định
     const className = adminData.className || "Lớp Tin Học 1";

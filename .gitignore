@@ -19,6 +19,8 @@ toolchain/
 # Uploads & local data
 uploads/pdfs/*
 !uploads/pdfs/.gitkeep
+uploads/avatars/*
+!uploads/avatars/.gitkeep
 testcases/*
 !testcases/.gitkeep
 
@@ -88,3 +90,5 @@ reports/temp_db/
 *.db-wal
 *.db-shm
 data/*.db*
+data/backups/
+*.bak

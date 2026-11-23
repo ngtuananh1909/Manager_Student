@@ -85,13 +85,63 @@ const DEFAULT_SETTINGS = {
   submissionMode: 'direct',
   submissionsClosed: false,
   device_registration_enabled: false,
+  cpuVendorMode: 'auto',
+  cpuPerformanceMode: 'balanced',
+  cpuCustomJudgeWorkers: null,
+  cpuCustomCompileLimit: null,
+  cpuCustomQueueConcurrency: null,
   anti_rote_config: DEFAULT_ANTI_ROTE_CONFIG
 };
+
+const VALID_CPU_VENDOR_MODES = new Set([
+  'auto',
+  'intel_hybrid',
+  'intel_standard',
+  'amd_ryzen',
+  'generic_vm'
+]);
+
+const VALID_CPU_PERFORMANCE_MODES = new Set([
+  'quiet',
+  'balanced',
+  'turbo',
+  'strict_fair',
+  'custom'
+]);
+
+const NULLABLE_POSITIVE_INT_SETTING_KEYS = new Set([
+  'cpuCustomJudgeWorkers',
+  'cpuCustomCompileLimit',
+  'cpuCustomQueueConcurrency'
+]);
 
 /**
  * Chuẩn hóa giá trị từ SQLite/PostgreSQL sang đúng kiểu dữ liệu nguyên bản (boolean, number, object, string)
  */
 function parseSettingValue(key, val) {
+  if (NULLABLE_POSITIVE_INT_SETTING_KEYS.has(key)) {
+    if (val === null || val === undefined || val === '' || val === 'null') return null;
+    const rawStr = typeof val === 'string' ? val.replace(/^["']|["']$/g, '').trim() : String(val);
+    if (!rawStr || rawStr === 'null') return null;
+    const n = Number(rawStr);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.max(1, Math.min(256, Math.round(n)));
+  }
+
+  if (key === 'cpuVendorMode') {
+    const raw = val === null || val === undefined
+      ? 'auto'
+      : String(val).replace(/^["']|["']$/g, '').trim().toLowerCase();
+    return VALID_CPU_VENDOR_MODES.has(raw) ? raw : 'auto';
+  }
+
+  if (key === 'cpuPerformanceMode') {
+    const raw = val === null || val === undefined
+      ? 'balanced'
+      : String(val).replace(/^["']|["']$/g, '').trim().toLowerCase();
+    return VALID_CPU_PERFORMANCE_MODES.has(raw) ? raw : 'balanced';
+  }
+
   if (val === null || val === undefined) return null;
   if (typeof val === 'boolean' || typeof val === 'number') return val;
   if (typeof val === 'object') return val;
@@ -108,7 +158,7 @@ function parseSettingValue(key, val) {
       }
       return parsed;
     }
-  } catch (e) {}
+  } catch {}
 
   // Heuristics cho chuỗi boolean / null đặc thù
   if (str === 'true' || str === '1' || str === '1.0') return true;
@@ -147,7 +197,7 @@ async function getAntiRoteConfig() {
   const all = await getSettings();
   return {
     ...DEFAULT_ANTI_ROTE_CONFIG,
-    ...(all.anti_rote_config || {})
+    ...all.anti_rote_config
   };
 }
 

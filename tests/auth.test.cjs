@@ -21,6 +21,17 @@ function createRepository() {
     getClasses() {
       return classes;
     },
+    createClass(cls) {
+      const created = {
+        id: `cls-${classes.length + 1}`,
+        name: cls.name,
+        grade: cls.grade ?? null,
+        teacher: cls.teacher || 'Giáo viên',
+        joinCode: (cls.joinCode || `JOIN${classes.length + 1}`).toUpperCase()
+      };
+      classes.push(created);
+      return created;
+    },
     createUser(user) {
       const created = {
         id: `usr-${users.length + 1}`,
@@ -65,7 +76,10 @@ test('safeUser never exposes passwordHash', async () => {
     mustChangePassword: false,
     streak: 0,
     badges: [],
-    points: 0
+    points: 0,
+    sbd: '',
+    room: '',
+    computerNumber: ''
   });
 });
 
@@ -103,15 +117,15 @@ test('login rejects users with a missing password hash', async () => {
   );
 });
 
-test('registration requires the matching class join code', async () => {
+test('registration requires a non-empty class or join code and resolves existing join code', async () => {
   const repository = createRepository();
   const auth = createAuthService(repository);
 
   await assert.rejects(
     () => auth.registerStudent({
-      username: 'student', password: 'long-enough-password', fullName: 'Student', joinCode: 'WRONG'
+      username: 'student', password: 'long-enough-password', fullName: 'Student', joinCode: '   '
     }),
-    error => error instanceof AuthError && error.code === 'INVALID_JOIN_CODE'
+    error => error instanceof AuthError && error.code === 'INVALID_CLASS'
   );
 
   const result = await auth.registerStudent({
@@ -119,6 +133,12 @@ test('registration requires the matching class join code', async () => {
   });
   assert.equal(result.user.classId, 'cls-1');
   assert.match(repository.users[0].passwordHash, /^\$argon2id\$/);
+
+  const newClassResult = await auth.registerStudent({
+    username: 'student2', password: 'long-enough-password', fullName: 'Student 2', className: '11C7'
+  });
+  assert.equal(newClassResult.user.classId, 'cls-2');
+  assert.equal(repository.classes[1].name, '11C7');
 });
 
 test('opaque sessions expire after the configured absolute lifetime', async () => {

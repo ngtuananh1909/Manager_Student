@@ -6,9 +6,10 @@ interface Props {
   status: Verdict;
   size?: 'sm' | 'md' | 'lg';
   showLabel?: boolean;
+  animate?: boolean;
 }
 
-export const VerdictBadge: React.FC<Props> = ({ status, size = 'md', showLabel = true }) => {
+export const VerdictBadge: React.FC<Props> = ({ status, size = 'md', showLabel = true, animate = false }) => {
   const getVerdictConfig = () => {
     switch (status) {
       case 'AC':
@@ -64,9 +65,16 @@ export const VerdictBadge: React.FC<Props> = ({ status, size = 'md', showLabel =
   };
 
   const config = getVerdictConfig();
+  const feedbackClass = animate
+    ? status === 'AC'
+      ? ' verdict-feedback-ac'
+      : status === 'WA' || status === 'CE' || status === 'RE'
+        ? ' verdict-feedback-fail'
+        : ''
+    : '';
 
   return (
-    <span className={`badge ${config.className}`}>
+    <span className={`badge ${config.className}${feedbackClass}`}>
       {config.icon}
       {showLabel && <span>{config.label}</span>}
     </span>

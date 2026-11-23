@@ -69,20 +69,11 @@ async function getLeaderboard() {
 /**
  * Lấy bảng xếp hạng của một kỳ thi cụ thể (Contest Leaderboard)
  */
-async function getContestLeaderboard(contestId, isVirtual = false, options = {}) {
-  // 1. Lấy thông tin contest và danh sách bài tập thuộc contest
+async function getContestLeaderboard(contestId, isVirtual = false, _options = {}) {
+  // 1. Lấy thông tin contest
   const contestRes = await query('SELECT * FROM contests WHERE id = $1', [contestId]);
   if (contestRes.rows.length === 0) return [];
   const contest = contestRes.rows[0];
-
-  const probRes = await query(`
-    SELECT cp.problem_id, cp.score_weight, p.code, p.title
-    FROM contest_problems cp
-    JOIN problems p ON p.id = cp.problem_id
-    WHERE cp.contest_id = $1
-    ORDER BY cp.order_index ASC
-  `, [contestId]);
-  const contestProblems = probRes.rows;
 
   // 2. Lấy danh sách học sinh tham gia hoặc đủ điều kiện
   const usersRes = await query(`

@@ -10,6 +10,7 @@ export interface TestCase {
   isSample: boolean;
   isTrap?: boolean;
   score?: number;
+  points?: number;
 }
 
 export interface ProblemSample {
@@ -24,6 +25,7 @@ export interface Problem {
   id: string;
   code: string;
   title: string;
+  name?: string;
   difficulty: 'Dễ' | 'Trung bình' | 'Khó';
   points: number;
   timeLimit: number; // ms
@@ -35,6 +37,7 @@ export interface Problem {
   constraints?: string;
   statement?: string;
   statementHtml?: string;
+  statementPdf?: string;
   samples?: ProblemSample[];
   sampleCode?: string;
   pdfUrl?: string;
@@ -52,6 +55,7 @@ export interface Problem {
   contestDocUrl?: string; // Đường dẫn file đề thi đính kèm của kỳ thi
   contestDocFileName?: string; // Tên file đề thi đính kèm
   contestStatementHtml?: string; // HTML nội dung đề thi của kỳ thi
+  contestStatementPdf?: string;  // PDF nội dung đề thi của kỳ thi
   contests?: { id: string; title: string; pdfUrl?: string; pdfFileName?: string; statementHtml?: string }[];
   skills?: string[];
   role?: ProblemRole;
@@ -224,11 +228,13 @@ export interface Contest {
     preventTabSwitch: boolean;
     maxTabViolations: number;
     preventCopyPaste: boolean;
+    matchDevice?: boolean;
   };
   createdAt: string;
   pdfUrl?: string;
   pdfFileName?: string;
   statementHtml?: string;     // HTML nội dung đề thi (tự động chuyển từ docx/md)
+  statementPdf?: string;      // PDF nội dung đề thi
   problems?: Problem[];
   candidateIds?: string[];    // Danh sách học sinh chỉ định (giữ đồng bộ với targetStudents)
   hideTestDetailsForStudents?: boolean; // Ẩn chi tiết input/output đối với thí sinh
@@ -415,12 +421,13 @@ export interface DiagnosticsInfo {
     compilerPath: string;
     useDocker: boolean;
     dockerImage: string;
-    contestMode: boolean;
+    contestMode: boolean | string | number;
     contestEndTime: string | null;
-    freezeScoreboard: boolean;
+    freezeScoreboard: boolean | string | number;
     allowCustomRun: boolean;
     submissionMode?: 'direct' | 'batch';
-    submissionsClosed?: boolean;
+    submissionsClosed?: boolean | string | number;
+    device_registration_enabled?: boolean | string | number;
   };
 }
 

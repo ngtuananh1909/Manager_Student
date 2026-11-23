@@ -9,8 +9,8 @@ const { io: connectSocket } = require('socket.io-client');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schooljudge-api-auth-'));
 process.env.SCHOOLJUDGE_DATA_DIR = dataDir;
 
-const db = require('../server/db.cjs');
-const { server } = require('../server/index.cjs');
+const db = require('../server/database/index.cjs');
+const { server, stopServer } = require('../server/index.cjs');
 
 let baseUrl = '';
 let hostUser;
@@ -39,6 +39,9 @@ async function login(username, password) {
 }
 
 before(async () => {
+  if (typeof db.waitForReady === 'function') {
+    await db.waitForReady();
+  }
   const hostHash = await argon2.hash('host-password-123', {
     type: argon2.argon2id, memoryCost: 19 * 1024, timeCost: 2, parallelism: 1
   });
@@ -123,12 +126,17 @@ before(async () => {
 });
 
 after(async () => {
-  await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => stopServer(resolve));
   db.flushSync();
+  if (typeof db.close === 'function') {
+    await db.close();
+  }
 });
 
 process.on('exit', () => {
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  try {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('login returns an opaque session and a safe user DTO', async () => {
@@ -194,7 +202,6 @@ test('student credentials are rejected before every privileged route handler', a
     ['POST', '/api/contests/missing/extra-time'],
     ['POST', '/api/contests/missing/reopen'],
     ['POST', '/api/contests/missing/suspend'],
-    ['GET', '/api/classes'],
     ['POST', '/api/classes'],
     ['GET', '/api/users'],
     ['POST', '/api/users'],
@@ -215,6 +222,12 @@ test('student credentials are rejected before every privileged route handler', a
     });
     assert.equal(result.response.status, 403, `${method} ${pathname}`);
   }
+
+  // Public class directory for LoginView registration dropdown never exposes joinCode to students
+  const publicClasses = await request('/api/classes', { headers });
+  assert.equal(publicClasses.response.status, 200);
+  assert.equal(Array.isArray(publicClasses.body), true);
+  assert.equal(publicClasses.body.some(cls => 'joinCode' in cls), false);
 });
 
 test('Socket.IO rejects anonymous identity and derives online role from the session', async () => {

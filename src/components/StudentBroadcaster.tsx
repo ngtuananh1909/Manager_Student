@@ -39,6 +39,8 @@ export const StudentBroadcaster: React.FC = () => {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const pathnameRef = useRef<string>(location.pathname);
+  pathnameRef.current = location.pathname;
 
   const isElectronApp = typeof window !== 'undefined' && !!(window as any).electronAPI?.captureScreenThumbnail;
   const isWindowsElectron = isElectronApp && (window as any).electronAPI?.getPlatform?.() === 'win32';
@@ -179,108 +181,50 @@ export const StudentBroadcaster: React.FC = () => {
     };
   }, [socket]);
 
-  // Global continuous frame streaming loop with Smart Frame Diffing & Idle Suppression
+  // Global zero-lag Binary JPEG frame streaming loop with Pagination Culling, Focus Boost & In-Flight Backpressure
   useEffect(() => {
-    if (!socket || !user) return;
+    if (!socket || !user || user.role !== 'user') return;
 
     const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 360;
+    canvas.width = 320;
+    canvas.height = 180;
 
-    let activeCapturing = true;
+    let monitorActive = false;
+    let monitorPaused = false;
+    let gridFps = 1;
+    let focusFps = 6;
+    let focusUserId: string | null = null;
+    let activePageUserIds: string[] | null = null;
+
     let isCapturingInProgress = false;
-    let targetInterval = 125; // Default Tier 1: GRID_VISIBLE (8 FPS)
-    let isFocused = false;
+    let inFlightAckUntil = 0;
     let timerId: any = null;
     let isDisposed = false;
 
-    // 4-Tier profile state at client
-    let captureProfile = {
-      tier: 'GRID_VISIBLE',
-      width: 640,
-      height: 360,
-      quality: 0.65,
-      fps: 8,
-      intervalMs: 125
-    };
+    // Auto-Burst state (Alt+Tab, blur, large paste -> brief focus quality boost without exceeding budget)
+    let burstUntil = 0;
+    let activeBurstReason: string | null = null;
 
-    // HOTFIX 2: Smart Frame Diffing (Hybrid 32x18 + Input Dirty Flag)
-    let lastInputTime = 0;
-    const onUserInput = () => {
-      lastInputTime = Date.now();
-    };
-
-    window.addEventListener('keydown', onUserInput, { passive: true });
-    window.addEventListener('mousedown', onUserInput, { passive: true });
-    window.addEventListener('wheel', onUserInput, { passive: true });
-
-    // Tái sử dụng 1 Canvas thu nhỏ cố định 32x18 (576 pixels)
-    const diffCanvas = document.createElement('canvas');
-    diffCanvas.width = 32;
-    diffCanvas.height = 18;
-    const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
-    let prevDiffPixels: Uint8ClampedArray | null = null;
-    const diffImg = new Image();
-
-    const computeVisualDiff = (source: HTMLVideoElement | HTMLCanvasElement | string): Promise<boolean> => {
-      if (!diffCtx) return Promise.resolve(true);
-
-      const evaluatePixels = (): boolean => {
+    const canvasToJpegBuffer = (srcCanvas: HTMLCanvasElement, qualityRatio: number): Promise<ArrayBuffer | null> => {
+      return new Promise((resolve) => {
         try {
-          const imgData = diffCtx.getImageData(0, 0, 32, 18);
-          const curr = imgData.data;
-          if (!prevDiffPixels) {
-            prevDiffPixels = new Uint8ClampedArray(curr);
-            return true;
-          }
-
-          let changedPixelCount = 0;
-          for (let i = 0; i < curr.length; i += 4) {
-            const dR = Math.abs(curr[i] - prevDiffPixels[i]);
-            const dG = Math.abs(curr[i + 1] - prevDiffPixels[i + 1]);
-            const dB = Math.abs(curr[i + 2] - prevDiffPixels[i + 2]);
-            if (dR + dG + dB > 36) {
-              changedPixelCount++;
-              if (changedPixelCount >= 2) break;
-            }
-          }
-
-          prevDiffPixels.set(curr);
-          return changedPixelCount >= 2;
+          srcCanvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(null);
+                return;
+              }
+              blob.arrayBuffer().then(resolve).catch(() => resolve(null));
+            },
+            'image/jpeg',
+            Math.max(0.1, Math.min(0.95, qualityRatio))
+          );
         } catch {
-          return true;
+          resolve(null);
         }
-      };
-
-      if (typeof source === 'string') {
-        return new Promise<boolean>((resolve) => {
-          diffImg.onload = () => {
-            try {
-              diffCtx.drawImage(diffImg, 0, 0, 32, 18);
-              resolve(evaluatePixels());
-            } catch {
-              resolve(true);
-            }
-          };
-          diffImg.onerror = () => resolve(true);
-          diffImg.src = source;
-        });
-      } else {
-        try {
-          diffCtx.drawImage(source, 0, 0, 32, 18);
-          return Promise.resolve(evaluatePixels());
-        } catch {
-          return Promise.resolve(true);
-        }
-      }
+      });
     };
 
-    // HOTFIX 3: Reliable Keyframe & Idle state tracking
-    let wasIdle = true;
-    let pendingBurstKeyframe = false;
-    let lastHeartbeatTime = 0;
-
-    // Telemetry: Active Window / Application Detection
     const getActiveWindowName = (): string => {
       const isWindowFocused = typeof document !== 'undefined' && document.hasFocus() && !document.hidden;
       if (!isWindowFocused) {
@@ -291,23 +235,96 @@ export const StudentBroadcaster: React.FC = () => {
         const prob = activity.problemCode || activity.problemTitle || 'Làm bài';
         return `💻 Code: ${prob}`;
       }
-      const path = location.pathname;
-      if (path.startsWith('/contests')) return 'ChauCaoJudge [Phòng Thi]';
-      if (path.startsWith('/roadmap')) return 'ChauCaoJudge [Lộ Trình]';
-      if (path.startsWith('/arena')) return 'ChauCaoJudge [Đấu Trường]';
+      const p = pathnameRef.current || '';
+      if (p.startsWith('/contests')) return 'ChauCaoJudge [Phòng Thi]';
+      if (p.startsWith('/roadmap')) return 'ChauCaoJudge [Lộ Trình]';
+      if (p.startsWith('/arena')) return 'ChauCaoJudge [Đấu Trường]';
       return 'ChauCaoJudge [Làm Bài]';
     };
 
-    // Auto-Burst Trigger (5s burst 20 FPS on Alt+Tab, Blur, large paste)
-    let burstUntil = 0;
-    let activeBurstReason: string | null = null;
+    const isThisStudentFocused = (): boolean => Boolean(focusUserId && focusUserId === user.id);
+
+    const shouldStreamNow = (): boolean => {
+      if (!monitorActive || monitorPaused) return false;
+      if (isThisStudentFocused()) return true;
+      if (Array.isArray(activePageUserIds) && !activePageUserIds.includes(user.id)) {
+        return false;
+      }
+      return true;
+    };
+
+    const getEffectiveIntervalMs = (): number => {
+      if (isThisStudentFocused()) {
+        return Math.max(125, Math.round(1000 / Math.max(5, Math.min(8, focusFps))));
+      }
+      if (Date.now() < burstUntil) {
+        return 500; // 2 FPS during 5s alert burst
+      }
+      const safeFps = Math.max(0.25, Math.min(2, gridFps || 1));
+      return Math.round(1000 / safeFps);
+    };
+
+    const emitBinaryFrame = (
+      frameData: ArrayBuffer | Uint8Array,
+      isFocusedState: boolean,
+      currentFps: number,
+      burstReason: string | null
+    ) => {
+      const ts = Date.now();
+      // Backpressure guard: skip next frame until server acknowledges (max 2.5s failsafe timeout)
+      inFlightAckUntil = ts + 2500;
+      socket.emit(
+        'monitor:screen_frame',
+        {
+          userId: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          frame: frameData,
+          mime: 'image/jpeg',
+          ts,
+          isFocus: isFocusedState,
+          fps: currentFps,
+          activeWindow: getActiveWindowName(),
+          burstReason
+        },
+        () => {
+          inFlightAckUntil = 0;
+        }
+      );
+    };
+
+    const scheduleNextCapture = (customDelay?: number) => {
+      if (isDisposed) return;
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (!shouldStreamNow()) return;
+
+      const intervalMs = getEffectiveIntervalMs();
+      const delay = typeof customDelay === 'number' ? customDelay : intervalMs;
+      timerId = setTimeout(async () => {
+        if (isDisposed || !shouldStreamNow()) return;
+        const startTime = Date.now();
+        // IMPORTANT: In Electron (OS desktopCapturer) or active WebRTC desktop share,
+        // NEVER skip capture when document.hidden === true so Alt+Tabbing students remain visible!
+        const canCaptureWhileHidden = isElectronApp || Boolean(streamRef.current);
+        if (canCaptureWhileHidden || typeof document === 'undefined' || !document.hidden) {
+          await captureAndEmit();
+        }
+        const elapsed = Date.now() - startTime;
+        const nextDelay = Math.max(40, getEffectiveIntervalMs() - elapsed);
+        scheduleNextCapture(nextDelay);
+      }, delay);
+    };
 
     const triggerAutoBurst = (reason: 'ALT_TAB' | 'BLUR' | 'PASTE_LARGE' | 'INVALID_SCREEN_SHARE', details: string) => {
       burstUntil = Date.now() + 5000;
       activeBurstReason = reason;
-      pendingBurstKeyframe = true;
       socket.emit('student:burst_triggered', { reason, details });
-      scheduleNextCapture(0);
+      if (shouldStreamNow()) {
+        scheduleNextCapture(0);
+      }
     };
 
     const handleVisibilityChange = () => {
@@ -321,7 +338,6 @@ export const StudentBroadcaster: React.FC = () => {
     };
 
     const handlePaste = (e: ClipboardEvent) => {
-      lastInputTime = Date.now();
       const pastedText = e.clipboardData?.getData('text') || '';
       if (pastedText.length > 50) {
         triggerAutoBurst('PASTE_LARGE', `Dán đoạn mã dài (${pastedText.length} ký tự)`);
@@ -332,326 +348,148 @@ export const StudentBroadcaster: React.FC = () => {
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('paste', handlePaste);
 
-    const scheduleNextCapture = (customDelay?: number) => {
-      if (isDisposed) return;
-      if (timerId) clearTimeout(timerId);
-
-      const delay = typeof customDelay === 'number' ? customDelay : targetInterval;
-      timerId = setTimeout(async () => {
-        if (isDisposed) return;
-        const startTime = Date.now();
-        if (activeCapturing && (typeof document === 'undefined' || !document.hidden)) {
-          await captureAndEmit();
-        }
-        const elapsed = Date.now() - startTime;
-        const nextDelay = Math.max(10, targetInterval - elapsed);
-        scheduleNextCapture(nextDelay);
-      }, delay);
-    };
-
-    const handleCaptureState = (data: any) => {
-      if (!data) return;
-      if (data.active !== undefined) {
-        const wasActive = activeCapturing;
-        activeCapturing = !!data.active;
-        setIsCapturingActive(!!data.active);
-        if (activeCapturing && !wasActive) {
-          scheduleNextCapture(0);
-        }
-      }
-      isFocused = !!data.isFocused;
-      if (data.tier) captureProfile.tier = data.tier;
-      if (data.width) captureProfile.width = data.width;
-      if (data.height) captureProfile.height = data.height;
-      if (data.quality) captureProfile.quality = data.quality;
-
-      let newInterval = targetInterval;
-      if (typeof data.intervalMs === 'number' && data.intervalMs > 0) {
-        newInterval = Math.max(30, data.intervalMs);
-      } else if (typeof data.fps === 'number' && data.fps > 0) {
-        newInterval = Math.max(30, Math.round(1000 / data.fps));
+    const handleMonitorConfig = (cfg: any) => {
+      if (!cfg || typeof cfg !== 'object') return;
+      const wasStreaming = shouldStreamNow();
+      if (cfg.active !== undefined) monitorActive = Boolean(cfg.active);
+      if (cfg.paused !== undefined) monitorPaused = Boolean(cfg.paused);
+      if (typeof cfg.fps === 'number' && cfg.fps > 0) gridFps = cfg.fps;
+      if (typeof cfg.focusFps === 'number' && cfg.focusFps > 0) focusFps = cfg.focusFps;
+      if ('focusUserId' in cfg) focusUserId = cfg.focusUserId ? String(cfg.focusUserId) : null;
+      if ('activePageUserIds' in cfg) {
+        activePageUserIds = Array.isArray(cfg.activePageUserIds) ? cfg.activePageUserIds.map(String) : null;
       }
 
-      if (newInterval !== targetInterval) {
-        targetInterval = newInterval;
+      const nowStreaming = shouldStreamNow();
+      setIsCapturingActive(nowStreaming);
+      if (!nowStreaming) {
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+      } else if (!wasStreaming || isThisStudentFocused()) {
         scheduleNextCapture(0);
       }
     };
 
-    socket.on('monitor:capture_state', handleCaptureState);
-
-    const processAndEmit = (
-      frame: string, 
-      currentFps: number, 
-      isFocusedState: boolean, 
-      tier: string, 
-      burstReason: string | null,
-      hasVisualChange: boolean
-    ) => {
-      const now = Date.now();
-      const hasRecentInput = (now - lastInputTime) < 800;
-      const isActivelyChanging = hasRecentInput || hasVisualChange || !!burstReason;
-      const activeWindow = getActiveWindowName();
-
-      if (!isActivelyChanging) {
-        // Học sinh đang ngồi im đọc đề
-        if (!wasIdle) {
-          // HOTFIX 3 (b): Khung hình chốt hạ ngay trước khi chuyển sang isIdle
-          // Gửi đảm bảo tin cậy (Keyframe) để màn hình giáo viên cập nhật chính xác dòng code cuối cùng
-          wasIdle = true;
-          lastHeartbeatTime = now;
-          socket.emit('student:screen_frame', {
-            frame,
-            fps: currentFps,
-            isFocused: isFocusedState,
-            tier,
-            activeWindow,
-            isIdle: false,
-            isKeyframe: true,
-            burstReason: null
-          });
-          return;
+    // Backward-compatible listener for legacy monitor:capture_state events
+    const handleLegacyCaptureState = (data: any) => {
+      if (!data || typeof data !== 'object') return;
+      if (data.active === false) {
+        monitorActive = false;
+        setIsCapturingActive(false);
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
         }
-
-        // Đã ở trạng thái isIdle: Triệt tiêu gửi ảnh, chỉ gửi heartbeat siêu nhẹ mỗi 2s
-        if (now - lastHeartbeatTime >= 2000) {
-          lastHeartbeatTime = now;
-          socket.emit('student:screen_heartbeat', {
-            isIdle: true,
-            activeWindow
-          });
-        }
-        return;
+      } else if (data.active === true && !monitorActive) {
+        monitorActive = true;
+        setIsCapturingActive(shouldStreamNow());
+        scheduleNextCapture(0);
       }
-
-      // Có biến động hoặc vừa thoát idle: gửi ảnh
-      let isKeyframe = false;
-      if (wasIdle) {
-        // HOTFIX 3 (a): Khung hình đầu tiên ngay khi vừa thoát idle
-        isKeyframe = true;
-        wasIdle = false;
-      }
-      if (burstReason && pendingBurstKeyframe) {
-        // HOTFIX 3 (c): Khung hình đầu tiên khi kích hoạt Auto-Burst
-        isKeyframe = true;
-        pendingBurstKeyframe = false;
-      }
-
-      wasIdle = false;
-      lastHeartbeatTime = now;
-      socket.emit('student:screen_frame', {
-        frame,
-        fps: currentFps,
-        isFocused: isFocusedState,
-        tier,
-        activeWindow,
-        isIdle: false,
-        isKeyframe,
-        burstReason
-      });
     };
 
-    const captureAndEmit = async () => {
-      if (!activeCapturing || isCapturingInProgress) return;
-      isCapturingInProgress = true;
+    socket.on('monitor:config', handleMonitorConfig);
+    socket.on('monitor:capture_state', handleLegacyCaptureState);
 
+    const captureAndEmit = async () => {
+      if (!shouldStreamNow() || isCapturingInProgress) return;
+      // Backpressure: skip capture if previous frame has not been acked by server yet
+      if (Date.now() < inFlightAckUntil) return;
+
+      isCapturingInProgress = true;
       try {
+        const focused = isThisStudentFocused();
         const isBurstActive = Date.now() < burstUntil;
-        const effectiveTier = isBurstActive ? 'HOVER_OR_BURST' : captureProfile.tier;
-        const targetWidth = isBurstActive ? 960 : captureProfile.width;
-        const targetHeight = isBurstActive ? 540 : captureProfile.height;
-        const targetQuality = isBurstActive ? 0.75 : captureProfile.quality;
-        const currentFps = isBurstActive ? 20 : Math.max(1, Math.round(1000 / targetInterval));
+        const targetWidth = focused ? 960 : 320;
+        const targetHeight = focused ? 540 : 180;
+        const targetQualityInt = focused ? 70 : 50;
+        const currentFps = focused ? focusFps : gridFps;
+        const burstReason = isBurstActive ? activeBurstReason : null;
+
+        // 1. Electron Native OS Desktop Capture -> Binary JPEG Buffer (~8–15 KB grid, ~35–60 KB focus)
+        if ((window as any).electronAPI?.captureScreenThumbnail) {
+          const res = await (window as any).electronAPI.captureScreenThumbnail({
+            width: targetWidth,
+            height: targetHeight,
+            quality: targetQualityInt,
+            isFocus: focused,
+            format: 'jpeg-binary'
+          });
+          if (res && res.success && res.buffer) {
+            emitBinaryFrame(res.buffer, focused, currentFps, burstReason);
+            return;
+          }
+        }
 
         if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
           canvas.width = targetWidth;
           canvas.height = targetHeight;
         }
-
-        // 1. ƯU TIÊN 1: Real Web Screen Stream (WebRTC DisplayMedia Toàn Bộ Màn Hình Hệ Điều Hành)
-        if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(videoRef.current, 0, 0, targetWidth, targetHeight);
-            const hasVisualChange = await computeVisualDiff(videoRef.current);
-            const frame = canvas.toDataURL('image/jpeg', targetQuality);
-            processAndEmit(frame, currentFps, isFocused || isBurstActive, effectiveTier, isBurstActive ? activeBurstReason : null, hasVisualChange);
-            return;
-          }
-        }
-
-        // 2. ƯU TIÊN 2: Electron Desktop OS Screen capture (Windows Full Screen hoặc fallback Window capture)
-        if ((window as any).electronAPI?.captureScreenThumbnail) {
-          const res = await (window as any).electronAPI.captureScreenThumbnail({ width: targetWidth, height: targetHeight });
-          if (res && res.success && res.frame) {
-            const hasVisualChange = await computeVisualDiff(res.frame);
-            processAndEmit(res.frame, currentFps, isFocused || isBurstActive, effectiveTier, isBurstActive ? activeBurstReason : null, hasVisualChange);
-            return;
-          }
-        }
-
-        // 3. Web Browser Canvas snapshot
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Background
+        // 2. Web Screen Stream (WebRTC DisplayMedia) -> Binary JPEG ArrayBuffer
+        if (videoRef.current && streamRef.current && videoRef.current.readyState >= 2) {
+          ctx.drawImage(videoRef.current, 0, 0, targetWidth, targetHeight);
+          const buf = await canvasToJpegBuffer(canvas, targetQualityInt / 100);
+          if (buf && buf.byteLength > 32) {
+            emitBinaryFrame(buf, focused, currentFps, burstReason);
+          }
+          return;
+        }
+
+        // 3. Browser Fallback Snapshot Canvas -> Binary JPEG ArrayBuffer
         ctx.fillStyle = '#090d16';
         ctx.fillRect(0, 0, targetWidth, targetHeight);
 
-        // Header Titlebar
         ctx.fillStyle = '#131b2e';
-        ctx.fillRect(0, 0, targetWidth, 32);
-
-        // Traffic dots
-        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(16, 16, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(32, 16, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(48, 16, 5, 0, Math.PI * 2); ctx.fill();
-
-        // Title
+        ctx.fillRect(0, 0, targetWidth, 24);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`SchoolJudge LAN • ${user.fullName || user.username}`, 68, 20);
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`ChauCaoJudge • ${user.fullName || user.username}`, 10, 16);
 
-        // Timestamp
-        const nowStr = new Date().toLocaleTimeString();
-        ctx.fillStyle = '#64748b';
-        ctx.font = '12px monospace';
-        ctx.fillText(nowStr, targetWidth - 90, 20);
-
-        // Check active coding activity from Monaco Editor
         const activity = (window as any).__studentCodeActivity;
-
         if (activity && typeof activity.code === 'string') {
-          // Gutter
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(0, 32, 48, targetHeight - 64);
-
-          // Editor Banner
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(48, 32, targetWidth - 48, 26);
           ctx.fillStyle = '#38bdf8';
-          ctx.font = 'bold 12px sans-serif';
-          const title = activity.problemTitle || activity.problemCode || 'Làm bài';
-          ctx.fillText(`💻 BÀI: ${title}`, 58, 49);
-
-          // Code lines preview
-          ctx.font = '12px monospace';
-          const rawLines = activity.code.split('\n');
-          const maxVisibleLines = Math.floor((targetHeight - 80) / 18);
-          const lines = rawLines.slice(0, maxVisibleLines);
-
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(`Code: ${activity.problemTitle || activity.problemCode || 'Làm bài'}`, 10, 40);
+          ctx.font = '10px monospace';
+          ctx.fillStyle = '#e2e8f0';
+          const lines = activity.code.split('\n').slice(0, Math.floor((targetHeight - 62) / 13));
           lines.forEach((line: string, idx: number) => {
-            const y = 80 + idx * 18;
-            ctx.fillStyle = '#475569';
-            ctx.fillText(String(idx + 1).padStart(2, ' '), 12, y);
-
-            const trimmed = line.trim();
-            if (trimmed.startsWith('//') || trimmed.startsWith('/*')) ctx.fillStyle = '#6ee7b7';
-            else if (trimmed.includes('#include') || trimmed.includes('#define')) ctx.fillStyle = '#f472b6';
-            else if (trimmed.includes('int ') || trimmed.includes('void ') || trimmed.includes('return ')) ctx.fillStyle = '#38bdf8';
-            else if (trimmed.includes('cin') || trimmed.includes('cout') || trimmed.includes('for(') || trimmed.includes('while(')) ctx.fillStyle = '#fbbf24';
-            else ctx.fillStyle = '#e2e8f0';
-
-            ctx.fillText(line.substring(0, 65), 58, y);
+            ctx.fillText(line.substring(0, 56), 10, 56 + idx * 13);
           });
-
-          // Bottom Bar
-          ctx.fillStyle = '#131b2e';
-          ctx.fillRect(0, targetHeight - 28, targetWidth, 28);
-          ctx.fillStyle = '#10b981';
-          ctx.font = '12px sans-serif';
-          ctx.fillText(`🟢 Đang gõ code • ${rawLines.length} dòng • ${(user as any).className || user.classId || 'Học sinh'}`, 16, targetHeight - 10);
         } else {
-          // Route / Navigation state card
-          const path = location.pathname;
-          let viewDesc = 'Không gian làm việc';
-          if (path.startsWith('/contests')) viewDesc = 'Phòng Thi & Danh Sách Đề';
-          else if (path.startsWith('/roadmap')) viewDesc = 'Lộ Trình Thuật Toán';
-          else if (path.startsWith('/arena')) viewDesc = 'Đấu Trường 1v1';
-          else if (path.startsWith('/leaderboard')) viewDesc = 'Bảng Xếp Hạng';
-          else if (path.startsWith('/submissions')) viewDesc = 'Lịch Sử Nộp Bài';
-          else if (path.startsWith('/badges')) viewDesc = 'Huy Hiệu & Thành Tích';
-
-          const cardW = Math.min(480, targetWidth - 80);
-          const cardH = Math.min(220, targetHeight - 90);
-          const cardX = (targetWidth - cardW) / 2;
-          const cardY = 50;
-
-          // Center Card
-          ctx.fillStyle = '#111827';
-          ctx.strokeStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#1f2937';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(cardX, cardY, cardW, cardH, 8);
-          ctx.fill();
-          ctx.stroke();
-
-          // Icon representation
-          const centerX = targetWidth / 2;
-          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#3b82f6';
-          ctx.beginPath();
-          ctx.arc(centerX, cardY + 45, 20, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#000';
-          ctx.font = 'bold 16px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(!isElectronApp && !isSharingScreen ? '📹' : '⚡', centerX, cardY + 51);
-
-          // Text
-          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#fbbf24' : '#f3f4f6';
-          ctx.font = 'bold 14px sans-serif';
-          ctx.fillText(!isElectronApp && !isSharingScreen ? 'CHƯA BẬT CHIA SẺ MÀN HÌNH WEB' : viewDesc, centerX, cardY + 90);
-
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.fillText(getActiveWindowName(), 10, 60);
           ctx.fillStyle = '#cbd5e1';
-          ctx.font = '12px sans-serif';
-          ctx.fillText(`Thí sinh: ${user.fullName} (${user.username})`, centerX, cardY + 115);
-          ctx.fillText(`Thiết bị: Trình duyệt Web • ${viewDesc}`, centerX, cardY + 138);
-
-          if (!isElectronApp && !isSharingScreen) {
-            ctx.fillStyle = '#94a3b8';
-            ctx.font = 'italic 11px sans-serif';
-            ctx.fillText('Bấm nút "Chia sẻ màn hình" trên thanh thông báo để giám sát', centerX, cardY + 165);
-          }
-
-          ctx.textAlign = 'left';
-
-          // Bottom Bar
-          ctx.fillStyle = '#131b2e';
-          ctx.fillRect(0, targetHeight - 28, targetWidth, 28);
-          ctx.fillStyle = !isElectronApp && !isSharingScreen ? '#f59e0b' : '#10b981';
-          ctx.font = '12px sans-serif';
-          ctx.fillText(
-            !isElectronApp && !isSharingScreen
-              ? `🟡 Chờ cấp quyền chia sẻ màn hình • ${(user as any).className || user.classId || 'Học sinh'}`
-              : `🟢 Đang trực tuyến • ${(user as any).className || user.classId || 'Học sinh'}`,
-            16,
-            targetHeight - 10
-          );
+          ctx.font = '11px sans-serif';
+          ctx.fillText(`@${user.username} • ${new Date().toLocaleTimeString()}`, 10, 82);
         }
 
-        const hasVisualChange = await computeVisualDiff(canvas);
-        const frame = canvas.toDataURL('image/jpeg', targetQuality);
-        processAndEmit(frame, currentFps, isFocused || isBurstActive, effectiveTier, isBurstActive ? activeBurstReason : null, hasVisualChange);
-      } catch {} finally {
+        const buf = await canvasToJpegBuffer(canvas, targetQualityInt / 100);
+        if (buf && buf.byteLength > 32) {
+          emitBinaryFrame(buf, focused, currentFps, burstReason);
+        }
+      } catch {
+        // Ignore transient capture errors
+      } finally {
         isCapturingInProgress = false;
       }
     };
 
-    // Khởi động vòng lặp capture thích ứng động
-    scheduleNextCapture(0);
-
     return () => {
       isDisposed = true;
       if (timerId) clearTimeout(timerId);
-      socket.off('monitor:capture_state', handleCaptureState);
+      socket.off('monitor:config', handleMonitorConfig);
+      socket.off('monitor:capture_state', handleLegacyCaptureState);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('paste', handlePaste);
-      window.removeEventListener('keydown', onUserInput);
-      window.removeEventListener('mousedown', onUserInput);
-      window.removeEventListener('wheel', onUserInput);
     };
-  }, [socket, user, location.pathname]);
+  }, [socket, user, isElectronApp]);
 
   const handleSendPing = (e: React.FormEvent) => {
     e.preventDefault();

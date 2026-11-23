@@ -2,7 +2,14 @@ const os = require('os');
 const db = require('./database/index.cjs');
 const judge = require('./judge.cjs');
 const { sanitizeSubmissionForStudent } = require('./serializers.cjs');
-const { runPostGradingAntiRoteHook } = require('./antiRoteHook.cjs');
+
+let _antiRoteHook = null;
+function getAntiRoteHook() {
+  if (!_antiRoteHook) {
+    _antiRoteHook = require('./antiRoteHook.cjs');
+  }
+  return _antiRoteHook;
+}
 
 class SubmissionQueue {
   constructor() {
@@ -10,6 +17,7 @@ class SubmissionQueue {
     this.isProcessing = false;
     const cpuCount = os.cpus()?.length || 4;
     this.concurrency = Math.min(8, Math.max(4, Math.floor(cpuCount / 2))); // Adaptive parallel workers
+    this.maxConcurrent = this.concurrency;
     this.activeWorkers = 0;
     this.io = null;
   }
@@ -18,12 +26,34 @@ class SubmissionQueue {
     this.io = io;
   }
 
+  setConcurrency(n) {
+    const parsed = Number(n);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      const clamped = Math.max(1, Math.min(64, Math.round(parsed)));
+      this.concurrency = clamped;
+      this.maxConcurrent = clamped;
+      while (this.activeWorkers < this.concurrency && this.queue.length > 0) {
+        this.processNext();
+      }
+    }
+    return this.getQueueStats();
+  }
+
+  getQueueStats() {
+    return {
+      activeCount: this.activeWorkers,
+      queuedCount: this.queue.length,
+      maxConcurrent: this.concurrency
+    };
+  }
+
   enqueue(submissionId) {
     this.queue.push(submissionId);
     if (this.io) {
       this.io.emit('queue:status', {
         queueLength: this.queue.length,
-        activeWorkers: this.activeWorkers
+        activeWorkers: this.activeWorkers,
+        maxConcurrent: this.concurrency
       });
     }
     this.processNext();
@@ -69,7 +99,16 @@ class SubmissionQueue {
       this.io.to(`user:${sub.userId}`).to('role:host').emit('submission:update', { id: submissionId, status: 'JUDGING' });
     }
 
-    const result = await judge.gradeSubmission(sub, problem, (progress) => {
+    const contest = sub.contestId ? db.getContest(sub.contestId) : null;
+    const effectiveSub = (
+      sub.requireFreopen === undefined &&
+      contest &&
+      (contest.requireFreopen || contest.ioMode === 'freopen')
+    )
+      ? { ...sub, requireFreopen: true }
+      : sub;
+
+    const result = await judge.gradeSubmission(effectiveSub, problem, (progress) => {
       if (this.io) {
         this.io.to(`user:${sub.userId}`).to('role:host').emit(`submission:${submissionId}:progress`, progress);
         this.io.to(`user:${sub.userId}`).to('role:host').emit('submission:progress', { id: submissionId, ...progress });
@@ -88,8 +127,12 @@ class SubmissionQueue {
       details: result.details
     });
 
-    // Check gamification badges
-    this.checkGamification(sub.userId, updated, problem);
+    // Check gamification badges (non-blocking guard)
+    try {
+      this.checkGamification(sub.userId, updated, problem);
+    } catch (gamErr) {
+      console.error('[Gamification check error]:', gamErr);
+    }
 
     // Broadcast results (Sanitize secret inputs/outputs for students)
     const studentResult = sanitizeSubmissionForStudent(updated);
@@ -107,11 +150,11 @@ class SubmissionQueue {
       }
     }
 
-    // ─── 4A. ANTI-ROTE POST-GRADING HOOK (BẤT ĐỒNG BỘ, TRY/CATCH) ─────────
+    // ─── 4A. ANTI-ROTE POST-GRADING HOOK (BẤT ĐỒNG BỘ, TRY/CATCH, LAZY-LOADED) ───
     // Chạy bất đồng bộ, bọc try/catch; lỗi hoặc chậm ở hook tuyệt đối không ảnh hưởng việc chấm bài hay trả kết quả
     setImmediate(async () => {
       try {
-        await runPostGradingAntiRoteHook({ sub, updatedSubmission: updated, problem });
+        await getAntiRoteHook().runPostGradingAntiRoteHook({ sub, updatedSubmission: updated, problem });
       } catch (err) {
         console.warn('⚠️ [AntiRoteHook non-blocking error]:', err.message);
       }
@@ -151,6 +194,9 @@ class SubmissionQueue {
     if (updated) {
       user.badges = Array.from(currentBadges);
       db.save();
+      if (typeof db.bumpCacheVersion === 'function') {
+        db.bumpCacheVersion('users', 'achievements');
+      }
       if (this.io) {
         this.io.to(`user:${user.id}`).emit('badge:unlocked', { userId: user.id, badges: user.badges });
       }

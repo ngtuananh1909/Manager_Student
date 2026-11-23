@@ -298,4 +298,203 @@ test('reformParser: parses DESO5.pdf if present with 3 problems, correct points 
   assert.equal(p3.samples[2].output, '1');
 });
 
+async function buildSyntheticDocxBuffer(bodyInnerXml) {
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/>
+      <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+    </Types>`);
+  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+    </Relationships>`);
+  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+      <w:body>
+        ${bodyInnerXml}
+      </w:body>
+    </w:document>`);
+  return await zip.generateAsync({ type: 'nodebuffer' });
+}
+
+test('reformParser v2: DOCX OMML <m:oMath> converts frac, sup, sub, sqrt, sum, Unicode ops to LaTeX & preserves <w:vertAlign> 10^5 (not 105)', async () => {
+  const bodyXml = `
+    <w:p><w:r><w:t>KỲ THI CHỌN HỌC SINH GIỎI TIN HỌC</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Thời gian làm bài: 120 phút</w:t></w:r></w:p>
+    <w:p>
+      <w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+      <w:r><w:rPr><w:b/></w:rPr><w:t>Bài 1: TỔNG PHÂN SỐ (10 điểm)</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:t>Thời gian chạy: 0.5 giây. Bộ nhớ: 128 MB.</w:t></w:r></w:p>
+    <w:p>
+      <w:r><w:t>Tính tổng </w:t></w:r>
+      <m:oMath>
+        <m:nary>
+          <m:naryPr><m:chr m:val="∑"/></m:naryPr>
+          <m:sub><m:r><m:t>i=1</m:t></m:r></m:sub>
+          <m:sup><m:r><m:t>n</m:t></m:r></m:sup>
+          <m:e>
+            <m:f>
+              <m:num><m:rad><m:e><m:sSub><m:e><m:r><m:t>a</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub></m:e></m:rad></m:num>
+              <m:den><m:sSup><m:e><m:r><m:t>b</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:den>
+            </m:f>
+          </m:e>
+        </m:nary>
+      </m:oMath>
+      <w:r><w:t> với điều kiện n ≤ 10</w:t></w:r>
+      <w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>5</w:t></w:r>
+      <w:r><w:t> và giá trị a</w:t></w:r>
+      <w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>i</w:t></w:r>
+      <w:r><w:t> ≤ 10</w:t></w:r>
+      <w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>1</w:t></w:r>
+      <w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>8</w:t></w:r>
+      <w:r><w:t>.</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:t>Dữ liệu vào: đọc từ file FRACSUM.INP.</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Dữ liệu ra: ghi ra file FRACSUM.OUT.</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Subtasks:</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Subtask 1 (40%): n ≤ 1000</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Subtask 2 (60%): không có ràng buộc thêm</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Ví dụ:</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Dữ liệu vào</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Kết quả</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc>
+          <w:p><w:r><w:t>3</w:t></w:r></w:p>
+          <w:p><w:r><w:t>4 9 16</w:t></w:r></w:p>
+        </w:tc>
+        <w:tc>
+          <w:p><w:r><w:t>Line 1: 2</w:t></w:r></w:p>
+          <w:p><w:r><w:t>Line 2: 3</w:t></w:r></w:p>
+          <w:p><w:r><w:t>Line 3: 4</w:t></w:r></w:p>
+        </w:tc>
+      </w:tr>
+    </w:tbl>
+  `;
+
+  const docxBuf = await buildSyntheticDocxBuffer(bodyXml);
+  const res = await parseExam({ buffer: docxBuf, fileName: 'de_hsg_omml.docx' });
+  assert.equal(res.source, 'docx-xml');
+  assert.equal(res.contest.durationMinutes, 120);
+  assert.equal(res.problems.length, 1);
+
+  const p = res.problems[0];
+  assert.equal(p.code, 'FRACSUM');
+  assert.equal(p.timeLimit, 500);
+  assert.equal(p.memoryLimit, 128);
+  assert.equal(p.ioMode, 'file');
+  assert.equal(p.requireFreopen, true);
+
+  // Verify OMML LaTeX conversion
+  assert.match(p.description, /\\sum_\{i=1\}\^\{n\}/);
+  assert.match(p.description, /\\frac\{\\sqrt\{a_\{i\}\}\}\{b\^\{2\}\}/);
+
+  // Verify <w:vertAlign> 10^5 and 10^18 and a_i preserved (NEVER collapsed to 105 / 1018)
+  assert.ok(p.description.includes('$10^{5}$'), 'Expected $10^{5}$ from <w:vertAlign>');
+  assert.ok(p.description.includes('$10^{18}$'), 'Expected coalesced $10^{18}$ from adjacent superscript runs');
+  assert.ok(p.description.includes('$a_{i}$'), 'Expected $a_{i}$ from <w:vertAlign subscript>');
+  assert.equal(/\b105\b/.test(p.description), false, 'Must not collapse 10^5 into 105');
+
+  // Verify multi-line Output cell preserved as ONE sample with 3 lines
+  assert.equal(p.samples.length, 1);
+  assert.equal(p.samples[0].input, '3\n4 9 16');
+  assert.equal(p.samples[0].output, 'Line 1: 2\nLine 2: 3\nLine 3: 4');
+
+  // Complete problem should have high confidence and zero warnings
+  assert.equal(p.confidence, 100);
+  assert.deepEqual(p.warnings, []);
+});
+
+test('reformParser v2: DOCX skips Overview Table (no duplicate empty problems) and never splits inline prose references like "xem lại Bài 1"', async () => {
+  const bodyXml = `
+    <w:p><w:r><w:t>ĐỀ THI HỌC SINH GIỎI CẤP TRƯỜNG</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Bài</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Tên bài</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>File CT</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Thời gian</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Điểm</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Bài 1</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Tổng đoạn</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>TONG.CPP</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>1s</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>10</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Bài 2</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Đường đi</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>PATH.CPP</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>2s</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>10</w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bài 1: Tổng đoạn</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Cho dãy N số nguyên dương. Hãy tính tổng các đoạn con liên tiếp.</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Input</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Output</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>3</w:t></w:r></w:p><w:p><w:r><w:t>1 2 3</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>6</w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bài 2: Đường đi</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Lưu ý: quy ước dữ liệu giống như Bài 1 ở trên; nếu quên định dạng hãy xem lại Bài 1 trước khi làm.</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Yêu cầu tìm đường đi ngắn nhất từ đỉnh 1 tới đỉnh N.</w:t></w:r></w:p>
+  `;
+
+  const docxBuf = await buildSyntheticDocxBuffer(bodyXml);
+  const res = await parseExam({ buffer: docxBuf, fileName: 'overview_and_prose.docx' });
+  assert.equal(res.problems.length, 2, 'Overview table and inline prose references must NOT create duplicate problems');
+  assert.equal(res.problems[0].code, 'TONG');
+  assert.equal(res.problems[0].timeLimit, 1000);
+  assert.equal(res.problems[0].samples.length, 1);
+  assert.equal(res.problems[1].code, 'PATH');
+  assert.equal(res.problems[1].timeLimit, 2000);
+  assert.match(res.problems[1].description, /xem lại Bài 1/);
+  // Problem 2 has no samples and no memory limit -> warnings & lowered confidence
+  assert.ok(res.problems[1].warnings.length >= 2);
+  assert.ok(res.problems[1].confidence < 100 && res.problems[1].confidence >= 30);
+});
+
+test('reformParser v2: formatMathInText fixes broken character-class regex & auto-detects stdin vs freopen', async () => {
+  const prose = 'Biến hello-world hoặc file-name không phải công thức, nhưng 1 \\le N \\le 10^{5} và $a + b = c$ thì đúng.';
+  const formatted = formatMathInText(prose);
+  assert.equal(formatted.includes('$hello-world$'), false, 'Must NOT wrap plain hyphenated word hello-world');
+  assert.equal(formatted.includes('$file-name$'), false, 'Must NOT wrap plain hyphenated word file-name');
+  assert.ok(formatted.includes('$1 \\le N \\le 10^{5}$'), 'Must wrap inequality with \\le');
+  assert.equal(formatted.includes('$$a + b = c$$'), false, 'Must NOT double-wrap existing $...$ math');
+
+  const stdioExam = `
+Bài 1: CỘNG HAI SỐ (5 điểm)
+Giới hạn thời gian: 1500 ms. Giới hạn bộ nhớ: 512 MB.
+Nhập từ bàn phím (stdin) hai số nguyên a và b. In ra tổng của chúng.
+Ví dụ:
+Input    Output
+3 4      7
+`;
+  const res = await parseExam({ rawText: stdioExam });
+  assert.equal(res.problems.length, 1);
+  assert.equal(res.problems[0].timeLimit, 1500);
+  assert.equal(res.problems[0].memoryLimit, 512);
+  assert.equal(res.problems[0].ioMode, 'stdio');
+  assert.equal(res.problems[0].requireFreopen, false);
+  const single = await parseSingleProblem({ rawText: stdioExam });
+  assert.equal(single.timeLimit, 1500);
+  assert.equal(single.ioMode, 'stdio');
+});
+
+
 

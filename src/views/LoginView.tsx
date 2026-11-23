@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
 import { apiFetch } from '../lib/api';
 import { 
-  Code2, 
   User, 
   Key, 
   Globe, 
@@ -12,23 +11,250 @@ import {
   AlertCircle, 
   RefreshCw,
   SlidersHorizontal,
-  ShieldCheck,
   Users,
   Download
 } from 'lucide-react';
 import { isElectron } from '../lib/api';
 import { LANDiscoveryModal } from '../components/LANDiscoveryModal';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { Tilt3DCard } from '../components/Tilt3DCard';
+import { useTheme, isReducedMotionActive } from '../context/ThemeContext';
 import { resetDeviceRole } from './DeviceRoleSetup';
+
+const LOGIN_PHI = (1 + Math.sqrt(5)) / 2;
+const LOGIN_ICO_NORM = Math.hypot(1, LOGIN_PHI);
+const LOGIN_ICO_VERTS = [
+  [-1, LOGIN_PHI, 0], [1, LOGIN_PHI, 0], [-1, -LOGIN_PHI, 0], [1, -LOGIN_PHI, 0],
+  [0, -1, LOGIN_PHI], [0, 1, LOGIN_PHI], [0, -1, -LOGIN_PHI], [0, 1, -LOGIN_PHI],
+  [LOGIN_PHI, 0, -1], [LOGIN_PHI, 0, 1], [-LOGIN_PHI, 0, -1], [-LOGIN_PHI, 0, 1],
+].map(([x, y, z]) => ({ x: x / LOGIN_ICO_NORM, y: y / LOGIN_ICO_NORM, z: z / LOGIN_ICO_NORM }));
+
+const LOGIN_ICO_EDGES: ReadonlyArray<[number, number]> = [
+  [0, 11], [0, 5], [0, 1], [0, 7], [0, 10],
+  [1, 5], [5, 11], [11, 10], [10, 7], [7, 1],
+  [3, 9], [3, 4], [3, 2], [3, 6], [3, 8],
+  [4, 9], [2, 4], [6, 2], [8, 6], [9, 8],
+  [1, 9], [5, 4], [11, 2], [10, 6], [7, 8],
+  [5, 9], [11, 4], [10, 2], [7, 6], [1, 8],
+];
+
+const LOGIN_OCTA_VERTS = [
+  { x: 0, y: -1.2, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 },
+  { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 1.2, z: 0 },
+];
+const LOGIN_OCTA_EDGES: ReadonlyArray<[number, number]> = [
+  [0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1],
+];
 
 export const LoginView: React.FC = () => {
   const { login, register } = useAuth();
   const { networkMode, serverUrl, isConnected, latency } = useNetwork();
+  const { theme, ui3dLevel } = useTheme();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [className, setClassName] = useState('');
   const [availableClasses, setAvailableClasses] = useState<{ id: string; name: string }[]>([]);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
+  const canvasEnabled = ui3dLevel !== 'off' && !isReducedMotionActive();
+
+  const handleBackdropPointer = (e: React.MouseEvent<HTMLDivElement>) => {
+    const nx = (e.clientX / Math.max(1, window.innerWidth)) - 0.5;
+    const ny = (e.clientY / Math.max(1, window.innerHeight)) - 0.5;
+    pointerRef.current.nx = nx;
+    pointerRef.current.ny = ny;
+    const el = backdropRef.current;
+    if (!el) return;
+    if (document.documentElement.getAttribute('data-ui-3d') === 'off') return;
+    const dx = nx * 18;
+    const dy = ny * 18;
+    el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+  };
+
+  // Interactive 60fps 3D Wireframe Icosahedron + Connected Constellation Canvas
+  useEffect(() => {
+    if (!canvasEnabled) return;
+    const canvas = canvas3dRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const nodes = Array.from({ length: 44 }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.42,
+      vy: (Math.random() - 0.5) * 0.42,
+      r: 1.6 + (idx % 3) * 0.9,
+      depth: 0.4 + Math.random() * 0.9,
+    }));
+
+    const orbs = [
+      { x: 0.18, y: 0.28, r: 165, phase: 0 },
+      { x: 0.82, y: 0.25, r: 190, phase: 2.1 },
+      { x: 0.78, y: 0.78, r: 155, phase: 4.0 },
+      { x: 0.2, y: 0.76, r: 145, phase: 5.2 },
+    ];
+
+    const isCozy = theme === 'cozy';
+    const isLight = theme === 'light';
+    const wirePrimary = isCozy ? 'rgba(180, 67, 108, 0.34)' : isLight ? 'rgba(79, 70, 229, 0.28)' : 'rgba(129, 140, 248, 0.42)';
+    const wireSecondary = isCozy ? 'rgba(114, 80, 163, 0.34)' : isLight ? 'rgba(2, 132, 199, 0.3)' : 'rgba(34, 211, 238, 0.46)';
+    const nodeColor = isCozy ? 'rgba(180, 67, 108, 0.52)' : isLight ? 'rgba(79, 70, 229, 0.45)' : 'rgba(56, 189, 248, 0.78)';
+    const lineRgb = isCozy ? '155, 123, 216' : isLight ? '79, 70, 229' : '99, 102, 241';
+    const orbColors = isCozy
+      ? ['rgba(249, 168, 184, 0.26)', 'rgba(156, 226, 190, 0.26)', 'rgba(212, 179, 247, 0.26)', 'rgba(253, 224, 141, 0.26)']
+      : isLight
+        ? ['rgba(99, 102, 241, 0.12)', 'rgba(14, 165, 233, 0.12)', 'rgba(168, 85, 247, 0.1)', 'rgba(16, 185, 129, 0.1)']
+        : ['rgba(99, 102, 241, 0.18)', 'rgba(6, 182, 212, 0.16)', 'rgba(168, 85, 247, 0.16)', 'rgba(56, 189, 248, 0.14)'];
+
+    const projectPoly = (
+      verts: ReadonlyArray<{ x: number; y: number; z: number }>,
+      edges: ReadonlyArray<[number, number]>,
+      cx: number,
+      cy: number,
+      radius: number,
+      rx: number,
+      ry: number,
+      strokeColor: string,
+      vertexColor: string
+    ) => {
+      const fov = 560;
+      const pts = verts.map((v) => {
+        const cy1 = Math.cos(rx), sy1 = Math.sin(rx);
+        const y1 = v.y * cy1 - v.z * sy1;
+        const z1 = v.y * sy1 + v.z * cy1;
+        const cx1 = Math.cos(ry), sx1 = Math.sin(ry);
+        const x2 = v.x * cx1 + z1 * sx1;
+        const z2 = -v.x * sx1 + z1 * cx1;
+        const sc = fov / (z2 * radius + fov + 110);
+        return { x: cx + x2 * radius * sc, y: cy + y1 * radius * sc };
+      });
+      ctx.save();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      for (const [a, b] of edges) {
+        ctx.moveTo(pts[a].x, pts[a].y);
+        ctx.lineTo(pts[b].x, pts[b].y);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = vertexColor;
+      for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    const start = performance.now();
+    const render = (now: number) => {
+      const t = (now - start) * 0.001;
+      const { nx, ny } = pointerRef.current;
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. Drifting luminous atmosphere orbs
+      orbs.forEach((orb, idx) => {
+        const ox = orb.x * width + Math.sin(t * 0.45 + orb.phase) * 34 + nx * 26;
+        const oy = orb.y * height + Math.cos(t * 0.38 + orb.phase) * 26 + ny * 22;
+        const g = ctx.createRadialGradient(ox, oy, 8, ox, oy, orb.r);
+        g.addColorStop(0, orbColors[idx % orbColors.length]);
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ox, oy, orb.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 2. Connected Parallax Constellation Nodes
+      for (const n of nodes) {
+        n.x += n.vx;
+        n.y += n.vy;
+        if (n.x < -20) n.x = width + 20;
+        if (n.x > width + 20) n.x = -20;
+        if (n.y < -20) n.y = height + 20;
+        if (n.y > height + 20) n.y = -20;
+      }
+
+      const maxDist = 148;
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        const ax = a.x + nx * 36 * a.depth;
+        const ay = a.y + ny * 36 * a.depth;
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const bx = b.x + nx * 36 * b.depth;
+          const by = b.y + ny * 36 * b.depth;
+          const dist = Math.hypot(ax - bx, ay - by);
+          if (dist < maxDist) {
+            const alpha = (1 - dist / maxDist) * (isCozy || isLight ? 0.24 : 0.32);
+            ctx.strokeStyle = `rgba(${lineRgb}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = nodeColor;
+        ctx.beginPath();
+        ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. True 3D Rotating Wireframe Icosahedron (left-side hero) + Octahedron (right-side accent)
+      projectPoly(
+        LOGIN_ICO_VERTS,
+        LOGIN_ICO_EDGES,
+        width * 0.2 + nx * 42,
+        height * 0.48 + ny * 32,
+        Math.min(width, height) * 0.2,
+        t * 0.34 + ny * 1.1,
+        t * 0.48 + nx * 1.3,
+        wirePrimary,
+        nodeColor
+      );
+
+      projectPoly(
+        LOGIN_OCTA_VERTS,
+        LOGIN_OCTA_EDGES,
+        width * 0.82 - nx * 36,
+        height * 0.54 - ny * 28,
+        Math.min(width, height) * 0.145,
+        -t * 0.44 - ny * 0.9,
+        t * 0.56 - nx * 1.1,
+        wireSecondary,
+        nodeColor
+      );
+
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    rafId = window.requestAnimationFrame(render);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [canvasEnabled, theme]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -69,7 +295,9 @@ export const LoginView: React.FC = () => {
   };
 
   return (
-    <div style={{ 
+    <div
+      onMouseMove={handleBackdropPointer}
+      style={{ 
       flex: 1, 
       display: 'flex', 
       flexDirection: 'column', 
@@ -77,10 +305,34 @@ export const LoginView: React.FC = () => {
       justifyContent: 'center', 
       padding: '24px', 
       overflowY: 'auto',
-      position: 'relative'
+      position: 'relative',
+      zIndex: 1
     }}>
+      {/* 3-Way Theme Switcher accessible before login */}
+      <div className="prelogin-theme-bar">
+        <ThemeSwitcher variant="segmented" />
+      </div>
+
+      {/* Interactive 60fps 3D Wireframe Icosahedron & Parallax Constellation Canvas */}
+      {canvasEnabled && (
+        <canvas
+          ref={canvas3dRef}
+          className="login3d-canvas"
+          data-testid="login-3d-canvas"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Pure-CSS 3D Geometric / Clay Floating Backdrop (reacts gently to pointer) */}
+      <div ref={backdropRef} className="auth3d-backdrop" aria-hidden="true">
+        <div className="auth3d-shape auth3d-cube" style={{ top: '14%', left: '10%' }} />
+        <div className="auth3d-shape auth3d-ring" style={{ top: '18%', right: '11%' }} />
+        <div className="auth3d-shape auth3d-ring" style={{ bottom: '14%', left: '13%', width: '92px', height: '92px' }} />
+        <div className="auth3d-shape auth3d-cube" style={{ bottom: '16%', right: '12%', width: '58px', height: '58px', animationDelay: '-3s' }} />
+      </div>
+
       {/* Ambient Radial Spotlight */}
-      <div style={{
+      <div className="cozy-spotlight-glow" style={{
         position: 'absolute',
         width: '500px',
         height: '500px',
@@ -91,8 +343,9 @@ export const LoginView: React.FC = () => {
         zIndex: 0
       }} />
 
-      {/* Login Card */}
-      <div 
+      {/* Login Card with Magnetic 3D Tilt & Specular Glare */}
+      <Tilt3DCard
+        maxTilt={4.5}
         className="glass-panel animate-scale-in" 
         style={{ 
           width: '100%', 
@@ -144,7 +397,7 @@ export const LoginView: React.FC = () => {
         {/* Network Mode Status Pill */}
         <div 
           onClick={() => setShowNetworkModal(true)}
-          className="glass-card"
+          className="glass-card login-network-pill"
           style={{ 
             padding: '9px 12px',
             display: 'flex',
@@ -328,7 +581,7 @@ export const LoginView: React.FC = () => {
           </button>
 
           {/* Device Role Badge & Quick Switch */}
-          <div style={{
+          <div className="login-role-box" style={{
             marginTop: '12px',
             padding: '8px 12px',
             background: 'rgba(255, 255, 255, 0.03)',
@@ -365,7 +618,7 @@ export const LoginView: React.FC = () => {
 
         {/* Banner Tải App Desktop khi người dùng truy cập từ Web */}
         {!isElectron() && (
-          <div style={{
+          <div className="login-download-banner" style={{
             marginTop: '16px',
             padding: '14px 16px',
             background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.12))',
@@ -379,7 +632,7 @@ export const LoginView: React.FC = () => {
             <a
               href={`${serverUrl || ''}/api/update/download`}
               download
-              className="btn btn-primary"
+              className="btn btn-primary cozy-btn-download"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -401,7 +654,7 @@ export const LoginView: React.FC = () => {
             </a>
           </div>
         )}
-      </div>
+      </Tilt3DCard>
 
       <LANDiscoveryModal isOpen={showNetworkModal} onClose={() => setShowNetworkModal(false)} />
     </div>

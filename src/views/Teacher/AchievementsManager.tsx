@@ -21,12 +21,27 @@ import {
   Check, 
   X,
   Package,
-  ListOrdered
+  ListOrdered,
+  Ticket,
+  Sliders,
+  Save,
+  Users
 } from 'lucide-react';
+
+const CF_RARITY_META: Record<string, { label: string; color: string; bg: string }> = {
+  newbie: { label: 'Newbie', color: '#6b7280', bg: 'rgba(128,128,128,0.14)' },
+  pupil: { label: 'Pupil', color: '#16a34a', bg: 'rgba(34,197,94,0.14)' },
+  specialist: { label: 'Specialist', color: '#03a89e', bg: 'rgba(3,168,158,0.15)' },
+  expert: { label: 'Expert', color: '#2563eb', bg: 'rgba(59,130,246,0.15)' },
+  candidate_master: { label: 'Candidate Master', color: '#a21caf', bg: 'rgba(192,38,211,0.15)' },
+  master: { label: 'Master', color: '#d97706', bg: 'rgba(255,140,0,0.16)' },
+  grandmaster: { label: 'Grandmaster', color: '#dc2626', bg: 'rgba(239,68,68,0.16)' },
+  legendary_grandmaster: { label: 'Legendary GM', color: '#dc2626', bg: 'rgba(220,38,38,0.18)' }
+};
 
 export const AchievementsManager: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
-  const [activeTab, setActiveTab] = useState<'achievements' | 'rewards' | 'redemptions'>('achievements');
+  const [activeTab, setActiveTab] = useState<'achievements' | 'rewards' | 'redemptions' | 'gacha'>('achievements');
   
   // Data states
   const [achievements, setAchievements] = useState<Achievement[]>([]);
@@ -55,14 +70,33 @@ export const AchievementsManager: React.FC = () => {
 
   // Direct Award modal states
   const [students, setStudents] = useState<any[]>([]);
+  const [classesList, setClassesList] = useState<any[]>([]);
   const [awardingAch, setAwardingAch] = useState<Achievement | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [awardingLoading, setAwardingLoading] = useState(false);
   const [awardSuccessMsg, setAwardSuccessMsg] = useState<string | null>(null);
 
+  // Admin Gacha Codeforces & Effects state
+  const [gachaOverview, setGachaOverview] = useState<any>(null);
+  const [gachaLoading, setGachaLoading] = useState(false);
+  const [gachaEnabled, setGachaEnabled] = useState(true);
+  const [allowAvatarUpload, setAllowAvatarUpload] = useState(true);
+  const [globalSpectacleBanners, setGlobalSpectacleBanners] = useState(true);
+  const [singlePullPoints, setSinglePullPoints] = useState<number>(60);
+  const [tenPullPoints, setTenPullPoints] = useState<number>(540);
+  const [savingGachaCfg, setSavingGachaCfg] = useState(false);
+  const [gachaCfgFeedback, setGachaCfgFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [grantMode, setGrantMode] = useState<'student' | 'class'>('student');
+  const [grantStudentId, setGrantStudentId] = useState<string>('');
+  const [grantClassId, setGrantClassId] = useState<string>('');
+  const [grantAmount, setGrantAmount] = useState<number>(5);
+  const [grantingTickets, setGrantingTickets] = useState(false);
+  const [grantFeedback, setGrantFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
   useEffect(() => {
     fetchAllData();
+    fetchGachaOverview();
 
     if (socket) {
       socket.on('reward:redeemed', (newRedemption: RewardRedemption) => {
@@ -76,21 +110,119 @@ export const AchievementsManager: React.FC = () => {
     }
   }, [serverUrl, socket]);
 
+  const fetchGachaOverview = async () => {
+    if (!serverUrl) return;
+    setGachaLoading(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/admin/cosmetics/overview`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setGachaOverview(data);
+        const cfg = data.config || {};
+        if (typeof cfg.gachaEnabled === 'boolean') setGachaEnabled(cfg.gachaEnabled);
+        if (typeof cfg.allowAvatarUpload === 'boolean') setAllowAvatarUpload(cfg.allowAvatarUpload);
+        setGlobalSpectacleBanners(cfg.globalSpectacleBanners !== false);
+        if (typeof cfg.singlePullPoints === 'number') setSinglePullPoints(cfg.singlePullPoints);
+        if (typeof cfg.tenPullPoints === 'number') setTenPullPoints(cfg.tenPullPoints);
+      }
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setGachaLoading(false);
+    }
+  };
+
+  const handleSaveGachaConfig = async () => {
+    if (!serverUrl || savingGachaCfg) return;
+    setSavingGachaCfg(true);
+    setGachaCfgFeedback(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/admin/cosmetics/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gachaEnabled,
+          allowAvatarUpload,
+          globalSpectacleBanners,
+          singlePullPoints: Math.max(1, Math.round(Number(singlePullPoints) || 60)),
+          tenPullPoints: Math.max(1, Math.round(Number(tenPullPoints) || 540))
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setGachaCfgFeedback({ ok: true, text: 'Đã lưu và đồng bộ cấu hình Gacha & Avatar tới toàn trường!' });
+        fetchGachaOverview();
+      } else {
+        setGachaCfgFeedback({ ok: false, text: data?.error || `Lỗi lưu cấu hình (HTTP ${res.status}).` });
+      }
+    } catch (e: any) {
+      setGachaCfgFeedback({ ok: false, text: e.message || 'Lỗi kết nối máy chủ.' });
+    } finally {
+      setSavingGachaCfg(false);
+    }
+  };
+
+  const handleGrantTickets = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!serverUrl || grantingTickets) return;
+    const amt = Math.max(1, Math.min(50, Math.round(Number(grantAmount) || 1)));
+    const payload = grantMode === 'student'
+      ? { userId: grantStudentId, amount: amt }
+      : { classId: grantClassId, amount: amt };
+    if (grantMode === 'student' && !grantStudentId) {
+      setGrantFeedback({ ok: false, text: 'Vui lòng chọn 1 học sinh để tặng vé quay.' });
+      return;
+    }
+    if (grantMode === 'class' && !grantClassId) {
+      setGrantFeedback({ ok: false, text: 'Vui lòng chọn 1 lớp học để tặng vé quay.' });
+      return;
+    }
+    setGrantingTickets(true);
+    setGrantFeedback(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/admin/cosmetics/grant-tickets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        const affectedCount = data.count ?? data.grantedCount ?? (Array.isArray(data.grantedUserIds) ? data.grantedUserIds.length : 1);
+        setGrantFeedback({
+          ok: true,
+          text: `Đã tặng +${amt} Vé Quay Gacha thành công cho ${affectedCount} học sinh!`
+        });
+        fetchGachaOverview();
+      } else {
+        setGrantFeedback({ ok: false, text: data?.error || `Không thể tặng vé (HTTP ${res.status}).` });
+      }
+    } catch (err: any) {
+      setGrantFeedback({ ok: false, text: err.message || 'Lỗi kết nối máy chủ.' });
+    } finally {
+      setGrantingTickets(false);
+    }
+  };
+
   const fetchAllData = async () => {
     try {
       setLoading(true);
-      const [achRes, rewRes, redRes, usersRes] = await Promise.all([
+      const [achRes, rewRes, redRes, usersRes, clsRes] = await Promise.all([
         apiFetch(`${serverUrl}/api/achievements`),
         apiFetch(`${serverUrl}/api/rewards`),
         apiFetch(`${serverUrl}/api/rewards/redemptions`),
-        apiFetch(`${serverUrl}/api/users`)
+        apiFetch(`${serverUrl}/api/users`),
+        apiFetch(`${serverUrl}/api/classes`)
       ]);
       if (achRes.ok) setAchievements(await achRes.json());
       if (rewRes.ok) setRewards(await rewRes.json());
       if (redRes.ok) setRedemptions(await redRes.json());
       if (usersRes.ok) {
         const allUsers = await usersRes.json();
-        setStudents(allUsers.filter((u: any) => u.role !== 'teacher' && u.role !== 'admin'));
+        setStudents(allUsers.filter((u: any) => u.role !== 'host' && u.role !== 'teacher' && u.role !== 'admin'));
+      }
+      if (clsRes.ok) {
+        const clsList = await clsRes.json();
+        setClassesList(Array.isArray(clsList) ? clsList : []);
       }
     } catch (e) {
       console.error(e);
@@ -429,6 +561,17 @@ export const AchievementsManager: React.FC = () => {
           onClick={() => setActiveTab('redemptions')}
         >
           <ListOrdered size={16} /> Yêu Cầu Đổi Quà ({redemptions.filter(r => r.status === 'PENDING').length} chờ duyệt)
+        </button>
+        <button
+          data-testid="tab-admin-gacha"
+          className={`btn ${activeTab === 'gacha' ? 'btn-primary' : 'btn-outline'}`}
+          style={{ borderRadius: '6px 6px 0 0', borderBottom: 'none', padding: '10px 18px', display: 'flex', alignItems: 'center', gap: '8px' }}
+          onClick={() => {
+            setActiveTab('gacha');
+            fetchGachaOverview();
+          }}
+        >
+          <Sparkles size={16} /> Gacha Codeforces &amp; Effects (Admin)
         </button>
       </div>
 
@@ -801,6 +944,370 @@ export const AchievementsManager: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* TAB 4: GACHA CODEFORCES & EFFECTS (ADMIN MANAGEMENT) */}
+      {activeTab === 'gacha' && (
+        <div data-testid="admin-gacha-panel" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* Summary Stats Row */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--primary)' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>TỔNG LƯỢT QUAY GACHA</div>
+              <div data-testid="admin-gacha-total-pulls" style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                {gachaOverview?.totalPulls ?? gachaOverview?.stats?.totalPulls ?? 0}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--accent-emerald)' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>VẬT PHẨM ĐÃ SỞ HỮU</div>
+              <div data-testid="admin-gacha-total-owned" style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                {gachaOverview?.totalOwnedItems ?? gachaOverview?.stats?.totalOwnedItems ?? 0}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #dc2626' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>RƠI BẬC HIẾM (CM → LGM)</div>
+              <div data-testid="admin-gacha-rare-drops" style={{ fontSize: '1.5rem', fontWeight: 800, color: '#dc2626', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                {gachaOverview?.rarityBreakdown
+                  ? (Number(gachaOverview.rarityBreakdown.candidate_master || 0)
+                    + Number(gachaOverview.rarityBreakdown.master || 0)
+                    + Number(gachaOverview.rarityBreakdown.grandmaster || 0)
+                    + Number(gachaOverview.rarityBreakdown.legendary_grandmaster || 0))
+                  : (gachaOverview?.stats?.rareDropCount ?? (gachaOverview?.rareDrops?.length ?? 0))}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #d97706' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>TRẠNG THÁI TOÀN TRƯỜNG</div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 700, color: gachaEnabled ? 'var(--status-ac-text)' : 'var(--status-wa-text)', marginTop: '8px' }}>
+                {gachaEnabled ? '✓ Gacha đang mở' : '⛔ Gacha đang tạm khóa'}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
+            {/* Card 1: Gacha & Avatar Policy Config */}
+            <div className="glass-card" style={{ padding: '20px', borderLeft: '4px solid var(--primary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+                <Sliders size={18} style={{ color: 'var(--primary)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                  Chính Sách Gacha &amp; Avatar Toàn Trường
+                </h3>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>Bật / Tắt Gacha Codeforces toàn trường</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Cho phép học sinh dùng Vé Quay hoặc Điểm thưởng để quay 8 bậc Codeforces</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="admin-gacha-enabled-toggle"
+                    checked={gachaEnabled}
+                    onChange={(e) => setGachaEnabled(e.target.checked)}
+                  />
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>Cho phép Học sinh tự tải ảnh Avatar</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Khi tắt, học sinh vẫn có thể chọn 12 ảnh đại diện Preset ngoại tuyến có sẵn</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="admin-avatar-upload-toggle"
+                    checked={allowAvatarUpload}
+                    onChange={(e) => setAllowAvatarUpload(e.target.checked)}
+                  />
+                </label>
+
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                      Phát Banner vinh danh toàn trường
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      Hiển thị thông báo trực tiếp khi có học sinh quay trúng Master/GM/LGM, First Blood hoặc chuỗi AC Streak
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="admin-global-spectacle-toggle"
+                    checked={globalSpectacleBanners}
+                    onChange={(e) => setGlobalSpectacleBanners(e.target.checked)}
+                  />
+                </label>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      GIÁ QUAY x1 (ĐIỂM)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      className="input-field"
+                      data-testid="admin-gacha-x1-price"
+                      value={singlePullPoints}
+                      onChange={(e) => setSinglePullPoints(Number(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      GIÁ QUAY x10 (ĐIỂM)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      className="input-field"
+                      data-testid="admin-gacha-x10-price"
+                      value={tenPullPoints}
+                      onChange={(e) => setTenPullPoints(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {gachaCfgFeedback && (
+                <div
+                  style={{
+                    background: gachaCfgFeedback.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                    border: `1px solid ${gachaCfgFeedback.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                    color: gachaCfgFeedback.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '8px 12px',
+                    fontSize: '0.8rem',
+                    marginBottom: '12px'
+                  }}
+                >
+                  {gachaCfgFeedback.text}
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="admin-gacha-save-btn"
+                onClick={handleSaveGachaConfig}
+                disabled={savingGachaCfg}
+              >
+                <Save size={15} /> {savingGachaCfg ? 'Đang lưu...' : 'Lưu Cấu Hình Gacha & Avatar'}
+              </button>
+            </div>
+
+            {/* Card 2: Grant Gacha Tickets to Student or Whole Class */}
+            <form onSubmit={handleGrantTickets} className="glass-card" style={{ padding: '20px', borderLeft: '4px solid var(--accent-emerald)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+                <Ticket size={18} style={{ color: 'var(--accent-emerald)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                  Tặng Vé Quay Gacha Cho Học Sinh / Cả Lớp
+                </h3>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${grantMode === 'student' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setGrantMode('student')}
+                >
+                  <Sparkles size={13} /> Chọn 1 Học Sinh
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${grantMode === 'class' ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setGrantMode('class')}
+                >
+                  <Users size={13} /> Tặng Cả Lớp
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
+                {grantMode === 'student' ? (
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      CHỌN HỌC SINH NHẬN VÉ
+                    </label>
+                    <select
+                      className="input-field"
+                      data-testid="admin-grant-student-select"
+                      value={grantStudentId}
+                      onChange={(e) => setGrantStudentId(e.target.value)}
+                    >
+                      <option value="">-- Chọn học sinh --</option>
+                      {students.map((st: any) => (
+                        <option key={st.id} value={st.id}>
+                          {st.fullName || st.name || st.username} (@{st.username})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                      CHỌN LỚP HỌC NHẬN VÉ
+                    </label>
+                    <select
+                      className="input-field"
+                      data-testid="admin-grant-class-select"
+                      value={grantClassId}
+                      onChange={(e) => setGrantClassId(e.target.value)}
+                    >
+                      <option value="">-- Chọn lớp học --</option>
+                      {classesList.map((c: any) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} {c.studentCount !== undefined ? `(${c.studentCount} HS)` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    SỐ LƯỢNG VÉ QUAY (1–50)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    className="input-field"
+                    data-testid="admin-grant-amount-input"
+                    value={grantAmount}
+                    onChange={(e) => setGrantAmount(Number(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              {grantFeedback && (
+                <div
+                  style={{
+                    background: grantFeedback.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                    border: `1px solid ${grantFeedback.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                    color: grantFeedback.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '8px 12px',
+                    fontSize: '0.8rem',
+                    marginBottom: '12px'
+                  }}
+                >
+                  {grantFeedback.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                data-testid="admin-grant-tickets-btn"
+                disabled={grantingTickets}
+              >
+                <Ticket size={15} /> {grantingTickets ? 'Đang gửi vé...' : 'Tặng Vé Quay Gacha Ngay'}
+              </button>
+            </form>
+          </div>
+
+          {/* Card 3: Recent Gacha Pulls & Rare Drops Table */}
+          <div className="glass-card" style={{ padding: '0', overflow: 'hidden' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-main)' }}>
+                🎰 Lịch Sử Quay Gacha &amp; Rơi Vật Phẩm Hiếm Gần Đây
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={fetchGachaOverview} disabled={gachaLoading}>
+                <RefreshCw size={13} /> Làm mới
+              </button>
+            </div>
+            <table className="data-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th>Học Sinh</th>
+                  <th>Vật Phẩm Rơi</th>
+                  <th>Bậc Codeforces</th>
+                  <th>Trạng Thái</th>
+                  <th style={{ textAlign: 'right' }}>Thời Điểm</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(!gachaOverview?.recentPulls || gachaOverview.recentPulls.length === 0) ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: '28px', color: 'var(--text-muted)' }}>
+                      Chưa có lượt quay Gacha nào được ghi nhận.
+                    </td>
+                  </tr>
+                ) : (
+                  gachaOverview.recentPulls.map((pull: any, idx: number) => {
+                    const meta = CF_RARITY_META[pull.rarity] || CF_RARITY_META.newbie;
+                    return (
+                      <tr key={pull.id || `${pull.userId}-${idx}`}>
+                        <td>
+                          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{pull.fullName || pull.username || pull.userId}</div>
+                          {pull.username && <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>@{pull.username}</div>}
+                        </td>
+                        <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                          {pull.itemName || pull.itemId}
+                        </td>
+                        <td>
+                          <span
+                            className="badge"
+                            style={{
+                              background: meta.bg,
+                              color: meta.color,
+                              border: `1px solid ${meta.color}44`,
+                              fontWeight: 700
+                            }}
+                          >
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          {pull.isDuplicate ? `Trùng (+${pull.shardsAwarded || 0} Mảnh Rating)` : '✨ Mở khóa mới'}
+                          {pull.triggeredPity ? ` • Pity ${String(pull.triggeredPity).toUpperCase()}` : ''}
+                        </td>
+                        <td style={{ textAlign: 'right', fontSize: '0.78rem', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                          {pull.createdAt ? new Date(pull.createdAt).toLocaleString('vi-VN') : '-'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

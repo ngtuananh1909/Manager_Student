@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, TestCase, ProblemSample } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
@@ -164,20 +165,25 @@ export const ProblemManager: React.FC = () => {
     fetchProblems();
   }, [serverUrl]);
 
-  const fetchProblems = async () => {
+  const fetchProblems = async (forceRefresh = false, silent = false) => {
     try {
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [probRes, contestRes] = await Promise.all([
-        apiFetch(`${serverUrl}/api/problems`),
-        apiFetch(`${serverUrl}/api/contests`)
+        apiFetch(`${serverUrl}/api/problems`, reqInit),
+        apiFetch(`${serverUrl}/api/contests`, reqInit)
       ]);
       if (probRes.ok) setProblems(await probRes.json());
       if (contestRes.ok) setContests(await contestRes.json());
     } catch (e) {
       console.error(e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  useCacheRevalidate(['/api/problems', '/api/contests'], () => {
+    void fetchProblems(false, true);
+  }, '/teacher/problems');
 
   const filteredProblems = problems.filter(p => {
     if (searchQuery.trim()) {
@@ -797,7 +803,7 @@ export const ProblemManager: React.FC = () => {
 
           <button 
             className="btn btn-outline"
-            onClick={() => { setLoading(true); fetchProblems(); }}
+            onClick={() => { setLoading(true); void fetchProblems(true); }}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
             title="Làm mới danh sách bài tập từ máy chủ"

@@ -1,6 +1,6 @@
 {
   "name": "chaucaojudge",
-  "version": "1.8.4",
+  "version": "1.9.0",
   "description": "ChauCaoJudge - C++ Online Judge Trường Học",
   "main": "electron/main.cjs",
   "scripts": {
@@ -40,7 +40,46 @@
       "electron/**/*",
       "server/**/*",
       "config/**/*",
-      "package.json"
+      "package.json",
+      "!storage/**/*",
+      "!data/**/*",
+      "!data/schooljudge.db*",
+      "!backups/**/*",
+      "!uploads/**/*",
+      "!logs/**/*",
+      "!native-judge/**/*",
+      "!tests/**/*",
+      "!scripts/**/*",
+      "!.agents/**/*",
+      "!ECC/**/*",
+      "!HO_SO_KHKT/**/*",
+      "!TEST*/**/*",
+      "!HSG_*/**/*",
+      "!cloudflared-config.yml",
+      "!schooljudge_data.json*",
+      "!**/*.db",
+      "!**/*.db-wal",
+      "!**/*.db-shm",
+      "!**/node_modules/better-sqlite3/deps/**/*",
+      "!**/node_modules/better-sqlite3/src/**/*",
+      "!**/node_modules/better-sqlite3/prebuilds/darwin-*",
+      "!**/node_modules/better-sqlite3/prebuilds/win32-arm64*",
+      "!**/node_modules/better-sqlite3/prebuilds/*-arm64*",
+      "!**/node_modules/argon2/argon2/**/*",
+      "!**/node_modules/argon2/prebuilds/darwin-*",
+      "!**/node_modules/argon2/prebuilds/freebsd-*",
+      "!**/node_modules/argon2/prebuilds/*-arm*"
+    ],
+    "asarUnpack": [
+      "server/native_judge.node",
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/argon2/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "data/seed.sql",
+        "to": "data/seed.sql"
+      }
     ],
     "win": {
       "target": "nsis",
@@ -95,6 +134,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@gsap/react": "^2.1.2",
     "@monaco-editor/react": "^4.7.0",
     "@types/katex": "^0.16.8",
     "argon2": "0.45.1",
@@ -106,6 +146,7 @@
     "docx-preview": "^0.4.1",
     "dompurify": "3.4.16",
     "express": "^5.2.1",
+    "gsap": "^3.15.1",
     "katex": "^0.19.0",
     "lucide-react": "^1.48.0",
     "mammoth": "^1.13.0",

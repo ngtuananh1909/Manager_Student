@@ -1,0 +1,1134 @@
+/* ==========================================================================
+   COZY PASTEL BENTO & STICKER DESIGN SYSTEM + 3-WAY THEME SWITCHER
+   Tokens: Warm Milk Dot-Grid Canvas, 4 OKLCH Pastel Accents, Espresso Ink
+   Uses :root[data-theme="cozy"] / html[data-theme="cozy"] specificity so
+   Cozy tokens & surfaces ALWAYS win regardless of CSS chunk load order.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 3-WAY THEME SWITCHER (Works across Dark, Light, and Cozy themes)
+   -------------------------------------------------------------------------- */
+.theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  box-shadow: var(--shadow-xs);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.theme-switcher-sidebar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  gap: 2px;
+}
+
+.theme-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.theme-switcher-compact .theme-switcher-btn {
+  padding: 4px 8px;
+  min-height: 25px;
+  font-size: 0.72rem;
+  gap: 4px;
+}
+
+.theme-switcher-sidebar .theme-switcher-btn {
+  padding: 5px 4px;
+  min-height: 28px;
+  font-size: 0.7rem;
+  gap: 3px;
+}
+
+.theme-switcher-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-surface-hover);
+}
+
+.theme-switcher-btn:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: 1px;
+}
+
+.theme-switcher-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+  font-weight: 700;
+}
+
+.theme-switcher-btn.theme-opt-light.active {
+  background: #f59e0b;
+  color: #1c1917;
+}
+
+.theme-switcher-btn.theme-opt-cozy.active {
+  background: linear-gradient(135deg, #f9a8b8 0%, #fde08d 52%, #9ce2be 100%);
+  color: #38322c;
+  border-color: rgba(255, 255, 255, 0.9);
+}
+
+.theme-switcher-btn .theme-opt-icon {
+  flex-shrink: 0;
+}
+
+.theme-rail-cycle-btn.theme-state-dark {
+  color: var(--primary-light);
+}
+
+.theme-rail-cycle-btn.theme-state-light {
+  color: var(--accent-amber);
+}
+
+.theme-rail-cycle-btn.theme-state-cozy {
+  color: #8c3f62;
+  background: var(--cozy-strawberry, #fce2e8);
+}
+
+/* Floating top-right theme bar for Pre-Login screens (LoginView & DeviceRoleSetup) */
+.prelogin-theme-bar {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Light mode polish for LoginView network pill */
+html[data-theme="light"] .login-network-pill {
+  background: var(--bg-surface-elevated) !important;
+  color: var(--text-main) !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. REUSABLE BENTO GRID ARCHITECTURE (Safe across all 3 themes)
+   -------------------------------------------------------------------------- */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.bento-hero {
+  grid-column: span 8;
+}
+
+.bento-wide {
+  grid-column: span 8;
+}
+
+.bento-stat-stack {
+  grid-column: span 4;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bento-stat {
+  grid-column: span 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 112px;
+}
+
+.bento-stat-stack > .bento-stat {
+  grid-column: span 1;
+}
+
+.bento-card {
+  grid-column: span 4;
+}
+
+.bento-half {
+  grid-column: span 6;
+}
+
+.bento-full {
+  grid-column: span 12;
+}
+
+@media (max-width: 1120px) {
+  .bento-hero,
+  .bento-wide,
+  .bento-stat-stack {
+    grid-column: span 12;
+  }
+  .bento-stat {
+    grid-column: span 6;
+  }
+  .bento-card {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 720px) {
+  .bento-stat,
+  .bento-card,
+  .bento-half {
+    grid-column: span 12;
+  }
+  .prelogin-theme-bar {
+    position: static;
+    width: 100%;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. COZY PASTEL BENTO & STICKER THEME TOKENS (:root[data-theme="cozy"])
+   Exact 3-Layer Palette:
+   - Canvas: Cream / Warm Milk oklch(0.996 0.006 85) (#FFFDF7) + dot-grid
+   - Pastels: Strawberry, Matcha, Butter, Taro (exact OKLCH)
+   - Ink: Deep Roasted Espresso oklch(0.33 0.015 60) (>= 4.5:1 WCAG AA)
+   -------------------------------------------------------------------------- */
+:root[data-theme="cozy"],
+html[data-theme="cozy"] {
+  /* Layer 1: Warm Milk Canvas */
+  --cozy-canvas: oklch(0.996 0.006 85);
+  --cozy-surface-pure: #ffffff;
+  --cozy-surface-warm: #fffaf0;
+  --cozy-surface-oat: #f7f1e5;
+  --cozy-surface-hover: #f3ebdd;
+
+  /* Layer 2: 4 Exact Pastel Bento Accents */
+  --cozy-strawberry: oklch(0.90 0.06 5);
+  --cozy-matcha: oklch(0.95 0.05 165);
+  --cozy-butter: oklch(0.96 0.08 100);
+  --cozy-taro: oklch(0.89 0.06 300);
+
+  /* Accessible Ink Companions for Pastel Surfaces (All >= 4.5:1 WCAG AA) */
+  --cozy-strawberry-ink: oklch(0.42 0.13 8);
+  --cozy-matcha-ink: oklch(0.38 0.10 162);
+  --cozy-butter-ink: oklch(0.41 0.11 80);
+  --cozy-taro-ink: oklch(0.40 0.13 298);
+
+  /* Layer 3: Deep Roasted Espresso Typography (Never pure #000) */
+  --foreground: oklch(0.33 0.015 60);
+  --text-main: var(--foreground);
+  --text-secondary: oklch(0.44 0.02 60);
+  --text-muted: oklch(0.50 0.02 60);
+
+  /* Core App Surface Mappings */
+  --bg-app: var(--cozy-canvas);
+  --bg-surface: #fffdf9;
+  --bg-surface-elevated: #faf4e8;
+  --bg-surface-hover: #f3eadb;
+  --bg-card: #ffffff;
+  --bg-code: #faf5ea;
+  --bg-glass: rgba(255, 253, 247, 0.94);
+  --bg-overlay: rgba(56, 48, 42, 0.36);
+
+  /* Brand & Accents (WCAG AA compliant on warm milk & white button text) */
+  --primary: #7250a3;
+  --primary-hover: #5e3f8c;
+  --primary-light: #644394;
+  --primary-glow: rgba(114, 80, 163, 0.22);
+  --primary-subtle: oklch(0.89 0.06 300);
+
+  --accent-cyan: #1f6f8b;
+  --accent-emerald: #1f6e50;
+  --accent-amber: #8a5a0c;
+  --accent-rose: #a5304d;
+  --accent-purple: #644394;
+
+  /* Podium Medal & Semantic Accent Text Tokens (WCAG AA >= 5.5:1 on Cozy Pastel/Cream) */
+  --medal-gold-text: #78350f;
+  --medal-gold-bg: var(--cozy-butter);
+  --medal-gold-border: rgba(161, 98, 7, 0.38);
+  --medal-silver-text: #334155;
+  --medal-silver-bg: #f1ece4;
+  --medal-silver-border: rgba(71, 85, 105, 0.3);
+  --medal-bronze-text: #8a2c0f;
+  --medal-bronze-bg: #fde8d7;
+  --medal-bronze-border: rgba(154, 52, 18, 0.34);
+  --medal-amber-text: #854d0e;
+  --tone-orange-text: #9a3412;
+  --tone-cyan-text: #155e75;
+  --tone-blue-text: #1d4ed8;
+
+  /* Verdict Status Tokens (Pastel fills + High-Contrast Deep Ink) */
+  --status-ac-bg: var(--cozy-matcha);
+  --status-ac-text: var(--cozy-matcha-ink);
+  --status-ac-border: #8ad3b1;
+
+  --status-wa-bg: var(--cozy-strawberry);
+  --status-wa-text: var(--cozy-strawberry-ink);
+  --status-wa-border: #eb9fb1;
+
+  --status-tle-bg: var(--cozy-butter);
+  --status-tle-text: var(--cozy-butter-ink);
+  --status-tle-border: #e5c46a;
+
+  --status-re-bg: var(--cozy-taro);
+  --status-re-text: var(--cozy-taro-ink);
+  --status-re-border: #c4a4e8;
+
+  --status-ce-bg: #f1e9dd;
+  --status-ce-text: var(--foreground);
+  --status-ce-border: #d5c7b7;
+
+  /* Borders & Dividers (Warm Latte tones) */
+  --border-subtle: rgba(74, 62, 54, 0.11);
+  --border-medium: rgba(74, 62, 54, 0.19);
+  --border-strong: rgba(74, 62, 54, 0.32);
+  --border-color: rgba(74, 62, 54, 0.15);
+
+  /* Curved, Organic Typography (Quicksand Headings + Nunito Body + Offline Rounded Fallback) */
+  --font-heading: 'Quicksand', 'Nunito', 'SF Pro Rounded', 'Segoe UI Rounded', ui-rounded, system-ui, sans-serif;
+  --font-sans: 'Nunito', 'Quicksand', 'SF Pro Rounded', 'Segoe UI Rounded', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+
+  /* Die-Cut Sticker Shadows (Diffuse warm espresso-tinted shadows) */
+  --cozy-sticker-shadow:
+    0 10px 25px -5px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 3px 10px -2px color-mix(in oklab, var(--foreground) 5%, transparent);
+  --cozy-sticker-shadow-hover:
+    0 18px 34px -6px color-mix(in oklab, var(--foreground) 13%, transparent),
+    0 6px 14px -3px color-mix(in oklab, var(--foreground) 7%, transparent);
+
+  --shadow-xs: 0 4px 12px -3px color-mix(in oklab, var(--foreground) 7%, transparent);
+  --shadow-sm: var(--cozy-sticker-shadow);
+  --shadow-md: 0 14px 30px -6px color-mix(in oklab, var(--foreground) 11%, transparent);
+  --shadow-lg: 0 24px 48px -10px color-mix(in oklab, var(--foreground) 16%, transparent);
+  --shadow-glow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 10px 25px -5px color-mix(in oklab, var(--foreground) 12%, transparent);
+
+  /* Soft, Heavy Radii */
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 20px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  /* Spring Physics Easing */
+  --cozy-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  color-scheme: light;
+}
+
+/* --------------------------------------------------------------------------
+   4. STATIONERY DOT-GRID CANVAS & ORGANIC TYPOGRAPHY
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"],
+html[data-theme="cozy"] body {
+  background-color: var(--cozy-canvas) !important;
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 14%, transparent) 1.25px,
+    transparent 1.25px
+  ) !important;
+  background-size: 22px 22px !important;
+  color: var(--foreground) !important;
+  font-family: var(--font-sans) !important;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme="cozy"] #root,
+html[data-theme="cozy"] .desktop-layout-root,
+html[data-theme="cozy"] .desktop-main-wrapper,
+html[data-theme="cozy"] .desktop-workspace {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-theme="cozy"] h1,
+html[data-theme="cozy"] h2,
+html[data-theme="cozy"] h3,
+html[data-theme="cozy"] h4,
+html[data-theme="cozy"] h5,
+html[data-theme="cozy"] h6,
+html[data-theme="cozy"] .view-header-title,
+html[data-theme="cozy"] .badge {
+  font-family: var(--font-heading);
+  letter-spacing: 0.01em;
+  color: var(--foreground);
+}
+
+html[data-theme="cozy"] h1,
+html[data-theme="cozy"] h2,
+html[data-theme="cozy"] h3 {
+  line-height: 1.35;
+}
+
+html[data-theme="cozy"] code,
+html[data-theme="cozy"] pre,
+html[data-theme="cozy"] .font-mono,
+html[data-theme="cozy"] .sample-pre,
+html[data-theme="cozy"] .statement-code-block {
+  font-family: var(--font-mono);
+}
+
+/* Themed Browser Surfaces (Selection, Scrollbar, Caret) */
+html[data-theme="cozy"] ::selection {
+  background: var(--cozy-butter);
+  color: var(--foreground);
+}
+
+html[data-theme="cozy"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--foreground) 22%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 9999px;
+}
+
+html[data-theme="cozy"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--foreground) 38%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* --------------------------------------------------------------------------
+   5. THE "DIE-CUT STICKER" EFFECT & BENTO PASTEL TILES
+   Thick 4px white borders + diffuse warm drop shadows + 24px corners
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"] .glass-panel,
+html[data-theme="cozy"] .glass-card,
+html[data-theme="cozy"] .bento-tile,
+html[data-theme="cozy"] .cmdk-modal,
+html[data-theme="cozy"] .rail-user-menu,
+html[data-theme="cozy"] .update-toast-card,
+html[data-theme="cozy"] .sample-box,
+html[data-theme="cozy"] .arena-problem-table-container {
+  background: #fffdf9;
+  border: 4px solid #ffffff !important;
+  border-radius: 24px !important;
+  box-shadow: var(--cozy-sticker-shadow);
+  color: var(--foreground);
+  transition:
+    transform 280ms var(--cozy-spring),
+    box-shadow 220ms ease,
+    background-color 180ms ease;
+}
+
+html[data-theme="cozy"] .arena-problem-table-container {
+  overflow: hidden;
+}
+
+html[data-theme="cozy"] .glass-card.interactive:hover,
+html[data-theme="cozy"] .bento-tile.interactive:hover,
+html[data-theme="cozy"] .cozy-sticker-interactive:hover {
+  transform: translateY(-3px) scale(1.025) rotate(-0.8deg);
+  box-shadow: var(--cozy-sticker-shadow-hover);
+}
+
+html[data-theme="cozy"] .glass-card.interactive:active,
+html[data-theme="cozy"] .bento-tile.interactive:active,
+html[data-theme="cozy"] .cozy-sticker-interactive:active {
+  transform: translateY(0) scale(0.99) rotate(0deg);
+}
+
+/* Playful 1x1 Bento Stat Stickers: slightly livelier tilt on hover */
+html[data-theme="cozy"] .bento-stat:hover {
+  transform: translateY(-4px) scale(1.05) rotate(-1deg);
+  box-shadow: var(--cozy-sticker-shadow-hover);
+}
+
+/* 4 Exact Pastel Bento Tile Variants */
+html[data-theme="cozy"] .bento-tile-strawberry {
+  background: var(--cozy-strawberry) !important;
+  color: var(--foreground) !important;
+}
+
+html[data-theme="cozy"] .bento-tile-matcha {
+  background: var(--cozy-matcha) !important;
+  color: var(--foreground) !important;
+}
+
+html[data-theme="cozy"] .bento-tile-butter {
+  background: var(--cozy-butter) !important;
+  color: var(--foreground) !important;
+}
+
+html[data-theme="cozy"] .bento-tile-taro {
+  background: var(--cozy-taro) !important;
+  color: var(--foreground) !important;
+}
+
+/* Subtle alternating pastel personality across problem/contest card grids */
+html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:nth-child(4n + 1) {
+  background: color-mix(in oklab, var(--cozy-strawberry) 55%, #ffffff);
+}
+html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:nth-child(4n + 2) {
+  background: color-mix(in oklab, var(--cozy-matcha) 62%, #ffffff);
+}
+html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:nth-child(4n + 3) {
+  background: color-mix(in oklab, var(--cozy-butter) 62%, #ffffff);
+}
+html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:nth-child(4n + 4) {
+  background: color-mix(in oklab, var(--cozy-taro) 55%, #ffffff);
+}
+
+html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:hover {
+  transform: translateY(-3px) scale(1.025) rotate(-0.8deg);
+  box-shadow: var(--cozy-sticker-shadow-hover);
+}
+
+/* --------------------------------------------------------------------------
+   6. 3D TACTILE CLAY PUSH-DOWN BUTTONS & PILL GEOMETRY
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"] .btn {
+  border-radius: 9999px;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  border-top: 2px solid rgba(255, 255, 255, 0.9);
+  border-left: 2px solid rgba(255, 255, 255, 0.8);
+  border-right: 2px solid rgba(255, 255, 255, 0.8);
+  border-bottom: 4px solid rgba(56, 43, 36, 0.22);
+  box-shadow: 0 6px 14px -4px color-mix(in oklab, var(--foreground) 10%, transparent);
+  transition:
+    transform 160ms var(--cozy-spring),
+    border-bottom-width 90ms ease,
+    box-shadow 160ms ease,
+    background-color 140ms ease;
+}
+
+html[data-theme="cozy"] .btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px -5px color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+html[data-theme="cozy"] .btn:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+  box-shadow: 0 2px 6px -2px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+html[data-theme="cozy"] .btn-primary {
+  background: var(--primary);
+  color: #ffffff !important;
+  border-bottom-color: rgba(45, 27, 74, 0.35);
+}
+
+html[data-theme="cozy"] .btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+html[data-theme="cozy"] .btn-success {
+  background: #237a57;
+  color: #ffffff !important;
+  border-bottom-color: rgba(15, 65, 45, 0.35);
+}
+
+html[data-theme="cozy"] .btn-success:hover:not(:disabled) {
+  background: #1b6447;
+}
+
+html[data-theme="cozy"] .btn-secondary {
+  background: var(--cozy-butter);
+  color: var(--foreground);
+  border-bottom-color: rgba(56, 43, 36, 0.22);
+}
+
+html[data-theme="cozy"] .btn-secondary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--cozy-butter) 82%, var(--cozy-strawberry));
+}
+
+html[data-theme="cozy"] .btn-outline {
+  background: #ffffff;
+  color: var(--foreground);
+  border-color: rgba(74, 62, 54, 0.16);
+  border-bottom: 4px solid rgba(56, 43, 36, 0.2);
+}
+
+html[data-theme="cozy"] .btn-outline:hover:not(:disabled) {
+  background: var(--cozy-surface-warm);
+  border-color: rgba(74, 62, 54, 0.24);
+  border-bottom-color: rgba(56, 43, 36, 0.28);
+}
+
+html[data-theme="cozy"] .btn-danger {
+  background: var(--cozy-strawberry);
+  color: var(--cozy-strawberry-ink);
+  border-bottom-color: rgba(135, 36, 62, 0.28);
+}
+
+html[data-theme="cozy"] .btn-danger:hover:not(:disabled) {
+  background: #b03052;
+  color: #ffffff;
+}
+
+/* Harmonize off-palette blue/indigo inline gradient buttons in Cozy Bento */
+html[data-theme="cozy"] .cozy-btn-download,
+html[data-theme="cozy"] .cozy-btn-virtual,
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(37, 99, 235)"],
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, #2563eb"],
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(99, 102, 241)"],
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, #6366f1"] {
+  background: #b4436c !important;
+  color: #ffffff !important;
+  border-top: 2px solid rgba(255, 255, 255, 0.85) !important;
+  border-left: 2px solid rgba(255, 255, 255, 0.75) !important;
+  border-right: 2px solid rgba(255, 255, 255, 0.75) !important;
+  border-bottom: 4px solid rgba(92, 22, 48, 0.35) !important;
+  box-shadow: 0 6px 14px -4px color-mix(in oklab, var(--foreground) 12%, transparent) !important;
+}
+
+html[data-theme="cozy"] .cozy-btn-download:hover:not(:disabled),
+html[data-theme="cozy"] .cozy-btn-virtual:hover:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(37, 99, 235)"]:hover:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(99, 102, 241)"]:hover:not(:disabled) {
+  background: #9a3459 !important;
+}
+
+html[data-theme="cozy"] .cozy-btn-download:active:not(:disabled),
+html[data-theme="cozy"] .cozy-btn-virtual:active:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(37, 99, 235)"]:active:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(99, 102, 241)"]:active:not(:disabled) {
+  border-bottom-width: 1px !important;
+}
+
+html[data-theme="cozy"] .cozy-btn-resume,
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(16, 185, 129)"],
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, #10b981"] {
+  background: #237a57 !important;
+  color: #ffffff !important;
+  border-top: 2px solid rgba(255, 255, 255, 0.85) !important;
+  border-left: 2px solid rgba(255, 255, 255, 0.75) !important;
+  border-right: 2px solid rgba(255, 255, 255, 0.75) !important;
+  border-bottom: 4px solid rgba(15, 65, 45, 0.35) !important;
+}
+
+html[data-theme="cozy"] .cozy-btn-resume:hover:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(16, 185, 129)"]:hover:not(:disabled) {
+  background: #1b6447 !important;
+}
+
+html[data-theme="cozy"] .cozy-btn-resume:active:not(:disabled),
+html[data-theme="cozy"] .btn[style*="linear-gradient(135deg, rgb(16, 185, 129)"]:active:not(:disabled) {
+  border-bottom-width: 1px !important;
+}
+
+/* Keep ghost & tiny IDE toolbar icon buttons clean and unclipped */
+html[data-theme="cozy"] .btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-bottom-width: 2px;
+  box-shadow: none;
+}
+
+html[data-theme="cozy"] .btn-ghost:hover:not(:disabled) {
+  background: var(--cozy-surface-oat);
+  color: var(--foreground);
+  transform: translateY(-1px);
+  box-shadow: none;
+}
+
+html[data-theme="cozy"] .btn-ghost:active:not(:disabled) {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+}
+
+html[data-theme="cozy"] .btn-sm {
+  border-radius: 9999px;
+}
+
+/* Pills, Badges, Tabs, Inputs */
+html[data-theme="cozy"] .badge {
+  border-radius: 9999px;
+  padding: 3px 11px;
+  font-weight: 700;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 8px -2px color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+html[data-theme="cozy"] .badge-ac,
+html[data-theme="cozy"] .diff-tag-easy {
+  background: var(--cozy-matcha) !important;
+  color: var(--cozy-matcha-ink) !important;
+}
+
+html[data-theme="cozy"] .badge-wa,
+html[data-theme="cozy"] .diff-tag-hard {
+  background: var(--cozy-strawberry) !important;
+  color: var(--cozy-strawberry-ink) !important;
+}
+
+html[data-theme="cozy"] .badge-tle,
+html[data-theme="cozy"] .badge-mle,
+html[data-theme="cozy"] .diff-tag-medium {
+  background: var(--cozy-butter) !important;
+  color: var(--cozy-butter-ink) !important;
+}
+
+html[data-theme="cozy"] .badge-re,
+html[data-theme="cozy"] .badge-primary {
+  background: var(--cozy-taro) !important;
+  color: var(--cozy-taro-ink) !important;
+}
+
+html[data-theme="cozy"] .linear-tabs {
+  border-radius: 9999px;
+  padding: 4px;
+  background: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: var(--cozy-sticker-shadow);
+}
+
+html[data-theme="cozy"] .linear-tab {
+  border-radius: 9999px;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+html[data-theme="cozy"] .linear-tab.active {
+  background: var(--cozy-taro);
+  color: var(--cozy-taro-ink);
+  box-shadow: inset 0 -2px 0 rgba(56, 43, 36, 0.14);
+}
+
+html[data-theme="cozy"] .input-field,
+html[data-theme="cozy"] select.input-field,
+html[data-theme="cozy"] textarea.input-field {
+  background: #ffffff;
+  border: 2px solid rgba(74, 62, 54, 0.15);
+  border-radius: 16px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  box-shadow: inset 0 2px 4px color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+html[data-theme="cozy"] .input-field:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--cozy-taro) 65%, transparent);
+  background: #ffffff;
+}
+
+html[data-theme="cozy"] .theme-switcher {
+  background: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: var(--cozy-sticker-shadow);
+}
+
+html[data-theme="cozy"] .theme-switcher-btn.theme-opt-cozy.active {
+  background: var(--cozy-strawberry);
+  color: var(--cozy-strawberry-ink);
+  border-bottom: 2px solid rgba(56, 43, 36, 0.18);
+}
+
+html[data-theme="cozy"] .code-pill,
+html[data-theme="cozy"] .shortcut-pill {
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid rgba(74, 62, 54, 0.14);
+  color: var(--foreground);
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-theme="cozy"] .shortcut-pill kbd,
+html[data-theme="cozy"] .kbd-shortcut {
+  background: var(--cozy-butter);
+  color: var(--cozy-butter-ink);
+  border-color: rgba(56, 43, 36, 0.18);
+  border-radius: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   7. DESKTOP SHELL, SIDEBAR, HEADER, TABLES & COMMAND PALETTE IN COZY MODE
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"] .activity-rail {
+  background: rgba(255, 253, 249, 0.96);
+  border-right: 4px solid #ffffff;
+  box-shadow: 6px 0 24px -8px color-mix(in oklab, var(--foreground) 9%, transparent);
+  z-index: 40;
+}
+
+html[data-theme="cozy"] .rail-brand-icon {
+  border-radius: 14px;
+  border: 3px solid #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-theme="cozy"] .rail-item {
+  border-radius: 9999px;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+html[data-theme="cozy"] .rail-item:hover {
+  background: var(--cozy-butter);
+  color: var(--foreground);
+  transform: translateX(2px);
+}
+
+html[data-theme="cozy"] .rail-item.active {
+  background: var(--cozy-taro);
+  color: var(--cozy-taro-ink);
+  border: 2px solid #ffffff;
+  box-shadow: 0 5px 14px -4px color-mix(in oklab, var(--foreground) 12%, transparent);
+  font-weight: 700;
+}
+
+html[data-theme="cozy"] .rail-item.active::before {
+  display: none;
+}
+
+html[data-theme="cozy"] .desktop-view-header {
+  height: 48px;
+  min-height: 48px;
+  background: rgba(255, 253, 249, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 3px solid #ffffff;
+  box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--foreground) 8%, transparent);
+  position: relative;
+  z-index: 25;
+}
+
+html[data-theme="cozy"] .desktop-workspace > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme="cozy"] .status-bar,
+html[data-theme="cozy"] .desktop-statusbar {
+  background: rgba(255, 250, 240, 0.96) !important;
+  border-top: 3px solid #ffffff !important;
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme="cozy"] .user-avatar-dot {
+  border-radius: 9999px;
+  background: var(--cozy-strawberry);
+  color: var(--cozy-strawberry-ink);
+  border: 2px solid #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+/* Tables in Cozy Mode */
+html[data-theme="cozy"] .desktop-data-table th {
+  background: var(--cozy-surface-warm);
+  color: var(--text-secondary);
+  font-family: var(--font-heading);
+  border-bottom: 2px solid var(--border-subtle);
+}
+
+html[data-theme="cozy"] .desktop-data-table td {
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+html[data-theme="cozy"] .desktop-data-table tbody tr:hover,
+html[data-theme="cozy"] .table-row-hover:hover {
+  background: color-mix(in oklab, var(--cozy-butter) 45%, #ffffff);
+}
+
+/* Command Palette in Cozy Mode */
+html[data-theme="cozy"] .cmdk-input-wrap {
+  background: var(--cozy-surface-warm);
+  border-bottom: 2px solid var(--border-subtle);
+}
+
+html[data-theme="cozy"] .cmdk-item {
+  border-radius: 14px;
+  font-family: var(--font-sans);
+  color: var(--foreground);
+}
+
+html[data-theme="cozy"] .cmdk-item:hover,
+html[data-theme="cozy"] .cmdk-item.active {
+  background: var(--cozy-matcha);
+  color: var(--cozy-matcha-ink);
+}
+
+/* IDE Workspace Toolbars & Statement Viewer in Cozy Mode */
+html[data-theme="cozy"] .ide-toolbar,
+html[data-theme="cozy"] .ide-pane-header,
+html[data-theme="cozy"] .ide-drawer,
+html[data-theme="cozy"] .ide-drawer-header {
+  background: #fffaf2;
+  border-color: var(--border-subtle);
+}
+
+html[data-theme="cozy"] .resizable-divider {
+  background: var(--cozy-surface-oat);
+}
+
+html[data-theme="cozy"] .sample-box-header {
+  background: var(--cozy-butter);
+}
+
+html[data-theme="cozy"] .sample-pre,
+html[data-theme="cozy"] .statement-code-block {
+  background: #faf5ea;
+  border-color: rgba(74, 62, 54, 0.14);
+  color: var(--foreground);
+  border-radius: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   8. PRE-LOGIN SCREENS (LoginView & DeviceRoleSetup) IN COZY MODE
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"] .cozy-spotlight-glow {
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--cozy-strawberry) 42%, transparent) 0%,
+    color-mix(in oklab, var(--cozy-butter) 35%, transparent) 45%,
+    transparent 72%
+  ) !important;
+}
+
+html[data-theme="cozy"] .login-network-pill {
+  background: var(--cozy-matcha) !important;
+  color: var(--foreground) !important;
+  border: 3px solid #ffffff !important;
+  border-radius: 18px !important;
+}
+
+html[data-theme="cozy"] .login-role-box {
+  background: var(--cozy-surface-warm) !important;
+  border: 2px solid rgba(74, 62, 54, 0.12) !important;
+  border-radius: 16px !important;
+}
+
+html[data-theme="cozy"] .login-download-banner {
+  background: var(--cozy-butter) !important;
+  border: 3px solid #ffffff !important;
+  border-radius: 20px !important;
+  box-shadow: var(--shadow-xs);
+}
+
+/* --------------------------------------------------------------------------
+   9. AMBIENT PASTEL BACKDROP (Drifting Clouds & Bobbing Sparkle Stars)
+   Strictly rendered in Cozy mode; disabled under prefers-reduced-motion.
+   -------------------------------------------------------------------------- */
+.cozy-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.cozy-cloud {
+  position: absolute;
+  border-radius: 9999px;
+  opacity: 0.72;
+  will-change: transform;
+  animation: cozy-float 6.4s ease-in-out infinite;
+  box-shadow: 0 10px 24px -8px color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.cozy-cloud::before,
+.cozy-cloud::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.cozy-cloud-1 {
+  width: 190px;
+  height: 58px;
+  top: 7%;
+  left: 6%;
+  background: var(--cozy-strawberry);
+  animation-duration: 6.8s;
+  animation-delay: -0.6s;
+}
+.cozy-cloud-1::before { width: 78px; height: 78px; top: -34px; left: 26px; }
+.cozy-cloud-1::after { width: 58px; height: 58px; top: -24px; right: 28px; }
+
+.cozy-cloud-2 {
+  width: 210px;
+  height: 62px;
+  top: 14%;
+  right: 7%;
+  background: var(--cozy-matcha);
+  animation-duration: 5.8s;
+  animation-delay: -2.1s;
+}
+.cozy-cloud-2::before { width: 82px; height: 82px; top: -36px; left: 32px; }
+.cozy-cloud-2::after { width: 64px; height: 64px; top: -24px; right: 32px; }
+
+.cozy-cloud-3 {
+  width: 170px;
+  height: 52px;
+  bottom: 12%;
+  left: 11%;
+  background: var(--cozy-butter);
+  animation-duration: 7s;
+  animation-delay: -3.2s;
+}
+.cozy-cloud-3::before { width: 68px; height: 68px; top: -28px; left: 24px; }
+.cozy-cloud-3::after { width: 52px; height: 52px; top: -20px; right: 24px; }
+
+.cozy-cloud-4 {
+  width: 185px;
+  height: 54px;
+  bottom: 9%;
+  right: 10%;
+  background: var(--cozy-taro);
+  animation-duration: 6.2s;
+  animation-delay: -1.4s;
+}
+.cozy-cloud-4::before { width: 72px; height: 72px; top: -30px; left: 28px; }
+.cozy-cloud-4::after { width: 56px; height: 56px; top: -22px; right: 26px; }
+
+.cozy-star {
+  position: absolute;
+  opacity: 0.85;
+  will-change: transform;
+  animation: cozy-float 4.6s ease-in-out infinite;
+}
+
+.cozy-star-1 { width: 22px; height: 22px; top: 18%; left: 26%; color: #f29ab0; animation-duration: 4.4s; animation-delay: -0.3s; }
+.cozy-star-2 { width: 26px; height: 26px; top: 32%; right: 22%; color: #e8bd4c; animation-duration: 5.2s; animation-delay: -1.6s; }
+.cozy-star-3 { width: 18px; height: 18px; bottom: 28%; left: 24%; color: #7ac9a2; animation-duration: 4.8s; animation-delay: -2.4s; }
+.cozy-star-4 { width: 24px; height: 24px; bottom: 24%; right: 25%; color: #bd97ec; animation-duration: 5.6s; animation-delay: -0.9s; }
+.cozy-star-5 { width: 14px; height: 14px; top: 55%; left: 7%; color: #e8bd4c; animation-duration: 4.1s; animation-delay: -1.9s; }
+.cozy-star-6 { width: 14px; height: 14px; top: 48%; right: 8%; color: #f29ab0; animation-duration: 4.9s; animation-delay: -2.8s; }
+
+@keyframes cozy-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(6px, -11px, 0) rotate(3deg);
+  }
+}
+
+/* Reduced Motion Accessibility Guard */
+@media (prefers-reduced-motion: reduce) {
+  .cozy-cloud,
+  .cozy-star {
+    animation: none !important;
+  }
+  html[data-theme="cozy"] .glass-card.interactive:hover,
+  html[data-theme="cozy"] .bento-tile.interactive:hover,
+  html[data-theme="cozy"] .bento-stat:hover,
+  html[data-theme="cozy"] .cozy-pastel-grid > .glass-card:hover,
+  html[data-theme="cozy"] .btn:hover,
+  html[data-theme="cozy"] .btn:active {
+    transform: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   10. COMPREHENSIVE HARDCODED DARK INLINE-STYLE OVERRIDES FOR COZY MODE
+   Matches both hex and Chromium rgb(...) inline style serialization so
+   every legacy view, badge, table & modal meets WCAG AA Espresso contrast.
+   -------------------------------------------------------------------------- */
+html[data-theme="cozy"] [style*="background: #0d1320"],
+html[data-theme="cozy"] [style*="background: #090d16"],
+html[data-theme="cozy"] [style*="background: #0b0f19"],
+html[data-theme="cozy"] [style*="background: #0a0f18"],
+html[data-theme="cozy"] [style*="background: #0f172a"],
+html[data-theme="cozy"] [style*="background: #111621"],
+html[data-theme="cozy"] [style*="background: #1e1e1e"],
+html[data-theme="cozy"] [style*="background: #090b10"],
+html[data-theme="cozy"] [style*="background: #0f131c"],
+html[data-theme="cozy"] [style*="background: rgb(13, 19, 32)"],
+html[data-theme="cozy"] [style*="background: rgb(9, 13, 22)"],
+html[data-theme="cozy"] [style*="background: rgb(11, 15, 25)"],
+html[data-theme="cozy"] [style*="background: rgb(15, 23, 42)"],
+html[data-theme="cozy"] [style*="background: rgb(17, 22, 33)"],
+html[data-theme="cozy"] [style*="background: rgb(30, 30, 30)"],
+html[data-theme="cozy"] [style*="background: rgba(15, 23, 42"],
+html[data-theme="cozy"] [style*="background: rgba(30, 41, 59"],
+html[data-theme="cozy"] [style*="background: rgba(0, 0, 0, 0.25)"],
+html[data-theme="cozy"] [style*="background: rgba(0, 0, 0, 0.3)"],
+html[data-theme="cozy"] [style*="background: rgba(0, 0, 0, 0.4)"],
+html[data-theme="cozy"] [style*="background-color: rgb(13, 19, 32)"],
+html[data-theme="cozy"] [style*="background-color: rgb(15, 23, 42)"] {
+  background: #fffdf9 !important;
+  color: var(--foreground) !important;
+  border-color: rgba(74, 62, 54, 0.16) !important;
+}
+
+/* Override dark gradient banners (e.g. StudentDashboard hero) */
+html[data-theme="cozy"] [style*="linear-gradient(135deg, rgba(30, 41, 59"] {
+  background: linear-gradient(
+    135deg,
+    var(--cozy-butter) 0%,
+    var(--cozy-strawberry) 55%,
+    var(--cozy-taro) 100%
+  ) !important;
+  color: var(--foreground) !important;
+}
+
+/* Override low-contrast light-on-dark inline text colors (hex + rgb) */
+html[data-theme="cozy"] [style*="color: #e2e8f0"],
+html[data-theme="cozy"] [style*="color: #f8fafc"],
+html[data-theme="cozy"] [style*="color: #f1f5f9"],
+html[data-theme="cozy"] [style*="color: #cbd5e1"],
+html[data-theme="cozy"] [style*="color: rgb(241, 245, 249)"],
+html[data-theme="cozy"] [style*="color: rgb(226, 232, 240)"],
+html[data-theme="cozy"] [style*="color: rgb(248, 250, 252)"],
+html[data-theme="cozy"] [style*="color: rgb(203, 213, 225)"] {
+  color: var(--foreground) !important;
+}
+
+html[data-theme="cozy"] [style*="color: #c7d2fe"],
+html[data-theme="cozy"] [style*="color: #a5b4fc"],
+html[data-theme="cozy"] [style*="color: #c084fc"],
+html[data-theme="cozy"] [style*="color: rgb(199, 210, 254)"],
+html[data-theme="cozy"] [style*="color: rgb(165, 180, 252)"],
+html[data-theme="cozy"] [style*="color: rgb(192, 132, 252)"] {
+  color: var(--cozy-taro-ink) !important;
+}
+
+html[data-theme="cozy"] [style*="color: #60a5fa"],
+html[data-theme="cozy"] [style*="color: rgb(96, 165, 250)"] {
+  color: #1f5f99 !important;
+}
+
+html[data-theme="cozy"] [style*="color: #facc15"],
+html[data-theme="cozy"] [style*="color: #fbbf24"],
+html[data-theme="cozy"] [style*="color: #eab308"],
+html[data-theme="cozy"] [style*="color: #fde047"],
+html[data-theme="cozy"] [style*="color: #f59e0b"],
+html[data-theme="cozy"] [style*="color: rgb(250, 204, 21)"],
+html[data-theme="cozy"] [style*="color: rgb(251, 191, 36)"],
+html[data-theme="cozy"] [style*="color: rgb(234, 179, 8)"],
+html[data-theme="cozy"] [style*="color: rgb(253, 224, 71)"],
+html[data-theme="cozy"] [style*="color: rgb(245, 158, 11)"] {
+  color: var(--medal-gold-text) !important;
+}
+
+html[data-theme="cozy"] [style*="color: #34d399"],
+html[data-theme="cozy"] [style*="color: rgb(52, 211, 153)"] {
+  color: var(--cozy-matcha-ink) !important;
+}
+
+html[data-theme="cozy"] [style*="color: #f87171"],
+html[data-theme="cozy"] [style*="color: #fb7185"],
+html[data-theme="cozy"] [style*="color: rgb(248, 113, 113)"],
+html[data-theme="cozy"] [style*="color: rgb(251, 113, 133)"] {
+  color: var(--cozy-strawberry-ink) !important;
+}
+
+html[data-theme="cozy"] [style*="color: #94a3b8"],
+html[data-theme="cozy"] [style*="color: rgb(148, 163, 184)"] {
+  color: var(--text-secondary) !important;
+}

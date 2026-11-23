@@ -4,6 +4,10 @@ import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
+import { isReducedMotionActive } from '../../context/ThemeContext';
+import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
+import { getRatingTier } from '../../lib/rating';
+import type { EquippedCosmetics } from '../../types/cosmetics';
 import Editor from '@monaco-editor/react';
 import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import { 
@@ -33,6 +37,8 @@ interface ArenaProfile {
   userId: string;
   username: string;
   fullName: string;
+  avatarUrl?: string | null;
+  equippedCosmetics?: EquippedCosmetics;
   rating: number;
   points?: number;
   wins: number;
@@ -45,6 +51,8 @@ interface LeaderboardEntry {
   id: string;
   username: string;
   fullName: string;
+  avatarUrl?: string | null;
+  equippedCosmetics?: EquippedCosmetics;
   rating: number;
   wins: number;
   losses: number;
@@ -67,6 +75,7 @@ interface ActiveMatch {
     memoryLimit: number;
     description: string;
     statementHtml?: string;
+    statementPdf?: string;
     pdfUrl?: string;
     pdfFileName?: string;
     contestTitle?: string;
@@ -77,6 +86,8 @@ interface ActiveMatch {
     userId: string;
     username: string;
     fullName: string;
+    avatarUrl?: string | null;
+    equippedCosmetics?: EquippedCosmetics;
     rating: number;
     score: number;
     submissionsCount: number;
@@ -86,6 +97,8 @@ interface ActiveMatch {
     userId: string;
     username: string;
     fullName: string;
+    avatarUrl?: string | null;
+    equippedCosmetics?: EquippedCosmetics;
     rating: number;
     score: number;
     submissionsCount: number;
@@ -115,6 +128,378 @@ int main() {
 }
 `;
 
+const isArena3DDisabled = () =>
+  typeof document !== 'undefined' &&
+  (isReducedMotionActive() || document.documentElement.getAttribute('data-ui-3d') === 'off');
+
+function playArenaClashChord() {
+  if (isArena3DDisabled()) return;
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    // Sub-bass impact thump
+    const bass = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bass.type = 'triangle';
+    bass.frequency.setValueAtTime(145, now);
+    bass.frequency.exponentialRampToValueAtTime(42, now + 0.34);
+    bassGain.gain.setValueAtTime(0.24, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    bass.connect(bassGain).connect(ctx.destination);
+    bass.start(now);
+    bass.stop(now + 0.44);
+
+    // Metallic power-fifth clash chord (D4 + A4 + D5)
+    const freqs = [293.66, 440.0, 587.33];
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === 1 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f * 0.92, now);
+      osc.frequency.exponentialRampToValueAtTime(f, now + 0.08);
+      gain.gain.setValueAtTime(0.075, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + 0.01);
+      osc.stop(now + 0.68);
+    });
+
+    window.setTimeout(() => {
+      try { void ctx.close(); } catch {}
+    }, 850);
+  } catch {
+    // Ignore autoplay restrictions
+  }
+}
+
+interface ClashIntroData {
+  p1: string;
+  p2: string;
+  p1Rating?: number;
+  p2Rating?: number;
+  p1Avatar?: string | null;
+  p1Frame?: string | null;
+  p1Nameplate?: string | null;
+  p2Avatar?: string | null;
+  p2Frame?: string | null;
+  p2Nameplate?: string | null;
+}
+
+/** 60fps Canvas 2D Additive-Bloom Clash FX: diagonal lightning seam, dual shockwaves, 90+ sparks */
+const ArenaVsClashCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (isArena3DDisabled()) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const sparks = Array.from({ length: 96 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 96 + (Math.random() - 0.5) * 0.25;
+      const speed = 3.2 + Math.random() * 11.5;
+      return {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.5,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 1.6 + Math.random() * 3.2,
+        life: 1,
+        decay: 0.012 + Math.random() * 0.018,
+        color: i % 3 === 0 ? '#38bdf8' : i % 3 === 1 ? '#fb7185' : '#fde047'
+      };
+    });
+
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const drawLightningSeam = (w: number, h: number, elapsed: number) => {
+      const topX = w * 0.56;
+      const botX = w * 0.44;
+      const segments = 16;
+
+      // Primary glowing white-gold bolt + outer cyan/crimson aura
+      for (let pass = 0; pass < 3; pass++) {
+        ctx.beginPath();
+        ctx.moveTo(topX, 0);
+        for (let s = 1; s < segments; s++) {
+          const t = s / segments;
+          const bx = topX + (botX - topX) * t;
+          const by = h * t;
+          const jitter = Math.sin(elapsed * 0.05 + s * 2.7 + pass * 1.9) * (pass === 0 ? 22 : 12);
+          ctx.lineTo(bx + jitter, by);
+        }
+        ctx.lineTo(botX, h);
+        ctx.strokeStyle =
+          pass === 0
+            ? 'rgba(56, 189, 248, 0.55)'
+            : pass === 1
+            ? 'rgba(244, 63, 94, 0.6)'
+            : 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = pass === 0 ? 10 : pass === 1 ? 5 : 2.2;
+        ctx.stroke();
+      }
+    };
+
+    const tick = (now: number) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const elapsed = now - startTime;
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Crackling diagonal lightning seam
+      drawLightningSeam(w, h, elapsed);
+
+      // Dual expanding 3D shockwave rings from center
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const p1 = Math.min(1, elapsed / 780);
+      const p2 = Math.min(1, Math.max(0, (elapsed - 110) / 820));
+      if (p1 < 1) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, 0.58);
+        ctx.beginPath();
+        ctx.arc(0, 0, 40 + p1 * Math.max(w, h) * 0.52, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - p1) * 0.85})`;
+        ctx.lineWidth = 8 * (1 - p1) + 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (p2 > 0 && p2 < 1) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, 0.64);
+        ctx.beginPath();
+        ctx.arc(0, 0, 32 + p2 * Math.max(w, h) * 0.48, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(251, 113, 133, ${(1 - p2) * 0.85})`;
+        ctx.lineWidth = 7 * (1 - p2) + 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 96 physics sparks bursting outward
+      for (const sp of sparks) {
+        if (sp.life <= 0) continue;
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vx *= 0.968;
+        sp.vy *= 0.968;
+        sp.life -= sp.decay;
+        if (sp.life <= 0) continue;
+        ctx.globalAlpha = Math.max(0, sp.life);
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = Math.max(1, sp.size * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - sp.vx * 2.2, sp.y - sp.vy * 2.2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  if (isArena3DDisabled()) return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: 5
+      }}
+    />
+  );
+};
+
+/** 60fps Rising Victory Starlight / Ember Canvas (zero canvas-confetti) */
+const ArenaVictoryStarlightCanvas: React.FC<{ isVictory: boolean }> = ({ isVictory }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!isVictory || isArena3DDisabled()) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const colors = ['rgba(251, 191, 36, ', 'rgba(52, 211, 153, ', 'rgba(254, 240, 138, ', 'rgba(56, 189, 248, '];
+    const stars = Array.from({ length: 64 }, (_, i) => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      vy: 0.7 + Math.random() * 1.9,
+      vx: (Math.random() - 0.5) * 0.5,
+      r: 1.4 + Math.random() * 2.8,
+      phase: Math.random() * Math.PI * 2,
+      color: colors[i % colors.length]
+    }));
+
+    let rafId = 0;
+    const tick = (now: number) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of stars) {
+        s.y -= s.vy;
+        s.x += s.vx + Math.sin(now * 0.002 + s.phase) * 0.3;
+        if (s.y < -10) {
+          s.y = h + 10;
+          s.x = Math.random() * w;
+        }
+        const alpha = 0.3 + 0.65 * (0.5 + 0.5 * Math.sin(now * 0.004 + s.phase));
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 3.5);
+        g.addColorStop(0, `${s.color}${alpha.toFixed(2)})`);
+        g.addColorStop(1, `${s.color}0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [isVictory]);
+
+  if (!isVictory || isArena3DDisabled()) return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: 0
+      }}
+    />
+  );
+};
+
+/** Smooth Animated ELO Rating Surge Counter (e.g. 1200 -> 1225 (+25 ▲)) */
+const AnimatedEloSurge: React.FC<{ startRating: number; delta: number }> = ({ startRating, delta }) => {
+  const endRating = Math.max(0, startRating + delta);
+  const [displayed, setDisplayed] = useState<number>(isArena3DDisabled() ? endRating : startRating);
+
+  useEffect(() => {
+    if (isArena3DDisabled() || delta === 0) {
+      setDisplayed(endRating);
+      return;
+    }
+    const startTime = performance.now();
+    const duration = 900;
+    let rafId = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayed(Math.round(startRating + delta * eased));
+      if (t < 1) rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [startRating, delta, endRating]);
+
+  const tier = getRatingTier(endRating);
+  const isGain = delta > 0;
+  const isLoss = delta < 0;
+
+  return (
+    <div data-testid="arena-elo-surge" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontFamily: 'var(--font-mono)' }}>
+        <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)', fontWeight: 700 }}>{startRating}</span>
+        <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>→</span>
+        <span
+          style={{
+            fontSize: '1.65rem',
+            fontWeight: 900,
+            color: tier.color,
+            textShadow: isGain ? `0 0 18px ${tier.color}66` : 'none',
+            fontVariantNumeric: 'tabular-nums'
+          }}
+        >
+          {displayed}
+        </span>
+        <span
+          style={{
+            fontSize: '0.88rem',
+            fontWeight: 900,
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: isGain ? 'rgba(16, 185, 129, 0.16)' : isLoss ? 'rgba(244, 63, 94, 0.16)' : 'rgba(245, 158, 11, 0.16)',
+            color: isGain ? 'var(--accent-emerald)' : isLoss ? 'var(--accent-rose)' : 'var(--accent-amber)'
+          }}
+        >
+          {isGain ? `+${delta} ▲` : isLoss ? `${delta} ▼` : '+0 •'}
+        </span>
+      </div>
+      <span
+        className="badge"
+        style={{
+          background: tier.bg,
+          color: tier.color,
+          border: `1px solid ${tier.border}`,
+          fontSize: '0.7rem',
+          fontWeight: 800
+        }}
+      >
+        {tier.name}
+      </span>
+    </div>
+  );
+};
+
 export const ArenaTournamentView: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
   const { user } = useAuth();
@@ -140,6 +525,35 @@ export const ArenaTournamentView: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitFeedback, setSubmitFeedback] = useState<any>(null);
   const [gameOver, setGameOver] = useState<GameOverSummary | null>(null);
+  const [clashIntro, setClashIntro] = useState<ClashIntroData | null>(null);
+  const clashTimerRef = useRef<number | null>(null);
+  const lastClashedMatchRef = useRef<string | null>(null);
+
+  const triggerVsClashIntro = (matchData: ActiveMatch) => {
+    if (!matchData?.matchId || lastClashedMatchRef.current === matchData.matchId) return;
+    lastClashedMatchRef.current = matchData.matchId;
+    if (isArena3DDisabled()) return;
+    if (clashTimerRef.current) window.clearTimeout(clashTimerRef.current);
+    const myCosmetics = matchData.me?.equippedCosmetics ?? profile.equippedCosmetics ?? (user as any)?.equippedCosmetics;
+    const oppCosmetics = matchData.opponent?.equippedCosmetics;
+    setClashIntro({
+      p1: matchData.me?.fullName || user?.fullName || user?.username || 'Bạn',
+      p2: matchData.opponent?.fullName || matchData.opponent?.username || 'Đối thủ',
+      p1Rating: matchData.me?.rating ?? profile?.rating,
+      p2Rating: matchData.opponent?.rating,
+      p1Avatar: matchData.me?.avatarUrl ?? profile.avatarUrl ?? user?.avatarUrl ?? null,
+      p1Frame: myCosmetics?.avatar_frame ?? null,
+      p1Nameplate: myCosmetics?.nameplate ?? null,
+      p2Avatar: matchData.opponent?.avatarUrl ?? (matchData.opponent?.isBot ? 'preset:pixel_bot' : null),
+      p2Frame: oppCosmetics?.avatar_frame ?? (matchData.opponent?.isBot ? 'frame_expert' : null),
+      p2Nameplate: oppCosmetics?.nameplate ?? null,
+    });
+    playArenaClashChord();
+    clashTimerRef.current = window.setTimeout(() => {
+      setClashIntro(null);
+      clashTimerRef.current = null;
+    }, 1750);
+  };
 
   // Timer Ref
   const queueTimerRef = useRef<any>(null);
@@ -149,6 +563,62 @@ export const ArenaTournamentView: React.FC = () => {
     fetchLeaderboard();
     checkActiveMatch();
   }, [serverUrl]);
+
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ userId?: string; avatarUrl?: string | null; equipped?: EquippedCosmetics }>).detail;
+      if (!detail?.userId) return;
+      const { userId, avatarUrl, equipped } = detail;
+
+      setProfile((prev) => {
+        if (prev.userId !== userId && user?.id !== userId) return prev;
+        return {
+          ...prev,
+          ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+          ...(equipped ? { equippedCosmetics: equipped } : {}),
+        };
+      });
+
+      setLeaderboard((prev) =>
+        prev.map((row) =>
+          row.id === userId
+            ? {
+                ...row,
+                ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+                ...(equipped ? { equippedCosmetics: equipped } : {}),
+              }
+            : row
+        )
+      );
+
+      setMatch((prev) => {
+        if (!prev) return prev;
+        let changed = false;
+        let nextMe = prev.me;
+        let nextOpp = prev.opponent;
+        if (prev.me?.userId === userId) {
+          changed = true;
+          nextMe = {
+            ...prev.me,
+            ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+            ...(equipped ? { equippedCosmetics: equipped } : {}),
+          };
+        }
+        if (prev.opponent?.userId === userId) {
+          changed = true;
+          nextOpp = {
+            ...prev.opponent,
+            ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+            ...(equipped ? { equippedCosmetics: equipped } : {}),
+          };
+        }
+        return changed ? { ...prev, me: nextMe, opponent: nextOpp } : prev;
+      });
+    };
+
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, [user?.id]);
 
   // Socket listeners
   useEffect(() => {
@@ -170,6 +640,7 @@ export const ArenaTournamentView: React.FC = () => {
       setCode(DEFAULT_ARENA_CPP);
       setSubmitFeedback(null);
       setGameOver(null);
+      triggerVsClashIntro(matchData);
     };
 
     const handleTimerTick = (data: { remainingSeconds: number }) => {
@@ -213,6 +684,9 @@ export const ArenaTournamentView: React.FC = () => {
       setGameOver(summary);
       fetchProfile();
       fetchLeaderboard();
+      if (summary?.winnerId && summary.winnerId === user?.id) {
+        playArenaClashChord();
+      }
     };
 
     const handleReconnect = (matchData: ActiveMatch) => {
@@ -228,6 +702,10 @@ export const ArenaTournamentView: React.FC = () => {
     socket.on('arena:reconnect', handleReconnect);
 
     return () => {
+      if (clashTimerRef.current) {
+        window.clearTimeout(clashTimerRef.current);
+        clashTimerRef.current = null;
+      }
       socket.off('arena:queue_status', handleQueueStatus);
       socket.off('arena:match_start', handleMatchStart);
       socket.off('arena:timer_tick', handleTimerTick);
@@ -259,6 +737,7 @@ export const ArenaTournamentView: React.FC = () => {
         const data = await res.json();
         if (data.hasActiveMatch && data.match) {
           setMatch(data.match);
+          triggerVsClashIntro(data.match);
         }
       }
     } catch (e) {}
@@ -311,7 +790,7 @@ export const ArenaTournamentView: React.FC = () => {
 
   // Rank Badge based on Achievement Points
   const getRankBadge = (pts: number) => {
-    if (pts >= 1000) return { name: 'Chiến Tướng Hoàng Kim', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)' };
+    if (pts >= 1000) return { name: 'Chiến Tướng Hoàng Kim', color: 'var(--medal-amber-text)', bg: 'rgba(245,158,11,0.15)' };
     if (pts >= 600) return { name: 'Đại Đấu Sĩ Bạch Kim', color: 'var(--accent-cyan)', bg: 'rgba(56,189,248,0.15)' };
     if (pts >= 300) return { name: 'Đấu Sĩ Dũng Cảm', color: 'var(--accent-emerald)', bg: 'rgba(34,197,94,0.15)' };
     if (pts >= 100) return { name: 'Chiến Binh Tiên Phong', color: 'var(--accent-amber)', bg: 'rgba(245,158,11,0.15)' };
@@ -324,7 +803,262 @@ export const ArenaTournamentView: React.FC = () => {
   if (match) {
     const isUrgent = (match.remainingSeconds || 900) < 120; // less than 2 mins
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}>
+        <style>{`
+          @keyframes arenaSlideInLeft {
+            0% { transform: translateX(-18%) scale(1.06); opacity: 0; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+          }
+          @keyframes arenaSlideInRight {
+            0% { transform: translateX(18%) scale(1.06); opacity: 0; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+          }
+          @keyframes arenaVsEmblemSlam {
+            0% { transform: translate(-50%, -50%) scale(2.8) rotate(-14deg); opacity: 0; }
+            55% { transform: translate(-50%, -50%) scale(0.92) rotate(4deg); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+          }
+          @keyframes arenaTugPulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 12px #fde047, 0 0 24px #38bdf8; }
+            50% { transform: translate(-50%, -50%) scale(1.28); box-shadow: 0 0 20px #ffffff, 0 0 34px #fb7185; }
+          }
+          @keyframes arenaCrestSpin3D {
+            0% { transform: rotateY(0deg) translateY(0px); }
+            50% { transform: rotateY(180deg) translateY(-6px); }
+            100% { transform: rotateY(360deg) translateY(0px); }
+          }
+          .arena-cinema-left { animation: arenaSlideInLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+          .arena-cinema-right { animation: arenaSlideInRight 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+          .arena-cinema-vs { animation: arenaVsEmblemSlam 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+          html[data-ui-3d="off"] .arena-cinema-left,
+          html[data-ui-3d="off"] .arena-cinema-right,
+          html[data-ui-3d="off"] .arena-cinema-vs,
+          html[data-reduced-motion="true"] .arena-cinema-left,
+          html[data-reduced-motion="true"] .arena-cinema-right,
+          html[data-reduced-motion="true"] .arena-cinema-vs {
+            animation: none !important;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .arena-cinema-left, .arena-cinema-right, .arena-cinema-vs {
+              animation: none !important;
+            }
+          }
+        `}</style>
+        {/* AAA Esports Diagonal Split-Screen 3D VS Clash Cinema */}
+        {clashIntro && (
+          <div
+            data-testid="arena-vs-clash-cinema"
+            aria-live="polite"
+            onClick={() => {
+              if (clashTimerRef.current) window.clearTimeout(clashTimerRef.current);
+              setClashIntro(null);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1400,
+              overflow: 'hidden',
+              background: '#050814',
+              cursor: 'pointer'
+            }}
+          >
+
+            {/* Left Diagonal Banner: Cyan-Blue Player 1 */}
+            <div
+              className="arena-cinema-left"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                clipPath: 'polygon(0 0, 56% 0, 44% 100%, 0 100%)',
+                background: 'linear-gradient(135deg, #020617 0%, #0c4a6e 52%, #0284c7 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-start',
+                paddingLeft: '9vw',
+                zIndex: 2
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: '14px',
+                  maxWidth: '340px',
+                  padding: '28px 32px',
+                  borderRadius: '20px',
+                  background: 'rgba(2, 6, 23, 0.62)',
+                  border: '1.5px solid rgba(56, 189, 248, 0.55)',
+                  boxShadow: '0 20px 50px rgba(2, 132, 199, 0.45)',
+                  backdropFilter: 'blur(8px)'
+                }}
+              >
+                <span style={{ fontSize: '0.74rem', fontWeight: 900, letterSpacing: '0.16em', color: '#38bdf8', textTransform: 'uppercase' }}>
+                  ⚡ CHALLENGER • PLAYER 1
+                </span>
+                <UserAvatar3D
+                  size="lg"
+                  avatarUrl={clashIntro.p1Avatar}
+                  frameId={clashIntro.p1Frame}
+                  name={clashIntro.p1}
+                  serverUrl={serverUrl}
+                />
+                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#f8fafc' }}>
+                  {clashIntro.p1Nameplate ? (
+                    <CodeforcesNameplate name={clashIntro.p1} nameplateId={clashIntro.p1Nameplate} style={{ fontSize: '1.35rem' }} />
+                  ) : (
+                    clashIntro.p1
+                  )}
+                </div>
+                {typeof clashIntro.p1Rating === 'number' && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(56, 189, 248, 0.22)',
+                      color: '#bae6fd',
+                      border: '1px solid rgba(56, 189, 248, 0.65)',
+                      fontFamily: 'var(--font-mono)',
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      padding: '4px 14px'
+                    }}
+                  >
+                    ELO {clashIntro.p1Rating}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Right Diagonal Banner: Crimson-Gold Player 2 */}
+            <div
+              className="arena-cinema-right"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                clipPath: 'polygon(56% 0, 100% 0, 100% 100%, 44% 100%)',
+                background: 'linear-gradient(225deg, #18040c 0%, #881337 52%, #e11d48 82%, #f59e0b 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                paddingRight: '9vw',
+                zIndex: 2
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: '14px',
+                  maxWidth: '340px',
+                  padding: '28px 32px',
+                  borderRadius: '20px',
+                  background: 'rgba(15, 5, 10, 0.64)',
+                  border: '1.5px solid rgba(251, 113, 133, 0.6)',
+                  boxShadow: '0 20px 50px rgba(225, 29, 72, 0.45)',
+                  backdropFilter: 'blur(8px)'
+                }}
+              >
+                <span style={{ fontSize: '0.74rem', fontWeight: 900, letterSpacing: '0.16em', color: '#fda4af', textTransform: 'uppercase' }}>
+                  🔥 OPPONENT • PLAYER 2
+                </span>
+                <UserAvatar3D
+                  size="lg"
+                  avatarUrl={clashIntro.p2Avatar}
+                  frameId={clashIntro.p2Frame}
+                  name={clashIntro.p2}
+                  serverUrl={serverUrl}
+                />
+                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#f8fafc' }}>
+                  {clashIntro.p2Nameplate ? (
+                    <CodeforcesNameplate name={clashIntro.p2} nameplateId={clashIntro.p2Nameplate} style={{ fontSize: '1.35rem' }} />
+                  ) : (
+                    clashIntro.p2
+                  )}
+                </div>
+                {typeof clashIntro.p2Rating === 'number' && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(251, 191, 36, 0.2)',
+                      color: '#fde68a',
+                      border: '1px solid rgba(251, 191, 36, 0.65)',
+                      fontFamily: 'var(--font-mono)',
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      padding: '4px 14px'
+                    }}
+                  >
+                    ELO {clashIntro.p2Rating}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 60fps Additive-Bloom Canvas: Diagonal Lightning, Dual Shockwaves & 96 Sparks */}
+            <ArenaVsClashCanvas />
+
+            {/* Bold Metallic 3D VS Emblem */}
+            <div
+              className="arena-cinema-vs"
+              style={{
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                zIndex: 8,
+                width: '126px',
+                height: '126px',
+                borderRadius: '28px',
+                background: 'linear-gradient(145deg, #fde047 0%, #f59e0b 45%, #dc2626 100%)',
+                border: '3px solid #fef9c3',
+                boxShadow: '0 0 42px rgba(251, 191, 36, 0.8), 0 0 84px rgba(56, 189, 248, 0.45), inset 0 4px 10px rgba(255,255,255,0.65)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '3.1rem',
+                  fontWeight: 900,
+                  fontStyle: 'italic',
+                  lineHeight: 1,
+                  color: '#0f172a',
+                  textShadow: '0 2px 0 rgba(255,255,255,0.75), 0 6px 16px rgba(0,0,0,0.45)',
+                  letterSpacing: '-0.04em'
+                }}
+              >
+                VS
+              </span>
+              <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.18em', color: '#451a03', marginTop: '2px' }}>
+                1V1 DUEL
+              </span>
+            </div>
+
+            <div
+              style={{
+                position: 'absolute',
+                bottom: '22px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 9,
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                color: 'rgba(248, 250, 252, 0.78)',
+                background: 'rgba(2, 6, 23, 0.6)',
+                padding: '5px 14px',
+                borderRadius: '999px',
+                border: '1px solid rgba(255,255,255,0.16)'
+              }}
+            >
+              Nhấn bất kỳ đâu để vào trận ngay
+            </div>
+          </div>
+        )}
         {/* Battle Duel Header Bar */}
         <div style={{ 
           display: 'flex', 
@@ -337,12 +1071,23 @@ export const ArenaTournamentView: React.FC = () => {
         }}>
           {/* Player 1 (You) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.2)', border: '1px solid var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: 'var(--accent-cyan)' }}>
-              BẠN
-            </div>
+            <UserAvatar3D
+              size="sm"
+              avatarUrl={match.me.avatarUrl ?? profile.avatarUrl ?? user?.avatarUrl ?? null}
+              frameId={match.me.equippedCosmetics?.avatar_frame ?? profile.equippedCosmetics?.avatar_frame ?? (user as any)?.equippedCosmetics?.avatar_frame ?? null}
+              name={user?.fullName || user?.username || 'Bạn'}
+              serverUrl={serverUrl}
+            />
             <div>
               <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                {user?.fullName || user?.username}
+                {(match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
+                  <CodeforcesNameplate
+                    name={user?.fullName || user?.username || 'Bạn'}
+                    nameplateId={match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate}
+                  />
+                ) : (
+                  user?.fullName || user?.username
+                )}
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '0.78rem', marginTop: '2px' }}>
                 <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>Điểm: {match.me.score}đ</span>
@@ -376,7 +1121,14 @@ export const ArenaTournamentView: React.FC = () => {
             <div>
               <div style={{ fontSize: '0.95rem', fontWeight: 800, color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
                 {match.opponent.isBot && <Bot size={16} />}
-                {match.opponent.fullName}
+                {match.opponent.equippedCosmetics?.nameplate ? (
+                  <CodeforcesNameplate
+                    name={match.opponent.fullName || match.opponent.username}
+                    nameplateId={match.opponent.equippedCosmetics.nameplate}
+                  />
+                ) : (
+                  match.opponent.fullName
+                )}
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'flex-end', fontSize: '0.78rem', marginTop: '2px' }}>
                 {match.opponent.bestStatus && <VerdictBadge status={match.opponent.bestStatus as any} size="sm" />}
@@ -384,22 +1136,81 @@ export const ArenaTournamentView: React.FC = () => {
                 <span style={{ color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', fontWeight: 700 }}>Điểm: {match.opponent.score}đ</span>
               </div>
             </div>
-            <div style={{ 
-              width: '40px', 
-              height: '40px', 
-              borderRadius: '10px', 
-              background: match.opponent.isBot ? 'rgba(56, 189, 248, 0.15)' : 'rgba(244, 63, 94, 0.2)', 
-              border: `1px solid ${match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)'}`, 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              fontWeight: 800, 
-              color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)' 
-            }}>
-              {match.opponent.isBot ? <Bot size={20} /> : 'ĐỐI THỦ'}
-            </div>
+            <UserAvatar3D
+              size="sm"
+              avatarUrl={match.opponent.avatarUrl ?? (match.opponent.isBot ? 'preset:pixel_bot' : null)}
+              frameId={match.opponent.equippedCosmetics?.avatar_frame ?? (match.opponent.isBot ? 'frame_expert' : null)}
+              name={match.opponent.fullName || match.opponent.username}
+              serverUrl={serverUrl}
+            />
           </div>
         </div>
+
+        {/* Live Duel Tension Tug-of-War Energy Bar */}
+        {(() => {
+          const myScore = Number(match.me.score || 0);
+          const oppScore = Number(match.opponent.score || 0);
+          const diff = myScore - oppScore;
+          const mySharePct = Math.max(16, Math.min(84, 50 + diff * 0.34));
+          const reduced = isArena3DDisabled();
+          return (
+            <div
+              data-testid="arena-tug-of-war"
+              style={{
+                position: 'relative',
+                height: '12px',
+                width: '100%',
+                background: 'rgba(15, 23, 42, 0.95)',
+                borderBottom: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+                flexShrink: 0
+              }}
+              title={`Thế trận: Bạn ${myScore}đ vs Đối thủ ${oppScore}đ`}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  bottom: 0,
+                  width: `${mySharePct}%`,
+                  background: 'linear-gradient(90deg, #0284c7 0%, #38bdf8 78%, #bae6fd 100%)',
+                  boxShadow: '0 0 14px rgba(56, 189, 248, 0.65)',
+                  transition: reduced ? 'none' : 'width 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  width: `${100 - mySharePct}%`,
+                  background: 'linear-gradient(270deg, #be123c 0%, #f43f5e 78%, #fde047 100%)',
+                  boxShadow: '0 0 14px rgba(244, 63, 94, 0.65)',
+                  transition: reduced ? 'none' : 'width 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+              />
+              {/* Pulsing Spark Clash Point */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: `${mySharePct}%`,
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '50%',
+                  background: 'radial-gradient(circle, #ffffff 0%, #fde047 55%, transparent 100%)',
+                  transform: 'translate(-50%, -50%)',
+                  animation: reduced ? 'none' : 'arenaTugPulse 1.3s ease-in-out infinite',
+                  transition: reduced ? 'none' : 'left 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  zIndex: 3
+                }}
+              />
+            </div>
+          );
+        })()}
 
         {/* Duel Workspace Split */}
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
@@ -610,98 +1421,203 @@ export const ArenaTournamentView: React.FC = () => {
           </div>
         </div>
 
-        {/* Game Over Victory / Defeat Modal */}
-        {gameOver && (
-          <div className="modal-overlay">
-            <div 
-              className="glass-panel" 
-              style={{ 
-                width: '100%', 
-                maxWidth: '520px', 
-                padding: '30px', 
-                textAlign: 'center',
-                border: gameOver.winnerId === user?.id 
-                  ? '2px solid var(--accent-emerald)' 
-                  : gameOver.winnerId === null 
-                  ? '2px solid var(--accent-amber)' 
-                  : '2px solid var(--accent-rose)'
-              }}
+        {/* Victory / Defeat 3D End-Screen Cinema */}
+        {gameOver && (() => {
+          const isVictory = gameOver.winnerId === user?.id;
+          const isDraw = gameOver.winnerId === null;
+          const baseRating = Number(match.me.rating ?? profile.rating ?? 1200);
+          const eloDelta = isVictory ? 25 : isDraw ? 10 : -15;
+          const reduced = isArena3DDisabled();
+          const accentColor = isVictory ? 'var(--accent-emerald)' : isDraw ? 'var(--accent-amber)' : 'var(--accent-rose)';
+          const borderColor = isVictory ? 'rgba(16, 185, 129, 0.72)' : isDraw ? 'rgba(245, 158, 11, 0.72)' : 'rgba(244, 63, 94, 0.72)';
+
+          return (
+            <div
+              className="modal-overlay"
+              data-testid="arena-gameover-cinema"
+              style={{ zIndex: 1350, overflow: 'hidden' }}
             >
-              <div style={{ 
-                width: '64px', 
-                height: '64px', 
-                borderRadius: '50%', 
-                margin: '0 auto 16px auto',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: gameOver.winnerId === user?.id 
-                  ? 'rgba(34, 197, 94, 0.2)' 
-                  : gameOver.winnerId === null 
-                  ? 'rgba(245, 158, 11, 0.2)' 
-                  : 'rgba(244, 63, 94, 0.2)',
-                color: gameOver.winnerId === user?.id 
-                  ? 'var(--accent-emerald)' 
-                  : gameOver.winnerId === null 
-                  ? 'var(--accent-amber)' 
-                  : 'var(--accent-rose)'
-              }}>
-                {gameOver.winnerId === user?.id ? <Trophy size={32} /> : gameOver.winnerId === null ? <Sparkles size={32} /> : <AlertCircle size={32} />}
-              </div>
+              {/* Rising Starlight / Ember Canvas (Victory only, zero canvas-confetti) */}
+              <ArenaVictoryStarlightCanvas isVictory={isVictory} />
 
-              <h2 style={{ 
-                fontSize: '1.8rem', 
-                fontWeight: 900, 
-                margin: '0 0 6px 0',
-                color: gameOver.winnerId === user?.id 
-                  ? 'var(--accent-emerald)' 
-                  : gameOver.winnerId === null 
-                  ? 'var(--accent-amber)' 
-                  : 'var(--accent-rose)'
-              }}>
-                {gameOver.winnerId === user?.id ? '🎉 CHIẾN THẮNG (VICTORY)!' : gameOver.winnerId === null ? '🤝 HÒA (DRAW)!' : '💀 THẤT BẠI (DEFEAT)'}
-              </h2>
-
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '0 0 20px 0' }}>
-                {gameOver.winReason === 'KNOCKOUT_AC' ? 'Chiến thắng Knockout bằng cách đạt 100 điểm AC trước!' :
-                 gameOver.winReason === 'HIGHEST_SCORE' ? 'Hết 15 phút - Chiến thắng nhờ tổng điểm cao hơn đối thủ!' :
-                 gameOver.winReason === 'SURRENDER' ? 'Đối thủ đã xin đầu hàng trận đấu!' : 'Hết 15 phút - Hai bên kết thúc với kết quả hòa!'}
-              </p>
-
-              {/* Rating Delta */}
-              <div className="glass-card" style={{ padding: '14px 18px', marginBottom: '24px', display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>THAY ĐỔI RATING</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: gameOver.winnerId === user?.id ? 'var(--accent-emerald)' : 'var(--text-main)', marginTop: '2px' }}>
-                    {gameOver.winnerId === user?.id ? '+25 Elo' : gameOver.winnerId === null ? '+10 Elo' : '-15 Elo'}
+              <div
+                className="glass-panel"
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  width: '100%',
+                  maxWidth: '550px',
+                  padding: '32px 30px 26px 30px',
+                  textAlign: 'center',
+                  borderRadius: '22px',
+                  border: `2px solid ${borderColor}`,
+                  background: isVictory
+                    ? 'radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.2), rgba(16, 185, 129, 0.08) 45%, var(--bg-surface) 82%)'
+                    : isDraw
+                    ? 'radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.16), var(--bg-surface) 72%)'
+                    : 'radial-gradient(circle at 50% 0%, rgba(244, 63, 94, 0.18), var(--bg-surface) 72%)',
+                  boxShadow: isVictory
+                    ? '0 24px 70px rgba(16, 185, 129, 0.32), 0 0 40px rgba(251, 191, 36, 0.22)'
+                    : '0 24px 60px rgba(0, 0, 0, 0.45)'
+                }}
+              >
+                {/* 3D Rotating Champion Crest (Victory) or Metallic Shield (Defeat/Draw) */}
+                <div style={{ perspective: '700px', display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+                  <div
+                    style={{
+                      width: '84px',
+                      height: '84px',
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: isVictory
+                        ? 'linear-gradient(145deg, #fde047 0%, #f59e0b 48%, #10b981 100%)'
+                        : isDraw
+                        ? 'linear-gradient(145deg, #fde68a 0%, #d97706 100%)'
+                        : 'linear-gradient(145deg, #64748b 0%, #334155 55%, #881337 100%)',
+                      color: isVictory ? '#052e16' : '#f8fafc',
+                      border: `3px solid ${isVictory ? '#fef9c3' : isDraw ? '#fef3c7' : '#fda4af'}`,
+                      boxShadow: isVictory
+                        ? '0 0 36px rgba(251, 191, 36, 0.65), inset 0 3px 8px rgba(255,255,255,0.75)'
+                        : '0 10px 28px rgba(0, 0, 0, 0.45), inset 0 2px 6px rgba(255,255,255,0.35)',
+                      animation: isVictory && !reduced ? 'arenaCrestSpin3D 5.5s linear infinite' : 'none',
+                      transformStyle: 'preserve-3d'
+                    }}
+                  >
+                    {isVictory ? <Trophy size={40} strokeWidth={2.4} /> : isDraw ? <Sparkles size={38} /> : <Shield size={38} strokeWidth={2.2} />}
                   </div>
                 </div>
 
-                <div style={{ width: '1px', height: '36px', background: 'var(--border-subtle)' }} />
-
-                <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>ĐIỂM TÍCH LŨY</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px' }}>
-                    {gameOver.winnerId === user?.id ? '+30 Điểm' : '+10 Điểm'}
-                  </div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 900, letterSpacing: '0.18em', textTransform: 'uppercase', color: accentColor, marginBottom: '4px' }}>
+                  {isVictory ? '★ ARENA CHAMPION ★' : isDraw ? '⚔️ BALANCED CLASH ⚔️' : '🛡️ MATCH CONCLUDED 🛡️'}
                 </div>
-              </div>
 
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-                <button 
-                  className="btn btn-primary"
-                  style={{ padding: '8px 24px', fontWeight: 700 }}
-                  onClick={() => {
-                    setMatch(null);
-                    setGameOver(null);
+                <h2
+                  style={{
+                    fontSize: '1.9rem',
+                    fontWeight: 900,
+                    margin: '0 0 6px 0',
+                    color: accentColor,
+                    textShadow: isVictory ? '0 0 20px rgba(16, 185, 129, 0.35)' : 'none'
                   }}
                 >
-                  Quay Lại Sảnh Đấu Trường
-                </button>
+                  {isVictory ? 'CHIẾN THẮNG (VICTORY)!' : isDraw ? 'HÒA (DRAW)!' : 'THẤT BẠI (DEFEAT)'}
+                </h2>
+
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '0 0 18px 0' }}>
+                  {gameOver.winReason === 'KNOCKOUT_AC' ? 'Chiến thắng Knockout bằng cách đạt 100 điểm AC trước!' :
+                   gameOver.winReason === 'HIGHEST_SCORE' ? 'Hết 15 phút - Chiến thắng nhờ tổng điểm cao hơn đối thủ!' :
+                   gameOver.winReason === 'SURRENDER' ? 'Trận đấu kết thúc do đầu hàng!' : 'Hết 15 phút - Hai bên kết thúc với kết quả hòa!'}
+                </p>
+
+                {/* Duel Matchup Strip with Avatars & Nameplates */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '18px', marginBottom: '18px', padding: '14px', borderRadius: '16px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', minWidth: '130px' }}>
+                    <UserAvatar3D
+                      size="md"
+                      avatarUrl={match.me.avatarUrl ?? profile.avatarUrl ?? user?.avatarUrl ?? null}
+                      frameId={match.me.equippedCosmetics?.avatar_frame ?? profile.equippedCosmetics?.avatar_frame ?? (user as any)?.equippedCosmetics?.avatar_frame ?? null}
+                      name={user?.fullName || user?.username || 'Bạn'}
+                      serverUrl={serverUrl}
+                    />
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>
+                      {(match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
+                        <CodeforcesNameplate
+                          name={user?.fullName || user?.username || 'Bạn'}
+                          nameplateId={match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate}
+                        />
+                      ) : (
+                        user?.fullName || user?.username
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 900, color: 'var(--accent-cyan)' }}>{match.me.score}đ</span>
+                  </div>
+
+                  <div style={{ fontWeight: 900, fontSize: '1.05rem', color: 'var(--accent-amber)', fontStyle: 'italic' }}>VS</div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', minWidth: '130px' }}>
+                    <UserAvatar3D
+                      size="md"
+                      avatarUrl={match.opponent.avatarUrl ?? (match.opponent.isBot ? 'preset:pixel_bot' : null)}
+                      frameId={match.opponent.equippedCosmetics?.avatar_frame ?? (match.opponent.isBot ? 'frame_expert' : null)}
+                      name={match.opponent.fullName || match.opponent.username}
+                      serverUrl={serverUrl}
+                    />
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>
+                      {match.opponent.equippedCosmetics?.nameplate ? (
+                        <CodeforcesNameplate
+                          name={match.opponent.fullName || match.opponent.username}
+                          nameplateId={match.opponent.equippedCosmetics.nameplate}
+                        />
+                      ) : (
+                        match.opponent.fullName
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 900, color: 'var(--accent-rose)' }}>{match.opponent.score}đ</span>
+                  </div>
+                </div>
+
+                {/* Animated ELO Rating Surge + Achievement Points */}
+                <div className="glass-card" style={{ padding: '16px 18px', marginBottom: '22px', display: 'flex', justifyContent: 'space-around', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                      BIẾN ĐỘNG ELO RATING
+                    </div>
+                    <AnimatedEloSurge startRating={baseRating} delta={eloDelta} />
+                  </div>
+
+                  <div style={{ width: '1px', height: '48px', background: 'var(--border-subtle)' }} />
+
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                      ĐIỂM TÍCH LŨY
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--accent-amber)', marginTop: '4px' }}>
+                      {isVictory ? '+30 Điểm' : '+10 Điểm'}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    data-testid="arena-rematch-btn"
+                    style={{
+                      padding: '10px 22px',
+                      fontWeight: 800,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      boxShadow: '0 6px 20px rgba(99, 102, 241, 0.35)'
+                    }}
+                    onClick={() => {
+                      const wasBot = Boolean(match.opponent.isBot);
+                      setMatch(null);
+                      setGameOver(null);
+                      if (wasBot) handleStartBot('medium');
+                      else handleJoinQueue();
+                    }}
+                  >
+                    <Swords size={16} /> Tái Đấu Ngay (Rematch)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '10px 20px', fontWeight: 700 }}
+                    onClick={() => {
+                      setMatch(null);
+                      setGameOver(null);
+                    }}
+                  >
+                    Quay Lại Sảnh Đấu Trường
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }
@@ -796,12 +1712,25 @@ export const ArenaTournamentView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '12px' }}>
-              <div style={{ width: '52px', height: '52px', borderRadius: '12px', background: myRank.bg, border: `2px solid ${myRank.color}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Trophy size={26} color={myRank.color} />
-              </div>
+              <UserAvatar3D
+                size="md"
+                avatarUrl={profile.avatarUrl ?? user?.avatarUrl ?? null}
+                frameId={profile.equippedCosmetics?.avatar_frame ?? (user as any)?.equippedCosmetics?.avatar_frame ?? null}
+                name={profile.fullName || user?.fullName || user?.username}
+                serverUrl={serverUrl}
+                onClick={() => window.dispatchEvent(new CustomEvent('schooljudge-open-avatar-picker'))}
+                title="Nhấn để đổi Avatar & Khung 3D"
+              />
               <div>
                 <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                  {profile.fullName || user?.fullName}
+                  {(profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
+                    <CodeforcesNameplate
+                      name={profile.fullName || user?.fullName || user?.username || ''}
+                      nameplateId={profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate}
+                    />
+                  ) : (
+                    profile.fullName || user?.fullName
+                  )}
                 </div>
                 <div style={{ fontSize: '0.84rem', fontWeight: 700, color: myRank.color, marginTop: '2px' }}>
                   {myRank.name} • {profile.points || 0} Điểm Thành Tựu
@@ -1028,7 +1957,7 @@ export const ArenaTournamentView: React.FC = () => {
                       <td style={{ padding: '14px 18px', fontWeight: 800 }}>
                         {isTop3 ? (
                           <span style={{ 
-                            color: rank === 1 ? 'var(--accent-amber)' : rank === 2 ? '#cbd5e1' : '#f97316',
+                            color: rank === 1 ? 'var(--medal-gold-text)' : rank === 2 ? 'var(--medal-silver-text)' : 'var(--medal-bronze-text)',
                             fontSize: '1rem',
                             display: 'flex',
                             alignItems: 'center',
@@ -1039,8 +1968,25 @@ export const ArenaTournamentView: React.FC = () => {
                         ) : `#${rank}`}
                       </td>
                       <td style={{ padding: '14px 18px' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                          {u.fullName || u.username} {u.id === user?.id && <span style={{ color: 'var(--accent-cyan)', fontSize: '0.78rem' }}>(Bạn)</span>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, color: 'var(--text-main)' }}>
+                          <UserAvatar3D
+                            size="sm"
+                            avatarUrl={u.avatarUrl ?? (u.id === user?.id ? user?.avatarUrl : null)}
+                            frameId={u.equippedCosmetics?.avatar_frame ?? (u.id === user?.id ? (user as any)?.equippedCosmetics?.avatar_frame : null)}
+                            name={u.fullName || u.username}
+                            serverUrl={serverUrl}
+                          />
+                          <div>
+                            {(u.equippedCosmetics?.nameplate ?? (u.id === user?.id ? (user as any)?.equippedCosmetics?.nameplate : null)) ? (
+                              <CodeforcesNameplate
+                                name={u.fullName || u.username}
+                                nameplateId={u.equippedCosmetics?.nameplate ?? (u.id === user?.id ? (user as any)?.equippedCosmetics?.nameplate : null)}
+                              />
+                            ) : (
+                              <span>{u.fullName || u.username}</span>
+                            )}{' '}
+                            {u.id === user?.id && <span style={{ color: 'var(--accent-cyan)', fontSize: '0.78rem' }}>(Bạn)</span>}
+                          </div>
                         </div>
                       </td>
                       <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-amber)' }}>

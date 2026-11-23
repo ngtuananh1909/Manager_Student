@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, Submission } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { 
@@ -43,12 +44,13 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
     fetchData();
   }, [serverUrl]);
 
-  const fetchData = async () => {
+  const fetchData = async (forceRefresh = false, silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [resProblems, resSubmissions] = await Promise.all([
-        apiFetch(`${serverUrl}/api/problems`),
-        apiFetch(`${serverUrl}/api/submissions`).catch(() => ({ ok: false, json: async () => [] }))
+        apiFetch(`${serverUrl}/api/problems`, reqInit),
+        apiFetch(`${serverUrl}/api/submissions`, reqInit).catch(() => ({ ok: false, json: async () => [] }))
       ]);
 
       if (resProblems.ok) {
@@ -62,14 +64,18 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
     } catch (e) {
       console.error('Lỗi tải danh sách bài tập:', e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
       setRefreshing(false);
     }
   };
 
+  useCacheRevalidate(['/api/problems', '/api/submissions'], () => {
+    void fetchData(false, true);
+  }, '/problems');
+
   const handleRefresh = () => {
     setRefreshing(true);
-    fetchData();
+    void fetchData(true, true);
   };
 
   // Build submission map: problemId -> 'AC' | 'ATTEMPTED'

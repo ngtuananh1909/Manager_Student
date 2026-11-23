@@ -52,7 +52,7 @@ async function hashPassword(password) {
 
 function safeUser(user) {
   if (!user) return null;
-  return {
+  const out = {
     id: user.id,
     username: user.username,
     fullName: user.fullName,
@@ -68,6 +68,20 @@ function safeUser(user) {
     room: user.room || '',
     computerNumber: user.computerNumber || ''
   };
+  if ('avatarUrl' in user) {
+    out.avatarUrl = user.avatarUrl || null;
+  }
+  if ('equippedCosmetics' in user) {
+    out.equippedCosmetics = user.equippedCosmetics
+      ? {
+          ac_effect: user.equippedCosmetics.ac_effect || null,
+          avatar_frame: user.equippedCosmetics.avatar_frame || null,
+          nameplate: user.equippedCosmetics.nameplate || null,
+          profile_aura: user.equippedCosmetics.profile_aura || null
+        }
+      : { ac_effect: null, avatar_frame: null, nameplate: null, profile_aura: null };
+  }
+  return out;
 }
 
 function createAuthService(repository, options = {}) {

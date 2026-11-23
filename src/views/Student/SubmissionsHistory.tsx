@@ -1,30 +1,35 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { apiFetch } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
 import { Submission } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { isReducedMotionActive } from '../../context/ThemeContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
-import { 
-  Clock, 
-  Code, 
-  X, 
-  Check, 
-  Copy, 
-  GitCompare, 
-  ChevronDown, 
-  ChevronUp, 
-  FileText, 
+
+gsap.registerPlugin(useGSAP);
+import {
+  Code,
+  X,
+  Check,
+  Copy,
+  GitCompare,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
   AlertCircle,
   Sparkles,
   Search,
-  Filter,
   Lightbulb,
   Lock,
   Unlock,
-  Zap,
   CheckCircle2,
-  Trophy,
-  Eye
+  Eye,
+  RefreshCw,
 } from 'lucide-react';
 
 interface SolutionModalData {
@@ -36,19 +41,55 @@ interface SolutionModalData {
   error?: string;
 }
 
+interface PaginatedSubmissionsResponse {
+  items: Submission[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+function buildPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+  if (left > 2) pages.push('ellipsis');
+  for (let p = left; p <= right; p++) pages.push(p);
+  if (right < total - 1) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
 export const SubmissionsHistory: React.FC = () => {
-  const { serverUrl } = useNetwork();
+  const { serverUrl, socket } = useNetwork();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSub, setSelectedSub] = useState<Submission | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
   const [modalTab, setModalTab] = useState<'tests' | 'code'>('tests');
   const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState(false);
   const [copiedSolution, setCopiedSolution] = useState(false);
 
-  // Filters & Search
+  // Server-Side Pagination, Debounced Search & Verdict Filter
   const [searchCode, setSearchCode] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(30);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
+
+  const fetchSeqRef = useRef<number>(0);
+  const selectedSubIdRef = useRef<string | null>(null);
+  const hydratedCacheRef = useRef<Map<string, Submission>>(new Map());
+  const socketRefreshTimerRef = useRef<number | null>(null);
+  const detailModalScopeRef = useRef<HTMLDivElement | null>(null);
+  const [freshAcIds, setFreshAcIds] = useState<Set<string>>(() => new Set());
 
   // Solution Modal State
   const [solutionModal, setSolutionModal] = useState<SolutionModalData>({
@@ -58,26 +99,190 @@ export const SubmissionsHistory: React.FC = () => {
     problemTitle: '',
   });
 
+  // 300ms debounced search resets cleanly to page 1
   useEffect(() => {
-    fetchSubmissions();
-  }, [serverUrl]);
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchCode.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchCode]);
 
-  const fetchSubmissions = async () => {
-    try {
-      const url = `${serverUrl}/api/submissions`;
-      const res = await apiFetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setSubmissions(data);
+  const fetchSubmissions = useCallback(
+    async (
+      opts: {
+        targetPage?: number;
+        targetLimit?: number;
+        targetStatus?: string;
+        targetSearch?: string;
+        forceRefresh?: boolean;
+        silent?: boolean;
+      } = {}
+    ) => {
+      const targetPage = opts.targetPage ?? page;
+      const targetLimit = opts.targetLimit ?? pageSize;
+      const targetStatus = opts.targetStatus ?? statusFilter;
+      const targetSearch = opts.targetSearch ?? debouncedSearch;
+      const forceRefresh = opts.forceRefresh ?? false;
+      const silent = opts.silent ?? false;
+
+      const reqSeq = ++fetchSeqRef.current;
+      if (!silent) setLoading(true);
+
+      try {
+        const params = new URLSearchParams({
+          page: String(targetPage),
+          limit: String(targetLimit),
+        });
+        if (targetStatus && targetStatus !== 'ALL') {
+          params.set('status', targetStatus);
+        }
+        if (targetSearch) {
+          params.set('search', targetSearch);
+        }
+
+        const url = `${serverUrl}/api/submissions?${params.toString()}`;
+        const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
+        const res = await apiFetch(url, reqInit);
+        if (!res.ok || reqSeq !== fetchSeqRef.current) return;
+
+        const data: PaginatedSubmissionsResponse | Submission[] = await res.json();
+        if (reqSeq !== fetchSeqRef.current) return;
+
+        if (Array.isArray(data)) {
+          // Graceful backward-compatible fallback when talking to an older server returning Submission[]
+          const q = targetSearch.toLowerCase();
+          const filtered = data.filter((s) => {
+            const matchSearch =
+              !q ||
+              (s.problemCode || '').toLowerCase().includes(q) ||
+              Boolean(s.contestTitle && s.contestTitle.toLowerCase().includes(q));
+            const matchStatus = targetStatus === 'ALL' || s.status === targetStatus;
+            return matchSearch && matchStatus;
+          });
+          const calcTotal = filtered.length;
+          const calcPages = Math.max(1, Math.ceil(calcTotal / targetLimit));
+          const safePage = Math.min(targetPage, calcPages);
+          const start = (safePage - 1) * targetLimit;
+          setSubmissions(filtered.slice(start, start + targetLimit));
+          setTotalCount(calcTotal);
+          setTotalPages(calcPages);
+          if (safePage !== targetPage) setPage(safePage);
+        } else if (data && Array.isArray(data.items)) {
+          const calcTotal = typeof data.total === 'number' ? data.total : data.items.length;
+          const calcPages = Math.max(
+            1,
+            typeof data.totalPages === 'number' ? data.totalPages : Math.ceil(calcTotal / targetLimit)
+          );
+          setSubmissions(data.items);
+          setTotalCount(calcTotal);
+          setTotalPages(calcPages);
+          if (typeof data.page === 'number' && data.page >= 1 && data.page !== targetPage) {
+            setPage(data.page);
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (!silent && reqSeq === fetchSeqRef.current) {
+          setLoading(false);
+        }
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [serverUrl, page, pageSize, statusFilter, debouncedSearch]
+  );
+
+  useEffect(() => {
+    void fetchSubmissions();
+  }, [fetchSubmissions]);
+
+  useCacheRevalidate(
+    '/api/submissions',
+    () => {
+      void fetchSubmissions({ forceRefresh: false, silent: true });
+    },
+    '/submissions'
+  );
+
+  // Realtime Socket.IO refresh when new submissions arrive or finish judging
+  useEffect(() => {
+    if (!socket) return;
+    const scheduleRefresh = (payload?: any) => {
+      const subId = payload?.id || payload?.submissionId;
+      if (subId) {
+        const key = String(subId);
+        hydratedCacheRef.current.delete(key);
+        if (payload?.status === 'AC') {
+          setFreshAcIds((prev) => {
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+          });
+          window.setTimeout(() => {
+            setFreshAcIds((prev) => {
+              if (!prev.has(key)) return prev;
+              const next = new Set(prev);
+              next.delete(key);
+              return next;
+            });
+          }, 8000);
+        }
+      }
+      if (socketRefreshTimerRef.current) {
+        window.clearTimeout(socketRefreshTimerRef.current);
+      }
+      socketRefreshTimerRef.current = window.setTimeout(() => {
+        socketRefreshTimerRef.current = null;
+        void fetchSubmissions({ forceRefresh: true, silent: true });
+      }, 260);
+    };
+
+    socket.on('submission:new', scheduleRefresh);
+    socket.on('submission:finished', scheduleRefresh);
+
+    return () => {
+      socket.off('submission:new', scheduleRefresh);
+      socket.off('submission:finished', scheduleRefresh);
+      if (socketRefreshTimerRef.current) {
+        window.clearTimeout(socketRefreshTimerRef.current);
+        socketRefreshTimerRef.current = null;
+      }
+    };
+  }, [socket, fetchSubmissions]);
+
+  // ESC closes open detail modal cleanly
+  useEffect(() => {
+    if (!selectedSub) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        selectedSubIdRef.current = null;
+        setSelectedSub(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedSub]);
+
+  // GSAP crisp 0.98 -> 1 modal entrance (transform + autoAlpha only, honors reduced-motion & 3D off)
+  useGSAP(
+    () => {
+      if (!selectedSub || !detailModalScopeRef.current) return;
+      const is3dOff =
+        document.documentElement.getAttribute('data-ui-3d') === 'off' ||
+        document.documentElement.getAttribute('data-exam-focus') === 'true' ||
+        isReducedMotionActive();
+      if (is3dOff) return;
+      gsap.fromTo(
+        '.sub-detail-modal-card',
+        { autoAlpha: 0, scale: 0.98, y: 10 },
+        { autoAlpha: 1, scale: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity,visibility' }
+      );
+    },
+    { scope: detailModalScopeRef, dependencies: [selectedSub?.id], revertOnUpdate: true }
+  );
 
   const copyCode = (code: string) => {
+    if (!code) return;
     navigator.clipboard.writeText(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -89,15 +294,83 @@ export const SubmissionsHistory: React.FC = () => {
     setTimeout(() => setCopiedSolution(false), 2000);
   };
 
-  const handleOpenSubmission = (sub: Submission) => {
-    setSelectedSub(sub);
-    setModalTab('tests');
-    if (sub.details) {
-      const firstWA = sub.details.findIndex(d => d.status === 'WA');
+  const applyFirstWAExpand = (sub: Submission) => {
+    if (sub.details && sub.details.length > 0) {
+      const firstWA = sub.details.findIndex((d) => d.status === 'WA');
       setExpandedWAIndices(new Set(firstWA !== -1 ? [firstWA] : []));
     } else {
       setExpandedWAIndices(new Set());
     }
+  };
+
+  const hydrateSubmissionDetail = useCallback(
+    async (sub: Submission, forceReload = false) => {
+      const cached = !forceReload ? hydratedCacheRef.current.get(sub.id) : undefined;
+      if (cached) {
+        setSelectedSub(cached);
+        applyFirstWAExpand(cached);
+        setLoadingDetail(false);
+        setDetailError('');
+        return;
+      }
+
+      const alreadyHydrated =
+        !forceReload &&
+        typeof sub.code === 'string' &&
+        sub.code.length > 0 &&
+        Array.isArray(sub.details);
+      if (alreadyHydrated) {
+        hydratedCacheRef.current.set(sub.id, sub);
+        setSelectedSub(sub);
+        applyFirstWAExpand(sub);
+        setLoadingDetail(false);
+        setDetailError('');
+        return;
+      }
+
+      setLoadingDetail(true);
+      setDetailError('');
+      try {
+        const res = await apiFetch(`${serverUrl}/api/submissions/${encodeURIComponent(sub.id)}`, {
+          headers: { 'X-Bypass-Cache': '1' },
+        });
+        if (!res.ok) {
+          throw new Error(`Không thể tải chi tiết bài nộp (HTTP ${res.status})`);
+        }
+        const fullData: Submission = await res.json();
+        const merged: Submission = { ...sub, ...fullData };
+        hydratedCacheRef.current.set(sub.id, merged);
+        if (selectedSubIdRef.current === sub.id) {
+          setSelectedSub(merged);
+          applyFirstWAExpand(merged);
+        }
+      } catch (err: any) {
+        if (selectedSubIdRef.current === sub.id) {
+          setDetailError(err?.message || 'Không thể tải mã nguồn & chi tiết test từ máy chủ.');
+        }
+      } finally {
+        if (selectedSubIdRef.current === sub.id) {
+          setLoadingDetail(false);
+        }
+      }
+    },
+    [serverUrl]
+  );
+
+  const handleOpenSubmission = (sub: Submission) => {
+    selectedSubIdRef.current = sub.id;
+    setSelectedSub(sub);
+    setModalTab('tests');
+    setDetailError('');
+    applyFirstWAExpand(sub);
+    void hydrateSubmissionDetail(sub, false);
+  };
+
+  const handleCloseSubmissionModal = () => {
+    selectedSubIdRef.current = null;
+    setSelectedSub(null);
+    setLoadingDetail(false);
+    setDetailError('');
   };
 
   // Open Solution / Editorial
@@ -106,7 +379,7 @@ export const SubmissionsHistory: React.FC = () => {
       isOpen: true,
       loading: true,
       problemCode: sub.problemCode,
-      problemTitle: `Bài ${sub.problemCode}`
+      problemTitle: `Bài ${sub.problemCode}`,
     });
 
     try {
@@ -120,7 +393,7 @@ export const SubmissionsHistory: React.FC = () => {
           loading: false,
           problemCode: data.problemCode || sub.problemCode,
           problemTitle: data.problemTitle || sub.problemCode,
-          solution: data.solution || 'Bài này chưa được giáo viên cập nhật nội dung lời giải chi tiết.'
+          solution: data.solution || 'Bài này chưa được giáo viên cập nhật nội dung lời giải chi tiết.',
         });
       } else {
         setSolutionModal({
@@ -128,43 +401,38 @@ export const SubmissionsHistory: React.FC = () => {
           loading: false,
           problemCode: sub.problemCode,
           problemTitle: sub.problemCode,
-          error: data.error || 'Bạn cần đạt AC (100 điểm) để mở khóa lời giải thuật toán cho bài này.'
+          error: data.error || 'Bạn cần đạt AC (100 điểm) để mở khóa lời giải thuật toán cho bài này.',
         });
       }
-    } catch (err: any) {
+    } catch {
       setSolutionModal({
         isOpen: true,
         loading: false,
         problemCode: sub.problemCode,
         problemTitle: sub.problemCode,
-        error: 'Không thể kết nối đến máy chủ để lấy lời giải.'
+        error: 'Không thể kết nối đến máy chủ để lấy lời giải.',
       });
     }
   };
 
-  // Filtered submissions
-  const filteredSubmissions = useMemo(() => {
-    return submissions.filter(s => {
-      const q = searchCode.toLowerCase().trim();
-      const matchSearch = !q || 
-        s.problemCode.toLowerCase().includes(q) || 
-        (s.contestTitle && s.contestTitle.toLowerCase().includes(q));
-      const matchStatus = statusFilter === 'ALL' || s.status === statusFilter;
-      return matchSearch && matchStatus;
-    });
-  }, [submissions, searchCode, statusFilter]);
-
-  // KPI Analytics
+  // KPI Analytics (true totalCount from SQLite + page-level AC/avg/best indicators)
   const stats = useMemo(() => {
-    const total = submissions.length;
-    if (total === 0) return { total: 0, acCount: 0, acRate: 0, avgScore: 0, bestTime: 0 };
-    const acCount = submissions.filter(s => s.status === 'AC').length;
-    const acRate = Math.round((acCount / total) * 100);
-    const avgScore = Math.round(submissions.reduce((acc, s) => acc + (s.score || 0), 0) / total);
-    const validTimes = submissions.map(s => s.executionTime || 0).filter(t => t > 0);
+    const pageTotal = submissions.length;
+    if (pageTotal === 0) {
+      return { total: totalCount, acCount: 0, acRate: 0, avgScore: 0, bestTime: 0 };
+    }
+    const acCount = submissions.filter((s) => s.status === 'AC').length;
+    const acRate = Math.round((acCount / pageTotal) * 100);
+    const avgScore = Math.round(submissions.reduce((acc, s) => acc + (s.score || 0), 0) / pageTotal);
+    const validTimes = submissions.map((s) => s.executionTime || 0).filter((t) => t > 0);
     const bestTime = validTimes.length > 0 ? Math.min(...validTimes) : 0;
-    return { total, acCount, acRate, avgScore, bestTime };
-  }, [submissions]);
+    return { total: Math.max(totalCount, pageTotal), acCount, acRate, avgScore, bestTime };
+  }, [submissions, totalCount]);
+
+  const startIdx = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endIdx = totalCount === 0 ? 0 : Math.min(totalCount, (page - 1) * pageSize + submissions.length);
+  const pageNumbers = useMemo(() => buildPageNumbers(page, totalPages), [page, totalPages]);
+  const hasActiveFilter = statusFilter !== 'ALL' || Boolean(debouncedSearch);
 
   return (
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
@@ -175,29 +443,38 @@ export const SubmissionsHistory: React.FC = () => {
             <Sparkles size={22} color="var(--accent-cyan)" /> Lịch Sử Nộp Bài & Lời Giải Thuật Toán
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '4px 0 0 0' }}>
-            Theo dõi phán quyết máy chấm, thời gian thực thi, so sánh diff lỗi và mở khóa lời giải mẫu (Editorial).
+            Lưu trữ trọn vẹn toàn bộ lịch sử nộp bài, tra cứu tức thì theo phân trang SQLite và mở xem mã nguồn / diff bất kỳ lúc nào.
           </p>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => void fetchSubmissions({ forceRefresh: true, silent: false })}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Làm mới
+        </button>
       </div>
 
       {/* KPI Cards Overview */}
-      {submissions.length > 0 && (
+      {(totalCount > 0 || submissions.length > 0) && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
           <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid var(--accent-cyan)' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Tổng lượt nộp
+              Tổng lượt nộp {hasActiveFilter ? '(theo bộ lọc)' : ''}
             </div>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
-              {stats.total}
+              {stats.total.toLocaleString('vi-VN')}
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-              Lần gửi mã nguồn lên máy chấm
+              Lưu trữ trọn vẹn trong SQLite
             </div>
           </div>
 
           <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid var(--accent-emerald)' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Accepted (AC)
+              Accepted (Trang này)
             </div>
             <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '4px' }}>
               {stats.acCount} <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-muted)' }}>({stats.acRate}%)</span>
@@ -215,7 +492,7 @@ export const SubmissionsHistory: React.FC = () => {
               {stats.avgScore} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>/ 100</span>
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-              Điểm số các lần nộp
+              Điểm số các lần nộp trang {page}
             </div>
           </div>
 
@@ -235,12 +512,13 @@ export const SubmissionsHistory: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
-        <div style={{ position: 'relative', width: '260px' }}>
+        <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
           <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input 
+          <input
             type="text"
             className="input-field"
-            placeholder="Lọc theo mã bài (VD: SUM, ARRAY)..."
+            data-testid="submissions-search-input"
+            placeholder="Tìm mã bài hoặc tên kỳ thi (VD: SUM)..."
             value={searchCode}
             onChange={(e) => setSearchCode(e.target.value)}
             style={{ paddingLeft: '34px', fontSize: '0.84rem' }}
@@ -253,7 +531,12 @@ export const SubmissionsHistory: React.FC = () => {
           {['ALL', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE'].map((st) => (
             <button
               key={st}
-              onClick={() => setStatusFilter(st)}
+              type="button"
+              data-testid={`filter-status-${st}`}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               style={{
                 background: statusFilter === st ? 'var(--primary)' : 'var(--bg-surface-elevated)',
                 color: statusFilter === st ? '#fff' : 'var(--text-secondary)',
@@ -263,7 +546,7 @@ export const SubmissionsHistory: React.FC = () => {
                 fontSize: '0.76rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease'
+                transition: 'all 0.15s ease',
               }}
             >
               {st === 'ALL' ? 'Tất cả' : st}
@@ -273,116 +556,239 @@ export const SubmissionsHistory: React.FC = () => {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang tải lịch sử...</div>
-      ) : filteredSubmissions.length === 0 ? (
+        <div className="glass-card" style={{ textAlign: 'center', padding: '44px', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+          <RefreshCw size={22} className="animate-spin" style={{ color: 'var(--primary)' }} />
+          <span>Đang tải lịch sử bài nộp...</span>
+        </div>
+      ) : submissions.length === 0 ? (
         <div className="glass-card" style={{ textAlign: 'center', padding: '50px', color: 'var(--text-muted)' }}>
-          {submissions.length === 0 ? 'Bạn chưa có lượt nộp bài nào. Hãy vào mục "Luyện Tập" để bắt đầu giải bài!' : 'Không tìm thấy bài nộp nào phù hợp với bộ lọc.'}
+          {!hasActiveFilter
+            ? 'Bạn chưa có lượt nộp bài nào. Hãy vào mục "Luyện Tập" để bắt đầu giải bài!'
+            : 'Không tìm thấy bài nộp nào phù hợp với bộ lọc.'}
         </div>
       ) : (
         <div className="glass-panel" style={{ overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-            <thead>
-              <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                <th style={{ padding: '14px 18px' }}>MÃ BÀI</th>
-                <th style={{ padding: '14px 18px' }}>KẾT QUẢ</th>
-                <th style={{ padding: '14px 18px' }}>ĐIỂM</th>
-                <th style={{ padding: '14px 18px' }}>TEST PASS</th>
-                <th style={{ padding: '14px 18px' }}>THỜI GIAN</th>
-                <th style={{ padding: '14px 18px' }}>BỘ NHỚ</th>
-                <th style={{ padding: '14px 18px' }}>THỜI ĐIỂM NỘP</th>
-                <th style={{ padding: '14px 18px', textAlign: 'right' }}>THAO TÁC</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredSubmissions.map((sub) => (
-                <tr 
-                  key={sub.id} 
-                  style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background var(--transition-fast)' }}
-                  className="table-row-hover"
-                >
-                  <td style={{ padding: '14px 18px' }}>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)', fontSize: '0.92rem' }}>
-                      {sub.problemCode}
-                    </div>
-                    {sub.contestTitle ? (
-                      <div style={{ 
-                        fontSize: '0.72rem', 
-                        color: 'var(--accent-amber)', 
-                        marginTop: '3px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        background: 'rgba(245, 158, 11, 0.1)',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        fontWeight: 600
-                      }}>
-                        🏆 {sub.contestTitle}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        Luyện tập tự do
-                      </div>
-                    )}
-                  </td>
-                  <td style={{ padding: '14px 18px' }}>
-                    <VerdictBadge status={sub.status} size="sm" />
-                  </td>
-                  <td style={{ padding: '14px 18px', fontWeight: 700 }}>
-                    <span style={{ color: sub.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
-                      {sub.score}
-                    </span>
-                  </td>
-                  <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
-                    {sub.passedTests} / {sub.totalTests}
-                  </td>
-                  <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
-                    {sub.executionTime} ms
-                  </td>
-                  <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
-                    {sub.memoryUsed} KB
-                  </td>
-                  <td style={{ padding: '14px 18px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                    {new Date(sub.submittedAt).toLocaleTimeString()} {new Date(sub.submittedAt).toLocaleDateString()}
-                  </td>
-                  <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
-                      {/* Solution / Editorial Button */}
-                      <button 
-                        className="btn btn-outline btn-sm" 
-                        style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px', borderColor: 'rgba(245, 158, 11, 0.4)', color: 'var(--accent-amber)' }}
-                        onClick={() => handleOpenSolution(sub)}
-                        title="Xem gợi ý & lời giải thuật toán"
-                      >
-                        <Lightbulb size={13} /> Lời Giải
-                      </button>
-
-                      <button 
-                        className="btn btn-outline btn-sm" 
-                        style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                        onClick={() => handleOpenSubmission(sub)}
-                      >
-                        <FileText size={13} /> Chi tiết & Diff
-                      </button>
-                    </div>
-                  </td>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+              <thead>
+                <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                  <th style={{ padding: '14px 18px' }}>MÃ BÀI</th>
+                  <th style={{ padding: '14px 18px' }}>KẾT QUẢ</th>
+                  <th style={{ padding: '14px 18px' }}>ĐIỂM</th>
+                  <th style={{ padding: '14px 18px' }}>TEST PASS</th>
+                  <th style={{ padding: '14px 18px' }}>THỜI GIAN</th>
+                  <th style={{ padding: '14px 18px' }}>BỘ NHỚ</th>
+                  <th style={{ padding: '14px 18px' }}>THỜI ĐIỂM NỘP</th>
+                  <th style={{ padding: '14px 18px', textAlign: 'right' }}>THAO TÁC</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {submissions.map((sub) => {
+                  const isFreshAc =
+                    sub.status === 'AC' &&
+                    (freshAcIds.has(sub.id) ||
+                      (Boolean(sub.submittedAt) && Date.now() - new Date(sub.submittedAt).getTime() < 90_000));
+                  return (
+                  <tr
+                    key={sub.id}
+                    style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background-color var(--transition-fast)' }}
+                    className={`table-row-hover ${isFreshAc ? 'sub-row-ac-shimmer' : ''}`.trim()}
+                  >
+                    <td style={{ padding: '14px 18px' }}>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)', fontSize: '0.92rem' }}>
+                        {sub.problemCode}
+                      </div>
+                      {sub.contestTitle ? (
+                        <div
+                          style={{
+                            fontSize: '0.72rem',
+                            color: 'var(--accent-amber)',
+                            marginTop: '3px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            background: 'rgba(245, 158, 11, 0.1)',
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            fontWeight: 600,
+                          }}
+                        >
+                          🏆 {sub.contestTitle}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          Luyện tập tự do
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: '14px 18px' }}>
+                      <VerdictBadge status={sub.status} size="sm" />
+                    </td>
+                    <td style={{ padding: '14px 18px', fontWeight: 700 }}>
+                      <span style={{ color: sub.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
+                        {sub.score}
+                      </span>
+                    </td>
+                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                      {sub.passedTests} / {sub.totalTests}
+                    </td>
+                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                      {sub.executionTime} ms
+                    </td>
+                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                      {sub.memoryUsed} KB
+                    </td>
+                    <td style={{ padding: '14px 18px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                      {new Date(sub.submittedAt).toLocaleTimeString()} {new Date(sub.submittedAt).toLocaleDateString()}
+                    </td>
+                    <td style={{ padding: '14px 18px', textAlign: 'right' }}>
+                      <div style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
+                        {/* Solution / Editorial Button */}
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px', borderColor: 'rgba(245, 158, 11, 0.4)', color: 'var(--accent-amber)' }}
+                          onClick={() => handleOpenSolution(sub)}
+                          title="Xem gợi ý & lời giải thuật toán"
+                        >
+                          <Lightbulb size={13} /> Lời Giải
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`btn-open-sub-${sub.id}`}
+                          className="btn btn-outline btn-sm"
+                          style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                          onClick={() => handleOpenSubmission(sub)}
+                        >
+                          <FileText size={13} /> Chi tiết & Diff
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Server-Side SQLite Pagination Bar */}
+          {totalCount > 0 && (
+            <div
+              data-testid="submissions-pagination"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                padding: '12px 18px',
+                background: 'var(--bg-surface-elevated)',
+                borderTop: '1px solid var(--border-subtle)',
+                fontSize: '0.82rem',
+              }}
+            >
+              <div style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                Hiển thị <strong style={{ color: 'var(--text-main)' }}>{startIdx}–{endIdx}</strong> /{' '}
+                <strong style={{ color: 'var(--text-main)' }}>{totalCount.toLocaleString('vi-VN')}</strong> bài nộp
+                <span style={{ marginLeft: '8px', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                  (Trang {page} / {totalPages})
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  data-testid="pagination-prev"
+                  className="btn btn-outline btn-sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  style={{ padding: '4px 9px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                >
+                  <ChevronLeft size={14} /> Trước
+                </button>
+
+                {pageNumbers.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`el-${idx}`} style={{ padding: '0 4px', color: 'var(--text-muted)' }}>
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      data-testid={`pagination-page-${item}`}
+                      onClick={() => setPage(item)}
+                      style={{
+                        minWidth: '30px',
+                        height: '28px',
+                        padding: '0 8px',
+                        borderRadius: 'var(--radius-sm)',
+                        border: `1px solid ${page === item ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                        background: page === item ? 'var(--primary)' : 'var(--bg-surface)',
+                        color: page === item ? '#ffffff' : 'var(--text-main)',
+                        fontWeight: 700,
+                        fontSize: '0.78rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  data-testid="pagination-next"
+                  className="btn btn-outline btn-sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  style={{ padding: '4px 9px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                >
+                  Sau <ChevronRight size={14} />
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label htmlFor="submissions-page-size" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Hiển thị:
+                </label>
+                <select
+                  id="submissions-page-size"
+                  data-testid="pagination-page-size"
+                  className="input-field"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  style={{ width: 'auto', padding: '4px 10px', fontSize: '0.78rem', fontWeight: 700 }}
+                >
+                  <option value={20}>20 / trang</option>
+                  <option value={30}>30 / trang</option>
+                  <option value={50}>50 / trang</option>
+                </select>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Code & Diff Viewer Modal */}
+      {/* Code & Diff Viewer Modal (Hydrates Full Source + Test Details On-Demand from SQLite) */}
       {selectedSub && (
-        <div className="modal-overlay" onClick={() => setSelectedSub(null)}>
-          <div 
-            className="glass-panel" 
+        <div
+          ref={detailModalScopeRef}
+          className="modal-overlay"
+          data-testid="submission-detail-modal"
+          onClick={handleCloseSubmissionModal}
+        >
+          <div
+            className="glass-panel sub-detail-modal-card"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Chi Tiết Bài Nộp: {selectedSub.problemCode}</h3>
@@ -399,13 +805,15 @@ export const SubmissionsHistory: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button 
+                <button
+                  type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => copyCode(selectedSub.code)}
+                  disabled={loadingDetail || !selectedSub.code}
+                  onClick={() => copyCode(selectedSub.code || '')}
                 >
                   {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Đã sao chép' : 'Sao chép code'}
                 </button>
-                <button className="btn btn-outline btn-sm" onClick={() => setSelectedSub(null)}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={handleCloseSubmissionModal} aria-label="Đóng">
                   <X size={15} />
                 </button>
               </div>
@@ -414,6 +822,8 @@ export const SubmissionsHistory: React.FC = () => {
             {/* Modal Tabs */}
             <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '8px', marginBottom: '16px' }}>
               <button
+                type="button"
+                data-testid="modal-tab-tests"
                 onClick={() => setModalTab('tests')}
                 style={{
                   background: modalTab === 'tests' ? 'var(--primary)' : 'none',
@@ -426,12 +836,14 @@ export const SubmissionsHistory: React.FC = () => {
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px'
+                  gap: '6px',
                 }}
               >
                 <GitCompare size={14} /> Kết Quả Test Cases & Diff WA
               </button>
               <button
+                type="button"
+                data-testid="modal-tab-code"
                 onClick={() => setModalTab('code')}
                 style={{
                   background: modalTab === 'code' ? 'var(--primary)' : 'none',
@@ -444,7 +856,7 @@ export const SubmissionsHistory: React.FC = () => {
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px'
+                  gap: '6px',
                 }}
               >
                 <Code size={14} /> Mã Nguồn C++
@@ -452,16 +864,38 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
 
             {/* Modal Body */}
-            <div style={{ flex: 1, overflowY: 'auto' }}>
-              {modalTab === 'code' ? (
-                <div style={{ 
-                  background: 'var(--bg-code)', 
-                  borderRadius: 'var(--radius-md)', 
-                  padding: '16px', 
-                  border: '1px solid var(--border-subtle)'
-                }}>
+            <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+              {loadingDetail ? (
+                <div
+                  data-testid="submission-detail-loading"
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '48px 20px', gap: '10px', color: 'var(--text-secondary)' }}
+                >
+                  <RefreshCw size={24} className="animate-spin" style={{ color: 'var(--primary)' }} />
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Đang nạp mã nguồn gốc & chi tiết từng test từ SQLite...</div>
+                </div>
+              ) : detailError ? (
+                <div style={{ padding: '20px', borderRadius: 'var(--radius-md)', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.35)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--accent-rose)', fontWeight: 700, marginBottom: '10px' }}>{detailError}</div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void hydrateSubmissionDetail(selectedSub, true)}
+                  >
+                    <RefreshCw size={13} /> Thử tải lại
+                  </button>
+                </div>
+              ) : modalTab === 'code' ? (
+                <div
+                  data-testid="submission-source-code"
+                  style={{
+                    background: 'var(--bg-code)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '16px',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
                   <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                    {selectedSub.code}
+                    {selectedSub.code || '(Không có mã nguồn được lưu cho bài nộp này)'}
                   </pre>
                 </div>
               ) : (
@@ -495,13 +929,13 @@ export const SubmissionsHistory: React.FC = () => {
                         const canViewTest = selectedSub.canViewDetails || detail.input !== undefined;
                         const isExpanded = expandedWAIndices.has(idx);
                         return (
-                          <div 
+                          <div
                             key={idx}
                             style={{
                               background: 'var(--bg-app)',
                               border: `1px solid ${detail.status === 'AC' ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.3)'}`,
                               borderRadius: 'var(--radius-md)',
-                              padding: '12px 14px'
+                              padding: '12px 14px',
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -518,11 +952,14 @@ export const SubmissionsHistory: React.FC = () => {
                                 {canViewTest && (
                                   <button
                                     type="button"
-                                    onClick={() => setExpandedWAIndices(prev => {
-                                      const next = new Set(prev);
-                                      next.has(idx) ? next.delete(idx) : next.add(idx);
-                                      return next;
-                                    })}
+                                    onClick={() =>
+                                      setExpandedWAIndices((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(idx)) next.delete(idx);
+                                        else next.add(idx);
+                                        return next;
+                                      })
+                                    }
                                     style={{
                                       background: isExpanded ? 'rgba(56,189,248,0.22)' : 'rgba(56,189,248,0.12)',
                                       border: '1px solid rgba(56,189,248,0.45)',
@@ -534,7 +971,7 @@ export const SubmissionsHistory: React.FC = () => {
                                       color: 'var(--accent-cyan)',
                                       display: 'flex',
                                       alignItems: 'center',
-                                      gap: '4px'
+                                      gap: '4px',
                                     }}
                                   >
                                     <Eye size={12} />
@@ -612,9 +1049,9 @@ export const SubmissionsHistory: React.FC = () => {
 
       {/* Solution / Editorial Modal */}
       {solutionModal.isOpen && (
-        <div className="modal-overlay" onClick={() => setSolutionModal(prev => ({ ...prev, isOpen: false }))}>
-          <div 
-            className="glass-panel" 
+        <div className="modal-overlay" onClick={() => setSolutionModal((prev) => ({ ...prev, isOpen: false }))}>
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '780px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -634,13 +1071,13 @@ export const SubmissionsHistory: React.FC = () => {
                 </div>
               </div>
 
-              <button className="btn btn-outline btn-sm" onClick={() => setSolutionModal(prev => ({ ...prev, isOpen: false }))}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSolutionModal((prev) => ({ ...prev, isOpen: false }))}>
                 <X size={15} />
               </button>
             </div>
 
             {/* Content */}
-            <div style={{ flex: 1, overflowY: 'auto' }}>
+            <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' }}>
               {solutionModal.loading ? (
                 <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                   Đang tải lời giải...
@@ -663,7 +1100,8 @@ export const SubmissionsHistory: React.FC = () => {
                       <CheckCircle2 size={16} /> Đã mở khóa lời giải thuật toán chính thức
                     </div>
                     {solutionModal.solution && (
-                      <button 
+                      <button
+                        type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ padding: '3px 10px', fontSize: '0.76rem' }}
                         onClick={() => copySolutionCode(solutionModal.solution || '')}
@@ -673,17 +1111,19 @@ export const SubmissionsHistory: React.FC = () => {
                     )}
                   </div>
 
-                  <div style={{ 
-                    background: 'var(--bg-surface-elevated)', 
-                    border: '1px solid var(--border-medium)', 
-                    borderRadius: 'var(--radius-md)', 
-                    padding: '18px',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.88rem',
-                    lineHeight: 1.6,
-                    color: 'var(--text-main)',
-                    whiteSpace: 'pre-wrap'
-                  }}>
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: '18px',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.88rem',
+                      lineHeight: 1.6,
+                      color: 'var(--text-main)',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
                     {solutionModal.solution}
                   </div>
                 </div>

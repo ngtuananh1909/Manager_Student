@@ -1,10 +1,16 @@
 'use strict';
 
-const crypto = require('crypto');
 const pool = require('./database/pool.cjs');
 const antiRoteRepo = require('./database/repos/antiRote.cjs');
 const settingsRepo = require('./database/repos/settings.cjs');
-const { ALGORITHM_ROADMAP_TOPICS } = require('./roadmapData.cjs');
+
+let _algorithmRoadmapTopics = null;
+function getAlgorithmRoadmapTopics() {
+  if (!_algorithmRoadmapTopics) {
+    _algorithmRoadmapTopics = require('./roadmapData.cjs').ALGORITHM_ROADMAP_TOPICS;
+  }
+  return _algorithmRoadmapTopics;
+}
 
 /**
  * ----------------------------------------------------------------------------
@@ -544,7 +550,7 @@ async function getTopicStepProgress(userId, topicId) {
 
   // 5. Bước 5: Tìm lỗi
   const debugProblems = problems.filter(p => p.loaiBai === 'tim_loi');
-  const debugCompleted = debugProblems.length === 0 || debugProblems.every(p => acSet.has(p.id));
+  const debugCompleted = debugProblems.every(p => acSet.has(p.id));
   const step5 = {
     step: 5,
     name: 'Tìm lỗi',
@@ -612,8 +618,8 @@ async function checkTopicUnlocking(userId, topicId) {
     return { isUnlocked: true, lockReason: null, antiRoteEnabled: false };
   }
 
-  // Lấy danh sách 11 chủ đề Phase 0-3
-  const topics = ALGORITHM_ROADMAP_TOPICS.slice(0, 11);
+  // Lấy danh sách 11 chủ đề Phase 0-3 (lazy-load roadmapData tránh parse 168 bài lúc boot)
+  const topics = getAlgorithmRoadmapTopics().slice(0, 11);
   const curIdx = topics.findIndex(t => t.id === topicId);
   if (curIdx === -1) {
     return { isUnlocked: true, lockReason: null };

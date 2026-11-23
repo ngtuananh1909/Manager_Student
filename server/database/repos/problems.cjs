@@ -9,11 +9,25 @@ function newId(prefix) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+function getBaseDataDir() {
+  if (process.env.SCHOOLJUDGE_DATA_DIR) {
+    return path.resolve(process.env.SCHOOLJUDGE_DATA_DIR);
+  }
+  return process.cwd();
+}
+
 function getStorageDir() {
+  if (process.env.SCHOOLJUDGE_DATA_DIR) {
+    const dataStorageDir = path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), 'storage', 'testcases');
+    if (!fs.existsSync(dataStorageDir)) {
+      fs.mkdirSync(dataStorageDir, { recursive: true });
+    }
+    return dataStorageDir;
+  }
+
   const candidates = [
-    path.join(__dirname, '..', '..', '..', 'storage', 'testcases'),
-    path.join('D:\\Manager_Student', 'storage', 'testcases'),
-    path.join(process.cwd(), 'storage', 'testcases')
+    path.join(process.cwd(), 'storage', 'testcases'),
+    path.join(__dirname, '..', '..', '..', 'storage', 'testcases')
   ];
   let dir = candidates.find(d => fs.existsSync(d));
   if (!dir) {
@@ -28,12 +42,13 @@ function resolveTestcasePath(relOrAbsPath) {
   if (path.isAbsolute(relOrAbsPath) && fs.existsSync(relOrAbsPath)) {
     return relOrAbsPath;
   }
-  const cleanPath = relOrAbsPath.replace(/^[\\\/]+/, '');
+  const cleanPath = String(relOrAbsPath).replace(/^[\\/]+/, '');
   const candidates = [
+    process.env.SCHOOLJUDGE_DATA_DIR ? path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), cleanPath) : '',
+    process.resourcesPath ? path.join(process.resourcesPath, cleanPath) : '',
     path.join(__dirname, '..', '..', '..', cleanPath),
-    path.join('D:\\Manager_Student', cleanPath),
     path.join(process.cwd(), cleanPath)
-  ];
+  ].filter(Boolean);
   const found = candidates.find(c => fs.existsSync(c));
   return found || candidates[0];
 }
@@ -59,12 +74,12 @@ async function getProblemTestCases(problemId) {
     try {
       const inPath = resolveTestcasePath(tc.inputPath);
       if (fs.existsSync(inPath)) input = fs.readFileSync(inPath, 'utf8');
-    } catch (e) {}
+    } catch {}
 
     try {
       const outPath = resolveTestcasePath(tc.outputPath);
       if (fs.existsSync(outPath)) expectedOutput = fs.readFileSync(outPath, 'utf8');
-    } catch (e) {}
+    } catch {}
 
     return {
       id: tc.id,
@@ -111,9 +126,10 @@ async function setProblemTestCases(problemId, testCases = []) {
       fs.writeFileSync(inAbsPath, tc.input || '', 'utf8');
       fs.writeFileSync(outAbsPath, (tc.expectedOutput !== undefined ? tc.expectedOutput : tc.output) || '', 'utf8');
 
-      // Lưu đường dẫn tương đối để dễ backup / di chuyển thư mục
-      const inRelPath = path.relative(process.cwd(), inAbsPath);
-      const outRelPath = path.relative(process.cwd(), outAbsPath);
+      // Lưu đường dẫn tương đối theo thư mục dữ liệu gốc để dễ backup / di chuyển thư mục
+      const baseDataDir = getBaseDataDir();
+      const inRelPath = path.relative(baseDataDir, inAbsPath);
+      const outRelPath = path.relative(baseDataDir, outAbsPath);
 
       await client.query(`
         INSERT INTO test_cases (id, problem_id, test_index, name, score, is_sample, is_trap, input_path, output_path)
@@ -423,7 +439,7 @@ async function deleteProblem(id) {
       if (fs.existsSync(probStorageDir)) {
         fs.rmSync(probStorageDir, { recursive: true, force: true });
       }
-    } catch (e) {}
+    } catch {}
     return true;
   }
   return false;
@@ -476,5 +492,7 @@ module.exports = {
   deleteProblem,
   getProblemTestCases,
   setProblemTestCases,
-  validateProblemData
+  validateProblemData,
+  getStorageDir,
+  resolveTestcasePath
 };

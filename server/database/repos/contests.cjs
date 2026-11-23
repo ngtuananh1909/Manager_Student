@@ -27,23 +27,27 @@ async function getContests() {
       c.created_at AS "createdAt",
       COALESCE(
         (
-          SELECT array_agg(cp.problem_id ORDER BY cp.order_index ASC)
-          FROM contest_problems cp
-          WHERE cp.contest_id = c.id
+          SELECT json_group_array(problem_id)
+          FROM (
+            SELECT cp.problem_id
+            FROM contest_problems cp
+            WHERE cp.contest_id = c.id
+            ORDER BY cp.order_index ASC
+          )
         ),
-        ARRAY[]::VARCHAR[]
+        '[]'
       ) AS "problemIds",
       COALESCE(
-        array_agg(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'CLASS'),
-        ARRAY[]::VARCHAR[]
+        json_group_array(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'CLASS'),
+        '[]'
       ) AS "targetClasses",
       COALESCE(
-        array_agg(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'STUDENT'),
-        ARRAY[]::VARCHAR[]
+        json_group_array(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'STUDENT'),
+        '[]'
       ) AS "targetStudents",
       COALESCE(
-        array_agg(DISTINCT ct.target_id::INT) FILTER (WHERE ct.target_type = 'GRADE'),
-        ARRAY[]::INT[]
+        json_group_array(DISTINCT CAST(ct.target_id AS INTEGER)) FILTER (WHERE ct.target_type = 'GRADE'),
+        '[]'
       ) AS "targetGrades"
     FROM contests c
     LEFT JOIN contest_targets ct ON ct.contest_id = c.id
@@ -51,11 +55,21 @@ async function getContests() {
     ORDER BY c.created_at DESC
   `;
   const res = await query(sql);
-  return res.rows.map(row => ({
-    ...row,
-    classIds: row.targetClasses,
-    candidateIds: row.targetStudents
-  }));
+  return res.rows.map(row => {
+    const problemIds = Array.isArray(row.problemIds) ? row.problemIds : [];
+    const targetClasses = Array.isArray(row.targetClasses) ? row.targetClasses : [];
+    const targetStudents = Array.isArray(row.targetStudents) ? row.targetStudents : [];
+    const targetGrades = Array.isArray(row.targetGrades) ? row.targetGrades.map(Number) : [];
+    return {
+      ...row,
+      problemIds,
+      targetClasses,
+      targetStudents,
+      targetGrades,
+      classIds: targetClasses,
+      candidateIds: targetStudents
+    };
+  });
 }
 
 /**
@@ -79,23 +93,27 @@ async function getContest(id) {
       c.created_at AS "createdAt",
       COALESCE(
         (
-          SELECT array_agg(cp.problem_id ORDER BY cp.order_index ASC)
-          FROM contest_problems cp
-          WHERE cp.contest_id = c.id
+          SELECT json_group_array(problem_id)
+          FROM (
+            SELECT cp.problem_id
+            FROM contest_problems cp
+            WHERE cp.contest_id = c.id
+            ORDER BY cp.order_index ASC
+          )
         ),
-        ARRAY[]::VARCHAR[]
+        '[]'
       ) AS "problemIds",
       COALESCE(
-        array_agg(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'CLASS'),
-        ARRAY[]::VARCHAR[]
+        json_group_array(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'CLASS'),
+        '[]'
       ) AS "targetClasses",
       COALESCE(
-        array_agg(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'STUDENT'),
-        ARRAY[]::VARCHAR[]
+        json_group_array(DISTINCT ct.target_id) FILTER (WHERE ct.target_type = 'STUDENT'),
+        '[]'
       ) AS "targetStudents",
       COALESCE(
-        array_agg(DISTINCT ct.target_id::INT) FILTER (WHERE ct.target_type = 'GRADE'),
-        ARRAY[]::INT[]
+        json_group_array(DISTINCT CAST(ct.target_id AS INTEGER)) FILTER (WHERE ct.target_type = 'GRADE'),
+        '[]'
       ) AS "targetGrades"
     FROM contests c
     LEFT JOIN contest_targets ct ON ct.contest_id = c.id
@@ -105,10 +123,18 @@ async function getContest(id) {
   const res = await query(sql, [id]);
   if (res.rows.length === 0) return null;
   const row = res.rows[0];
+  const problemIds = Array.isArray(row.problemIds) ? row.problemIds : [];
+  const targetClasses = Array.isArray(row.targetClasses) ? row.targetClasses : [];
+  const targetStudents = Array.isArray(row.targetStudents) ? row.targetStudents : [];
+  const targetGrades = Array.isArray(row.targetGrades) ? row.targetGrades.map(Number) : [];
   return {
     ...row,
-    classIds: row.targetClasses,
-    candidateIds: row.targetStudents
+    problemIds,
+    targetClasses,
+    targetStudents,
+    targetGrades,
+    classIds: targetClasses,
+    candidateIds: targetStudents
   };
 }
 
@@ -385,9 +411,7 @@ async function isStudentEligible(student, contest) {
   if (!student || !contest) return false;
   if (student.role === 'host') return true;
 
-  const scopeType = (contest.scopeType || 'ALL').toUpperCase();
-
-  // Kiểm tra bằng SQL trực tiếp
+  // Kiểm tra bằng SQL trực tiếp (tương thích SQLite WAL)
   const sql = `
     SELECT 1 FROM contests c
     WHERE c.id = $1
@@ -403,8 +427,8 @@ async function isStudentEligible(student, contest) {
           JOIN classes cls ON cls.id = se.class_id
           JOIN contest_targets ct ON ct.contest_id = c.id AND ct.target_type = 'GRADE'
           WHERE se.student_id = $2 AND (
-            cls.grade = ct.target_id::INT
-            OR substring(cls.name from '\\d+')::INT = ct.target_id::INT
+            cls.grade = CAST(ct.target_id AS INTEGER)
+            OR extract_int(cls.name) = CAST(ct.target_id AS INTEGER)
           )
         ))
         OR (c.scope_type = 'STUDENT' AND EXISTS (

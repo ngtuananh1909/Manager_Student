@@ -21,27 +21,79 @@ const ROADMAP_TOPICS_LIST = [
   { id: 'topic-20', title: 'Cấu trúc dữ liệu nâng cao Segment Tree (Phase 9)' }
 ];
 
-import React, { useState, useEffect } from 'react';
-import { apiFetch } from '../../lib/api';
+import React, { useState, useEffect, useRef } from 'react';
+import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { DiagnosticsInfo } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { 
   Server, 
   Cpu, 
-  ShieldCheck, 
   Settings, 
   RefreshCw, 
   Save, 
   CheckCircle, 
   AlertTriangle, 
-  Radio, 
-  Clock, 
-  Wifi,
   ArrowUpCircle,
   FolderOpen,
   UploadCloud,
-  ShieldAlert
+  ShieldAlert,
+  Globe,
+  Database,
+  FileUp,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Zap,
+  Download,
+  RotateCcw,
+  HardDrive,
+  Palette
 } from 'lucide-react';
+
+type CpuVendorMode = 'auto' | 'intel_hybrid' | 'intel_standard' | 'amd_ryzen' | 'generic_vm';
+type CpuPerformanceMode = 'quiet' | 'balanced' | 'turbo' | 'strict_fair' | 'custom';
+type SchoolThemeMode = 'dark' | 'light' | 'cozy' | 'custom';
+
+const SCHOOL_THEME_OPTIONS: Array<{ value: SchoolThemeMode; label: string; hint: string }> = [
+  { value: 'dark', label: '🌙 Tối (Dark)', hint: 'Giao diện tối tập trung mặc định' },
+  { value: 'light', label: '☀️ Sáng (Light)', hint: 'Nền sáng tương phản cao phòng học' },
+  { value: 'cozy', label: '🌸 Pastel Bento', hint: 'Sổ tay ấm áp, dịu mắt cho học sinh' },
+  { value: 'custom', label: '🎨 Custom Trường', hint: 'Bảng màu nhận diện riêng toàn trường' }
+];
+
+interface BackupItemDto {
+  fileName: string;
+  sizeBytes: number;
+  sizeMB: number;
+  createdAt: string;
+  isAuto: boolean;
+}
+
+const CPU_VENDOR_OPTIONS: Array<{ value: CpuVendorMode; label: string; hint: string }> = [
+  { value: 'auto', label: '✨ Tự động', hint: 'Nhận diện tự động theo CPU máy chủ' },
+  { value: 'intel_hybrid', label: '⚡ Intel Hybrid', hint: 'Chấm trên P-Core, biên dịch g++ trên E-Core' },
+  { value: 'intel_standard', label: '🔷 Intel Standard', hint: 'Ưu tiên nhân vật lý chính trước luồng HT' },
+  { value: 'amd_ryzen', label: '🔥 AMD Ryzen', hint: 'Nhóm luồng theo cụm L3 Cache / CCD & SMT' },
+  { value: 'generic_vm', label: '☁️ Máy ảo / VPS', hint: 'Tắt ép Affinity cứng, tối ưu ổn định máy ảo' }
+];
+
+const CPU_PERF_OPTIONS: Array<{ value: CpuPerformanceMode; label: string; hint: string }> = [
+  { value: 'quiet', label: '🌿 Êm ái', hint: 'Dạy học / Laptop mát êm (~40% tài nguyên)' },
+  { value: 'balanced', label: '⚖️ Cân bằng', hint: 'Mặc định ổn định, chừa nhân cho Hệ điều hành' },
+  { value: 'turbo', label: '🚀 Cực đại', hint: 'Tối đa thông lượng cho 100–200 bài nộp dồn dập' },
+  { value: 'strict_fair', label: '🎯 Công bằng HSG', hint: '1 luồng / 1 nhân vật lý, thời gian chấm đồng đều ms' },
+  { value: 'custom', label: '⚙️ Tùy chỉnh', hint: 'Tự chỉ định số luồng chấm, g++ và hàng đợi' }
+];
+
+function formatArchitectureBadge(arch?: string): string {
+  switch (arch) {
+    case 'intel_hybrid': return 'Intel Hybrid (P/E-Core)';
+    case 'intel_standard': return 'Intel Standard';
+    case 'amd_ryzen': return 'AMD Ryzen (CCD/L3)';
+    case 'generic_vm': return 'Generic / VM';
+    default: return arch || 'Đang dò...';
+  }
+}
 
 export const JudgeSettings: React.FC = () => {
   const { serverUrl } = useNetwork();
@@ -89,9 +141,62 @@ export const JudgeSettings: React.FC = () => {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Auto-Update State
-  const [currentAppVersion, setCurrentAppVersion] = useState<string>('1.0.8');
+  const [currentAppVersion, setCurrentAppVersion] = useState<string>('1.9.0');
   const [updateServerInfo, setUpdateServerInfo] = useState<any>(null);
   const [publishMessage, setPublishMessage] = useState<string>('');
+  const [tunnelCompatStatus, setTunnelCompatStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [verifyingTunnelCompat, setVerifyingTunnelCompat] = useState<boolean>(false);
+
+  // Docker PostgreSQL / SQL Dump -> SQLite Migration State
+  const [pgDetectLoading, setPgDetectLoading] = useState<boolean>(false);
+  const [pgDetectInfo, setPgDetectInfo] = useState<any>(null);
+  const [showPgConfig, setShowPgConfig] = useState<boolean>(false);
+  const [pgHost, setPgHost] = useState<string>('127.0.0.1');
+  const [pgPort, setPgPort] = useState<string>('5432');
+  const [pgDatabase, setPgDatabase] = useState<string>('chaucaojudge');
+  const [pgUser, setPgUser] = useState<string>('chaucaojudge_admin');
+  const [pgPassword, setPgPassword] = useState<string>('');
+  const [migratingData, setMigratingData] = useState<boolean>(false);
+  const [migrationStatus, setMigrationStatus] = useState<{ ok: boolean; title: string; details: string } | null>(null);
+  const sqlFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // CPU Profile & Hot-Apply Performance State
+  const [cpuProfileData, setCpuProfileData] = useState<any>(null);
+  const [cpuLoading, setCpuLoading] = useState<boolean>(false);
+  const [cpuApplying, setCpuApplying] = useState<boolean>(false);
+  const [cpuVendorMode, setCpuVendorMode] = useState<CpuVendorMode>('auto');
+  const [cpuPerformanceMode, setCpuPerformanceMode] = useState<CpuPerformanceMode>('balanced');
+  const [customJudgeWorkers, setCustomJudgeWorkers] = useState<string>('');
+  const [customCompileLimit, setCustomCompileLimit] = useState<string>('');
+  const [customQueueConcurrency, setCustomQueueConcurrency] = useState<string>('');
+  const [showCpuAdvanced, setShowCpuAdvanced] = useState<boolean>(false);
+  const [cpuStatusMsg, setCpuStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // SQLite Online Auto-Backup & Restore State
+  const [backupsList, setBackupsList] = useState<BackupItemDto[]>([]);
+  const [backupsMeta, setBackupsMeta] = useState<{ backupsDir: string; maxRetention: number; autoIntervalHours: number; lastBackupAt: string | null }>({
+    backupsDir: 'data/backups',
+    maxRetention: 7,
+    autoIntervalHours: 6,
+    lastBackupAt: null
+  });
+  const [backupsLoading, setBackupsLoading] = useState<boolean>(false);
+  const [backupCreating, setBackupCreating] = useState<boolean>(false);
+  const [backupRestoring, setBackupRestoring] = useState<boolean>(false);
+  const [pendingRestoreTarget, setPendingRestoreTarget] = useState<
+    | { kind: 'listed'; fileName: string; sizeMB: number }
+    | { kind: 'upload'; fileName: string; sizeMB: number; fileBase64: string }
+    | null
+  >(null);
+  const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const externalDbInputRef = useRef<HTMLInputElement | null>(null);
+
+  // School Global Theme & Custom Theme Policy State (Admin)
+  const [schoolDefaultTheme, setSchoolDefaultTheme] = useState<SchoolThemeMode>('dark');
+  const [schoolCustomTheme, setSchoolCustomTheme] = useState<any>(null);
+  const [allowStudentCustomTheme, setAllowStudentCustomTheme] = useState<boolean>(true);
+  const [schoolThemeSaving, setSchoolThemeSaving] = useState<boolean>(false);
+  const [schoolThemeFeedback, setSchoolThemeFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Anti-Rote Config States
   const [antiRoteStartDate, setAntiRoteStartDate] = useState('2026-10-24');
@@ -104,12 +209,452 @@ export const JudgeSettings: React.FC = () => {
 
   useEffect(() => {
     fetchDiagnostics();
+    fetchCpuProfile();
+    fetchBackups();
+    fetchSchoolThemePolicy();
     fetchUpdateInfo();
     fetchAntiRoteConfig();
+    detectDockerPostgres(false);
     if ((window as any).electronAPI?.getAppVersion) {
       (window as any).electronAPI.getAppVersion().then((v: string) => setCurrentAppVersion(v));
     }
   }, [serverUrl]);
+
+  useEffect(() => {
+    const onSchoolThemeUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      if (detail.schoolDefaultTheme) setSchoolDefaultTheme(detail.schoolDefaultTheme);
+      if ('schoolCustomTheme' in detail) setSchoolCustomTheme(detail.schoolCustomTheme ?? null);
+      if (typeof detail.allowStudentCustomTheme === 'boolean') {
+        setAllowStudentCustomTheme(detail.allowStudentCustomTheme);
+      }
+    };
+    window.addEventListener('schooljudge:school-theme-updated', onSchoolThemeUpdated);
+    return () => window.removeEventListener('schooljudge:school-theme-updated', onSchoolThemeUpdated);
+  }, []);
+
+  const fetchSchoolThemePolicy = async () => {
+    if (!serverUrl) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/theme/config`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.schoolDefaultTheme) setSchoolDefaultTheme(data.schoolDefaultTheme);
+        setSchoolCustomTheme(data.schoolCustomTheme ?? null);
+        if (typeof data.allowStudentCustomTheme === 'boolean') {
+          setAllowStudentCustomTheme(data.allowStudentCustomTheme);
+        }
+      }
+    } catch {
+      // Ignore offline/initial transient errors
+    }
+  };
+
+  const saveSchoolThemePolicy = async (
+    patch: { schoolDefaultTheme?: SchoolThemeMode; schoolCustomTheme?: any; allowStudentCustomTheme?: boolean },
+    successMessage?: string
+  ) => {
+    if (!serverUrl || schoolThemeSaving) return;
+    setSchoolThemeSaving(true);
+    setSchoolThemeFeedback(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/theme/school`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        const updated = data.schoolTheme || data;
+        if (updated.schoolDefaultTheme) setSchoolDefaultTheme(updated.schoolDefaultTheme);
+        if ('schoolCustomTheme' in updated) setSchoolCustomTheme(updated.schoolCustomTheme ?? null);
+        if (typeof updated.allowStudentCustomTheme === 'boolean') {
+          setAllowStudentCustomTheme(updated.allowStudentCustomTheme);
+        }
+        window.dispatchEvent(new CustomEvent('schooljudge:school-theme-updated', { detail: updated }));
+        setSchoolThemeFeedback({
+          ok: true,
+          text: successMessage || 'Đã lưu và đồng bộ giao diện toàn trường tới mọi máy trạm đang kết nối!'
+        });
+      } else {
+        setSchoolThemeFeedback({
+          ok: false,
+          text: data?.error || `Không thể lưu cấu hình giao diện trường (HTTP ${res.status}).`
+        });
+      }
+    } catch (err: any) {
+      setSchoolThemeFeedback({
+        ok: false,
+        text: err.message || 'Lỗi kết nối khi cập nhật giao diện toàn trường.'
+      });
+    } finally {
+      setSchoolThemeSaving(false);
+    }
+  };
+
+  const handleOpenAdminThemeStudio = () => {
+    window.dispatchEvent(new CustomEvent('schooljudge-open-theme-studio', { detail: { tab: 'admin' } }));
+  };
+
+  const handleSelectSchoolDefaultTheme = (mode: SchoolThemeMode) => {
+    if (mode === 'custom' && !schoolCustomTheme) {
+      handleOpenAdminThemeStudio();
+      setSchoolThemeFeedback({
+        ok: true,
+        text: 'Đang mở Studio Tùy Chỉnh Theme Trường — hãy thiết kế bảng màu và bấm "Lưu & Áp dụng làm Theme Toàn Trường".'
+      });
+      return;
+    }
+    saveSchoolThemePolicy(
+      { schoolDefaultTheme: mode },
+      `Đã đặt giao diện mặc định toàn trường thành "${SCHOOL_THEME_OPTIONS.find((o) => o.value === mode)?.label || mode}".`
+    );
+  };
+
+  const fetchCpuProfile = async (explicitRefresh = false) => {
+    if (!serverUrl) return;
+    setCpuLoading(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/cpu-profile`, explicitRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : {});
+      if (res.ok) {
+        const data = await res.json();
+        setCpuProfileData(data);
+        const saved = data.savedSettings || {};
+        if (saved.cpuVendorMode) setCpuVendorMode(saved.cpuVendorMode);
+        if (saved.cpuPerformanceMode) {
+          setCpuPerformanceMode(saved.cpuPerformanceMode);
+          if (saved.cpuPerformanceMode === 'custom') setShowCpuAdvanced(true);
+        }
+        setCustomJudgeWorkers(saved.cpuCustomJudgeWorkers != null ? String(saved.cpuCustomJudgeWorkers) : '');
+        setCustomCompileLimit(saved.cpuCustomCompileLimit != null ? String(saved.cpuCustomCompileLimit) : '');
+        setCustomQueueConcurrency(saved.cpuCustomQueueConcurrency != null ? String(saved.cpuCustomQueueConcurrency) : '');
+      }
+    } catch {
+      // Non-fatal during initial boot
+    } finally {
+      setCpuLoading(false);
+    }
+  };
+
+  const handleHotApplyCpuProfile = async () => {
+    if (cpuApplying) return;
+    setCpuApplying(true);
+    setCpuStatusMsg(null);
+    try {
+      const parsePositiveOrNull = (val: string) => {
+        const trimmed = val.trim();
+        if (!trimmed) return null;
+        const n = Number(trimmed);
+        return Number.isFinite(n) ? Math.round(n) : trimmed;
+      };
+      const payload = {
+        cpuVendorMode,
+        cpuPerformanceMode,
+        cpuCustomJudgeWorkers: parsePositiveOrNull(customJudgeWorkers),
+        cpuCustomCompileLimit: parsePositiveOrNull(customCompileLimit),
+        cpuCustomQueueConcurrency: parsePositiveOrNull(customQueueConcurrency)
+      };
+      const res = await apiFetch(`${serverUrl}/api/system/cpu-profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setCpuProfileData(data);
+        const prof = data.activeProfile || {};
+        const coreList = Array.isArray(prof.judgeCores) ? prof.judgeCores.join(', ') : '';
+        setCpuStatusMsg({
+          ok: true,
+          text: `Đã áp dụng nóng thành công (không cần khởi động lại): ${prof.judgeWorkers ?? '-'} luồng chấm [Cores: ${coreList || 'auto'}] • g++ tối đa ${prof.compileConcurrency ?? '-'} • Hàng đợi đồng thời ${data.queueStats?.maxConcurrent ?? prof.recommendedQueueConcurrency ?? '-'}.`
+        });
+      } else {
+        setCpuStatusMsg({
+          ok: false,
+          text: data?.error || `Không thể áp dụng cấu hình CPU (HTTP ${res.status}).`
+        });
+      }
+    } catch (err: any) {
+      setCpuStatusMsg({
+        ok: false,
+        text: err.message || 'Lỗi kết nối máy chủ khi áp dụng cấu hình CPU.'
+      });
+    } finally {
+      setCpuApplying(false);
+    }
+  };
+
+  const fetchBackups = async (explicitRefresh = false) => {
+    if (!serverUrl) return;
+    setBackupsLoading(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/backups`, explicitRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : {});
+      if (res.ok) {
+        const data = await res.json();
+        setBackupsList(Array.isArray(data.backups) ? data.backups : []);
+        setBackupsMeta({
+          backupsDir: data.backupsDir || 'data/backups',
+          maxRetention: data.maxRetention ?? 7,
+          autoIntervalHours: data.autoIntervalHours ?? 6,
+          lastBackupAt: data.lastBackupAt || null
+        });
+      }
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setBackupsLoading(false);
+    }
+  };
+
+  const handleCreateBackupNow = async () => {
+    if (backupCreating || backupRestoring) return;
+    setBackupCreating(true);
+    setBackupFeedback(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/backups/create`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setBackupsList(Array.isArray(data.backups) ? data.backups : []);
+        setBackupsMeta((prev) => ({
+          ...prev,
+          backupsDir: data.backupsDir || prev.backupsDir,
+          maxRetention: data.maxRetention ?? prev.maxRetention,
+          lastBackupAt: data.lastBackupAt || data.backup?.createdAt || prev.lastBackupAt
+        }));
+        setBackupFeedback({
+          ok: true,
+          text: `Đã tạo bản sao lưu trực tuyến thành công: ${data.backup?.fileName} (${data.backup?.sizeMB} MB, toàn vẹn: ${data.backup?.integrity || 'ok'}).`
+        });
+      } else {
+        setBackupFeedback({
+          ok: false,
+          text: data?.error || `Sao lưu thất bại (HTTP ${res.status}).`
+        });
+      }
+    } catch (err: any) {
+      setBackupFeedback({
+        ok: false,
+        text: err.message || 'Lỗi kết nối khi tạo bản sao lưu SQLite.'
+      });
+    } finally {
+      setBackupCreating(false);
+    }
+  };
+
+  const handleDownloadBackupItem = async (fileName: string) => {
+    try {
+      await downloadAuthenticatedFile(
+        `${serverUrl}/api/system/backups/${encodeURIComponent(fileName)}/download`,
+        fileName
+      );
+    } catch (err: any) {
+      setBackupFeedback({
+        ok: false,
+        text: `Không thể tải bản sao lưu "${fileName}": ${err.message || 'Lỗi không xác định'}`
+      });
+    }
+  };
+
+  const handleExternalDbSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || backupRestoring) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+      }
+      const fileBase64 = btoa(binary);
+      setPendingRestoreTarget({
+        kind: 'upload',
+        fileName: file.name,
+        sizeMB: Number((file.size / (1024 * 1024)).toFixed(2)),
+        fileBase64
+      });
+      setBackupFeedback(null);
+    } catch (err: any) {
+      setBackupFeedback({
+        ok: false,
+        text: `Không thể đọc file .db đã chọn: ${err.message || 'Lỗi đọc file'}`
+      });
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestoreTarget || backupRestoring) return;
+    setBackupRestoring(true);
+    setBackupFeedback(null);
+    try {
+      const body = pendingRestoreTarget.kind === 'listed'
+        ? { fileName: pendingRestoreTarget.fileName }
+        : { originalName: pendingRestoreTarget.fileName, fileBase64: pendingRestoreTarget.fileBase64 };
+
+      const res = await apiFetch(`${serverUrl}/api/system/backups/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setPendingRestoreTarget(null);
+        if (Array.isArray(data.backups)) {
+          setBackupsList(data.backups);
+        } else {
+          fetchBackups(true);
+        }
+        fetchDiagnostics();
+        fetchCpuProfile(true);
+        setBackupFeedback({
+          ok: true,
+          text: `Đã khôi phục CSDL thành công từ "${data.restoredFrom}" (Kiểm tra toàn vẹn: ${data.integrity || 'ok'} • Bản sao lưu an toàn trước khôi phục: ${data.safetyBackup || 'đã lưu'}).`
+        });
+      } else {
+        setBackupFeedback({
+          ok: false,
+          text: data?.error || `Khôi phục thất bại (HTTP ${res.status}).`
+        });
+      }
+    } catch (err: any) {
+      setBackupFeedback({
+        ok: false,
+        text: err.message || 'Lỗi kết nối máy chủ khi khôi phục CSDL SQLite.'
+      });
+    } finally {
+      setBackupRestoring(false);
+    }
+  };
+
+  const detectDockerPostgres = async (withCustomParams = true) => {
+    if (!serverUrl) return;
+    setPgDetectLoading(true);
+    try {
+      let qs = '';
+      if (withCustomParams) {
+        const params: Record<string, string> = {
+          host: pgHost.trim(),
+          port: pgPort.trim(),
+          database: pgDatabase.trim(),
+          user: pgUser.trim()
+        };
+        if (pgPassword) params.password = pgPassword;
+        qs = `?${new URLSearchParams(params).toString()}`;
+      }
+      const res = await apiFetch(`${serverUrl}/api/system/migration/detect-postgres${qs}`);
+      if (res.ok) {
+        const data = await res.json();
+        setPgDetectInfo(data);
+      }
+    } catch {
+      setPgDetectInfo({ reachable: false, error: 'Không kết nối được tới máy chủ kiểm tra Docker.' });
+    } finally {
+      setPgDetectLoading(false);
+    }
+  };
+
+  const handleMigrateFromDockerPostgres = async () => {
+    if (migratingData) return;
+    const confirmed = window.confirm(
+      `Xác nhận chuyển toàn bộ dữ liệu từ Docker PostgreSQL (${pgHost}:${pgPort}/${pgDatabase}) sang SQLite nội bộ?\n\n` +
+      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (backup .bak) cho CSDL SQLite hiện tại trước khi chuyển.\n` +
+      `• Toàn bộ học sinh, lớp học, bài tập, testcase, kỳ thi và lịch sử nộp bài sẽ được đồng bộ ngay lập tức.`
+    );
+    if (!confirmed) return;
+
+    setMigratingData(true);
+    setMigrationStatus(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/migration/from-postgres`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          host: pgHost.trim(),
+          port: Number(pgPort) || 5432,
+          database: pgDatabase.trim(),
+          user: pgUser.trim(),
+          ...(pgPassword ? { password: pgPassword } : {})
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        const counts = data.tableCounts || {};
+        setMigrationStatus({
+          ok: true,
+          title: `Chuyển dữ liệu từ Docker PostgreSQL thành công (${data.totalRecords || 0} bản ghi trong ${data.durationMs || 0}ms)!`,
+          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
+        });
+        fetchDiagnostics();
+        detectDockerPostgres(true);
+      } else {
+        setMigrationStatus({
+          ok: false,
+          title: 'Không thể chuyển dữ liệu từ Docker PostgreSQL',
+          details: data?.error || `HTTP ${res.status}`
+        });
+      }
+    } catch (err: any) {
+      setMigrationStatus({
+        ok: false,
+        title: 'Lỗi kết nối khi chuyển dữ liệu',
+        details: err.message || 'Lỗi không xác định'
+      });
+    } finally {
+      setMigratingData(false);
+    }
+  };
+
+  const handleSqlBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || migratingData) return;
+
+    const confirmed = window.confirm(
+      `Xác nhận nhập dữ liệu từ tệp sao lưu "${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB)?\n\n` +
+      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (.bak) cho CSDL SQLite hiện tại trước khi nhập.`
+    );
+    if (!confirmed) return;
+
+    setMigratingData(true);
+    setMigrationStatus(null);
+    try {
+      const sqlText = await file.text();
+      const res = await apiFetch(`${serverUrl}/api/system/migration/from-sql`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          sqlText
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        const counts = data.tableCounts || {};
+        setMigrationStatus({
+          ok: true,
+          title: `Nhập tệp "${file.name}" thành công (${data.totalRecords || 0} bản ghi trong ${data.durationMs || 0}ms)!`,
+          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
+        });
+        fetchDiagnostics();
+      } else {
+        setMigrationStatus({
+          ok: false,
+          title: `Không thể nhập tệp "${file.name}"`,
+          details: data?.error || `HTTP ${res.status}`
+        });
+      }
+    } catch (err: any) {
+      setMigrationStatus({
+        ok: false,
+        title: 'Lỗi khi đọc hoặc tải tệp .sql',
+        details: err.message || 'Lỗi không xác định'
+      });
+    } finally {
+      setMigratingData(false);
+    }
+  };
 
   const fetchAntiRoteConfig = async () => {
     try {
@@ -156,8 +701,52 @@ export const JudgeSettings: React.FC = () => {
       if (res.ok) {
         const info = await res.json();
         setUpdateServerInfo(info);
+        if (!(window as any).electronAPI?.getAppVersion && info?.serverVersion) {
+          setCurrentAppVersion(info.serverVersion);
+        }
       }
     } catch (e) {}
+  };
+
+  const handleVerifyTunnelReadiness = async () => {
+    setVerifyingTunnelCompat(true);
+    setTunnelCompatStatus(null);
+    try {
+      const res = await fetch(`${serverUrl}/api/update/check?version=1.8.4&platform=win32`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        setTunnelCompatStatus({
+          ok: false,
+          message: `Máy chủ phản hồi HTTP ${res.status} khi kiểm tra endpoint cập nhật.`
+        });
+        return;
+      }
+      const data = await res.json();
+      if (data?.updateAvailable && data?.manifest?.version && data?.manifest?.sha256) {
+        setTunnelCompatStatus({
+          ok: true,
+          message: `Sẵn sàng 100%: Máy cũ v1.8.4 (qua LAN hoặc https://chaucaojudge.xyz) sẽ nhận bản v${data.manifest.version} (${data.fileSizeMB} MB, SHA-256: ${String(data.manifest.sha256).slice(0, 12)}...).`
+        });
+      } else if (data?.latestVersion) {
+        setTunnelCompatStatus({
+          ok: false,
+          message: `Đang có bộ cài v${data.latestVersion} nhưng chưa lớn hơn v1.8.4. Hãy phát hành bản v1.9.0+ để các máy cũ tự nâng cấp.`
+        });
+      } else {
+        setTunnelCompatStatus({
+          ok: false,
+          message: 'Chưa có file cài đặt .exe nào được phát hành trong thư mục updates/ hoặc release/.'
+        });
+      }
+    } catch (err: any) {
+      setTunnelCompatStatus({
+        ok: false,
+        message: `Không kết nối được tới API cập nhật: ${err.message || 'Lỗi mạng'}`
+      });
+    } finally {
+      setVerifyingTunnelCompat(false);
+    }
   };
 
   const handlePublishUpdate = async () => {
@@ -207,11 +796,12 @@ export const JudgeSettings: React.FC = () => {
         setDiag(data);
         setCompilerPath(data.settings.compilerPath || 'g++');
         setServerName(data.settings.serverName || 'Phòng Máy Chấm C++ Nội Bộ');
-        setContestMode(data.settings.contestMode === true || data.settings.contestMode === 'true' || data.settings.contestMode === 1);
-        setFreezeScoreboard(data.settings.freezeScoreboard === true || data.settings.freezeScoreboard === 'true');
+        const rawSettings = data.settings as Record<string, any>;
+        setContestMode(rawSettings.contestMode === true || rawSettings.contestMode === 'true' || rawSettings.contestMode === 1);
+        setFreezeScoreboard(rawSettings.freezeScoreboard === true || rawSettings.freezeScoreboard === 'true');
         setSubmissionMode(data.settings.submissionMode || 'direct');
-        setSubmissionsClosed(data.settings.submissionsClosed === true || data.settings.submissionsClosed === 'true');
-        setDeviceRegistrationEnabled(data.settings.device_registration_enabled === true || data.settings.device_registration_enabled === 'true');
+        setSubmissionsClosed(rawSettings.submissionsClosed === true || rawSettings.submissionsClosed === 'true');
+        setDeviceRegistrationEnabled(rawSettings.device_registration_enabled === true || rawSettings.device_registration_enabled === 'true');
         fetchRegisteredDevices();
       }
     } catch (e) {
@@ -322,11 +912,726 @@ export const JudgeSettings: React.FC = () => {
                 <span className="badge badge-ac">Đang Phát Sóng</span>
               </div>
               <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
-                Cổng UDP 41234 & HTTP 4000
+                Cổng UDP 41234 &amp; HTTP 4000
               </div>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
                 Các máy học sinh trong cùng mạng WiFi / mạng dây trường học có thể tự động dò thấy máy này
               </p>
+            </div>
+          </div>
+
+          {/* ================================================================= */}
+          {/* QUẢN TRỊ GIAO DIỆN & CUSTOM THEME TOÀN TRƯỜNG (ADMIN POLICY CARD) */}
+          {/* ================================================================= */}
+          <div className="glass-card" data-testid="admin-theme-policy-card" style={{ borderLeft: '4px solid var(--primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Palette size={22} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <h3 style={{ fontSize: '1.12rem', margin: 0, color: 'var(--text-main)' }}>
+                    Quản Trị Giao Diện &amp; Custom Theme (Admin)
+                  </h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
+                    Thiết lập giao diện mặc định toàn trường, đồng bộ thời gian thực qua Socket.IO và kiểm soát quyền dùng Custom Theme của học sinh
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span
+                  className="badge"
+                  style={{
+                    background: 'var(--primary-subtle)',
+                    color: 'var(--primary)',
+                    border: '1px solid var(--border-medium)',
+                    fontWeight: 700
+                  }}
+                >
+                  Mặc định trường: {SCHOOL_THEME_OPTIONS.find((o) => o.value === schoolDefaultTheme)?.label || schoolDefaultTheme}
+                </span>
+                <span className={allowStudentCustomTheme ? 'badge badge-ac' : 'badge badge-tle'}>
+                  {allowStudentCustomTheme ? 'HS được tự tạo Custom Theme' : 'Đã khóa Custom Theme HS'}
+                </span>
+              </div>
+            </div>
+
+            {/* Toggle: Allow Student Custom Theme */}
+            <div
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '12px 16px',
+                marginBottom: '14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px'
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  Cho phép Học sinh tự tạo Custom Theme
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Khi tắt (ví dụ trong kỳ thi chính thức), học sinh sẽ tự động quay về giao diện chuẩn mà không mất cấu hình cá nhân đã lưu.
+                </div>
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-allow-student-custom-theme"
+                  checked={allowStudentCustomTheme}
+                  disabled={schoolThemeSaving}
+                  onChange={(e) => {
+                    const nextVal = e.target.checked;
+                    setAllowStudentCustomTheme(nextVal);
+                    saveSchoolThemePolicy(
+                      { allowStudentCustomTheme: nextVal },
+                      nextVal
+                        ? 'Đã mở quyền sử dụng Custom Theme cho học sinh toàn trường.'
+                        : 'Đã tạm khóa Custom Theme đối với học sinh toàn trường.'
+                    );
+                  }}
+                />
+                <span>{allowStudentCustomTheme ? 'Đang bật' : 'Đang khóa'}</span>
+              </label>
+            </div>
+
+            {/* Quick Selector: School Default Theme */}
+            <div style={{ marginBottom: '14px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                THEME MẶC ĐỊNH TOÀN TRƯỜNG (ÁP DỤNG CHO MÁY CHƯA CHỌN GIAO DIỆN RIÊNG)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px' }}>
+                {SCHOOL_THEME_OPTIONS.map((opt) => {
+                  const selected = schoolDefaultTheme === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`school-theme-opt-${opt.value}`}
+                      disabled={schoolThemeSaving}
+                      onClick={() => handleSelectSchoolDefaultTheme(opt.value)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        background: selected ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
+                        border: selected ? '1.5px solid var(--primary)' : '1px solid var(--border-subtle)',
+                        color: 'var(--text-main)',
+                        cursor: 'pointer',
+                        transition: 'transform 160ms ease, opacity 160ms ease'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                        <span>{opt.label}</span>
+                        {opt.value === 'custom' && schoolCustomTheme?.primary && (
+                          <span
+                            title={schoolCustomTheme.name}
+                            style={{
+                              width: '12px',
+                              height: '12px',
+                              borderRadius: '50%',
+                              background: schoolCustomTheme.primary,
+                              border: '1px solid var(--border-medium)',
+                              display: 'inline-block'
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.35 }}>
+                        {opt.value === 'custom' && schoolCustomTheme?.name
+                          ? `Đang lưu: "${schoolCustomTheme.name}"`
+                          : opt.hint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {schoolThemeFeedback && (
+              <div
+                style={{
+                  background: schoolThemeFeedback.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                  border: `1px solid ${schoolThemeFeedback.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                  color: schoolThemeFeedback.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 14px',
+                  fontSize: '0.83rem',
+                  marginBottom: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                {schoolThemeFeedback.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                <span>{schoolThemeFeedback.text}</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  data-testid="open-admin-theme-studio-btn"
+                  onClick={handleOpenAdminThemeStudio}
+                >
+                  <Palette size={16} /> Mở Studio Tùy Chỉnh Theme Trường
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  data-testid="reset-school-theme-btn"
+                  disabled={schoolThemeSaving}
+                  onClick={() =>
+                    saveSchoolThemePolicy(
+                      { schoolDefaultTheme: 'dark', schoolCustomTheme: null, allowStudentCustomTheme: true },
+                      'Đã đặt lại giao diện toàn trường về mặc định chuẩn (Tối + Cho phép HS tùy chỉnh).'
+                    )
+                  }
+                >
+                  <RotateCcw size={15} /> Đặt lại mặc định
+                </button>
+              </div>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Mọi thay đổi được phát trực tiếp qua <code>theme:school_updated</code> tới toàn bộ phòng máy.
+              </span>
+            </div>
+          </div>
+
+          {/* ================================================================= */}
+          {/* THẺ CHẾ ĐỘ CPU & HIỆU NĂNG MÁY CHẤM (DYNAMIC WIN32 CORE AFFINITY) */}
+          {/* ================================================================= */}
+          <div className="glass-card" data-testid="cpu-profile-card" style={{ borderLeft: '4px solid var(--primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Cpu size={22} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <h3 style={{ fontSize: '1.12rem', margin: 0, color: 'var(--text-main)' }}>
+                    Chế Độ CPU &amp; Hiệu Năng Máy Chấm
+                  </h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
+                    Tự động nhận diện topology Win32 (P-Core / E-Core / L3 CCD), gắn nhân ưu tiên và áp dụng nóng không cần khởi động lại
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span
+                  className="badge"
+                  style={{
+                    background: 'var(--primary-subtle)',
+                    color: 'var(--primary)',
+                    border: '1px solid var(--border-medium)',
+                    fontWeight: 700
+                  }}
+                >
+                  {formatArchitectureBadge(cpuProfileData?.topology?.architecture)}
+                </span>
+                {cpuProfileData?.topology?.recommendedPerformanceMode && (
+                  <span
+                    className="badge badge-ac"
+                    title="Chế độ hiệu năng khuyến nghị theo phần cứng hiện tại"
+                  >
+                    Đề xuất: {cpuProfileData.topology.recommendedPerformanceMode === 'quiet' ? '🌿 Êm ái' : '⚖️ Cân bằng'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => fetchCpuProfile(true)}
+                  disabled={cpuLoading || cpuApplying}
+                >
+                  <RefreshCw size={13} /> {cpuLoading ? 'Đang tải...' : 'Làm mới'}
+                </button>
+              </div>
+            </div>
+
+            {/* Live Hardware & Queue Diagnostics Banner */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                gap: '12px',
+                marginBottom: '18px'
+              }}
+            >
+              <div
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 14px'
+                }}
+              >
+                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  VI XỬ LÝ PHÁT HIỆN
+                </div>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                  {cpuProfileData?.topology?.cpuName || 'Đang dò vi xử lý...'}
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {cpuProfileData?.topology?.isVm ? 'Môi trường Máy ảo / VPS' : 'Máy chủ vật lý (Bare-metal)'}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 14px'
+                }}
+              >
+                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  NHÂN VẬT LÝ &amp; CẤU TRÚC CORE
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                  {cpuProfileData?.topology?.physicalCores ?? '-'} nhân vật lý / {cpuProfileData?.topology?.logicalThreads ?? '-'} luồng
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                  P-Core: <strong>{cpuProfileData?.topology?.pCores?.length ?? 0}</strong>
+                  {' • '}E-Core: <strong>{cpuProfileData?.topology?.eCores?.length ?? 0}</strong>
+                  {' • '}Cụm L3: <strong>{cpuProfileData?.topology?.l3Groups?.length ?? 1}</strong>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 14px'
+                }}
+              >
+                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  LUỒNG CHẤM ĐANG ÁP DỤNG
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                  {cpuProfileData?.activeProfile?.judgeWorkers ?? '-'} luồng chấm • {cpuProfileData?.activeProfile?.compileConcurrency ?? '-'} g++
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+                  {cpuProfileData?.poolInfo?.pinAffinity ? 'Pin Affinity' : 'No-Pin VM'}: [
+                  {(cpuProfileData?.poolInfo?.judgeCores || []).slice(0, 8).join(', ')}
+                  {(cpuProfileData?.poolInfo?.judgeCores?.length || 0) > 8 ? ', …' : ''}]
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 14px'
+                }}
+              >
+                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                  TẢI HÀNG ĐỢI THỜI GIAN THỰC
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                  {cpuProfileData?.queueStats?.activeCount ?? 0} đang chấm • {cpuProfileData?.queueStats?.queuedCount ?? 0} chờ
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                  Ngưỡng hàng đợi đồng thời: <strong>{cpuProfileData?.queueStats?.maxConcurrent ?? '-'}</strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Selector 1: CPU Vendor & Architecture */}
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                1. HÃNG &amp; KIẾN TRÚC CPU (CORE SCHEDULING STRATEGY)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
+                {CPU_VENDOR_OPTIONS.map((opt) => {
+                  const selected = cpuVendorMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`cpu-vendor-${opt.value}`}
+                      onClick={() => setCpuVendorMode(opt.value)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        background: selected ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
+                        border: selected ? '1.5px solid var(--primary)' : '1px solid var(--border-subtle)',
+                        color: 'var(--text-main)',
+                        cursor: 'pointer',
+                        transition: 'transform 160ms ease, opacity 160ms ease'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
+                        {opt.label}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.35 }}>
+                        {opt.hint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selector 2: Performance Mode */}
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                2. MỨC HIỆU NĂNG MÁY CHẤM (PERFORMANCE PROFILE)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
+                {CPU_PERF_OPTIONS.map((opt) => {
+                  const selected = cpuPerformanceMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`cpu-mode-${opt.value}`}
+                      onClick={() => {
+                        setCpuPerformanceMode(opt.value);
+                        if (opt.value === 'custom') setShowCpuAdvanced(true);
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        background: selected ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
+                        border: selected ? '1.5px solid var(--primary)' : '1px solid var(--border-subtle)',
+                        color: 'var(--text-main)',
+                        cursor: 'pointer',
+                        transition: 'transform 160ms ease, opacity 160ms ease'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
+                        {opt.label}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.35 }}>
+                        {opt.hint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Collapsible Advanced Manual Overrides */}
+            <div style={{ marginBottom: '16px' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setShowCpuAdvanced((prev) => !prev)}
+                style={{ marginBottom: showCpuAdvanced ? '12px' : 0 }}
+              >
+                <Settings size={14} />
+                {showCpuAdvanced ? 'Ẩn tùy chỉnh luồng nâng cao' : 'Mở tùy chỉnh luồng thủ công nâng cao'}
+                {showCpuAdvanced ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+
+              {showCpuAdvanced && (
+                <div
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-medium)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '14px 16px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                    gap: '14px'
+                  }}
+                >
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                      SỐ LUỒNG CHẤM TESTCASE SONG SONG
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={256}
+                      className="input-field"
+                      value={customJudgeWorkers}
+                      onChange={(e) => setCustomJudgeWorkers(e.target.value)}
+                      placeholder="Tự động theo mức hiệu năng"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                      GIỚI HẠN BIÊN DỊCH G++ ĐỒNG THỜI
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={256}
+                      className="input-field"
+                      value={customCompileLimit}
+                      onChange={(e) => setCustomCompileLimit(e.target.value)}
+                      placeholder="Tự động theo mức hiệu năng"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                      HÀNG ĐỢI BÀI NỘP ĐỒNG THỜI
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={64}
+                      className="input-field"
+                      value={customQueueConcurrency}
+                      onChange={(e) => setCustomQueueConcurrency(e.target.value)}
+                      placeholder="Tự động theo luồng chấm"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {cpuStatusMsg && (
+              <div
+                style={{
+                  background: cpuStatusMsg.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                  border: `1px solid ${cpuStatusMsg.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                  color: cpuStatusMsg.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 14px',
+                  fontSize: '0.83rem',
+                  marginBottom: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                {cpuStatusMsg.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                <span>{cpuStatusMsg.text}</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Các test đang chấm dở vẫn hoàn tất an toàn; bài nộp mới lập tức nhận cấu hình CPU vừa chọn.
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="cpu-hot-apply-btn"
+                onClick={handleHotApplyCpuProfile}
+                disabled={cpuApplying}
+              >
+                <Zap size={16} /> {cpuApplying ? 'Đang áp dụng nóng...' : 'Áp Dụng Nóng Ngay'}
+              </button>
+            </div>
+          </div>
+
+          {/* ================================================================= */}
+          {/* THẺ SAO LƯU & KHÔI PHỤC SQLITE TỰ ĐỘNG (ONLINE WAL BACKUP)        */}
+          {/* ================================================================= */}
+          <div className="glass-card" data-testid="sqlite-backup-card" style={{ borderLeft: '4px solid var(--accent-emerald)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <HardDrive size={22} style={{ color: 'var(--accent-emerald)' }} />
+                <div>
+                  <h3 style={{ fontSize: '1.12rem', margin: 0, color: 'var(--text-main)' }}>
+                    Sao Lưu &amp; Khôi Phục SQLite Tự Động
+                  </h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
+                    Sao lưu trực tuyến không khóa CSDL (Online WAL Backup) — định kỳ {backupsMeta.autoIntervalHours} giờ/lần, giữ tối đa {backupsMeta.maxRetention} bản mới nhất trong <code>backups/</code>
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="badge badge-ac">
+                  Giữ tối đa {backupsMeta.maxRetention} bản • Tự động {backupsMeta.autoIntervalHours}h/lần
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  data-testid="backup-create-now-btn"
+                  onClick={handleCreateBackupNow}
+                  disabled={backupCreating || backupRestoring}
+                >
+                  <Save size={14} /> {backupCreating ? 'Đang sao lưu...' : 'Sao lưu ngay'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => externalDbInputRef.current?.click()}
+                  disabled={backupCreating || backupRestoring}
+                >
+                  <FileUp size={14} /> Khôi phục từ file .db ngoài
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => fetchBackups(true)}
+                  disabled={backupsLoading}
+                  title="Làm mới danh sách bản sao lưu"
+                >
+                  <RefreshCw size={13} />
+                </button>
+              </div>
+            </div>
+
+            <input
+              ref={externalDbInputRef}
+              type="file"
+              accept=".db,.sqlite,.sqlite3"
+              style={{ display: 'none' }}
+              onChange={handleExternalDbSelected}
+            />
+
+            {/* Explicit Restore Confirmation Banner */}
+            {pendingRestoreTarget && (
+              <div
+                data-testid="backup-restore-confirm-banner"
+                style={{
+                  background: 'var(--status-tle-bg)',
+                  border: '1px solid var(--status-tle-border)',
+                  color: 'var(--status-tle-text)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 16px',
+                  marginBottom: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '12px'
+                }}
+              >
+                <div style={{ fontSize: '0.84rem', lineHeight: 1.5 }}>
+                  <strong>⚠️ Xác nhận khôi phục CSDL SQLite từ &ldquo;{pendingRestoreTarget.fileName}&rdquo; ({pendingRestoreTarget.sizeMB} MB)?</strong>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.79rem', marginTop: '2px' }}>
+                    Hệ thống sẽ kiểm tra <code>PRAGMA integrity_check</code> và tự động lưu một bản bảo vệ <code>pre-restore-*.bak</code> trước khi khôi phục trực tuyến.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    data-testid="backup-confirm-restore-btn"
+                    onClick={handleConfirmRestore}
+                    disabled={backupRestoring}
+                  >
+                    <RotateCcw size={14} /> {backupRestoring ? 'Đang khôi phục...' : 'Xác nhận khôi phục'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setPendingRestoreTarget(null)}
+                    disabled={backupRestoring}
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {backupFeedback && (
+              <div
+                style={{
+                  background: backupFeedback.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                  border: `1px solid ${backupFeedback.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                  color: backupFeedback.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 14px',
+                  fontSize: '0.83rem',
+                  marginBottom: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                {backupFeedback.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                <span>{backupFeedback.text}</span>
+              </div>
+            )}
+
+            {/* Backups Table / List */}
+            <div
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                overflow: 'hidden'
+              }}
+            >
+              {backupsLoading && backupsList.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  Đang tải danh sách bản sao lưu SQLite...
+                </div>
+              ) : backupsList.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                  Chưa có bản sao lưu <code>.db</code> nào trong <code>backups/</code>. Bấm <strong>&ldquo;Sao lưu ngay&rdquo;</strong> để tạo bản sao lưu trực tuyến đầu tiên (hoặc hệ thống sẽ tự tạo sau khi khởi chạy).
+                </div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', textAlign: 'left' }}>
+                      <th style={{ padding: '10px 14px' }}>Tên bản sao lưu (.db)</th>
+                      <th style={{ padding: '10px 12px' }}>Phân loại</th>
+                      <th style={{ padding: '10px 12px' }}>Dung lượng</th>
+                      <th style={{ padding: '10px 12px' }}>Thời điểm tạo</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'right' }}>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {backupsList.map((item) => (
+                      <tr key={item.fileName} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                        <td style={{ padding: '10px 14px', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text-main)' }}>
+                          {item.fileName}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span
+                            className="badge"
+                            style={{
+                              background: item.isAuto ? 'var(--primary-subtle)' : 'var(--status-ac-bg)',
+                              color: item.isAuto ? 'var(--primary)' : 'var(--status-ac-text)',
+                              border: '1px solid var(--border-subtle)'
+                            }}
+                          >
+                            {item.isAuto ? 'Tự động' : 'Thủ công'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                          {item.sizeMB} MB
+                        </td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                          {new Date(item.createdAt).toLocaleString('vi-VN')}
+                        </td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleDownloadBackupItem(item.fileName)}
+                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                            >
+                              <Download size={13} /> Tải .db
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setPendingRestoreTarget({
+                                  kind: 'listed',
+                                  fileName: item.fileName,
+                                  sizeMB: item.sizeMB
+                                });
+                                setBackupFeedback(null);
+                              }}
+                              disabled={backupRestoring}
+                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                            >
+                              <RotateCcw size={13} /> Khôi phục
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
 
@@ -436,12 +1741,12 @@ export const JudgeSettings: React.FC = () => {
                   </button>
                   {deviceListInfo && deviceListInfo.duplicateCount > 0 && (
                     <span style={{ fontSize: '0.82rem', color: '#f87171', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      ⚠️ Có ${deviceListInfo.duplicateCount} máy trùng mã phần cứng!
+                      ⚠️ Có {deviceListInfo.duplicateCount} máy trùng mã phần cứng!
                     </span>
                   )}
                   {deviceListInfo && deviceListInfo.unreliableCount > 0 && (
                     <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      ⚠️ Có ${deviceListInfo.unreliableCount} máy phần cứng không tin cậy
+                      ⚠️ Có {deviceListInfo.unreliableCount} máy phần cứng không tin cậy
                     </span>
                   )}
                 </div>
@@ -630,8 +1935,8 @@ export const JudgeSettings: React.FC = () => {
                           }));
                         }}
                       />
-                      <span style={{ color: isEnabled ? '#f8fafc' : 'var(--text-muted)' }}>
-                        <strong style={{ color: isEnabled ? '#fbbf24' : 'inherit' }}>[{topic.id}]</strong> {topic.title}
+                      <span style={{ color: isEnabled ? 'var(--text-main)' : 'var(--text-muted)' }}>
+                        <strong style={{ color: isEnabled ? 'var(--warning)' : 'inherit' }}>[{topic.id}]</strong> {topic.title}
                       </span>
                     </label>
                   );
@@ -653,22 +1958,22 @@ export const JudgeSettings: React.FC = () => {
             </div>
           </form>
 
-          {/* ======================================== */}
-          {/* LAN AUTO-UPDATE MANAGEMENT CARD          */}
-          {/* ======================================== */}
-          <div className="glass-card" style={{ marginTop: '8px', borderLeft: '4px solid #6366f1' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+          {/* ==================================================== */}
+          {/* LAN & CLOUDFLARE TUNNEL AUTO-UPDATE MANAGEMENT CARD  */}
+          {/* ==================================================== */}
+          <div className="glass-card" style={{ marginTop: '8px', borderLeft: '4px solid var(--primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <ArrowUpCircle size={22} style={{ color: '#6366f1' }} />
+                <ArrowUpCircle size={22} style={{ color: 'var(--primary)' }} />
                 <div>
-                  <h3 style={{ fontSize: '1.1rem', margin: 0 }}>Cập Nhật Phần Mềm Tự Động Qua LAN</h3>
+                  <h3 style={{ fontSize: '1.1rem', margin: 0 }}>Cập Nhật Tự Động Qua LAN &amp; Cloudflare Tunnel</h3>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
-                    Phát hành và phân phối bản cập nhật cho toàn bộ máy học sinh trong phòng máy
+                    Phân phối bản cài đặt mới cho cả phòng máy nội bộ LAN và máy học sinh từ xa qua Tunnel (<code>chaucaojudge.xyz</code>)
                   </p>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#a5b4fc', border: '1px solid rgba(99, 102, 241, 0.4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="badge" style={{ background: 'var(--primary-subtle)', color: 'var(--primary)', border: '1px solid var(--border-medium)' }}>
                   Phiên bản hiện tại: v{currentAppVersion}
                 </span>
                 <button
@@ -684,9 +1989,9 @@ export const JudgeSettings: React.FC = () => {
 
             {publishMessage && (
               <div style={{
-                background: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                color: '#34d399',
+                background: 'var(--status-ac-bg)',
+                border: '1px solid var(--status-ac-border)',
+                color: 'var(--status-ac-text)',
                 borderRadius: 'var(--radius-sm)',
                 padding: '10px 14px',
                 fontSize: '0.85rem',
@@ -703,39 +2008,73 @@ export const JudgeSettings: React.FC = () => {
               background: 'var(--bg-surface-elevated)',
               padding: '16px',
               borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)',
               marginBottom: '16px'
             }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '10px' }}>
-                BẢN CẬP NHẬT ĐANG PHỤC VỤ MÁY CON (STUDENT CLIENTS)
+                BỘ CÀI ĐẶT ĐANG PHỤC VỤ MÁY CON (LAN &amp; TUNNEL CLIENTS)
               </div>
-              
+
               {updateServerInfo?.latestInstaller ? (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#f1f5f9' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
                       {updateServerInfo.latestInstaller.fileName}
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                      Phiên bản: <strong style={{ color: '#34d399' }}>v{updateServerInfo.latestInstaller.version}</strong> • Dung lượng: {updateServerInfo.latestInstaller.fileSizeMB} MB
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                      Phiên bản: <strong style={{ color: 'var(--status-ac-text)' }}>v{updateServerInfo.latestInstaller.version}</strong> • Dung lượng: <strong>{updateServerInfo.latestInstaller.fileSizeMB} MB</strong>
+                      {updateServerInfo.latestInstaller.sha256 ? ` • SHA-256: ${String(updateServerInfo.latestInstaller.sha256).slice(0, 10)}...` : ''}
                     </div>
                   </div>
-                  <span className="badge badge-ac">Sẵn Sàng Phát Hành</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {updateServerInfo.latestInstaller.newerThanLegacy184 ? (
+                      <span className="badge badge-ac">✓ Sẵn sàng nâng cấp máy cũ (v1.8.4+)</span>
+                    ) : (
+                      <span className="badge badge-tle">⚠️ Cần bản &gt; v1.8.4 để máy cũ tự nâng cấp</span>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                  Chưa có bản cập nhật nào trong thư mục máy chủ. Hãy chọn file .exe hoặc copy vào thư mục updates.
+                  Chưa có bản cập nhật nào trong thư mục máy chủ. Hãy bấm chọn file <code>.exe</code> bên dưới hoặc đặt vào thư mục <code>updates/</code>.
                 </div>
               )}
             </div>
+
+            {tunnelCompatStatus && (
+              <div style={{
+                background: tunnelCompatStatus.ok ? 'var(--status-ac-bg)' : 'var(--status-tle-bg)',
+                border: `1px solid ${tunnelCompatStatus.ok ? 'var(--status-ac-border)' : 'var(--status-tle-border)'}`,
+                color: tunnelCompatStatus.ok ? 'var(--status-ac-text)' : 'var(--status-tle-text)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '10px 14px',
+                fontSize: '0.83rem',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                {tunnelCompatStatus.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                <span>{tunnelCompatStatus.message}</span>
+              </div>
+            )}
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={handlePublishUpdate}
-                style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}
               >
                 <UploadCloud size={16} /> Chọn File .exe Để Phát Hành Cập Nhật
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleVerifyTunnelReadiness}
+                disabled={verifyingTunnelCompat}
+              >
+                <Globe size={16} /> {verifyingTunnelCompat ? 'Đang kiểm tra...' : 'Kiểm Tra Sẵn Sàng Cho Máy Cũ / Tunnel'}
               </button>
 
               <button
@@ -750,17 +2089,176 @@ export const JudgeSettings: React.FC = () => {
             <div style={{
               marginTop: '16px',
               padding: '12px 14px',
-              background: 'rgba(255, 255, 255, 0.03)',
+              background: 'var(--bg-surface-elevated)',
               borderRadius: 'var(--radius-sm)',
-              border: '1px dashed rgba(255, 255, 255, 0.1)',
+              border: '1px dashed var(--border-medium)',
               fontSize: '0.8rem',
               color: 'var(--text-secondary)',
-              lineHeight: 1.6
+              lineHeight: 1.65
             }}>
-              <strong style={{ color: 'var(--text-main)' }}>Quy trình cập nhật nhanh cho phòng máy:</strong><br />
-              1. Tăng version trong <code>package.json</code> (ví dụ: <code>1.0.8</code> &rarr; <code>1.0.9</code>)<br />
-              2. Chạy lệnh <code>npm run build:exe</code> để tạo bộ cài đặt mới trong thư mục <code>release/</code><br />
-              3. Bấm nút <strong>"Chọn File .exe Để Phát Hành"</strong> ở trên &rarr; Hệ thống tự động đẩy thông báo sang toàn bộ máy học sinh để các máy tự cập nhật và khởi động lại!
+              <strong style={{ color: 'var(--text-main)' }}>Quy trình phát hành cập nhật qua LAN &amp; Cloudflare Tunnel:</strong><br />
+              1. Đảm bảo version trong <code>package.json</code> lớn hơn bản đang cài trên máy học sinh (ví dụ: <code>1.8.4</code> &rarr; <code>1.9.0</code>)<br />
+              2. Đóng gói bộ cài đặt bằng <code>npm run build:exe</code> (xuất ra <code>release/ChauCaoJudge_Setup_1.9.0.exe</code>)<br />
+              3. Bấm <strong>"Chọn File .exe Để Phát Hành Cập Nhật"</strong> (và chạy <code>npm run tunnel</code> nếu có học sinh kết nối qua <code>https://chaucaojudge.xyz</code>) &rarr; Máy học sinh bản cũ sẽ tự động nhận thông báo, tải bộ cài mới (hỗ trợ tự nối tiếp HTTP Range nếu rớt mạng) và nâng cấp giữ nguyên dữ liệu đăng nhập! Đường dẫn tải trực tiếp trên trình duyệt: <code>/download</code>.
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* DOCKER POSTGRESQL / SQL BACKUP -> SQLITE MIGRATION CARD        */}
+          {/* ============================================================== */}
+          <div className="glass-card" style={{ marginTop: '8px', borderLeft: '4px solid var(--accent-emerald)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Database size={22} style={{ color: 'var(--accent-emerald)' }} />
+                <div>
+                  <h3 style={{ fontSize: '1.1rem', margin: 0 }}>Chuyển Dữ Liệu Từ Bản Cũ (Docker PostgreSQL &rarr; SQLite)</h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
+                    Đồng bộ 1 chạm toàn bộ dữ liệu học sinh, đề thi, testcase và lịch sử bài nộp từ Docker PostgreSQL (cổng 5432) hoặc file <code>.sql</code> vào SQLite nhúng tốc độ cao
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => detectDockerPostgres(true)}
+                  disabled={pgDetectLoading || migratingData}
+                >
+                  <RefreshCw size={13} /> {pgDetectLoading ? 'Đang dò...' : 'Dò lại Docker PG'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setShowPgConfig(prev => !prev)}
+                >
+                  {showPgConfig ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  Cấu hình kết nối
+                </button>
+              </div>
+            </div>
+
+            {/* Auto-Detect Indicator Box */}
+            <div style={{
+              background: 'var(--bg-surface-elevated)',
+              padding: '14px 16px',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)',
+              marginBottom: '14px'
+            }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>
+                TRẠNG THÁI NGUỒN DOCKER POSTGRESQL ({pgHost}:{pgPort} / {pgDatabase})
+              </div>
+              {pgDetectLoading ? (
+                <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Loader2 size={15} /> Đang kiểm tra kết nối tới Docker PostgreSQL...
+                </div>
+              ) : pgDetectInfo?.reachable ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--status-ac-text)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <CheckCircle size={16} /> Đã phát hiện Docker PostgreSQL đang hoạt động!
+                    </div>
+                    <div style={{ fontSize: '0.81rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                      Tài khoản: <strong>{pgDetectInfo.counts?.users ?? 0}</strong> • Lớp: <strong>{pgDetectInfo.counts?.classes ?? 0}</strong> • Bài tập: <strong>{pgDetectInfo.counts?.problems ?? 0}</strong> • Testcase: <strong>{pgDetectInfo.counts?.test_cases ?? 0}</strong> • Kỳ thi: <strong>{pgDetectInfo.counts?.contests ?? 0}</strong> • Bài nộp: <strong>{pgDetectInfo.counts?.submissions ?? 0}</strong>
+                    </div>
+                  </div>
+                  <span className="badge badge-ac">Sẵn Sàng Chuyển Ngay</span>
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  Docker PostgreSQL tại <code>{pgHost}:{pgPort}</code> hiện đang tắt (hoặc máy này không dùng Docker bản cũ). Bạn vẫn có thể bật container <code>chaucaojudge_db</code> rồi bấm <strong>Dò lại Docker PG</strong>, hoặc dùng nút <strong>Nhập Từ File Backup (.sql)</strong> bên dưới.
+                </div>
+              )}
+            </div>
+
+            {/* Collapsible Connection Settings */}
+            {showPgConfig && (
+              <div style={{
+                background: 'var(--bg-surface-elevated)',
+                padding: '16px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-medium)',
+                marginBottom: '14px'
+              }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>HOST</label>
+                    <input type="text" className="input-field" value={pgHost} onChange={e => setPgHost(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PORT</label>
+                    <input type="text" className="input-field" value={pgPort} onChange={e => setPgPort(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>DATABASE</label>
+                    <input type="text" className="input-field" value={pgDatabase} onChange={e => setPgDatabase(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>USER</label>
+                    <input type="text" className="input-field" value={pgUser} onChange={e => setPgUser(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PASSWORD</label>
+                    <input
+                      type="password"
+                      className="input-field"
+                      value={pgPassword}
+                      onChange={e => setPgPassword(e.target.value)}
+                      placeholder="Để trống để dùng mật khẩu mặc định Docker"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Migration Result Banner */}
+            {migrationStatus && (
+              <div style={{
+                background: migrationStatus.ok ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+                border: `1px solid ${migrationStatus.ok ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+                color: migrationStatus.ok ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '12px 14px',
+                fontSize: '0.84rem',
+                marginBottom: '14px'
+              }}>
+                <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  {migrationStatus.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                  <span>{migrationStatus.title}</span>
+                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.5 }}>
+                  {migrationStatus.details}
+                </div>
+              </div>
+            )}
+
+            <input
+              ref={sqlFileInputRef}
+              type="file"
+              accept=".sql"
+              style={{ display: 'none' }}
+              onChange={handleSqlBackupFileSelected}
+            />
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleMigrateFromDockerPostgres}
+                disabled={migratingData}
+              >
+                <Database size={16} />
+                {migratingData ? 'Đang chuyển dữ liệu an toàn...' : 'Chuyển Dữ Liệu Từ Docker Ngay'}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => sqlFileInputRef.current?.click()}
+                disabled={migratingData}
+              >
+                <FileUp size={16} /> Nhập Từ File Backup (.sql)
+              </button>
             </div>
           </div>
         </div>

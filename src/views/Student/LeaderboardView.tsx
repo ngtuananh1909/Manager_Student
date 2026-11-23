@@ -1,10 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
+import { isReducedMotionActive } from '../../context/ThemeContext';
 import { Contest, LeaderboardEntry, Problem, ClassGroup, RatingLeaderboardEntry } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { ColoredUsername, getRatingTier, RATING_TIERS } from '../../lib/rating';
+import { Tilt3DCard } from '../../components/Tilt3DCard';
+import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from '../../components/UserAvatar3D';
 import { 
   Trophy, 
   RefreshCw, 
@@ -27,8 +31,609 @@ import {
   TrendingDown,
   Star,
   ExternalLink,
-  GraduationCap
+  GraduationCap,
+  X
 } from 'lucide-react';
+
+interface HallOfFameChampion {
+  rank: number;
+  userId: string;
+  username: string;
+  fullName: string;
+  className?: string;
+  avatarUrl?: string | null;
+  equippedCosmetics?: Record<string, string | null> | null;
+  rating: number;
+  lastDelta?: number;
+  mode: 'rating' | 'contest';
+  primaryMetricLabel: string;
+  primaryMetricValue: string;
+  secondaryMetricLabel: string;
+  secondaryMetricValue: string;
+  acOrContestCountLabel: string;
+  acOrContestCountValue: string;
+  isMe: boolean;
+}
+
+const isStage3DDisabled = () =>
+  typeof document !== 'undefined' &&
+  (isReducedMotionActive() || document.documentElement.getAttribute('data-ui-3d') === 'off');
+
+const HallOfFameEmberCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (isStage3DDisabled()) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const palette = [
+      'rgba(251, 191, 36, ', // gold
+      'rgba(245, 158, 11, ', // amber
+      'rgba(148, 163, 184, ', // silver
+      'rgba(249, 115, 22, ', // bronze
+      'rgba(56, 189, 248, '  // spotlight cyan
+    ];
+
+    const motes = Array.from({ length: 42 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vy: 0.00045 + Math.random() * 0.0009,
+      vx: (Math.random() - 0.5) * 0.00045,
+      r: 1.2 + Math.random() * 2.4,
+      phase: Math.random() * Math.PI * 2,
+      color: palette[i % palette.length]
+    }));
+
+    const tick = (now: number) => {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      for (const m of motes) {
+        m.y -= m.vy;
+        m.x += m.vx + Math.sin(now * 0.0012 + m.phase) * 0.00018;
+        if (m.y < -0.05) {
+          m.y = 1.05;
+          m.x = Math.random();
+        }
+        if (m.x < -0.05) m.x = 1.05;
+        if (m.x > 1.05) m.x = -0.05;
+
+        const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.0025 + m.phase));
+        const px = m.x * w;
+        const py = m.y * h;
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, m.r * 3.2);
+        grad.addColorStop(0, `${m.color}${alpha.toFixed(2)})`);
+        grad.addColorStop(1, `${m.color}0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, m.r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  if (isStage3DDisabled()) return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: 1
+      }}
+    />
+  );
+};
+
+interface HallOfFamePodiumStageProps {
+  champions: HallOfFameChampion[];
+  serverUrl: string;
+  onSelectChampion: (champ: HallOfFameChampion) => void;
+  onOpenTranscript?: (champ: HallOfFameChampion) => void;
+}
+
+const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
+  champions,
+  serverUrl,
+  onSelectChampion,
+  onOpenTranscript
+}) => {
+  if (champions.length === 0) return null;
+
+  // True Esports / Olympic order: #2 Silver (left), #1 Gold (center tallest), #3 Bronze (right)
+  const orderedSlots: HallOfFameChampion[] =
+    champions.length >= 3
+      ? [champions[1], champions[0], champions[2]]
+      : champions.length === 2
+      ? [champions[1], champions[0]]
+      : [champions[0]];
+
+  const getRankVisual = (rank: number) => {
+    if (rank === 1) {
+      return {
+        medal: '🥇',
+        title: 'QUÁN QUÂN #1',
+        shortTitle: 'CHAMPION',
+        plinthHeight: 88,
+        accent: '#f59e0b',
+        border: 'var(--medal-gold-border)',
+        pillBg: 'var(--medal-gold-bg)',
+        pillColor: 'var(--medal-gold-text)',
+        cardBg: 'radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.22), transparent 68%), var(--bg-card)',
+        plinthFront: 'linear-gradient(180deg, #b45309 0%, #78350f 55%, #451a03 100%)',
+        plinthTop: 'linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #b45309 100%)',
+        plinthText: '#fef3c7',
+        glow: '0 14px 36px rgba(245, 158, 11, 0.28)'
+      };
+    }
+    if (rank === 2) {
+      return {
+        medal: '🥈',
+        title: 'Á QUÂN #2',
+        shortTitle: 'RUNNER-UP',
+        plinthHeight: 62,
+        accent: '#38bdf8',
+        border: 'var(--medal-silver-border)',
+        pillBg: 'var(--medal-silver-bg)',
+        pillColor: 'var(--medal-silver-text)',
+        cardBg: 'radial-gradient(circle at 50% 0%, rgba(148, 163, 184, 0.18), transparent 68%), var(--bg-card)',
+        plinthFront: 'linear-gradient(180deg, #475569 0%, #334155 55%, #1e293b 100%)',
+        plinthTop: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 55%, #475569 100%)',
+        plinthText: 'rgba(255, 255, 255, 0.97)',
+        glow: '0 10px 26px rgba(148, 163, 184, 0.22)'
+      };
+    }
+    return {
+      medal: '🥉',
+      title: 'QUÝ QUÂN #3',
+      shortTitle: 'THIRD PLACE',
+      plinthHeight: 46,
+      accent: '#f97316',
+      border: 'var(--medal-bronze-border)',
+      pillBg: 'var(--medal-bronze-bg)',
+      pillColor: 'var(--medal-bronze-text)',
+      cardBg: 'radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.16), transparent 68%), var(--bg-card)',
+      plinthFront: 'linear-gradient(180deg, #9a3412 0%, #7c2d12 55%, #431407 100%)',
+      plinthTop: 'linear-gradient(135deg, #fed7aa 0%, #ea580c 55%, #9a3412 100%)',
+      plinthText: '#ffedd5',
+      glow: '0 8px 22px rgba(249, 115, 22, 0.2)'
+    };
+  };
+
+  return (
+    <div
+      data-testid="leaderboard-3d-stage"
+      className="hof-3d-stage-shell"
+      style={{
+        position: 'relative',
+        borderRadius: '20px',
+        padding: '28px 22px 18px 22px',
+        marginBottom: '28px',
+        overflow: 'hidden',
+        border: '1px solid var(--border-medium)',
+        background: 'radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 58%), var(--bg-surface)',
+        boxShadow: 'var(--shadow-lg, 0 18px 42px rgba(0,0,0,0.18))'
+      }}
+    >
+      <style>{`
+        @keyframes hofSpotlightLeft {
+          0%, 100% { transform: rotate(-18deg) scaleX(1); opacity: 0.42; }
+          50% { transform: rotate(-10deg) scaleX(1.08); opacity: 0.62; }
+        }
+        @keyframes hofSpotlightRight {
+          0%, 100% { transform: rotate(18deg) scaleX(1); opacity: 0.4; }
+          50% { transform: rotate(10deg) scaleX(1.08); opacity: 0.58; }
+        }
+        @keyframes hofCrownFloat {
+          0%, 100% { transform: translateY(0px) rotate(-3deg) scale(1); }
+          50% { transform: translateY(-6px) rotate(3deg) scale(1.06); }
+        }
+        .hof-spotlight-left {
+          animation: hofSpotlightLeft 7s ease-in-out infinite;
+          transform-origin: top center;
+        }
+        .hof-spotlight-right {
+          animation: hofSpotlightRight 8s ease-in-out infinite;
+          transform-origin: top center;
+        }
+        .hof-crown-float {
+          animation: hofCrownFloat 2.8s ease-in-out infinite;
+        }
+        html[data-ui-3d="off"] .hof-spotlight-left,
+        html[data-ui-3d="off"] .hof-spotlight-right,
+        html[data-ui-3d="off"] .hof-crown-float,
+        html[data-reduced-motion="true"] .hof-spotlight-left,
+        html[data-reduced-motion="true"] .hof-spotlight-right,
+        html[data-reduced-motion="true"] .hof-crown-float {
+          animation: none !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .hof-spotlight-left, .hof-spotlight-right, .hof-crown-float {
+            animation: none !important;
+          }
+        }
+      `}</style>
+
+      {/* Dual Volumetric Stage Spotlights */}
+      <div
+        aria-hidden="true"
+        className="hof-spotlight-left"
+        style={{
+          position: 'absolute',
+          top: '-40px',
+          left: '14%',
+          width: '280px',
+          height: '380px',
+          background: 'linear-gradient(180deg, rgba(251, 191, 36, 0.24) 0%, rgba(251, 191, 36, 0.05) 55%, transparent 100%)',
+          clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+          filter: 'blur(10px)',
+          pointerEvents: 'none',
+          zIndex: 0
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="hof-spotlight-right"
+        style={{
+          position: 'absolute',
+          top: '-40px',
+          right: '14%',
+          width: '280px',
+          height: '380px',
+          background: 'linear-gradient(180deg, rgba(56, 189, 248, 0.22) 0%, rgba(168, 85, 247, 0.06) 55%, transparent 100%)',
+          clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+          filter: 'blur(10px)',
+          pointerEvents: 'none',
+          zIndex: 0
+        }}
+      />
+
+      {/* Ambient Floating Gold/Silver/Bronze Ember Motes */}
+      <HallOfFameEmberCanvas />
+
+      {/* Stage Banner Header */}
+      <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '22px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 12px',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              background: 'var(--medal-gold-bg)',
+              color: 'var(--medal-gold-text)',
+              border: '1px solid var(--medal-gold-border)'
+            }}
+          >
+            <Crown size={14} /> HALL OF FAME 3D STAGE
+          </span>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+            Bục Vinh Quang Top 3 • Nhấn vào thẻ để xem Showcase 3D
+          </span>
+        </div>
+      </div>
+
+      {/* Stepped 3D Podium Grid (#2 Left, #1 Center Elevated, #3 Right) */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 2,
+          display: 'grid',
+          gridTemplateColumns:
+            orderedSlots.length === 3
+              ? 'minmax(230px, 1fr) minmax(265px, 1.14fr) minmax(230px, 1fr)'
+              : orderedSlots.length === 2
+              ? 'repeat(2, minmax(250px, 340px))'
+              : 'minmax(280px, 380px)',
+          justifyContent: 'center',
+          alignItems: 'end',
+          gap: '18px'
+        }}
+      >
+        {orderedSlots.map((champ) => {
+          const visual = getRankVisual(champ.rank);
+          const tier = getRatingTier(champ.rating);
+          const isFirst = champ.rank === 1;
+
+          return (
+            <div
+              key={champ.userId}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                position: 'relative',
+                paddingTop: isFirst ? '22px' : '0px'
+              }}
+            >
+              {/* Floating Animated 3D Crown for #1 Champion */}
+              {isFirst && (
+                <div
+                  className="hof-crown-float"
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: '-6px',
+                    left: '50%',
+                    marginLeft: '-22px',
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #fde047 0%, #f59e0b 65%, #b45309 100%)',
+                    color: '#451a03',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 8px 24px rgba(245, 158, 11, 0.55), inset 0 2px 4px rgba(255,255,255,0.7)',
+                    zIndex: 6,
+                    border: '2px solid #fef3c7'
+                  }}
+                >
+                  <Crown size={22} strokeWidth={2.5} />
+                </div>
+              )}
+
+              {/* Interactive 3D Mouse-Tilt Holographic Podium Card */}
+              <div
+                role="button"
+                tabIndex={0}
+                data-testid={`podium-card-rank-${champ.rank}`}
+                onClick={() => onSelectChampion(champ)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectChampion(champ);
+                  }
+                }}
+                style={{ cursor: 'pointer', outline: 'none', position: 'relative', zIndex: 4 }}
+                title={`Xem Showcase 3D của ${champ.fullName}`}
+              >
+                <Tilt3DCard
+                  holographic
+                  maxTilt={9}
+                  className="glass-card card-hover"
+                  style={{
+                    padding: isFirst ? '24px 18px 16px 18px' : '18px 16px 14px 16px',
+                    border: `1.5px solid ${visual.border}`,
+                    background: visual.cardBg,
+                    boxShadow: visual.glow,
+                    borderBottomLeftRadius: '6px',
+                    borderBottomRightRadius: '6px',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}
+                >
+                  {/* Top Badge Row */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '12px' }}>
+                    <span
+                      className="badge lb-podium-medal-pill"
+                      style={{
+                        background: visual.pillBg,
+                        color: visual.pillColor,
+                        border: `1px solid ${visual.border}`,
+                        fontWeight: 800,
+                        fontSize: '0.75rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <span>{visual.medal}</span> {visual.title}
+                    </span>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {champ.isMe && (
+                        <span className="badge badge-primary" style={{ fontSize: '0.66rem' }}>
+                          Bạn
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          color: 'var(--primary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}
+                      >
+                        <Sparkles size={11} /> 3D
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Avatar + Nameplate */}
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '8px', marginBottom: '12px' }}>
+                    <UserAvatar3D
+                      avatarUrl={champ.avatarUrl}
+                      frameId={champ.equippedCosmetics?.avatar_frame}
+                      name={champ.fullName || champ.username}
+                      serverUrl={serverUrl}
+                      size={isFirst ? 'lg' : 'md'}
+                    />
+
+                    <div style={{ maxWidth: '100%', overflow: 'hidden' }}>
+                      {champ.equippedCosmetics?.nameplate ? (
+                        <CodeforcesNameplate
+                          name={champ.fullName || champ.username}
+                          nameplateId={champ.equippedCosmetics.nameplate}
+                          style={{ fontSize: isFirst ? '1.08rem' : '0.98rem' }}
+                        />
+                      ) : (
+                        <ColoredUsername
+                          username={champ.username}
+                          fullName={champ.fullName}
+                          rating={champ.rating}
+                          style={{ fontSize: isFirst ? '1.08rem' : '0.98rem' }}
+                        />
+                      )}
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                        @{champ.username}{champ.className ? ` • ${champ.className}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Primary Metric Strip */}
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: '10px',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      marginBottom: '10px'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                        {champ.primaryMetricLabel}
+                      </div>
+                      <div style={{ fontSize: isFirst ? '1.42rem' : '1.24rem', fontWeight: 900, color: champ.mode === 'rating' ? tier.color : 'var(--text-main)', lineHeight: 1.15 }}>
+                        {champ.primaryMetricValue}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <span
+                        className="badge"
+                        style={{
+                          background: tier.bg,
+                          color: tier.color,
+                          border: `1px solid ${tier.border}`,
+                          fontWeight: 700,
+                          fontSize: '0.68rem'
+                        }}
+                      >
+                        {tier.name}
+                      </span>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '3px', fontWeight: 600 }}>
+                        {champ.secondaryMetricValue}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer Stats + Quick Transcript Action */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    <span>
+                      {champ.acOrContestCountLabel}: <strong style={{ color: 'var(--text-main)' }}>{champ.acOrContestCountValue}</strong>
+                    </span>
+                    {onOpenTranscript && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ padding: '2px 8px', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenTranscript(champ);
+                        }}
+                      >
+                        <GraduationCap size={12} /> Học bạ
+                      </button>
+                    )}
+                  </div>
+                </Tilt3DCard>
+              </div>
+
+              {/* 3D Extruded Metallic Pedestal Plinth */}
+              <div style={{ perspective: '700px', marginTop: '-2px', position: 'relative', zIndex: 3 }}>
+                {/* Top Metallic Bevel Ledge */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    height: '14px',
+                    margin: '0 4px',
+                    background: visual.plinthTop,
+                    clipPath: 'polygon(3% 0%, 97% 0%, 100% 100%, 0% 100%)',
+                    boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.55)'
+                  }}
+                />
+                {/* Vertical Extruded Plinth Front Face */}
+                <div
+                  style={{
+                    height: `${visual.plinthHeight}px`,
+                    background: visual.plinthFront,
+                    borderBottomLeftRadius: '10px',
+                    borderBottomRightRadius: '10px',
+                    border: `1px solid ${visual.border}`,
+                    borderTop: 'none',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35), 0 12px 24px rgba(0,0,0,0.22)',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: isFirst ? '2rem' : '1.45rem',
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: visual.plinthText,
+                      textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+                      letterSpacing: '0.03em'
+                    }}
+                  >
+                    #{champ.rank}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.14em',
+                      color: visual.plinthText,
+                      opacity: 0.9,
+                      marginTop: '3px'
+                    }}
+                  >
+                    {visual.shortTitle}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const LeaderboardView: React.FC = () => {
   const navigate = useNavigate();
@@ -37,7 +642,178 @@ export const LeaderboardView: React.FC = () => {
   
   // Navigation Tab inside Leaderboard: 'rating' (Toàn trường) | 'contests' (Theo kỳ thi)
   const [activeTab, setActiveTab] = useState<'rating' | 'contests'>('rating');
+  const [selectedChampion, setSelectedChampion] = useState<HallOfFameChampion | null>(null);
   const [ratingLeaderboard, setRatingLeaderboard] = useState<RatingLeaderboardEntry[]>([]);
+
+  useEffect(() => {
+    if (!selectedChampion) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedChampion(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedChampion]);
+
+  const navigateToChampionTranscript = useCallback(
+    (champ: HallOfFameChampion) => {
+      if (user?.role === 'host') {
+        navigate(`/teacher/transcript?userId=${encodeURIComponent(champ.userId)}`);
+      } else if (champ.isMe) {
+        navigate('/transcript');
+      } else {
+        navigate(`/transcript?userId=${encodeURIComponent(champ.userId)}`);
+      }
+    },
+    [navigate, user?.role]
+  );
+
+  const renderChampionShowcaseModal = () => {
+    if (!selectedChampion) return null;
+    const tier = getRatingTier(selectedChampion.rating);
+    const rankIcon = selectedChampion.rank === 1 ? '🥇' : selectedChampion.rank === 2 ? '🥈' : '🥉';
+    const rankLabel = selectedChampion.rank === 1 ? 'Quán Quân #1' : selectedChampion.rank === 2 ? 'Á Quân #2' : 'Quý Quân #3';
+    return (
+      <div
+        className="modal-overlay"
+        data-testid="champion-showcase-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Showcase 3D ${selectedChampion.fullName}`}
+        onClick={() => setSelectedChampion(null)}
+        style={{ zIndex: 1200, padding: '20px' }}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ width: '100%', maxWidth: '460px', position: 'relative' }}
+        >
+          <Tilt3DCard holographic maxTilt={8} style={{ borderRadius: '20px' }}>
+            <ProfileAuraWrapper
+              auraId={selectedChampion.equippedCosmetics?.profile_aura}
+              style={{
+                borderRadius: '20px',
+                padding: '28px 24px 22px 24px',
+                background: 'var(--bg-surface)',
+                border: '1.5px solid var(--medal-gold-border)',
+                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.42)',
+                textAlign: 'center',
+                position: 'relative',
+                overflow: 'hidden'
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setSelectedChampion(null)}
+                aria-label="Đóng Showcase 3D"
+                style={{
+                  position: 'absolute',
+                  top: '14px',
+                  right: '14px',
+                  padding: '5px',
+                  borderRadius: '50%',
+                  zIndex: 5
+                }}
+              >
+                <X size={16} />
+              </button>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: 'var(--medal-gold-bg)', color: 'var(--medal-gold-text)', border: '1px solid var(--medal-gold-border)', fontSize: '0.74rem', fontWeight: 800, marginBottom: '18px' }}>
+                <span>{rankIcon}</span> {rankLabel} • HALL OF FAME
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+                <UserAvatar3D
+                  avatarUrl={selectedChampion.avatarUrl}
+                  frameId={selectedChampion.equippedCosmetics?.avatar_frame}
+                  name={selectedChampion.fullName || selectedChampion.username}
+                  serverUrl={serverUrl}
+                  size="xl"
+                />
+              </div>
+
+              <div style={{ marginBottom: '4px' }}>
+                {selectedChampion.equippedCosmetics?.nameplate ? (
+                  <CodeforcesNameplate
+                    name={selectedChampion.fullName || selectedChampion.username}
+                    nameplateId={selectedChampion.equippedCosmetics.nameplate}
+                    style={{ fontSize: '1.35rem', fontWeight: 900 }}
+                  />
+                ) : (
+                  <ColoredUsername
+                    username={selectedChampion.username}
+                    fullName={selectedChampion.fullName}
+                    rating={selectedChampion.rating}
+                    style={{ fontSize: '1.35rem' }}
+                  />
+                )}
+              </div>
+
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '14px' }}>
+                @{selectedChampion.username}{selectedChampion.className ? ` • Lớp ${selectedChampion.className}` : ''}
+              </div>
+
+              <div style={{ marginBottom: '18px' }}>
+                <span
+                  className="badge"
+                  style={{
+                    background: tier.bg,
+                    color: tier.color,
+                    border: `1px solid ${tier.border}`,
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    padding: '4px 12px'
+                  }}
+                >
+                  ⚡ {tier.name} ({selectedChampion.rating})
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                    {selectedChampion.primaryMetricLabel}
+                  </div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 900, color: tier.color, marginTop: '2px' }}>
+                    {selectedChampion.primaryMetricValue}
+                  </div>
+                </div>
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                    {selectedChampion.acOrContestCountLabel}
+                  </div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px' }}>
+                    {selectedChampion.acOrContestCountValue}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                  onClick={() => {
+                    const target = selectedChampion;
+                    setSelectedChampion(null);
+                    navigateToChampionTranscript(target);
+                  }}
+                >
+                  <GraduationCap size={16} /> Xem Học Bạ &amp; Đồ Thị
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setSelectedChampion(null)}
+                >
+                  Đóng
+                </button>
+              </div>
+            </ProfileAuraWrapper>
+          </Tilt3DCard>
+        </div>
+      </div>
+    );
+  };
   const [loadingRating, setLoadingRating] = useState(false);
   const [searchRatingStudent, setSearchRatingStudent] = useState('');
   const [ratingClassFilter, setRatingClassFilter] = useState('ALL');
@@ -65,6 +841,38 @@ export const LeaderboardView: React.FC = () => {
     fetchInitialData();
     fetchRatingLeaderboard();
   }, [serverUrl]);
+
+  // Live cross-user Avatar / 3D Frame / Codeforces Nameplate updates without F5
+  useEffect(() => {
+    const onCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!detail || !detail.userId) return;
+      setRatingLeaderboard((prev) =>
+        prev.map((row: any) =>
+          row.userId === detail.userId
+            ? {
+                ...row,
+                ...(detail.avatarUrl !== undefined ? { avatarUrl: detail.avatarUrl } : {}),
+                ...(detail.equipped !== undefined ? { equippedCosmetics: detail.equipped } : {}),
+              }
+            : row
+        )
+      );
+      setLeaderboard((prev) =>
+        prev.map((row: any) =>
+          row.userId === detail.userId
+            ? {
+                ...row,
+                ...(detail.avatarUrl !== undefined ? { avatarUrl: detail.avatarUrl } : {}),
+                ...(detail.equipped !== undefined ? { equippedCosmetics: detail.equipped } : {}),
+              }
+            : row
+        )
+      );
+    };
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+    return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
+  }, []);
 
   useEffect(() => {
     if (!socket) return;
@@ -105,12 +913,13 @@ export const LeaderboardView: React.FC = () => {
     }
   }, [selectedContest, serverUrl, socket]);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = async (forceRefresh = false, silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [contestRes, classRes] = await Promise.all([
-        apiFetch(`${serverUrl}/api/contests`),
-        apiFetch(`${serverUrl}/api/classes`)
+        apiFetch(`${serverUrl}/api/contests`, reqInit),
+        apiFetch(`${serverUrl}/api/classes`, reqInit)
       ]);
       if (contestRes.ok) {
         const contestData: Contest[] = await contestRes.json();
@@ -123,14 +932,15 @@ export const LeaderboardView: React.FC = () => {
     } catch (e) {
       console.error('Error fetching contests:', e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
-  const fetchRatingLeaderboard = async () => {
+  const fetchRatingLeaderboard = async (forceRefresh = false, silent = false) => {
     try {
-      setLoadingRating(true);
-      const res = await apiFetch(`${serverUrl}/api/leaderboard/rating`);
+      if (!silent) setLoadingRating(true);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
+      const res = await apiFetch(`${serverUrl}/api/leaderboard/rating`, reqInit);
       if (res.ok) {
         const data = await res.json();
         setRatingLeaderboard(Array.isArray(data) ? data : []);
@@ -138,16 +948,17 @@ export const LeaderboardView: React.FC = () => {
     } catch (e) {
       console.error('Error fetching rating leaderboard:', e);
     } finally {
-      setLoadingRating(false);
+      if (!silent) setLoadingRating(false);
     }
   };
 
-  const fetchContestLeaderboard = async (contestId: string) => {
+  const fetchContestLeaderboard = async (contestId: string, forceRefresh = false, silent = false) => {
     try {
-      setLoadingLeaderboard(true);
+      if (!silent) setLoadingLeaderboard(true);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [lbRes, probRes] = await Promise.all([
-        apiFetch(`${serverUrl}/api/contests/${contestId}/leaderboard`),
-        apiFetch(`${serverUrl}/api/problems`)
+        apiFetch(`${serverUrl}/api/contests/${contestId}/leaderboard`, reqInit),
+        apiFetch(`${serverUrl}/api/problems`, reqInit)
       ]);
 
       if (lbRes.ok) {
@@ -168,9 +979,23 @@ export const LeaderboardView: React.FC = () => {
     } catch (e) {
       console.error('Error fetching contest leaderboard:', e);
     } finally {
-      setLoadingLeaderboard(false);
+      if (!silent) setLoadingLeaderboard(false);
     }
   };
+
+  useCacheRevalidate(
+    ['/api/leaderboard', '/api/contests', '/api/classes'],
+    () => {
+      if (selectedContest) {
+        void fetchContestLeaderboard(selectedContest.id, false, true);
+      } else if (activeTab === 'rating') {
+        void fetchRatingLeaderboard(false, true);
+      } else {
+        void fetchInitialData(false, true);
+      }
+    },
+    ['/leaderboard', '/teacher/leaderboard']
+  );
 
   const getContestStatus = (contest: Contest): 'running' | 'upcoming' | 'ended' => {
     const now = Date.now();
@@ -245,6 +1070,158 @@ export const LeaderboardView: React.FC = () => {
   const avgOverallRating = ratingLeaderboard.length > 0 ? Math.round(ratingLeaderboard.reduce((acc, r) => acc + r.rating, 0) / ratingLeaderboard.length) : 1200;
   const topStudent = ratingLeaderboard.length > 0 ? ratingLeaderboard[0] : null;
 
+  // FLIP (First -> Last -> Invert -> Play) reorder animation for realtime leaderboard updates
+  const ratingRowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const ratingPrevTopsRef = useRef<Map<string, number>>(new Map());
+  const ratingPrevRanksRef = useRef<Map<string, number>>(new Map());
+  const [ratingRankDeltas, setRatingRankDeltas] = useState<Record<string, number>>({});
+
+  const contestRowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const contestPrevTopsRef = useRef<Map<string, number>>(new Map());
+  const contestPrevRanksRef = useRef<Map<string, number>>(new Map());
+  const [contestRankDeltas, setContestRankDeltas] = useState<Record<string, number>>({});
+
+  const setRatingRowRef = useCallback((id: string, el: HTMLTableRowElement | null) => {
+    if (el) ratingRowRefs.current.set(id, el);
+    else ratingRowRefs.current.delete(id);
+  }, []);
+
+  const setContestRowRef = useCallback((id: string, el: HTMLTableRowElement | null) => {
+    if (el) contestRowRefs.current.set(id, el);
+    else contestRowRefs.current.delete(id);
+  }, []);
+
+  const ratingOrderKey = filteredRatingList.map(e => e.userId).join(',');
+  useLayoutEffect(() => {
+    const newTops = new Map<string, number>();
+    const newRanks = new Map<string, number>();
+    const climbed: Record<string, number> = {};
+    const reduced = isReducedMotionActive();
+    const animatedRows: HTMLTableRowElement[] = [];
+
+    filteredRatingList.forEach((entry, idx) => {
+      const id = entry.userId;
+      const rank = entry.rank || idx + 1;
+      newRanks.set(id, rank);
+      const el = ratingRowRefs.current.get(id);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      newTops.set(id, rect.top);
+
+      const prevRank = ratingPrevRanksRef.current.get(id);
+      if (typeof prevRank === 'number' && prevRank > rank) {
+        climbed[id] = prevRank - rank;
+      }
+
+      const prevTop = ratingPrevTopsRef.current.get(id);
+      if (!reduced && typeof prevTop === 'number' && rect.height > 0) {
+        const delta = prevTop - rect.top;
+        if (Math.abs(delta) > 1) {
+          el.style.transition = 'none';
+          el.style.transform = `translate3d(0, ${delta}px, 0)`;
+          animatedRows.push(el);
+        }
+      }
+    });
+
+    if (animatedRows.length > 0) {
+      // Force single layout flush before playing FLIP transform back to 0
+      void animatedRows[0].offsetHeight;
+      for (const el of animatedRows) {
+        el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = 'translate3d(0, 0, 0)';
+      }
+    }
+
+    ratingPrevTopsRef.current = newTops;
+    ratingPrevRanksRef.current = newRanks;
+
+    let clearDeltaTimer: ReturnType<typeof setTimeout> | null = null;
+    if (Object.keys(climbed).length > 0) {
+      setRatingRankDeltas(climbed);
+      clearDeltaTimer = setTimeout(() => setRatingRankDeltas({}), 2800);
+    }
+
+    const cleanupTimer = animatedRows.length > 0
+      ? setTimeout(() => {
+          for (const el of animatedRows) {
+            el.style.transition = '';
+            el.style.transform = '';
+          }
+        }, 310)
+      : null;
+
+    return () => {
+      if (clearDeltaTimer) clearTimeout(clearDeltaTimer);
+      if (cleanupTimer) clearTimeout(cleanupTimer);
+    };
+  }, [ratingOrderKey]);
+
+  const contestOrderKey = filteredLeaderboard.map(e => e.userId).join(',');
+  useLayoutEffect(() => {
+    const newTops = new Map<string, number>();
+    const newRanks = new Map<string, number>();
+    const climbed: Record<string, number> = {};
+    const reduced = isReducedMotionActive();
+    const animatedRows: HTMLTableRowElement[] = [];
+
+    filteredLeaderboard.forEach((entry, idx) => {
+      const id = entry.userId;
+      const rank = idx + 1;
+      newRanks.set(id, rank);
+      const el = contestRowRefs.current.get(id);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      newTops.set(id, rect.top);
+
+      const prevRank = contestPrevRanksRef.current.get(id);
+      if (typeof prevRank === 'number' && prevRank > rank) {
+        climbed[id] = prevRank - rank;
+      }
+
+      const prevTop = contestPrevTopsRef.current.get(id);
+      if (!reduced && typeof prevTop === 'number' && rect.height > 0) {
+        const delta = prevTop - rect.top;
+        if (Math.abs(delta) > 1) {
+          el.style.transition = 'none';
+          el.style.transform = `translate3d(0, ${delta}px, 0)`;
+          animatedRows.push(el);
+        }
+      }
+    });
+
+    if (animatedRows.length > 0) {
+      void animatedRows[0].offsetHeight;
+      for (const el of animatedRows) {
+        el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = 'translate3d(0, 0, 0)';
+      }
+    }
+
+    contestPrevTopsRef.current = newTops;
+    contestPrevRanksRef.current = newRanks;
+
+    let clearDeltaTimer: ReturnType<typeof setTimeout> | null = null;
+    if (Object.keys(climbed).length > 0) {
+      setContestRankDeltas(climbed);
+      clearDeltaTimer = setTimeout(() => setContestRankDeltas({}), 2800);
+    }
+
+    const cleanupTimer = animatedRows.length > 0
+      ? setTimeout(() => {
+          for (const el of animatedRows) {
+            el.style.transition = '';
+            el.style.transform = '';
+          }
+        }, 310)
+      : null;
+
+    return () => {
+      if (clearDeltaTimer) clearTimeout(clearDeltaTimer);
+      if (cleanupTimer) clearTimeout(cleanupTimer);
+    };
+  }, [contestOrderKey, selectedContest?.id]);
+
   // ==================== SCREEN 1: LEADERBOARD OVERVIEW (RATING & CONTESTS) ====================
   if (!selectedContest) {
     return (
@@ -264,8 +1241,8 @@ export const LeaderboardView: React.FC = () => {
           <button
             className="btn btn-outline"
             onClick={() => {
-              if (activeTab === 'rating') fetchRatingLeaderboard();
-              else fetchInitialData();
+              if (activeTab === 'rating') void fetchRatingLeaderboard(true);
+              else void fetchInitialData(true);
             }}
             disabled={loading || loadingRating}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -282,14 +1259,14 @@ export const LeaderboardView: React.FC = () => {
             onClick={() => setActiveTab('rating')}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontWeight: 600, fontSize: '0.92rem' }}
           >
-            <Flame size={18} style={{ color: activeTab === 'rating' ? '#fff' : '#f97316' }} />
+            <Flame size={18} style={{ color: activeTab === 'rating' ? '#fff' : 'var(--tone-orange-text)' }} />
             BXH Rating Codeforces (Toàn trường)
             <span
               className="badge"
               style={{
                 marginLeft: '4px',
                 background: activeTab === 'rating' ? 'rgba(255,255,255,0.2)' : 'rgba(249, 115, 22, 0.15)',
-                color: activeTab === 'rating' ? '#fff' : '#f97316',
+                color: activeTab === 'rating' ? '#fff' : 'var(--tone-orange-text)',
                 fontSize: '0.74rem'
               }}
             >
@@ -302,14 +1279,14 @@ export const LeaderboardView: React.FC = () => {
             onClick={() => setActiveTab('contests')}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontWeight: 600, fontSize: '0.92rem' }}
           >
-            <Trophy size={18} style={{ color: activeTab === 'contests' ? '#fff' : '#eab308' }} />
+            <Trophy size={18} style={{ color: activeTab === 'contests' ? '#fff' : 'var(--medal-gold-text)' }} />
             Bảng Điểm Theo Kỳ Thi
             <span
               className="badge"
               style={{
                 marginLeft: '4px',
                 background: activeTab === 'contests' ? 'rgba(255,255,255,0.2)' : 'rgba(234, 179, 8, 0.15)',
-                color: activeTab === 'contests' ? '#fff' : '#eab308',
+                color: activeTab === 'contests' ? '#fff' : 'var(--medal-gold-text)',
                 fontSize: '0.74rem'
               }}
             >
@@ -334,12 +1311,12 @@ export const LeaderboardView: React.FC = () => {
               </div>
 
               <div className="glass-card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ width: 44, height: 44, borderRadius: '12px', background: 'rgba(234, 179, 8, 0.12)', color: '#eab308', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: 44, height: 44, borderRadius: '12px', background: 'rgba(234, 179, 8, 0.12)', color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Crown size={22} />
                 </div>
                 <div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rating Đỉnh Cao</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#eab308' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--medal-gold-text)' }}>
                     {maxOverallRating}
                     {topStudent && (
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginLeft: '6px', fontWeight: 500 }}>
@@ -351,12 +1328,12 @@ export const LeaderboardView: React.FC = () => {
               </div>
 
               <div className="glass-card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ width: 44, height: 44, borderRadius: '12px', background: 'rgba(6, 182, 212, 0.12)', color: '#06b6d4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: 44, height: 44, borderRadius: '12px', background: 'rgba(6, 182, 212, 0.12)', color: 'var(--tone-cyan-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <TrendingUp size={22} />
                 </div>
                 <div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rating Trung Bình</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#06b6d4' }}>{avgOverallRating}</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--tone-cyan-text)' }}>{avgOverallRating}</div>
                 </div>
               </div>
 
@@ -373,157 +1350,37 @@ export const LeaderboardView: React.FC = () => {
               </div>
             </div>
 
-            {/* Podium Top 3 */}
+            {/* 3D Championship Hall of Fame Podium Stage (Rating Top 3) */}
             {top3Rating.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '26px' }}>
-                {top3Rating.map((entry, idx) => {
-                  const tier = getRatingTier(entry.rating);
-                  const isMe = user?.id === entry.userId;
-                  const initials = (entry.fullName || entry.username).slice(0, 2).toUpperCase();
-
-                  const medalTheme = idx === 0 
-                    ? { icon: '🥇', label: 'Quán Quân #1', border: 'rgba(234, 179, 8, 0.45)', bg: 'radial-gradient(circle at top, rgba(234, 179, 8, 0.14), transparent 70%), var(--bg-card)', color: '#eab308' }
-                    : idx === 1
-                    ? { icon: '🥈', label: 'Á Quân #2', border: 'rgba(148, 163, 184, 0.4)', bg: 'radial-gradient(circle at top, rgba(148, 163, 184, 0.1), transparent 70%), var(--bg-card)', color: '#94a3b8' }
-                    : { icon: '🥉', label: 'Quý Quân #3', border: 'rgba(217, 119, 6, 0.4)', bg: 'radial-gradient(circle at top, rgba(217, 119, 6, 0.1), transparent 70%), var(--bg-card)', color: '#d97706' };
-
-                  return (
-                    <div
-                      key={entry.userId}
-                      className="glass-card card-hover"
-                      style={{
-                        padding: '22px',
-                        position: 'relative',
-                        border: `1px solid ${medalTheme.border}`,
-                        background: medalTheme.bg,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        boxShadow: idx === 0 ? '0 8px 24px rgba(234, 179, 8, 0.15)' : 'none'
-                      }}
-                    >
-                      <div>
-                        {/* Header Badge */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                          <span
-                            className="badge"
-                            style={{
-                              background: 'rgba(0,0,0,0.2)',
-                              color: medalTheme.color,
-                              border: `1px solid ${medalTheme.border}`,
-                              fontWeight: 800,
-                              fontSize: '0.8rem',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px'
-                            }}
-                          >
-                            <span>{medalTheme.icon}</span> {medalTheme.label}
-                          </span>
-
-                          {isMe && (
-                            <span className="badge badge-primary" style={{ fontSize: '0.68rem' }}>
-                              Bạn
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Avatar & Name */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '14px' }}>
-                          <div
-                            style={{
-                              width: 52,
-                              height: 52,
-                              borderRadius: '50%',
-                              background: tier.bg,
-                              border: `3px solid ${tier.color}`,
-                              color: tier.color,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: '1.1rem',
-                              fontWeight: 800,
-                              boxShadow: `0 0 14px ${tier.border}`
-                            }}
-                          >
-                            {initials}
-                          </div>
-
-                          <div style={{ overflow: 'hidden' }}>
-                            <ColoredUsername
-                              username={entry.username}
-                              fullName={entry.fullName}
-                              rating={entry.rating}
-                              style={{ fontSize: '1.05rem' }}
-                            />
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                              @{entry.username} • {entry.className}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Rating Main Display */}
-                        <div style={{ background: 'rgba(0,0,0,0.2)', padding: '12px 14px', borderRadius: '10px', marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              Rating Codeforces
-                            </div>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 900, color: tier.color, lineHeight: 1.2 }}>
-                              {entry.rating}
-                            </div>
-                          </div>
-
-                          <div style={{ textAlign: 'right' }}>
-                            <span
-                              className="badge"
-                              style={{
-                                background: tier.bg,
-                                color: tier.color,
-                                border: `1px solid ${tier.border}`,
-                                fontWeight: 700,
-                                fontSize: '0.72rem'
-                              }}
-                            >
-                              {tier.name}
-                            </span>
-                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                              {entry.lastDelta > 0 ? (
-                                <span style={{ color: '#22c55e', fontWeight: 700 }}>+{entry.lastDelta}</span>
-                              ) : entry.lastDelta < 0 ? (
-                                <span style={{ color: '#ef4444', fontWeight: 700 }}>{entry.lastDelta}</span>
-                              ) : (
-                                <span>Chưa đổi điểm</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Stats row */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '14px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '10px' }}>
-                          <div>Đã thi: <strong>{entry.contestsCount} contest</strong></div>
-                          <div>Thành tích: <strong style={{ color: '#f59e0b' }}>{entry.points} pts</strong></div>
-                        </div>
-                      </div>
-
-                      <button
-                        className="btn btn-outline btn-sm"
-                        style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '0.82rem' }}
-                        onClick={() => {
-                          if (user?.role === 'host') {
-                            navigate(`/teacher/transcript?userId=${encodeURIComponent(entry.userId)}`);
-                          } else if (isMe) {
-                            navigate('/transcript');
-                          } else {
-                            navigate(`/transcript?userId=${encodeURIComponent(entry.userId)}`);
-                          }
-                        }}
-                      >
-                        <GraduationCap size={15} /> Xem Học Bạ & Đồ Thị <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+              <HallOfFamePodiumStage
+                champions={top3Rating.map((entry, idx) => ({
+                  rank: idx + 1,
+                  userId: entry.userId,
+                  username: entry.username,
+                  fullName: entry.fullName || entry.username,
+                  className: entry.className,
+                  avatarUrl: (entry as any).avatarUrl ?? null,
+                  equippedCosmetics: (entry as any).equippedCosmetics ?? null,
+                  rating: entry.rating,
+                  lastDelta: entry.lastDelta,
+                  mode: 'rating' as const,
+                  primaryMetricLabel: 'Rating Codeforces',
+                  primaryMetricValue: String(entry.rating),
+                  secondaryMetricLabel: 'Biến động',
+                  secondaryMetricValue:
+                    entry.lastDelta > 0
+                      ? `+${entry.lastDelta} ▲`
+                      : entry.lastDelta < 0
+                      ? `${entry.lastDelta} ▼`
+                      : `${entry.points} pts`,
+                  acOrContestCountLabel: 'Đã thi',
+                  acOrContestCountValue: `${entry.contestsCount} contest`,
+                  isMe: user?.id === entry.userId
+                }))}
+                serverUrl={serverUrl}
+                onSelectChampion={setSelectedChampion}
+                onOpenTranscript={navigateToChampionTranscript}
+              />
             )}
 
             {/* Search & Filter Bar */}
@@ -617,15 +1474,17 @@ export const LeaderboardView: React.FC = () => {
                         const isMe = user?.id === entry.userId;
                         const initials = (entry.fullName || entry.username).slice(0, 2).toUpperCase();
 
+                        const climbedBy = ratingRankDeltas[entry.userId] || 0;
                         return (
                           <tr
                             key={entry.userId}
+                            ref={(el) => setRatingRowRef(entry.userId, el)}
                             style={{
                               borderBottom: '1px solid var(--border-color)',
                               background: isMe ? 'rgba(59, 130, 246, 0.08)' : undefined,
                               transition: 'background 0.2s',
                             }}
-                            className="table-row-hover"
+                            className={`table-row-hover${climbedBy > 0 ? ' lb-row-overtake' : ''}`}
                           >
                             {/* Rank */}
                             <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 800 }}>
@@ -638,37 +1497,39 @@ export const LeaderboardView: React.FC = () => {
                               ) : (
                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>#{entry.rank}</span>
                               )}
+                              {climbedBy > 0 && (
+                                <span className="lb-rank-delta-badge" title={`Vừa tăng ${climbedBy} hạng`}>
+                                  ▲ +{climbedBy}
+                                </span>
+                              )}
                             </td>
 
                             {/* Student info */}
                             <td style={{ padding: '14px 18px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                <div
-                                  style={{
-                                    width: 36,
-                                    height: 36,
-                                    borderRadius: '50%',
-                                    background: tier.bg,
-                                    border: `2px solid ${tier.color}`,
-                                    color: tier.color,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 800,
-                                    flexShrink: 0
-                                  }}
-                                >
-                                  {initials}
-                                </div>
+                                <UserAvatar3D
+                                  avatarUrl={(entry as any).avatarUrl}
+                                  frameId={(entry as any).equippedCosmetics?.avatar_frame}
+                                  name={entry.fullName || entry.username}
+                                  serverUrl={serverUrl}
+                                  size="sm"
+                                />
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <ColoredUsername
-                                      username={entry.username}
-                                      fullName={entry.fullName}
-                                      rating={entry.rating}
-                                      style={{ fontSize: '0.92rem' }}
-                                    />
+                                    {(entry as any).equippedCosmetics?.nameplate ? (
+                                      <CodeforcesNameplate
+                                        name={entry.fullName || entry.username}
+                                        nameplateId={(entry as any).equippedCosmetics.nameplate}
+                                        style={{ fontSize: '0.92rem' }}
+                                      />
+                                    ) : (
+                                      <ColoredUsername
+                                        username={entry.username}
+                                        fullName={entry.fullName}
+                                        rating={entry.rating}
+                                        style={{ fontSize: '0.92rem' }}
+                                      />
+                                    )}
                                     {isMe && (
                                       <span className="badge badge-primary" style={{ fontSize: '0.65rem', padding: '1px 6px' }}>
                                         Bạn
@@ -762,9 +1623,9 @@ export const LeaderboardView: React.FC = () => {
                               <span
                                 className="badge"
                                 style={{
-                                  background: 'rgba(245, 158, 11, 0.12)',
-                                  color: '#f59e0b',
-                                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                                  background: 'rgba(245, 158, 11, 0.14)',
+                                  color: 'var(--medal-amber-text)',
+                                  border: '1px solid rgba(245, 158, 11, 0.3)',
                                   fontWeight: 700,
                                   display: 'inline-flex',
                                   alignItems: 'center',
@@ -986,6 +1847,7 @@ export const LeaderboardView: React.FC = () => {
         )}
           </div>
         )}
+        {renderChampionShowcaseModal()}
       </div>
     );
   }
@@ -1043,7 +1905,7 @@ export const LeaderboardView: React.FC = () => {
 
           <button
             className="btn btn-outline"
-            onClick={() => fetchContestLeaderboard(selectedContest.id)}
+            onClick={() => void fetchContestLeaderboard(selectedContest.id, true)}
             disabled={loadingLeaderboard}
             title="Làm mới bảng xếp hạng"
           >
@@ -1099,7 +1961,7 @@ export const LeaderboardView: React.FC = () => {
                   }
                 }}
                 disabled={calculatingRatings}
-                style={{ fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(234, 179, 8, 0.15)', borderColor: 'rgba(234, 179, 8, 0.35)', color: '#fbbf24' }}
+                style={{ fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(234, 179, 8, 0.15)', borderColor: 'rgba(234, 179, 8, 0.35)', color: 'var(--medal-gold-text)' }}
               >
                 <Zap size={14} /> {calculatingRatings ? 'Đang tính...' : 'Tính Rating Codeforces'}
               </button>
@@ -1125,51 +1987,34 @@ export const LeaderboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Podium Top 3 */}
+      {/* 3D Championship Hall of Fame Podium Stage (Contest Top 3) */}
       {top3.length >= 1 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-          {top3.map((entry, idx) => {
-            const medalColors = [
-              { color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.1)', border: 'rgba(251, 191, 36, 0.3)', label: 'HẠNG 1 (VÀNG)', icon: '🥇' },
-              { color: 'var(--text-secondary)', bg: 'rgba(203, 213, 225, 0.1)', border: 'rgba(203, 213, 225, 0.3)', label: 'HẠNG 2 (BẠC)', icon: '🥈' },
-              { color: '#f97316', bg: 'rgba(249, 115, 22, 0.1)', border: 'rgba(249, 115, 22, 0.3)', label: 'HẠNG 3 (ĐỒNG)', icon: '🥉' }
-            ][idx] || { color: 'var(--primary)', bg: 'transparent', border: 'var(--border-subtle)', label: `HẠNG ${idx + 1}`, icon: '🎖️' };
-
+        <HallOfFamePodiumStage
+          champions={top3.map((entry, idx) => {
             const classObj = classes.find(c => c.id === entry.classId);
-
-            return (
-              <div
-                key={entry.userId}
-                className="glass-card"
-                style={{
-                  background: medalColors.bg,
-                  borderColor: medalColors.border,
-                  textAlign: 'center',
-                  padding: '20px',
-                  position: 'relative',
-                  overflow: 'hidden'
-                }}
-              >
-                <div style={{ fontSize: '2.2rem', marginBottom: '4px' }}>{medalColors.icon}</div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: medalColors.color, letterSpacing: '0.05em' }}>
-                  {medalColors.label}
-                </div>
-                <div style={{ marginTop: '8px', marginBottom: '6px' }}>
-                  <ColoredUsername username={entry.username} fullName={entry.userName} rating={entry.rating || 1200} showBadge={true} style={{ fontSize: '1.1rem' }} />
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
-                  {entry.className || classObj?.name || entry.classId || `@${entry.username}`}
-                </div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                  {entry.totalScore} <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>điểm</span>
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', marginTop: '4px' }}>
-                  Giải được {entry.problemsSolved} bài tập
-                </div>
-              </div>
-            );
+            return {
+              rank: idx + 1,
+              userId: entry.userId,
+              username: entry.username,
+              fullName: entry.userName || entry.username,
+              className: entry.className || classObj?.name || entry.classId || '',
+              avatarUrl: (entry as any).avatarUrl ?? null,
+              equippedCosmetics: (entry as any).equippedCosmetics ?? null,
+              rating: entry.rating || 1200,
+              mode: 'contest' as const,
+              primaryMetricLabel: 'Tổng điểm kỳ thi',
+              primaryMetricValue: `${entry.totalScore}đ`,
+              secondaryMetricLabel: 'Rating',
+              secondaryMetricValue: `Rating ${entry.rating || 1200}`,
+              acOrContestCountLabel: 'Bài AC',
+              acOrContestCountValue: `${entry.problemsSolved} bài`,
+              isMe: user?.id === entry.userId
+            };
           })}
-        </div>
+          serverUrl={serverUrl}
+          onSelectChampion={setSelectedChampion}
+          onOpenTranscript={navigateToChampionTranscript}
+        />
       )}
 
       {/* Main Leaderboard Table */}
@@ -1205,14 +2050,43 @@ export const LeaderboardView: React.FC = () => {
               {filteredLeaderboard.map((entry, idx) => {
                 const classObj = classes.find(c => c.id === entry.classId);
                 const rTier = getRatingTier(entry.rating || 1200);
+                const climbedBy = contestRankDeltas[entry.userId] || 0;
                 return (
-                  <tr key={entry.userId} style={{ borderBottom: '1px solid var(--border-subtle)' }} className="table-row-hover">
+                  <tr
+                    key={entry.userId}
+                    ref={(el) => setContestRowRef(entry.userId, el)}
+                    style={{ borderBottom: '1px solid var(--border-subtle)' }}
+                    className={`table-row-hover${climbedBy > 0 ? ' lb-row-overtake' : ''}`}
+                  >
                     <td style={{ padding: '14px 18px', fontWeight: 700, textAlign: 'center' }}>
                       {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
+                      {climbedBy > 0 && (
+                        <span className="lb-rank-delta-badge" title={`Vừa tăng ${climbedBy} hạng`}>
+                          ▲ +{climbedBy}
+                        </span>
+                      )}
                     </td>
                     <td style={{ padding: '14px 18px' }}>
-                      <ColoredUsername username={entry.username} fullName={entry.userName} rating={entry.rating || 1200} showBadge={true} />
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>@{entry.username}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <UserAvatar3D
+                          avatarUrl={(entry as any).avatarUrl}
+                          frameId={(entry as any).equippedCosmetics?.avatar_frame}
+                          name={entry.userName || entry.username}
+                          serverUrl={serverUrl}
+                          size="sm"
+                        />
+                        <div>
+                          {(entry as any).equippedCosmetics?.nameplate ? (
+                            <CodeforcesNameplate
+                              name={entry.userName || entry.username}
+                              nameplateId={(entry as any).equippedCosmetics.nameplate}
+                            />
+                          ) : (
+                            <ColoredUsername username={entry.username} fullName={entry.userName} rating={entry.rating || 1200} showBadge={true} />
+                          )}
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>@{entry.username}</div>
+                        </div>
+                      </div>
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
                       {entry.className || classObj?.name || entry.classId || 'Tự do'}
@@ -1266,6 +2140,7 @@ export const LeaderboardView: React.FC = () => {
           </table>
         </div>
       )}
+      {renderChampionShowcaseModal()}
     </div>
   );
 };

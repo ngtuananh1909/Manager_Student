@@ -9,20 +9,74 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const http = require('http');
-const https = require('https');
 const { pathToFileURL } = require('url');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const lan = require('../server/lanDiscovery.cjs');
 const {
-  MAX_UPDATE_BYTES,
   VerifiedUpdateState,
-  compareVersions,
+  downloadWithResumeAndVerify,
+  hashFileSha256,
   isTrustedRendererUrl,
-  validateLanServerUrl,
-  verifyUpdateArtifact,
-  verifyUpdateManifest
+  requestJsonWithRedirects,
+  safeMoveFile
 } = require('../server/updateSecurity.cjs');
 let serverModule = null;
+let hostServerBootPromise = null;
+
+function ensureServerRuntimeEnv() {
+  if (app && app.isPackaged) {
+    if (!process.env.SCHOOLJUDGE_DATA_DIR) {
+      const userDataDir = path.join(app.getPath('userData'), 'data');
+      if (!fs.existsSync(userDataDir)) {
+        try { fs.mkdirSync(userDataDir, { recursive: true }); } catch (e) {}
+      }
+      process.env.SCHOOLJUDGE_DATA_DIR = userDataDir;
+    } else if (!fs.existsSync(process.env.SCHOOLJUDGE_DATA_DIR)) {
+      try { fs.mkdirSync(process.env.SCHOOLJUDGE_DATA_DIR, { recursive: true }); } catch (e) {}
+    }
+
+    if (!process.env.SCHOOLJUDGE_SEED_SQL_PATH && process.resourcesPath) {
+      const packagedSeedPath = path.join(process.resourcesPath, 'data', 'seed.sql');
+      if (fs.existsSync(packagedSeedPath)) {
+        process.env.SCHOOLJUDGE_SEED_SQL_PATH = packagedSeedPath;
+      }
+    }
+  }
+}
+
+function getOrLoadServerModule() {
+  ensureServerRuntimeEnv();
+  if (!serverModule) {
+    serverModule = require('../server/index.cjs');
+  }
+  return serverModule;
+}
+
+async function shutdownHostServer({ closeDb = true } = {}) {
+  try {
+    lan.stopHostBeacon();
+    if (closeDb) lan.stopDiscoveryListener();
+  } catch (e) {}
+
+  if (serverModule) {
+    try {
+      if (typeof serverModule.stopServer === 'function') {
+        await serverModule.stopServer({ closeDb });
+      } else {
+        if (closeDb && typeof serverModule.flushAndCloseDatabaseSync === 'function') {
+          serverModule.flushAndCloseDatabaseSync(true);
+        }
+        if (serverModule.server) {
+          if (typeof serverModule.server.closeAllConnections === 'function') {
+            serverModule.server.closeAllConnections();
+          }
+          serverModule.server.close();
+        }
+      }
+    } catch (e) {}
+  }
+  isServerRunning = false;
+}
 
 let mainWindow = null;
 let isServerRunning = false;
@@ -31,6 +85,9 @@ let latestDownloadedInstaller = null;
 const verifiedUpdateState = new VerifiedUpdateState();
 const updatePublicKey = fs.readFileSync(path.join(__dirname, '..', 'config', 'update-public-key.pem'), 'utf8');
 const packagedEntryUrl = pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
+const resolvedWindowIcon = fs.existsSync(path.join(__dirname, '..', 'build', 'icon.ico'))
+  ? path.join(__dirname, '..', 'build', 'icon.ico')
+  : path.join(__dirname, '..', 'build', 'icon.png');
 
 // Kiểm tra xem ứng dụng vừa mới được cập nhật và khởi động lại
 function consumeJustUpdated() {
@@ -72,9 +129,10 @@ function createWindow() {
     height: 860,
     minWidth: 1024,
     minHeight: 700,
+    show: true,
     title: "ChauCaoJudge - C++ Online Judge Trường Học",
     backgroundColor: '#090b10',
-    icon: fs.existsSync(path.join(__dirname, '..', 'build', 'icon.ico')) ? path.join(__dirname, '..', 'build', 'icon.ico') : path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: resolvedWindowIcon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -174,139 +232,71 @@ function validateUpdateUrl(serverUrl) {
   }
 }
 
-// Check for update from the server
+// Check for update from the server (supports LAN & Cloudflare Tunnel with HTTP->HTTPS redirects)
 async function checkForUpdate(serverUrl) {
   const currentVersion = getAppVersion();
   const trustedServerUrl = validateUpdateUrl(serverUrl);
   const platform = process.platform;
   const url = `${trustedServerUrl}/api/update/check?version=${encodeURIComponent(currentVersion)}&platform=${encodeURIComponent(platform)}`;
+  const userAgent = `ChauCaoJudge/${currentVersion} (${platform}; ${process.arch})`;
 
-  return new Promise((resolve) => {
-    const client = trustedServerUrl.startsWith('https:') ? https : http;
-    const req = client.get(url, { timeout: 10000 }, (res) => {
-      res.on('error', () => {});
-      let data = '';
-      res.on('data', chunk => {
-        data += chunk;
-      });
-      res.on('end', () => {
-        try {
-          if (res.statusCode !== 200) {
-            return resolve({ success: false, updateAvailable: false, error: `HTTP ${res.statusCode}` });
-          }
-          const result = JSON.parse(data);
-          if (result.updateAvailable && result.manifest) {
-            checkedUpdate = { serverUrl: trustedServerUrl, manifest: result.manifest };
-          } else {
-            checkedUpdate = null;
-          }
-          resolve({ success: true, ...result });
-        } catch (e) {
-          resolve({ success: false, updateAvailable: false, error: `Phản hồi cập nhật không hợp lệ: ${e.message}` });
-        }
-      });
+  try {
+    const response = await requestJsonWithRedirects(url, {
+      maxRedirects: 5,
+      timeoutMs: 15000,
+      userAgent
     });
-    req.on('error', (err) => resolve({ success: false, updateAvailable: false, error: err.message }));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve({ success: false, updateAvailable: false, error: 'Hết thời gian chờ phản hồi cập nhật' });
-    });
-  });
-}
-
-// Helper di chuyển file an toàn trên Windows tránh lỗi EPERM/EBUSY khi rename
-function safeMoveFile(src, dest) {
-  for (let i = 0; i < 5; i++) {
-    try {
-      if (fs.existsSync(dest)) {
-        try { fs.unlinkSync(dest); } catch {}
-      }
-      fs.renameSync(src, dest);
-      return;
-    } catch (err) {
-      if (i === 4) {
-        try {
-          fs.copyFileSync(src, dest);
-          try { fs.unlinkSync(src); } catch {}
-          return;
-        } catch (copyErr) {
-          throw err;
-        }
-      }
-      const start = Date.now();
-      while (Date.now() - start < 100) {}
+    if (!response.ok || response.statusCode !== 200 || !response.json) {
+      checkedUpdate = null;
+      return { success: false, updateAvailable: false, error: `HTTP ${response.statusCode}` };
     }
+    const result = response.json;
+    if (result.updateAvailable && result.manifest) {
+      checkedUpdate = {
+        serverUrl: response.finalOrigin || trustedServerUrl,
+        manifest: result.manifest
+      };
+    } else {
+      checkedUpdate = null;
+    }
+    return { success: true, ...result };
+  } catch (err) {
+    checkedUpdate = null;
+    return { success: false, updateAvailable: false, error: err.message || 'Lỗi kết nối máy chủ cập nhật' };
   }
 }
 
-// Download update file with progress
-function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
-  const trustedServerUrl = validateUpdateUrl(serverUrl);
+// Download update file with redirects, idle socket timeout, HTTP Range resume (3 attempts), and SHA-256 verification
+async function downloadUpdate(serverUrl, manifest, destPath, onProgress) {
+  const baseOrigin = checkedUpdate?.serverUrl || validateUpdateUrl(serverUrl);
   const platform = process.platform;
+  const url = `${baseOrigin}/api/update/download?platform=${encodeURIComponent(platform)}`;
+  const userAgent = `ChauCaoJudge/${getAppVersion()} (${platform}; ${process.arch})`;
+  const idleTimeoutMs = Number(process.env.SCHOOLJUDGE_UPDATE_IDLE_TIMEOUT_MS) || 60000;
 
-  return new Promise((resolve, reject) => {
-    const url = `${trustedServerUrl}/api/update/download?platform=${encodeURIComponent(platform)}`;
-    const partialPath = `${destPath}.part`;
-    try { if (fs.existsSync(partialPath)) fs.unlinkSync(partialPath); } catch {}
-    const file = fs.createWriteStream(partialPath);
-    let downloadedSize = 0;
-    let settled = false;
-
-    const failDownload = error => {
-      if (settled) return;
-      settled = true;
-      try { file.destroy(); } catch {}
-      try { if (fs.existsSync(partialPath)) fs.unlinkSync(partialPath); } catch {}
-      reject(error);
-    };
-
-    const client = trustedServerUrl.startsWith('https:') ? https : http;
-    const req = client.get(url, { timeout: 300000 }, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume();
-        failDownload(new Error(`Lỗi tải file: HTTP ${res.statusCode}`));
-        return;
-      }
-
-      const totalSize = parseInt(res.headers['content-length'], 10) || (manifest ? manifest.size : 0);
-
-      res.on('data', (chunk) => {
-        downloadedSize += chunk.length;
-        file.write(chunk);
-        if (onProgress && totalSize > 0) {
-          onProgress({
-            percent: Math.min(100, Math.round((downloadedSize / totalSize) * 100)),
-            downloadedMB: (downloadedSize / (1024 * 1024)).toFixed(1),
-            totalMB: (totalSize / (1024 * 1024)).toFixed(1),
-            version: manifest ? manifest.version : ''
-          });
-        }
-      });
-      res.on('end', () => file.end());
-      res.on('error', failDownload);
-
-      file.on('finish', () => {
-        if (settled) return;
-        try {
-          safeMoveFile(partialPath, destPath);
-          latestDownloadedInstaller = destPath;
-          try {
-            verifiedUpdateState.markVerified(destPath, manifest || { version: 'latest', size: downloadedSize });
-          } catch (e) {}
-          settled = true;
-          resolve({ version: manifest ? manifest.version : 'latest', size: downloadedSize, verified: true });
-        } catch (error) {
-          failDownload(error);
-        }
-      });
-      file.on('error', failDownload);
-    });
-
-    req.on('error', failDownload);
-    req.on('timeout', () => {
-      req.destroy(new Error('Hết thời gian tải file'));
-    });
+  const result = await downloadWithResumeAndVerify({
+    url,
+    manifest,
+    destPath,
+    onProgress,
+    userAgent,
+    maxRedirects: 5,
+    maxAttempts: 3,
+    idleTimeoutMs,
+    retryDelayMs: 1000,
+    publicKey: manifest?.signature ? updatePublicKey : null
   });
+
+  latestDownloadedInstaller = destPath;
+  try {
+    verifiedUpdateState.markVerified(destPath, manifest || {
+      version: result.version || 'latest',
+      size: result.size,
+      sha256: result.sha256
+    });
+  } catch (e) {}
+
+  return result;
 }
 
 // Lưu trạng thái trước khi thoát ứng dụng để cài đặt
@@ -322,6 +312,11 @@ function markPendingUpdate(installerPath) {
 // Install update (run the NSIS installer on Windows, or deb/AppImage on Linux, and quit)
 function installUpdate(installerPath) {
   markPendingUpdate(installerPath);
+  try {
+    if (serverModule && typeof serverModule.flushAndCloseDatabaseSync === 'function') {
+      serverModule.flushAndCloseDatabaseSync(true);
+    }
+  } catch (e) {}
 
   if (process.platform === 'win32') {
     const pid = process.pid;
@@ -504,35 +499,44 @@ exit 0
 }
 
 
-// Thu thập mã định danh phần cứng và MachineGuid trên Windows, băm SHA-256 trước khi trả về
-function getDeviceFingerprint() {
+function execFileTextAsync(file, args, timeoutMs) {
+  return new Promise((resolve) => {
+    try {
+      execFile(file, args, {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: timeoutMs
+      }, (err, stdout) => {
+        if (err || !stdout) return resolve('');
+        resolve(String(stdout));
+      });
+    } catch {
+      resolve('');
+    }
+  });
+}
+
+let cachedDeviceFingerprintPromise = null;
+
+// Thu thập mã định danh phần cứng và MachineGuid trên Windows bất đồng bộ (không bao giờ khóa luồng UI), lưu cache RAM
+async function computeDeviceFingerprintAsync() {
   if (process.platform !== 'win32') {
     return { hwHash: null, osHash: null };
   }
 
-  // (b) MachineGuid trong HKLM\SOFTWARE\Microsoft\Cryptography
+  const psScript = '$b = (Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue).SerialNumber; $d = (Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object -First 1).SerialNumber; $u = (Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue).UUID; "$b::$d::$u"';
+
+  const [regOut, hwOut] = await Promise.all([
+    execFileTextAsync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], 3000),
+    execFileTextAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], 5000)
+  ]);
+
   let machineGuid = '';
-  try {
-    const regOut = require('child_process').execSync('reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid', {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 3000
-    });
+  if (regOut) {
     const match = regOut.match(/MachineGuid\s+REG_SZ\s+([^\r\n]+)/i);
     if (match) machineGuid = match[1].trim();
-  } catch (e) {}
-
-  // (a) Mã phần cứng: ghép serial mainboard, serial ổ đĩa hệ thống, UUID hệ thống
-  let hwRaw = '';
-  try {
-    const psScript = '$b = (Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue).SerialNumber; $d = (Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object -First 1).SerialNumber; $u = (Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue).UUID; "$b::$d::$u"';
-    const hwOut = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 5000
-    });
-    hwRaw = hwOut.trim();
-  } catch (e) {}
+  }
+  const hwRaw = hwOut ? hwOut.trim() : '';
 
   let isHardwareUnreliable = false;
   let unreliableDetails = null;
@@ -584,6 +588,13 @@ function getDeviceFingerprint() {
   return { hwHash, osHash, isHardwareUnreliable, unreliableDetails };
 }
 
+function getDeviceFingerprint() {
+  if (!cachedDeviceFingerprintPromise) {
+    cachedDeviceFingerprintPromise = computeDeviceFingerprintAsync().catch(() => ({ hwHash: null, osHash: null }));
+  }
+  return cachedDeviceFingerprintPromise;
+}
+
 // IPC Handlers
 ipcMain.handle('device:get-fingerprint', async (event) => {
   const rejection = rejectUntrustedIpc(event);
@@ -613,30 +624,25 @@ ipcMain.handle('set-app-role', async (event, role) => {
   saveAppRole(targetRole);
 
   if (targetRole === 'host') {
+    if (hostServerBootPromise) {
+      try { await hostServerBootPromise; } catch (e) {}
+    }
     if (!isServerRunning) {
       try {
-        serverModule = require('../server/index.cjs');
-        serverModule.startServer(4000);
+        const srv = getOrLoadServerModule();
+        await srv.startServer(4000);
         isServerRunning = true;
       } catch (err) {
         return { success: false, error: err.message };
       }
     }
   } else {
+    if (hostServerBootPromise) {
+      try { await hostServerBootPromise; } catch (e) {}
+    }
     // If student or null (reset), stop the host server if it was running
     if (isServerRunning) {
-      try {
-        if (serverModule && typeof serverModule.stopServer === 'function') {
-          serverModule.stopServer();
-        } else if (serverModule && serverModule.server) {
-          if (typeof serverModule.server.closeAllConnections === 'function') {
-            serverModule.server.closeAllConnections();
-          }
-          serverModule.server.close();
-          lan.stopHostBeacon();
-        }
-      } catch (e) {}
-      isServerRunning = false;
+      await shutdownHostServer({ closeDb: false });
     }
   }
   return { success: true, role: targetRole };
@@ -648,10 +654,13 @@ ipcMain.handle('start-host-server', async (event, port = 4000) => {
   if (!Number.isInteger(port) || port !== 4000) {
     return { success: false, error: 'Chỉ hỗ trợ cổng máy chủ 4000.' };
   }
+  if (hostServerBootPromise) {
+    try { await hostServerBootPromise; } catch (e) {}
+  }
   if (isServerRunning) return { success: true, message: 'Server already running' };
   try {
-    serverModule = require('../server/index.cjs');
-    serverModule.startServer(port);
+    const srv = getOrLoadServerModule();
+    await srv.startServer(port);
     isServerRunning = true;
     return { success: true, port };
   } catch (err) {
@@ -663,18 +672,7 @@ ipcMain.handle('stop-host-server', async (event) => {
   const rejection = rejectUntrustedIpc(event);
   if (rejection) return rejection;
   if (isServerRunning) {
-    try {
-      if (serverModule && typeof serverModule.stopServer === 'function') {
-        serverModule.stopServer();
-      } else if (serverModule && serverModule.server) {
-        if (typeof serverModule.server.closeAllConnections === 'function') {
-          serverModule.server.closeAllConnections();
-        }
-        serverModule.server.close();
-        lan.stopHostBeacon();
-      }
-    } catch (e) {}
-    isServerRunning = false;
+    await shutdownHostServer({ closeDb: false });
   }
   return { success: true };
 });
@@ -773,6 +771,7 @@ ipcMain.handle('update:install', async (event) => {
     if (!installerPath) {
       return { success: false, error: 'Không tìm thấy file cài đặt đã tải về để cài đặt.' };
     }
+    await shutdownHostServer({ closeDb: true });
     installUpdate(installerPath);
     return { success: true };
   } catch (err) {
@@ -867,11 +866,10 @@ ipcMain.handle('update:publish-file', async (event) => {
       return { success: false, error: 'File installer không hợp lệ hoặc quá lớn (tối đa 500MB).' };
     }
 
-    // Tính SHA256 hash để client verify tính toàn vẹn khi tải về
-    const fileBuffer = fs.readFileSync(installerSource);
-    const sha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    // Tính SHA256 hash theo luồng chunk 1MB để không khóa bộ nhớ khi file lớn
+    const sha256 = hashFileSha256(installerSource);
 
-    // Tạo manifest đơn giản (không cần chữ ký crypto)
+    // Tạo manifest chuẩn tương thích ngược 100% với client v1.8.4+
     const manifest = {
       schemaVersion: 1,
       appId: 'com.chaucaojudge.lan',
@@ -891,15 +889,15 @@ ipcMain.handle('update:publish-file', async (event) => {
 
     const targetPath = path.join(targetDir, fileName);
     const installerTempPath = `${targetPath}.tmp`;
-    const isLinuxPackage = fileName.endsWith('.deb') || fileName.endsWith('.AppImage') || fileName.endsWith('.tar.gz');
+    const isLinuxPackage = /\.(deb|AppImage|tar\.gz|pacman|pkg\.tar\.zst|rpm)$/i.test(fileName);
     const manifestName = isLinuxPackage ? 'update-manifest-linux.json' : 'update-manifest.json';
     const manifestPath = path.join(targetDir, manifestName);
     const manifestTempPath = `${manifestPath}.tmp`;
 
     fs.copyFileSync(installerSource, installerTempPath);
     fs.writeFileSync(manifestTempPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    fs.renameSync(installerTempPath, targetPath);
-    fs.renameSync(manifestTempPath, manifestPath);
+    safeMoveFile(installerTempPath, targetPath);
+    safeMoveFile(manifestTempPath, manifestPath);
 
     return {
       success: true,
@@ -913,14 +911,20 @@ ipcMain.handle('update:publish-file', async (event) => {
   }
 });
 
-// Screen Monitoring - Zero-permission Desktop OS & Window capture (Wayland, X11, Win, Mac)
+// Screen Monitoring - Zero-permission Desktop OS & Window capture returning binary JPEG Buffer
 ipcMain.handle('screen:capture', async (event, options = {}) => {
   const rejection = rejectUntrustedIpc(event);
   if (rejection) return rejection;
   try {
-    const width = options.width || 480;
-    const height = options.height || 270;
-    let frame = null;
+    const isFocus = Boolean(options && options.isFocus);
+    const width = Math.max(160, Math.min(1920, Number(options && options.width) || (isFocus ? 960 : 320)));
+    const height = Math.max(90, Math.min(1080, Number(options && options.height) || (isFocus ? 540 : 180)));
+    const rawQuality = Number(options && options.quality);
+    const quality = Number.isFinite(rawQuality)
+      ? Math.max(10, Math.min(95, rawQuality <= 1 ? Math.round(rawQuality * 100) : Math.round(rawQuality)))
+      : (isFocus ? 70 : 50);
+    const format = (options && options.format) ? String(options.format) : 'jpeg-binary';
+    let capturedImage = null;
 
     // 1. On Windows, attempt Full OS Desktop capture without user prompts
     // On Linux (especially Wayland) and macOS, desktopCapturer invokes system portal dialogs/permission prompts,
@@ -931,33 +935,56 @@ ipcMain.handle('screen:capture', async (event, options = {}) => {
           types: ['screen'],
           thumbnailSize: { width, height }
         });
-        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1000));
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('desktopCapturer timeout')), 1200));
         const sources = await Promise.race([capturePromise, timeoutPromise]);
         if (sources && sources.length > 0) {
           const primary = sources.find(s => s.id.includes('screen:0') || s.name.toLowerCase().includes('entire') || s.name.toLowerCase().includes('screen 1') || s.name.toLowerCase().includes('màn hình')) || sources[0];
           if (primary && primary.thumbnail && !primary.thumbnail.isEmpty()) {
-            frame = primary.thumbnail.toDataURL();
+            capturedImage = primary.thumbnail;
           }
         }
       } catch (e) {}
     }
 
     // 2. Direct BrowserWindow capture (Silent, zero-permission, ultra-fast on Linux/Mac/Win fallback)
-    if (!frame) {
+    if (!capturedImage) {
       const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
       if (win && !win.isDestroyed()) {
         try {
           const image = await win.webContents.capturePage();
           if (image && !image.isEmpty()) {
-            const resized = image.resize({ width, height });
-            frame = resized.toDataURL();
+            capturedImage = image.resize({ width, height });
           }
         } catch (e) {}
       }
     }
 
-    if (frame && frame.length > 200) {
-      return { success: true, frame };
+    if (capturedImage && !capturedImage.isEmpty()) {
+      const actualSize = capturedImage.getSize ? capturedImage.getSize() : { width, height };
+      if (format === 'data-url') {
+        const jpegBuf = capturedImage.toJPEG(quality);
+        if (jpegBuf && jpegBuf.length > 32) {
+          return {
+            success: true,
+            frame: `data:image/jpeg;base64,${jpegBuf.toString('base64')}`,
+            mime: 'image/jpeg',
+            width: actualSize.width || width,
+            height: actualSize.height || height,
+            bytes: jpegBuf.length
+          };
+        }
+      }
+      const jpegBuf = capturedImage.toJPEG(quality);
+      if (jpegBuf && jpegBuf.length > 32) {
+        return {
+          success: true,
+          buffer: jpegBuf,
+          mime: 'image/jpeg',
+          width: actualSize.width || width,
+          height: actualSize.height || height,
+          bytes: jpegBuf.length
+        };
+      }
     }
     return { success: false, error: 'Không thể tạo hình chụp màn hình.' };
   } catch (err) {
@@ -970,49 +997,22 @@ ipcMain.handle('screen:capture', async (event, options = {}) => {
 // ========================================
 
 app.whenReady().then(() => {
-  // Chỉ tự động khởi động máy chủ nếu máy tính này được chỉ định làm Máy Chủ (Host)
-  const role = getSavedRole();
-  const isHost = role === 'host' || process.argv.includes('--host');
   const isDev = !app.isPackaged;
 
-  if (isHost) {
-    if (isDev) {
-      const http = require('http');
-      const req = http.get(`http://127.0.0.1:${process.env.PORT || 4000}/api/settings`, (res) => {
-        isServerRunning = true;
-      });
-      req.on('error', () => {
-        try {
-          serverModule = require('../server/index.cjs');
-          serverModule.startServer(process.env.PORT || 4000);
-          isServerRunning = true;
-        } catch (err) {
-          console.error('Could not auto-start local server:', err);
-        }
-      });
-    } else {
-      try {
-        serverModule = require('../server/index.cjs');
-        serverModule.startServer(process.env.PORT || 4000);
-        isServerRunning = true;
-      } catch (err) {
-        console.error('Could not auto-start local server:', err);
-      }
-    }
-  }
-
-  // Content-Security-Policy — defense-in-depth against XSS
+  // Content-Security-Policy — defense-in-depth against XSS (thiết lập ngay trước khi tạo cửa sổ)
   const cspPolicy = [
     "default-src 'self'",
     isDev
       ? "script-src 'self' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173"
       : "script-src 'self'",
     isDev
-      ? "style-src 'self' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173 https://fonts.googleapis.com"
-      : "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      ? "style-src 'self' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173"
+      : "style-src 'self' 'unsafe-inline'",
     "connect-src 'self' http: https: ws: wss:",
-    "img-src 'self' data: blob:",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: http: https:",
+    isDev
+      ? "font-src 'self' data: http://localhost:5173 http://127.0.0.1:5173"
+      : "font-src 'self' data:",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "frame-src 'none'",
@@ -1043,11 +1043,63 @@ app.whenReady().then(() => {
     });
   }
 
+  // 1. Hiển thị cửa sổ giao diện NGAY LẬP TỨC (0ms chờ nạp backend/SQLite)
   createWindow();
+
+  // 2. Làm ấm mã định danh phần cứng bất đồng bộ trong nền để khi bấm Đăng nhập phản hồi <1ms
+  if (process.platform === 'win32') {
+    const warmTimer = setTimeout(() => {
+      getDeviceFingerprint();
+    }, 600);
+    if (typeof warmTimer.unref === 'function') warmTimer.unref();
+  }
+
+  // 3. Khởi chạy máy chủ Host nội bộ bất đồng bộ sau khi cửa sổ đã tạo xong
+  setImmediate(() => {
+    ensureServerRuntimeEnv();
+    const role = getSavedRole();
+    const isHost = role === 'host' || process.argv.includes('--host');
+    if (!isHost) return;
+
+    const targetPort = Number(process.env.PORT) || 4000;
+    const bootLocalHost = async () => {
+      try {
+        const srv = getOrLoadServerModule();
+        await srv.startServer(targetPort);
+        isServerRunning = true;
+      } catch (err) {
+        console.error('Could not auto-start local server:', err);
+      } finally {
+        hostServerBootPromise = null;
+      }
+    };
+
+    if (isDev) {
+      const req = http.get(`http://127.0.0.1:${targetPort}/api/ping`, (res) => {
+        res.resume();
+        isServerRunning = true;
+      });
+      req.setTimeout(600, () => req.destroy());
+      req.on('error', () => {
+        hostServerBootPromise = bootLocalHost();
+      });
+    } else {
+      hostServerBootPromise = bootLocalHost();
+    }
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('before-quit', () => {
+  try {
+    if (serverModule && typeof serverModule.flushAndCloseDatabaseSync === 'function') {
+      serverModule.flushAndCloseDatabaseSync(true);
+    }
+  } catch (e) {}
+  shutdownHostServer({ closeDb: true }).catch(() => {});
 });
 
 app.on('window-all-closed', () => {

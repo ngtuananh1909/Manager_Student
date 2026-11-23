@@ -63,41 +63,40 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
   });
 
   return (
-    <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto', background: 'var(--bg-app)' }}>
-      {/* Hero Welcome Banner */}
-      <div className="glass-panel" style={{ 
-        padding: '24px 32px', 
-        marginBottom: '28px',
-        background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        border: '1px solid var(--border-subtle)'
-      }}>
-        <div>
+    <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto', background: 'transparent' }}>
+      {/* Asymmetric Bento Hero + Stat Stickers */}
+      <div className="bento-grid" style={{ marginBottom: '26px' }}>
+        <div className="glass-panel bento-hero bento-tile bento-tile-butter" style={{ 
+          padding: '24px 30px', 
+          background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          border: '1px solid var(--border-subtle)'
+        }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '1.4rem' }}>👋</span>
-            <h2 style={{ fontSize: '1.4rem' }}>
+            <Sparkles size={20} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
+            <h2 style={{ fontSize: '1.4rem', margin: 0 }}>
               Xin chào, <span style={{ color: 'var(--accent-cyan)' }}>{user?.fullName || 'Học sinh'}</span>!
             </h2>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', maxWidth: '600px' }}>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', maxWidth: '600px', margin: 0 }}>
             Hệ thống chấm bài C++ nội bộ trường học. Hãy chọn một bài tập dưới đây, viết code trực tiếp trên IDE và nộp bài để nhận phản hồi tự động.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '16px' }}>
-          <div className="glass-card" style={{ padding: '12px 20px', textAlign: 'center', minWidth: '110px' }}>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
+        <div className="bento-stat-stack">
+          <div className="glass-card bento-stat bento-tile bento-tile-matcha" style={{ padding: '16px 18px', textAlign: 'center', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
+            <div style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--accent-emerald)', lineHeight: 1.1 }}>
               {problems.length}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG BÀI TẬP</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.03em' }}>TỔNG BÀI TẬP</div>
           </div>
-          <div className="glass-card" style={{ padding: '12px 20px', textAlign: 'center', minWidth: '110px' }}>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#fbbf24', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-              <Flame size={20} fill="#f59e0b" color="#f59e0b" /> {user?.streak || 5}
+          <div className="glass-card bento-stat bento-tile bento-tile-strawberry" style={{ padding: '16px 18px', textAlign: 'center', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
+            <div style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', lineHeight: 1.1 }}>
+              <Flame size={20} fill="var(--medal-amber-text)" color="var(--medal-amber-text)" /> {user?.streak || 5}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>NGÀY STREAK</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.03em' }}>NGÀY STREAK</div>
           </div>
         </div>
       </div>
@@ -139,11 +138,11 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
           Không tìm thấy bài tập nào phù hợp với bộ lọc.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '18px' }}>
+        <div className="cozy-pastel-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px', padding: '4px 2px 12px' }}>
           {filteredProblems.map((prob) => (
             <div 
               key={prob.id} 
-              className="glass-card"
+              className="glass-card interactive"
               style={{ 
                 cursor: 'pointer',
                 display: 'flex',

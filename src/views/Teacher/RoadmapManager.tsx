@@ -1,40 +1,89 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { apiFetch } from '../../lib/api';
-import { 
-  RoadmapStage, 
-  RoadmapLesson, 
-  RoadmapTopic, 
+import { useCacheRevalidate } from '../../lib/apiCache';
+import {
+  RoadmapStage,
+  RoadmapLesson,
+  RoadmapTopic,
   RoadmapClassMatrixResponse,
-  Problem 
+  RoadmapClassMatrixStudentRow,
+  Problem,
+  ClassGroup,
+  User
 } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { MathText } from '../../components/MathText';
-import { 
-  Compass, 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Save, 
-  X, 
-  Layers, 
-  ArrowUp, 
-  ArrowDown, 
-  CheckCircle2, 
-  Search, 
-  Filter, 
-  Check, 
-  BookOpen, 
-  Code2, 
-  Trophy, 
-  Clock, 
-  Users, 
-  Target, 
-  Flame, 
-  Sparkles,
-  ChevronRight,
-  ExternalLink,
-  Award
+import {
+  Compass,
+  Plus,
+  Trash2,
+  Edit3,
+  X,
+  Search,
+  Check,
+  BookOpen,
+  Code2,
+  Trophy,
+  Clock,
+  Users,
+  Eye,
+  Copy,
+  Download,
+  AlertTriangle,
+  Flag,
+  Pin,
+  HelpCircle,
+  RefreshCw,
+  CheckCircle2,
+  Layers,
+  GitBranch
 } from 'lucide-react';
+
+interface ClassPacingEntry {
+  targetWeek: number;
+  note?: string;
+  updatedAt?: string;
+}
+
+interface AntiRoteFlagItem {
+  id: string | number;
+  userId: string;
+  topicId?: string;
+  loaiCo?: string;
+  mau?: 'do' | 'vang' | string;
+  lyDo?: string;
+  trangThai?: string;
+  taoLuc?: string;
+  fullName?: string;
+  username?: string;
+}
+
+const MAX_ROADMAP_WEEK = 26;
+
+function inferGradeFromClass(cls?: ClassGroup | null): number | null {
+  if (!cls) return null;
+  if (typeof cls.grade === 'number' && !Number.isNaN(cls.grade) && cls.grade > 0) {
+    return cls.grade;
+  }
+  const m = (cls.name || '').trim().match(/^(\d{1,2})/);
+  if (m) {
+    const g = Number(m[1]);
+    if (g >= 1 && g <= 12) return g;
+  }
+  return null;
+}
+
+function escapeCsvCell(raw: unknown): string {
+  let str = raw === null || raw === undefined ? '' : String(raw);
+  // Neutralize spreadsheet formula injection
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
 
 export const RoadmapManager: React.FC = () => {
   const { serverUrl } = useNetwork();
@@ -42,12 +91,24 @@ export const RoadmapManager: React.FC = () => {
   // Tab mode
   const [activeTab, setActiveTab] = useState<'curriculum' | 'matrix' | 'topics'>('curriculum');
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3600);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   // 1. Curriculum State
   const [stages, setStages] = useState<RoadmapStage[]>([]);
   const [selectedStageId, setSelectedStageId] = useState<string>('stage-1');
   const [lessons, setLessons] = useState<RoadmapLesson[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
+  const [cloningLessonId, setCloningLessonId] = useState<string | null>(null);
 
   // Search & filter for curriculum lessons
   const [lessonSearch, setLessonSearch] = useState('');
@@ -64,14 +125,33 @@ export const RoadmapManager: React.FC = () => {
   const [explanationStepInput, setExplanationStepInput] = useState('');
   const [hintInput, setHintInput] = useState('');
 
-  // Problem assign modal (for lesson or topic)
+  // Student Preview modal
+  const [previewLesson, setPreviewLesson] = useState<Partial<RoadmapLesson> | null>(null);
+
+  // Problem assign modal (for lesson or topic or checkpoint)
   const [assignTarget, setAssignTarget] = useState<{ type: 'lesson' | 'topic' | 'checkpoint'; id: string; title: string } | null>(null);
   const [selectedProblemCodes, setSelectedProblemCodes] = useState<string[]>([]);
   const [problemSearchQuery, setProblemSearchQuery] = useState('');
 
-  // 2. Class Matrix State
+  // 2. Class Matrix, Classes, Users, Anti-Rote Flags, Class Pacing
   const [matrixData, setMatrixData] = useState<RoadmapClassMatrixResponse | null>(null);
   const [matrixLoading, setMatrixLoading] = useState(false);
+  const [classes, setClasses] = useState<ClassGroup[]>([]);
+  const [usersList, setUsersList] = useState<User[]>([]);
+  const [antiRoteFlags, setAntiRoteFlags] = useState<AntiRoteFlagItem[]>([]);
+  const [classPacing, setClassPacing] = useState<Record<string, ClassPacingEntry>>({});
+
+  // Matrix Filters
+  const [filterGrade, setFilterGrade] = useState<string>('all');
+  const [filterClassId, setFilterClassId] = useState<string>('all');
+  const [matrixAlertFilter, setMatrixAlertFilter] = useState<'all' | 'attention' | 'stuck' | 'flagged'>('all');
+  const [matrixSearch, setMatrixSearch] = useState<string>('');
+
+  // Class Pacing Form
+  const [pacingClassId, setPacingClassId] = useState<string>('');
+  const [pacingTargetWeek, setPacingTargetWeek] = useState<number>(1);
+  const [pacingNote, setPacingNote] = useState<string>('');
+  const [savingPacing, setSavingPacing] = useState<boolean>(false);
 
   // 3. Legacy Topics State
   const [legacyTopics, setLegacyTopics] = useState<RoadmapTopic[]>([]);
@@ -79,18 +159,37 @@ export const RoadmapManager: React.FC = () => {
   const [currentTopic, setCurrentTopic] = useState<Partial<RoadmapTopic>>({
     title: '',
     description: '',
+    guide: '',
     level: 'Cơ bản',
     order: 1,
     problemCodes: []
   });
 
-  useEffect(() => {
-    fetchInitialData();
+  const fetchPacingAndClasses = useCallback(async () => {
+    try {
+      const [resClasses, resPacing] = await Promise.all([
+        apiFetch(`${serverUrl}/api/classes`).catch(() => null),
+        apiFetch(`${serverUrl}/api/roadmap/class-pacing`).catch(() => null)
+      ]);
+      if (resClasses && resClasses.ok) {
+        const clsList: ClassGroup[] = await resClasses.json();
+        const validClasses = Array.isArray(clsList) ? clsList : [];
+        setClasses(validClasses);
+        setPacingClassId(prev => prev || validClasses[0]?.id || '');
+      }
+      if (resPacing && resPacing.ok) {
+        const pJson = await resPacing.json();
+        const pacingMap = (pJson && typeof pJson.pacing === 'object' && pJson.pacing) ? pJson.pacing : {};
+        setClassPacing(pacingMap);
+      }
+    } catch (err) {
+      console.error('Error loading classes/pacing:', err);
+    }
   }, [serverUrl]);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [resStages, resLessons, resProbs, resTopics] = await Promise.all([
         apiFetch(`${serverUrl}/api/roadmap/stages`),
         apiFetch(`${serverUrl}/api/roadmap/lessons`),
@@ -100,8 +199,11 @@ export const RoadmapManager: React.FC = () => {
 
       if (resStages.ok) {
         const sData = await resStages.json();
-        setStages(sData);
-        if (sData.length > 0) setSelectedStageId(sData[0].id);
+        setStages(Array.isArray(sData) ? sData : []);
+        setSelectedStageId(prev => {
+          if (prev && Array.isArray(sData) && sData.some((s: RoadmapStage) => s.id === prev)) return prev;
+          return sData[0]?.id || 'stage-1';
+        });
       }
       if (resLessons.ok) {
         setLessons(await resLessons.json());
@@ -112,14 +214,82 @@ export const RoadmapManager: React.FC = () => {
       if (resTopics.ok) {
         setLegacyTopics(await resTopics.json());
       }
+      await fetchPacingAndClasses();
     } catch (err) {
       console.error('Error fetching roadmap manager data:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [serverUrl, fetchPacingAndClasses]);
 
-  // Reload lessons
+  const fetchMatrix = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setMatrixLoading(true);
+      const [resMatrix, resClasses, resUsers, resFlags, resPacing] = await Promise.all([
+        apiFetch(`${serverUrl}/api/roadmap/class-matrix`),
+        apiFetch(`${serverUrl}/api/classes`).catch(() => null),
+        apiFetch(`${serverUrl}/api/users`).catch(() => null),
+        apiFetch(`${serverUrl}/api/anti-rote/flags?trangThai=mo`).catch(() => null),
+        apiFetch(`${serverUrl}/api/roadmap/class-pacing`).catch(() => null)
+      ]);
+
+      if (resMatrix.ok) {
+        setMatrixData(await resMatrix.json());
+      }
+      if (resClasses && resClasses.ok) {
+        const clsList = await resClasses.json();
+        const validClasses = Array.isArray(clsList) ? clsList : [];
+        setClasses(validClasses);
+        setPacingClassId(prev => prev || validClasses[0]?.id || '');
+      }
+      if (resUsers && resUsers.ok) {
+        const uList = await resUsers.json();
+        setUsersList(Array.isArray(uList) ? uList : []);
+      }
+      if (resFlags && resFlags.ok) {
+        const fList = await resFlags.json();
+        setAntiRoteFlags(Array.isArray(fList) ? fList : []);
+      }
+      if (resPacing && resPacing.ok) {
+        const pJson = await resPacing.json();
+        setClassPacing(pJson && typeof pJson.pacing === 'object' && pJson.pacing ? pJson.pacing : {});
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (!silent) setMatrixLoading(false);
+    }
+  }, [serverUrl]);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, [fetchInitialData]);
+
+  // Sync pacing form fields when selected pacing class or classPacing map changes
+  useEffect(() => {
+    if (!pacingClassId) return;
+    const existing = classPacing[pacingClassId];
+    if (existing) {
+      setPacingTargetWeek(existing.targetWeek || 1);
+      setPacingNote(existing.note || '');
+    } else {
+      setPacingTargetWeek(1);
+      setPacingNote('');
+    }
+  }, [pacingClassId, classPacing]);
+
+  useCacheRevalidate(
+    ['/api/roadmap', '/api/classes', '/api/anti-rote/flags'],
+    () => {
+      fetchInitialData(true);
+      if (activeTab === 'matrix') {
+        fetchMatrix(true);
+      }
+    },
+    '/teacher/roadmap'
+  );
+
+  // Reload helpers
   const reloadLessons = async () => {
     try {
       const res = await apiFetch(`${serverUrl}/api/roadmap/lessons`);
@@ -129,7 +299,6 @@ export const RoadmapManager: React.FC = () => {
     }
   };
 
-  // Reload stages
   const reloadStages = async () => {
     try {
       const res = await apiFetch(`${serverUrl}/api/roadmap/stages`);
@@ -139,20 +308,58 @@ export const RoadmapManager: React.FC = () => {
     }
   };
 
-  // Fetch Matrix
-  const fetchMatrix = async () => {
-    try {
-      setMatrixLoading(true);
-      const res = await apiFetch(`${serverUrl}/api/roadmap/class-matrix`);
-      if (res.ok) {
-        setMatrixData(await res.json());
+  // Lookups
+  const classById = useMemo(() => new Map(classes.map(c => [c.id, c])), [classes]);
+  const userById = useMemo(() => new Map(usersList.map(u => [u.id, u])), [usersList]);
+  const lessonById = useMemo(() => new Map(lessons.map(l => [l.id, l])), [lessons]);
+  const stageById = useMemo(() => new Map(stages.map(s => [s.id, s])), [stages]);
+  const problemByCode = useMemo(() => {
+    const map = new Map<string, Problem>();
+    problems.forEach(p => {
+      if (p.code) map.set(p.code.toUpperCase(), p);
+    });
+    return map;
+  }, [problems]);
+
+  // Available Grades sorted numerically
+  const availableGrades = useMemo(() => {
+    const set = new Set<number>();
+    classes.forEach(c => {
+      const g = inferGradeFromClass(c);
+      if (g !== null) set.add(g);
+    });
+    return Array.from(set).sort((a, b) => a - b);
+  }, [classes]);
+
+  // Classes filtered by selected Grade dropdown
+  const classesForGrade = useMemo(() => {
+    if (filterGrade === 'all') return classes;
+    const gNum = Number(filterGrade);
+    return classes.filter(c => inferGradeFromClass(c) === gNum);
+  }, [classes, filterGrade]);
+
+  // Reset filterClassId if it no longer belongs to selected grade
+  useEffect(() => {
+    if (filterClassId !== 'all' && filterGrade !== 'all') {
+      const cls = classById.get(filterClassId);
+      if (!cls || inferGradeFromClass(cls) !== Number(filterGrade)) {
+        setFilterClassId('all');
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setMatrixLoading(false);
     }
-  };
+  }, [filterGrade, filterClassId, classById]);
+
+  // Group active Anti-Rote flags by userId
+  const flagsByUserId = useMemo(() => {
+    const map = new Map<string, AntiRoteFlagItem[]>();
+    antiRoteFlags.forEach(flag => {
+      if (!flag || !flag.userId) return;
+      if (flag.trangThai && flag.trangThai !== 'mo') return;
+      const arr = map.get(flag.userId) || [];
+      arr.push(flag);
+      map.set(flag.userId, arr);
+    });
+    return map;
+  }, [antiRoteFlags]);
 
   // Active stage
   const activeStage = useMemo(() => {
@@ -162,7 +369,9 @@ export const RoadmapManager: React.FC = () => {
   // Lessons belonging to active stage
   const stageLessons = useMemo(() => {
     if (!activeStage) return [];
-    return lessons.filter(l => l.stageId === activeStage.id);
+    return lessons
+      .filter(l => l.stageId === activeStage.id)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
   }, [lessons, activeStage]);
 
   // Weeks in active stage
@@ -180,11 +389,290 @@ export const RoadmapManager: React.FC = () => {
       const q = lessonSearch.trim().toLowerCase();
       const matchSearch = !q ||
         l.title.toLowerCase().includes(q) ||
+        l.id.toLowerCase().includes(q) ||
         (l.problemIds || []).some(id => id.toLowerCase().includes(q)) ||
         (l.newSkills || []).some(s => s.toLowerCase().includes(q));
       return matchWeek && matchPriority && matchSearch;
     });
   }, [stageLessons, filterWeek, filterPriority, lessonSearch]);
+
+  // Enriched Matrix rows with multi-class resolution, pacing comparison, stuck detection, and Anti-Rote flags
+  interface EnrichedMatrixRow {
+    student: RoadmapClassMatrixStudentRow;
+    enrolledClassIds: string[];
+    enrolledClassNames: string[];
+    grades: number[];
+    effectiveWeek: number;
+    targetWeek: number | null;
+    targetWeekNote: string;
+    weeksBehind: number;
+    isBehindPacing: boolean;
+    isStuck: boolean;
+    stuckReasons: string[];
+    activeFlags: AntiRoteFlagItem[];
+    hasRedFlag: boolean;
+    needsAttention: boolean;
+  }
+
+  const enrichedMatrixRows = useMemo<EnrichedMatrixRow[]>(() => {
+    if (!matrixData?.students) return [];
+    const avgProgress = matrixData.averageProgressPercent || 0;
+
+    return matrixData.students.map(st => {
+      const userObj = userById.get(st.userId);
+      const classIdSet = new Set<string>();
+      if (st.classId) classIdSet.add(st.classId);
+      if (userObj?.classId) classIdSet.add(userObj.classId);
+      if (Array.isArray(userObj?.classes)) {
+        userObj.classes.forEach(cid => { if (cid) classIdSet.add(cid); });
+      }
+      const enrolledClassIds = Array.from(classIdSet);
+      const enrolledClassNames = enrolledClassIds
+        .map(cid => classById.get(cid)?.name)
+        .filter((n): n is string => Boolean(n));
+      if (enrolledClassNames.length === 0 && st.className) {
+        enrolledClassNames.push(st.className);
+      }
+
+      const gradeSet = new Set<number>();
+      enrolledClassIds.forEach(cid => {
+        const g = inferGradeFromClass(classById.get(cid));
+        if (g !== null) gradeSet.add(g);
+      });
+      if (gradeSet.size === 0 && st.className) {
+        const m = st.className.trim().match(/^(\d{1,2})/);
+        if (m) {
+          const g = Number(m[1]);
+          if (g >= 1 && g <= 12) gradeSet.add(g);
+        }
+      }
+
+      // Compute student's effective week from nextUp lesson or currentStage weekRange
+      let effectiveWeek = 1;
+      if (st.nextUpLessonId && lessonById.get(st.nextUpLessonId)?.week) {
+        effectiveWeek = Number(lessonById.get(st.nextUpLessonId)!.week);
+      } else if (st.overallProgressPercent >= 100) {
+        effectiveWeek = MAX_ROADMAP_WEEK;
+      } else if (st.currentStageId && stageById.get(st.currentStageId)?.weekRange) {
+        const m = stageById.get(st.currentStageId)!.weekRange.match(/\d+/);
+        if (m) effectiveWeek = Number(m[0]);
+      }
+
+      // Resolve highest pinned targetWeek across student's classes (or active class filter)
+      let targetWeek: number | null = null;
+      let targetWeekNote = '';
+      if (filterClassId !== 'all' && classPacing[filterClassId]?.targetWeek) {
+        targetWeek = classPacing[filterClassId].targetWeek;
+        targetWeekNote = classPacing[filterClassId].note || '';
+      } else {
+        enrolledClassIds.forEach(cid => {
+          const p = classPacing[cid];
+          if (p && p.targetWeek > 0 && (targetWeek === null || p.targetWeek > targetWeek)) {
+            targetWeek = p.targetWeek;
+            targetWeekNote = p.note || '';
+          }
+        });
+      }
+
+      const weeksBehind = targetWeek !== null && st.overallProgressPercent < 100
+        ? Math.max(0, targetWeek - effectiveWeek)
+        : 0;
+      const isBehindPacing = weeksBehind > 0;
+
+      const stuckReasons: string[] = [];
+      if (isBehindPacing) {
+        stuckReasons.push(`Chậm ${weeksBehind} tuần (mục tiêu Tuần ${targetWeek})`);
+      }
+      if (st.stuckProblems && st.stuckProblems.length > 0) {
+        stuckReasons.push(`Kẹt ${st.stuckProblems.length} bài tập`);
+      }
+      if (
+        (st.overallProgressPercent || 0) < 15 &&
+        (avgProgress >= 25 || (st.weakSkills && st.weakSkills.length >= 2))
+      ) {
+        stuckReasons.push('Tiến độ thấp / dừng chân');
+      }
+
+      const isStuck = stuckReasons.length > 0;
+      const activeFlags = flagsByUserId.get(st.userId) || [];
+      const hasRedFlag = activeFlags.some(f => f.mau === 'do');
+      const needsAttention = isStuck || activeFlags.length > 0;
+
+      return {
+        student: st,
+        enrolledClassIds,
+        enrolledClassNames,
+        grades: Array.from(gradeSet).sort((a, b) => a - b),
+        effectiveWeek,
+        targetWeek,
+        targetWeekNote,
+        weeksBehind,
+        isBehindPacing,
+        isStuck,
+        stuckReasons,
+        activeFlags,
+        hasRedFlag,
+        needsAttention
+      };
+    });
+  }, [matrixData, userById, classById, lessonById, stageById, classPacing, flagsByUserId, filterClassId]);
+
+  // Filtered Matrix rows
+  const filteredMatrixRows = useMemo(() => {
+    const q = matrixSearch.trim().toLowerCase();
+    return enrichedMatrixRows.filter(row => {
+      if (filterGrade !== 'all') {
+        const gNum = Number(filterGrade);
+        if (!row.grades.includes(gNum)) return false;
+      }
+      if (filterClassId !== 'all') {
+        const clsName = classById.get(filterClassId)?.name;
+        const matchById = row.enrolledClassIds.includes(filterClassId);
+        const matchByName = clsName ? row.enrolledClassNames.includes(clsName) : false;
+        if (!matchById && !matchByName) return false;
+      }
+      if (matrixAlertFilter === 'attention' && !row.needsAttention) return false;
+      if (matrixAlertFilter === 'stuck' && !row.isStuck) return false;
+      if (matrixAlertFilter === 'flagged' && row.activeFlags.length === 0) return false;
+      if (q) {
+        const matchQ =
+          (row.student.fullName || '').toLowerCase().includes(q) ||
+          (row.student.username || '').toLowerCase().includes(q) ||
+          row.enrolledClassNames.some(c => c.toLowerCase().includes(q));
+        if (!matchQ) return false;
+      }
+      return true;
+    });
+  }, [enrichedMatrixRows, filterGrade, filterClassId, matrixAlertFilter, matrixSearch, classById]);
+
+  // Matrix summary KPIs (for filtered scope)
+  const matrixSummary = useMemo(() => {
+    const total = filteredMatrixRows.length;
+    const avg = total > 0
+      ? Math.round(filteredMatrixRows.reduce((s, r) => s + (r.student.overallProgressPercent || 0), 0) / total)
+      : 0;
+    const stuckCount = filteredMatrixRows.filter(r => r.isStuck).length;
+    const flaggedStudentsCount = filteredMatrixRows.filter(r => r.activeFlags.length > 0).length;
+    const totalOpenFlags = filteredMatrixRows.reduce((s, r) => s + r.activeFlags.length, 0);
+    return { total, avg, stuckCount, flaggedStudentsCount, totalOpenFlags };
+  }, [filteredMatrixRows]);
+
+  // ── CLASS PACING SAVE / CLEAR ──
+  const handleSaveClassPacing = async (clear = false) => {
+    if (!pacingClassId) {
+      showToast('error', 'Vui lòng chọn lớp học để điều tốc');
+      return;
+    }
+    try {
+      setSavingPacing(true);
+      const payload = {
+        classId: pacingClassId,
+        targetWeek: clear ? 0 : Math.max(1, Math.min(MAX_ROADMAP_WEEK, Number(pacingTargetWeek) || 1)),
+        note: clear ? '' : pacingNote.trim()
+      };
+      const res = await apiFetch(`${serverUrl}/api/roadmap/class-pacing`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data.pacing === 'object') {
+          setClassPacing(data.pacing);
+        } else {
+          await fetchPacingAndClasses();
+        }
+        const clsName = classById.get(pacingClassId)?.name || pacingClassId;
+        showToast(
+          'success',
+          clear
+            ? `Đã bỏ ghim mục tiêu tuần cho lớp ${clsName}`
+            : `Đã ghim mục tiêu Tuần ${payload.targetWeek} cho lớp ${clsName}`
+        );
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast('error', err.error || 'Không thể lưu điều tốc theo lớp');
+      }
+    } catch (err: any) {
+      showToast('error', 'Lỗi lưu điều tốc: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setSavingPacing(false);
+    }
+  };
+
+  // ── CSV EXPORT (UTF-8 BOM) ──
+  const handleExportMatrixCsv = () => {
+    if (filteredMatrixRows.length === 0) {
+      showToast('error', 'Không có dữ liệu học sinh để xuất CSV');
+      return;
+    }
+    const headers = [
+      'STT',
+      'Họ và tên',
+      'Tài khoản',
+      'Lớp',
+      'Khối',
+      'Chặng hiện tại',
+      'Tuần ước tính',
+      'Mục tiêu tuần lớp',
+      'Bài tiếp theo',
+      'Bài hoàn thành',
+      'Tổng số bài',
+      'Tiến độ (%)',
+      'Cảnh báo tiến độ',
+      'Cờ Anti-Rote đang mở',
+      'Bài tập đang kẹt'
+    ];
+
+    const lines = [headers.map(escapeCsvCell).join(',')];
+    filteredMatrixRows.forEach((row, index) => {
+      const st = row.student;
+      const stuckProbsStr = (st.stuckProblems || [])
+        .map(sp => `${sp.code} (${sp.failedAttempts} lần sai)`)
+        .join('; ');
+      const flagsStr = row.activeFlags
+        .map(f => `[${f.mau === 'do' ? 'Đỏ' : 'Vàng'}] ${f.lyDo || f.loaiCo || 'Anti-Rote'}`)
+        .join('; ');
+
+      const cols = [
+        index + 1,
+        st.fullName || st.username,
+        st.username,
+        row.enrolledClassNames.join(' / ') || 'Tự do',
+        row.grades.length > 0 ? row.grades.map(g => `Khối ${g}`).join(' / ') : '',
+        st.currentStageTitle || 'Stage 1',
+        `Tuần ${row.effectiveWeek}`,
+        row.targetWeek ? `Tuần ${row.targetWeek}` : 'Chưa ghim',
+        st.nextUpLessonTitle || 'Đã hoàn thành',
+        st.completedLessonsCount || 0,
+        st.totalLessonsCount || lessons.length || 0,
+        st.overallProgressPercent || 0,
+        row.stuckReasons.length > 0 ? row.stuckReasons.join(' | ') : 'Đúng tiến độ',
+        flagsStr || 'Không có',
+        stuckProbsStr || 'Không có'
+      ];
+      lines.push(cols.map(escapeCsvCell).join(','));
+    });
+
+    const bom = '\uFEFF';
+    const csvContent = bom + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const scopeSlug = filterClassId !== 'all'
+      ? (classById.get(filterClassId)?.name || filterClassId).replace(/[^a-zA-Z0-9_-]/g, '_')
+      : filterGrade !== 'all'
+      ? `Khoi_${filterGrade}`
+      : 'ToanTruong';
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BaoCao_LoTrinh_${scopeSlug}_${dateStr}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('success', `Đã xuất báo cáo CSV (${filteredMatrixRows.length} học sinh)`);
+  };
 
   // ── STAGE ACTIONS ──
   const handleOpenEditStage = (stage: RoadmapStage) => {
@@ -204,12 +692,13 @@ export const RoadmapManager: React.FC = () => {
       if (res.ok) {
         setIsStageModalOpen(false);
         reloadStages();
+        showToast('success', 'Đã cập nhật thông tin giai đoạn');
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể lưu chặng'));
+        showToast('error', err.error || 'Không thể lưu chặng');
       }
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('error', 'Lỗi: ' + err.message);
     }
   };
 
@@ -238,7 +727,8 @@ export const RoadmapManager: React.FC = () => {
       },
       problemIds: [],
       hints: [],
-      newSkills: []
+      newSkills: [],
+      prerequisiteIds: []
     });
     setExplanationStepInput('');
     setHintInput('');
@@ -265,13 +755,13 @@ export const RoadmapManager: React.FC = () => {
   const handleSaveLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lessonForm.title?.trim()) {
-      alert('Vui lòng nhập tiêu đề bài học');
+      showToast('error', 'Vui lòng nhập tiêu đề bài học');
       return;
     }
 
     try {
       const isUpdate = lessons.some(l => l.id === lessonForm.id);
-      const url = isUpdate 
+      const url = isUpdate
         ? `${serverUrl}/api/roadmap/lessons/${lessonForm.id}`
         : `${serverUrl}/api/roadmap/lessons`;
       const method = isUpdate ? 'PUT' : 'POST';
@@ -284,13 +774,82 @@ export const RoadmapManager: React.FC = () => {
 
       if (res.ok) {
         setIsLessonModalOpen(false);
-        reloadLessons();
+        await reloadLessons();
+        showToast('success', isUpdate ? 'Đã lưu thay đổi bài học' : 'Đã tạo bài học mới');
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể lưu bài học'));
+        showToast('error', err.error || 'Không thể lưu bài học');
       }
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('error', 'Lỗi: ' + err.message);
+    }
+  };
+
+  // ── CLONE LESSON ──
+  const handleCloneLesson = async (lesson: RoadmapLesson) => {
+    try {
+      setCloningLessonId(lesson.id);
+      const sameStageLessons = lessons.filter(l => l.stageId === lesson.stageId);
+      const maxOrder = sameStageLessons.reduce((m, l) => Math.max(m, l.order || 0), 0);
+      const suffix = Date.now().toString(36).slice(-4).toUpperCase();
+      let candidateId = `${lesson.id}_COPY_${suffix}`;
+      while (lessons.some(l => l.id === candidateId)) {
+        candidateId = `${lesson.id}_COPY_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      }
+
+      const clonedPayload: Partial<RoadmapLesson> = {
+        id: candidateId,
+        stageId: lesson.stageId,
+        order: maxOrder + 1,
+        week: lesson.week || 1,
+        priority: lesson.priority || 'MUST',
+        title: `${lesson.title} (Bản sao)`,
+        difficulty: lesson.difficulty || 'Dễ',
+        estimatedMinutes: lesson.estimatedMinutes || 45,
+        completionType: lesson.completionType || 'solve',
+        shortTheoryNote: lesson.shortTheoryNote || '',
+        theoryNote: lesson.theoryNote || lesson.shortTheoryNote || '',
+        workedExample: lesson.workedExample
+          ? {
+              statement: lesson.workedExample.statement || '',
+              sampleInput: lesson.workedExample.sampleInput || '',
+              sampleOutput: lesson.workedExample.sampleOutput || '',
+              solutionCode: lesson.workedExample.solutionCode || '',
+              explanationSteps: [...(lesson.workedExample.explanationSteps || [])],
+              reviewStatus: lesson.workedExample.reviewStatus || 'reviewed'
+            }
+          : {
+              statement: '',
+              sampleInput: '',
+              sampleOutput: '',
+              solutionCode: '',
+              explanationSteps: [],
+              reviewStatus: 'reviewed'
+            },
+        newSkills: [...(lesson.newSkills || [])],
+        reviewSkills: [...(lesson.reviewSkills || [])],
+        prerequisiteIds: [...(lesson.prerequisiteIds || [])],
+        hints: [...(lesson.hints || [])],
+        problemIds: [...(lesson.problemIds || [])]
+      };
+
+      const res = await apiFetch(`${serverUrl}/api/roadmap/lessons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(clonedPayload)
+      });
+
+      if (res.ok) {
+        await reloadLessons();
+        showToast('success', `Đã nhân bản "${lesson.title}" -> "${clonedPayload.title}"`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast('error', err.error || 'Không thể nhân bản bài học');
+      }
+    } catch (err: any) {
+      showToast('error', 'Lỗi nhân bản bài học: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setCloningLessonId(null);
     }
   };
 
@@ -299,13 +858,43 @@ export const RoadmapManager: React.FC = () => {
     try {
       const res = await apiFetch(`${serverUrl}/api/roadmap/lessons/${id}`, { method: 'DELETE' });
       if (res.ok) {
-        reloadLessons();
+        await reloadLessons();
+        showToast('success', `Đã xóa bài học [${id}]`);
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể xóa bài học'));
+        showToast('error', err.error || 'Không thể xóa bài học');
       }
     } catch (err: any) {
-      alert('Lỗi xóa bài học: ' + err.message);
+      showToast('error', 'Lỗi xóa bài học: ' + err.message);
+    }
+  };
+
+  // ── LEGACY TOPIC SAVE ──
+  const handleSaveTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentTopic.title?.trim()) {
+      showToast('error', 'Vui lòng nhập tên chủ đề');
+      return;
+    }
+    try {
+      const isEdit = Boolean(currentTopic.id);
+      const url = isEdit ? `${serverUrl}/api/roadmap/${currentTopic.id}` : `${serverUrl}/api/roadmap`;
+      const res = await apiFetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentTopic)
+      });
+      if (res.ok) {
+        setIsTopicModalOpen(false);
+        const r = await apiFetch(`${serverUrl}/api/roadmap`);
+        if (r.ok) setLegacyTopics(await r.json());
+        showToast('success', isEdit ? 'Đã cập nhật chủ đề' : 'Đã thêm chủ đề mới');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast('error', err.error || 'Không thể lưu chủ đề');
+      }
+    } catch (err: any) {
+      showToast('error', 'Lỗi lưu chủ đề: ' + err.message);
     }
   };
 
@@ -347,6 +936,7 @@ export const RoadmapManager: React.FC = () => {
         if (res.ok) {
           setAssignTarget(null);
           reloadLessons();
+          showToast('success', 'Đã lưu danh sách bài tập cho bài học');
         }
       } else if (assignTarget.type === 'checkpoint') {
         const res = await apiFetch(`${serverUrl}/api/roadmap/stages/${assignTarget.id}`, {
@@ -357,6 +947,7 @@ export const RoadmapManager: React.FC = () => {
         if (res.ok) {
           setAssignTarget(null);
           reloadStages();
+          showToast('success', 'Đã lưu bài thi Checkpoint');
         }
       } else if (assignTarget.type === 'topic') {
         const res = await apiFetch(`${serverUrl}/api/roadmap/${assignTarget.id}`, {
@@ -368,24 +959,59 @@ export const RoadmapManager: React.FC = () => {
           setAssignTarget(null);
           const r = await apiFetch(`${serverUrl}/api/roadmap`);
           if (r.ok) setLegacyTopics(await r.json());
+          showToast('success', 'Đã lưu bài tập cho chủ đề');
         }
       }
     } catch (e: any) {
-      alert('Lỗi lưu bài tập: ' + e.message);
+      showToast('error', 'Lỗi lưu bài tập: ' + e.message);
     }
   };
 
+  const pinnedPacingEntries = useMemo(() => {
+    return Object.entries(classPacing)
+      .filter(([, v]) => v && Number(v.targetWeek) > 0)
+      .sort((a, b) => (a[1].targetWeek || 0) - (b[1].targetWeek || 0));
+  }, [classPacing]);
+
   return (
     <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
+      {/* ── Toast Notification ── */}
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 1400,
+            padding: '10px 16px',
+            borderRadius: 'var(--radius-md)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            fontSize: '0.84rem',
+            fontWeight: 700,
+            boxShadow: 'var(--shadow-md)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          {toast.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
       {/* ── Top Header ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              background: 'rgba(56, 189, 248, 0.15)',
+              width: '38px',
+              height: '38px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--primary-subtle)',
+              border: '1px solid var(--border-medium)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -394,16 +1020,16 @@ export const RoadmapManager: React.FC = () => {
               <Compass size={22} />
             </div>
             <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-              Quản Trị Lộ Trình & Giáo Trình Thuật Toán (Roadmap Editor)
+              Quản Trị Lộ Trình & Giáo Trình Thuật Toán
             </h2>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '4px 0 0 46px' }}>
-            Biên tập giáo trình 9 giai đoạn, cập nhật bài học, ví dụ mẫu C++17, gán bài tập thực hành & theo dõi ma trận tiến độ học sinh.
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '4px 0 0 48px' }}>
+            Biên tập giáo trình 9 giai đoạn, xem trước góc nhìn học sinh, nhân bản bài học, điều tốc theo lớp & theo dõi ma trận cảnh báo.
           </p>
         </div>
 
         {/* Tab Switcher */}
-        <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+        <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
           <button
             onClick={() => setActiveTab('curriculum')}
             style={{
@@ -434,10 +1060,24 @@ export const RoadmapManager: React.FC = () => {
               cursor: 'pointer',
               background: activeTab === 'matrix' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'matrix' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease'
+              transition: 'all 0.15s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
             }}
           >
-            Ma Trận Tiến Độ
+            Ma Trận & Điều Tốc
+            {pinnedPacingEntries.length > 0 && (
+              <span style={{
+                fontSize: '0.68rem',
+                padding: '1px 6px',
+                borderRadius: '999px',
+                background: activeTab === 'matrix' ? 'rgba(255,255,255,0.22)' : 'var(--primary-subtle)',
+                color: activeTab === 'matrix' ? '#fff' : 'var(--primary-light, var(--primary))'
+              }}>
+                {pinnedPacingEntries.length}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setActiveTab('topics')}
@@ -461,6 +1101,56 @@ export const RoadmapManager: React.FC = () => {
       {/* ── TAB 1: 9 STAGES & CURRICULUM LESSONS ── */}
       {activeTab === 'curriculum' && (
         <div>
+          {/* Compact Class Pacing Quick Summary Strip */}
+          {pinnedPacingEntries.length > 0 && (
+            <div
+              className="glass-card"
+              style={{
+                padding: '10px 16px',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-medium)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Pin size={14} /> Điều tốc đang ghim:
+                </span>
+                {pinnedPacingEntries.map(([cid, entry]) => (
+                  <span
+                    key={cid}
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      padding: '2px 9px',
+                      borderRadius: '999px',
+                      background: 'var(--primary-subtle)',
+                      color: 'var(--text-main)',
+                      border: '1px solid var(--border-medium)'
+                    }}
+                  >
+                    {classById.get(cid)?.name || cid}: Tuần {entry.targetWeek}
+                  </span>
+                ))}
+              </div>
+              <button
+                className="btn btn-secondary btn-sm"
+                style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                onClick={() => {
+                  setActiveTab('matrix');
+                  fetchMatrix();
+                }}
+              >
+                Quản lý điều tốc & Ma trận
+              </button>
+            </div>
+          )}
+
           {/* Stage Selector Bar */}
           <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '18px' }}>
             {stages.map((stg, idx) => {
@@ -470,14 +1160,17 @@ export const RoadmapManager: React.FC = () => {
               return (
                 <button
                   key={stg.id}
-                  onClick={() => setSelectedStageId(stg.id)}
+                  onClick={() => {
+                    setSelectedStageId(stg.id);
+                    setFilterWeek('all');
+                  }}
                   style={{
                     flex: '0 0 auto',
-                    minWidth: '150px',
+                    minWidth: '158px',
                     padding: '10px 14px',
                     borderRadius: 'var(--radius-md)',
                     border: isSelected ? '1.5px solid var(--accent-cyan)' : '1px solid var(--border-subtle)',
-                    background: isSelected ? 'rgba(56, 189, 248, 0.12)' : 'var(--bg-surface-elevated)',
+                    background: isSelected ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
                     cursor: 'pointer',
                     textAlign: 'left',
                     transition: 'all 0.15s ease'
@@ -487,7 +1180,7 @@ export const RoadmapManager: React.FC = () => {
                     <span style={{ fontSize: '0.72rem', color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)', fontWeight: 800 }}>
                       GIAI ĐOẠN {idx + 1}
                     </span>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', background: 'rgba(255,255,255,0.05)', padding: '1px 6px', borderRadius: '4px' }}>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', padding: '1px 6px', borderRadius: '4px' }}>
                       {count} bài
                     </span>
                   </div>
@@ -504,18 +1197,18 @@ export const RoadmapManager: React.FC = () => {
 
           {/* Active Stage Header & Actions */}
           {activeStage && (
-            <div 
-              className="glass-panel" 
-              style={{ 
-                borderRadius: 'var(--radius-lg)', 
-                border: '1px solid var(--border-medium)', 
-                padding: '18px 22px', 
+            <div
+              className="glass-panel"
+              style={{
+                borderRadius: 'var(--radius-lg)',
+                border: '1px solid var(--border-medium)',
+                padding: '18px 22px',
                 marginBottom: '18px',
                 background: 'var(--bg-surface)'
               }}
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
-                <div>
+                <div style={{ flex: 1, minWidth: '280px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
                       {activeStage.title}
@@ -536,11 +1229,11 @@ export const RoadmapManager: React.FC = () => {
                   </div>
 
                   {activeStage.checkpointProblemIds && activeStage.checkpointProblemIds.length > 0 && (
-                    <div style={{ marginTop: '6px', fontSize: '0.78rem', color: 'var(--accent-amber)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Trophy size={14} /> 
+                    <div style={{ marginTop: '6px', fontSize: '0.78rem', color: 'var(--accent-amber)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <Trophy size={14} />
                       <strong>Bài thi Checkpoints ({activeStage.checkpointProblemIds.length}):</strong>
                       {activeStage.checkpointProblemIds.map(cp => (
-                        <span key={cp} style={{ fontFamily: 'var(--font-mono)', background: 'rgba(234, 179, 8, 0.15)', padding: '1px 6px', borderRadius: '4px' }}>
+                        <span key={cp} style={{ fontFamily: 'var(--font-mono)', background: 'var(--status-tle-bg)', color: 'var(--status-tle-text)', border: '1px solid var(--status-tle-border)', padding: '1px 6px', borderRadius: '4px' }}>
                           {cp}
                         </span>
                       ))}
@@ -576,21 +1269,22 @@ export const RoadmapManager: React.FC = () => {
           )}
 
           {/* Lessons Filter Toolbar */}
-          <div 
-            className="glass-card" 
-            style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'space-between', 
-              padding: '10px 16px', 
-              marginBottom: '16px', 
-              flexWrap: 'wrap', 
-              gap: '12px' 
+          <div
+            className="glass-card"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '10px 16px',
+              marginBottom: '16px',
+              flexWrap: 'wrap',
+              gap: '12px',
+              background: 'var(--bg-surface)'
             }}
           >
             <div style={{ position: 'relative', width: '260px' }}>
               <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input 
+              <input
                 type="text"
                 className="input-field"
                 placeholder="Tìm bài học, mã bài tập, kỹ năng..."
@@ -602,7 +1296,7 @@ export const RoadmapManager: React.FC = () => {
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               {/* Week filter */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tuần:</span>
                 <button
                   onClick={() => setFilterWeek('all')}
@@ -669,39 +1363,43 @@ export const RoadmapManager: React.FC = () => {
           </div>
 
           {/* Lessons Table */}
-          {filteredLessons.length === 0 ? (
+          {loading ? (
             <div className="glass-card" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-              Không tìm thấy bài học nào phù hợp. Bấm "+ Thêm Bài Học Mới" để tạo bài học.
+              Đang tải dữ liệu lộ trình...
+            </div>
+          ) : filteredLessons.length === 0 ? (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+              Không tìm thấy bài học nào phù hợp. Bấm &quot;+ Thêm Bài Học Mới&quot; để tạo bài học.
             </div>
           ) : (
-            <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)' }}>
+            <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)', background: 'var(--bg-surface)' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
                 <thead>
                   <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    <th style={{ padding: '12px 16px', width: '60px' }}>#</th>
-                    <th style={{ padding: '12px 16px', width: '80px' }}>Mã / Tuần</th>
-                    <th style={{ padding: '12px 16px' }}>Tiêu Đề Bài Học</th>
-                    <th style={{ padding: '12px 16px', width: '100px' }}>Ưu Tiên</th>
-                    <th style={{ padding: '12px 16px', width: '90px' }}>Độ Khó</th>
-                    <th style={{ padding: '12px 16px', width: '90px' }}>Thời Lượng</th>
-                    <th style={{ padding: '12px 16px' }}>Bài Tập Đính Kèm</th>
-                    <th style={{ padding: '12px 16px', width: '140px', textAlign: 'right' }}>Thao Tác</th>
+                    <th style={{ padding: '12px 14px', width: '50px' }}>#</th>
+                    <th style={{ padding: '12px 14px', width: '96px' }}>Mã / Tuần</th>
+                    <th style={{ padding: '12px 14px' }}>Tiêu Đề Bài Học</th>
+                    <th style={{ padding: '12px 14px', width: '96px' }}>Ưu Tiên</th>
+                    <th style={{ padding: '12px 14px', width: '92px' }}>Độ Khó</th>
+                    <th style={{ padding: '12px 14px', width: '82px' }}>Thời Lượng</th>
+                    <th style={{ padding: '12px 14px' }}>Bài Tập Đính Kèm</th>
+                    <th style={{ padding: '12px 14px', width: '190px', textAlign: 'right' }}>Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredLessons.map((l, idx) => (
-                    <tr 
-                      key={l.id} 
+                    <tr
+                      key={l.id}
                       style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background 0.15s ease' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.02)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-surface-hover)'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                     >
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-muted)' }}>
                         {l.order || idx + 1}
                       </td>
 
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--accent-cyan)' }}>
+                      <td style={{ padding: '12px 14px' }}>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--accent-cyan)', fontWeight: 700 }}>
                           {l.id}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -709,14 +1407,14 @@ export const RoadmapManager: React.FC = () => {
                         </div>
                       </td>
 
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 14px' }}>
                         <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
                           {l.title}
                         </div>
                         {l.newSkills && l.newSkills.length > 0 && (
-                          <div style={{ display: 'flex', gap: '4px', marginTop: '3px' }}>
+                          <div style={{ display: 'flex', gap: '4px', marginTop: '3px', flexWrap: 'wrap' }}>
                             {l.newSkills.map(sk => (
-                              <span key={sk} style={{ fontSize: '0.68rem', color: 'var(--accent-cyan)', background: 'rgba(56, 189, 248, 0.08)', padding: '1px 5px', borderRadius: '3px' }}>
+                              <span key={sk} style={{ fontSize: '0.68rem', color: 'var(--accent-cyan)', background: 'var(--primary-subtle)', padding: '1px 5px', borderRadius: '3px' }}>
                                 #{sk}
                               </span>
                             ))}
@@ -724,26 +1422,26 @@ export const RoadmapManager: React.FC = () => {
                         )}
                       </td>
 
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 14px' }}>
                         <span className={`badge ${l.priority === 'MUST' ? 'diff-tag-easy' : 'diff-tag-hard'}`} style={{ fontSize: '0.7rem' }}>
                           {l.priority === 'MUST' ? 'Bắt buộc' : 'Mở rộng'}
                         </span>
                       </td>
 
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 14px' }}>
                         <span className={`badge ${
-                          l.difficulty === 'Dễ' ? 'diff-tag-easy' : 
+                          l.difficulty === 'Dễ' ? 'diff-tag-easy' :
                           l.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'
                         }`} style={{ fontSize: '0.7rem' }}>
                           {l.difficulty}
                         </span>
                       </td>
 
-                      <td style={{ padding: '12px 16px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                        {l.estimatedMinutes} phút
+                      <td style={{ padding: '12px 14px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                        {l.estimatedMinutes}p
                       </td>
 
-                      <td style={{ padding: '12px 16px' }}>
+                      <td style={{ padding: '12px 14px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                           {(!l.problemIds || l.problemIds.length === 0) ? (
                             <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
@@ -751,17 +1449,17 @@ export const RoadmapManager: React.FC = () => {
                             </span>
                           ) : (
                             l.problemIds.map(pid => (
-                              <span 
+                              <span
                                 key={pid}
                                 style={{
                                   fontFamily: 'var(--font-mono)',
                                   fontSize: '0.74rem',
                                   fontWeight: 700,
-                                  color: 'var(--accent-emerald)',
-                                  background: 'rgba(34, 197, 94, 0.1)',
+                                  color: 'var(--status-ac-text)',
+                                  background: 'var(--status-ac-bg)',
                                   padding: '2px 6px',
                                   borderRadius: '4px',
-                                  border: '1px solid rgba(34, 197, 94, 0.25)'
+                                  border: '1px solid var(--status-ac-border)'
                                 }}
                               >
                                 {pid}
@@ -785,21 +1483,42 @@ export const RoadmapManager: React.FC = () => {
                         </div>
                       </td>
 
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
                           <button
                             className="btn btn-secondary btn-sm"
-                            style={{ padding: '4px 8px', fontSize: '0.76rem' }}
+                            style={{ padding: '4px 8px', fontSize: '0.74rem', color: 'var(--accent-cyan)' }}
+                            onClick={() => setPreviewLesson(l)}
+                            title="Xem trước như Học sinh"
+                            aria-label="Xem trước như Học sinh"
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                            onClick={() => handleCloneLesson(l)}
+                            disabled={cloningLessonId === l.id}
+                            title="Nhân bản bài học"
+                            aria-label="Nhân bản bài học"
+                          >
+                            <Copy size={13} />
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: '4px 8px', fontSize: '0.74rem' }}
                             onClick={() => handleOpenEditLesson(l)}
                             title="Chỉnh sửa bài học"
+                            aria-label="Chỉnh sửa bài học"
                           >
                             <Edit3 size={13} />
                           </button>
                           <button
                             className="btn btn-secondary btn-sm"
-                            style={{ padding: '4px 8px', fontSize: '0.76rem', color: 'var(--accent-rose)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
+                            style={{ padding: '4px 8px', fontSize: '0.74rem', color: 'var(--status-wa-text)', borderColor: 'var(--status-wa-border)' }}
                             onClick={() => handleDeleteLesson(l.id)}
                             title="Xóa bài học"
+                            aria-label="Xóa bài học"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -814,78 +1533,468 @@ export const RoadmapManager: React.FC = () => {
         </div>
       )}
 
-      {/* ── TAB 2: CLASS PROGRESS MATRIX ── */}
+      {/* ── TAB 2: CLASS PROGRESS MATRIX & CLASS PACING ── */}
       {activeTab === 'matrix' && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-                Ma Trận Tiến Độ Lộ Trình Của Học Sinh
-              </h3>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-                Theo dõi mức độ hoàn thành bài học và kết quả checkpoint theo từng học sinh.
-              </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Class Pacing Control Panel */}
+          <div
+            className="glass-panel"
+            style={{
+              padding: '16px 20px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-surface)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '8px',
+                  background: 'var(--primary-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--accent-cyan)'
+                }}>
+                  <Pin size={16} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    Điều Tốc Theo Lớp (Class Pacing)
+                  </h3>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                    Ghim tuần mục tiêu cho từng lớp — hiển thị ngay trên trang Lộ Trình của học sinh & tự động cảnh báo học sinh chậm tiến độ.
+                  </div>
+                </div>
+              </div>
             </div>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={fetchMatrix}
-              disabled={matrixLoading}
-            >
-              {matrixLoading ? 'Đang tải...' : 'Làm Mới Dữ Liệu'}
-            </button>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 210px) minmax(120px, 145px) 1fr auto', gap: '10px', alignItems: 'end' }}>
+              <div>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                  Chọn lớp học
+                </label>
+                <select
+                  className="input-field"
+                  value={pacingClassId}
+                  onChange={e => setPacingClassId(e.target.value)}
+                  style={{ width: '100%', fontSize: '0.82rem' }}
+                >
+                  {classes.length === 0 && <option value="">Chưa có lớp</option>}
+                  {classes.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}{inferGradeFromClass(c) ? ` (Khối ${inferGradeFromClass(c)})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                  Tuần mục tiêu
+                </label>
+                <select
+                  className="input-field"
+                  value={pacingTargetWeek}
+                  onChange={e => setPacingTargetWeek(Number(e.target.value))}
+                  style={{ width: '100%', fontSize: '0.82rem' }}
+                >
+                  {Array.from({ length: MAX_ROADMAP_WEEK }, (_, i) => i + 1).map(w => (
+                    <option key={w} value={w}>Tuần {w}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                  Ghi chú nhắc nhở (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={pacingNote}
+                  onChange={e => setPacingNote(e.target.value)}
+                  placeholder="VD: Hoàn thành bài tập vòng lặp trước thứ 6..."
+                  style={{ width: '100%', fontSize: '0.82rem' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleSaveClassPacing(false)}
+                  disabled={savingPacing || !pacingClassId}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, whiteSpace: 'nowrap' }}
+                >
+                  <Pin size={13} /> {savingPacing ? 'Đang lưu...' : 'Ghim mục tiêu'}
+                </button>
+                {pacingClassId && classPacing[pacingClassId]?.targetWeek > 0 && (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleSaveClassPacing(true)}
+                    disabled={savingPacing}
+                    title="Bỏ ghim mục tiêu tuần của lớp này"
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    Bỏ ghim
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Active pinned pacing chips */}
+            {pinnedPacingEntries.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Đang áp dụng:</span>
+                {pinnedPacingEntries.map(([cid, entry]) => {
+                  const clsName = classById.get(cid)?.name || cid;
+                  const isActiveFilter = filterClassId === cid;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => {
+                        setPacingClassId(cid);
+                        setFilterClassId(isActiveFilter ? 'all' : cid);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: isActiveFilter ? '1.5px solid var(--primary)' : '1px solid var(--border-medium)',
+                        background: isActiveFilter ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
+                        color: 'var(--text-main)'
+                      }}
+                      title={entry.note || `Lọc ma trận theo lớp ${clsName}`}
+                    >
+                      <span>{clsName}</span>
+                      <span style={{ color: 'var(--accent-cyan)' }}>Tuần {entry.targetWeek}</span>
+                      {entry.note && (
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 500, maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          • {entry.note}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
+          {/* Summary KPI Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
+            <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Học sinh trong bộ lọc</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={18} color="var(--accent-cyan)" /> {matrixSummary.total}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Tiến độ trung bình</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+                {matrixSummary.avg}%
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: `1px solid ${matrixSummary.stuckCount > 0 ? 'var(--status-tle-border)' : 'var(--border-subtle)'}` }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Chậm / Kẹt tiến độ</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: matrixSummary.stuckCount > 0 ? 'var(--status-tle-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <AlertTriangle size={18} /> {matrixSummary.stuckCount}
+              </div>
+            </div>
+            <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: `1px solid ${matrixSummary.totalOpenFlags > 0 ? 'var(--status-wa-border)' : 'var(--border-subtle)'}` }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Cờ Anti-Rote đang mở</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: matrixSummary.totalOpenFlags > 0 ? 'var(--status-wa-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Flag size={18} /> {matrixSummary.totalOpenFlags}
+                {matrixSummary.flaggedStudentsCount > 0 && (
+                  <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                    ({matrixSummary.flaggedStudentsCount} HS)
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Matrix Filter Toolbar + CSV Export */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '12px 16px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>
+              {/* Search */}
+              <div style={{ position: 'relative', width: '210px' }}>
+                <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Tìm học sinh..."
+                  value={matrixSearch}
+                  onChange={e => setMatrixSearch(e.target.value)}
+                  style={{ width: '100%', paddingLeft: '30px', fontSize: '0.8rem' }}
+                />
+              </div>
+
+              {/* Grade Filter */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Khối:</label>
+                <select
+                  className="input-field"
+                  value={filterGrade}
+                  onChange={e => setFilterGrade(e.target.value)}
+                  style={{ fontSize: '0.8rem', minWidth: '115px' }}
+                >
+                  <option value="all">Tất cả khối</option>
+                  {availableGrades.map(g => (
+                    <option key={g} value={String(g)}>Khối {g}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Class Filter */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Lớp:</label>
+                <select
+                  className="input-field"
+                  value={filterClassId}
+                  onChange={e => setFilterClassId(e.target.value)}
+                  style={{ fontSize: '0.8rem', minWidth: '135px' }}
+                >
+                  <option value="all">Tất cả lớp</option>
+                  {classesForGrade.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Attention Filter Pills */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                {[
+                  { key: 'all', label: 'Tất cả' },
+                  { key: 'attention', label: 'Cần chú ý' },
+                  { key: 'stuck', label: 'Kẹt tiến độ' },
+                  { key: 'flagged', label: 'Cờ Anti-Rote' }
+                ].map(item => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setMatrixAlertFilter(item.key as any)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: '1px solid var(--border-subtle)',
+                      background: matrixAlertFilter === item.key ? 'var(--primary)' : 'var(--bg-surface-elevated)',
+                      color: matrixAlertFilter === item.key ? '#fff' : 'var(--text-secondary)'
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={handleExportMatrixCsv}
+                disabled={filteredMatrixRows.length === 0}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '0.78rem' }}
+              >
+                <Download size={14} /> Xuất Excel / CSV
+              </button>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => fetchMatrix()}
+                disabled={matrixLoading}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem' }}
+              >
+                <RefreshCw size={13} /> {matrixLoading ? 'Đang tải...' : 'Làm mới'}
+              </button>
+            </div>
+          </div>
+
+          {/* Matrix Table */}
           {matrixLoading ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang tải dữ liệu ma trận...</div>
-          ) : !matrixData || matrixData.students.length === 0 ? (
-            <div className="glass-card" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-              Chưa có dữ liệu tiến độ học sinh nào trên hệ thống.
+          ) : filteredMatrixRows.length === 0 ? (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)', background: 'var(--bg-surface)' }}>
+              Không có học sinh nào khớp với bộ lọc hiện tại.
             </div>
           ) : (
-            <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
+            <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)', background: 'var(--bg-surface)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.84rem' }}>
                 <thead>
                   <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    <th style={{ padding: '12px 16px' }}>Học Sinh</th>
-                    <th style={{ padding: '12px 16px' }}>Tài Khoản</th>
-                    <th style={{ padding: '12px 16px' }}>Lớp Học</th>
-                    <th style={{ padding: '12px 16px' }}>Chặng Hiện Tại</th>
-                    <th style={{ padding: '12px 16px' }}>Bài Hoàn Thành</th>
-                    <th style={{ padding: '12px 16px' }}>Tiến Độ Tổng</th>
+                    <th style={{ padding: '12px 14px' }}>Học Sinh</th>
+                    <th style={{ padding: '12px 14px' }}>Lớp / Khối</th>
+                    <th style={{ padding: '12px 14px' }}>Chặng & Tuần</th>
+                    <th style={{ padding: '12px 14px' }}>Hoàn Thành</th>
+                    <th style={{ padding: '12px 14px' }}>Tiến Độ Tổng</th>
+                    <th style={{ padding: '12px 14px' }}>Cảnh Báo & Cờ Anti-Rote</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {matrixData.students.map((st) => (
-                    <tr key={st.userId} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: 'var(--text-main)' }}>
-                        {st.fullName || st.username}
-                      </td>
-                      <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>
-                        {st.username}
-                      </td>
-                      <td style={{ padding: '12px 16px', color: 'var(--accent-cyan)' }}>
-                        {st.className || 'Tự do'}
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
-                          {st.currentStageTitle || 'Stage 1'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 700 }}>
-                        {st.completedLessonsCount} bài
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ width: '100px', height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '999px', overflow: 'hidden' }}>
-                            <div style={{ height: '100%', width: `${st.overallProgressPercent || 0}%`, background: 'var(--accent-emerald)', borderRadius: '999px' }} />
+                  {filteredMatrixRows.map((row) => {
+                    const st = row.student;
+                    const rowTint = row.hasRedFlag
+                      ? 'var(--status-wa-bg)'
+                      : row.needsAttention
+                      ? 'var(--status-tle-bg)'
+                      : 'transparent';
+
+                    return (
+                      <tr
+                        key={st.userId}
+                        style={{
+                          borderBottom: '1px solid var(--border-subtle)',
+                          background: rowTint
+                        }}
+                      >
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                            {st.fullName || st.username}
                           </div>
-                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>
-                            {st.overallProgressPercent || 0}%
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                            @{st.username}
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                            {row.enrolledClassNames.length > 0 ? row.enrolledClassNames.map(cn => (
+                              <span
+                                key={cn}
+                                style={{
+                                  fontSize: '0.73rem',
+                                  fontWeight: 700,
+                                  color: 'var(--accent-cyan)',
+                                  background: 'var(--primary-subtle)',
+                                  padding: '2px 7px',
+                                  borderRadius: '4px'
+                                }}
+                              >
+                                {cn}
+                              </span>
+                            )) : (
+                              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Tự do</span>
+                            )}
+                          </div>
+                          {row.grades.length > 0 && (
+                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              {row.grades.map(g => `Khối ${g}`).join(', ')}
+                            </div>
+                          )}
+                        </td>
+
+                        <td style={{ padding: '12px 14px' }}>
+                          <span className="badge diff-tag-medium" style={{ fontSize: '0.71rem' }}>
+                            {st.currentStageTitle || 'Stage 1'}
                           </span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                            Đang ở: <strong>Tuần {row.effectiveWeek}</strong>
+                            {row.targetWeek !== null && (
+                              <span style={{ color: row.isBehindPacing ? 'var(--status-wa-text)' : 'var(--status-ac-text)', marginLeft: '6px', fontWeight: 700 }}>
+                                / Mục tiêu T{row.targetWeek}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-main)' }}>
+                          {st.completedLessonsCount}
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+                            {' '}/ {st.totalLessonsCount || lessons.length || 0}
+                          </span>
+                        </td>
+
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ width: '96px', height: '7px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '999px', overflow: 'hidden' }}>
+                              <div
+                                style={{
+                                  height: '100%',
+                                  width: `${st.overallProgressPercent || 0}%`,
+                                  background: row.isStuck ? 'var(--accent-amber)' : 'var(--accent-emerald)',
+                                  borderRadius: '999px'
+                                }}
+                              />
+                            </div>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: row.isStuck ? 'var(--status-tle-text)' : 'var(--status-ac-text)' }}>
+                              {st.overallProgressPercent || 0}%
+                            </span>
+                          </div>
+                        </td>
+
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {!row.needsAttention && (
+                              <span style={{ fontSize: '0.74rem', color: 'var(--status-ac-text)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <CheckCircle2 size={13} /> Đúng tiến độ
+                              </span>
+                            )}
+                            {row.stuckReasons.map((reason, rIdx) => (
+                              <span
+                                key={rIdx}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: '4px',
+                                  width: 'fit-content',
+                                  background: 'var(--status-tle-bg)',
+                                  color: 'var(--status-tle-text)',
+                                  border: '1px solid var(--status-tle-border)'
+                                }}
+                              >
+                                <AlertTriangle size={12} /> {reason}
+                              </span>
+                            ))}
+                            {row.activeFlags.map((fl) => (
+                              <span
+                                key={String(fl.id)}
+                                title={fl.lyDo || fl.loaiCo || 'Cảnh báo Anti-Rote'}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: '4px',
+                                  width: 'fit-content',
+                                  background: fl.mau === 'do' ? 'var(--status-wa-bg)' : 'var(--status-tle-bg)',
+                                  color: fl.mau === 'do' ? 'var(--status-wa-text)' : 'var(--status-tle-text)',
+                                  border: `1px solid ${fl.mau === 'do' ? 'var(--status-wa-border)' : 'var(--status-tle-border)'}`
+                                }}
+                              >
+                                <Flag size={12} /> Anti-Rote: {fl.lyDo || fl.loaiCo || 'Cần kiểm tra'}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -923,7 +2032,7 @@ export const RoadmapManager: React.FC = () => {
             </button>
           </div>
 
-          <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)' }}>
+          <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)', background: 'var(--bg-surface)' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
               <thead>
                 <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
@@ -931,7 +2040,7 @@ export const RoadmapManager: React.FC = () => {
                   <th style={{ padding: '12px 16px' }}>Tên Chủ Đề</th>
                   <th style={{ padding: '12px 16px', width: '120px' }}>Cấp Độ</th>
                   <th style={{ padding: '12px 16px' }}>Bài Tập Gán Kèm</th>
-                  <th style={{ padding: '12px 16px', width: '140px', textAlign: 'right' }}>Thao Tác</th>
+                  <th style={{ padding: '12px 16px', width: '110px', textAlign: 'right' }}>Thao Tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -952,7 +2061,7 @@ export const RoadmapManager: React.FC = () => {
                     <td style={{ padding: '12px 16px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         {(t.problemCodes || []).map(c => (
-                          <span key={c} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', background: 'rgba(56, 189, 248, 0.1)', color: 'var(--accent-cyan)', padding: '2px 6px', borderRadius: '4px' }}>
+                          <span key={c} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', background: 'var(--primary-subtle)', color: 'var(--accent-cyan)', padding: '2px 6px', borderRadius: '4px' }}>
                             {c}
                           </span>
                         ))}
@@ -975,7 +2084,7 @@ export const RoadmapManager: React.FC = () => {
                     <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                       <button
                         className="btn btn-secondary btn-sm"
-                        style={{ padding: '4px 8px', marginRight: '6px' }}
+                        style={{ padding: '4px 8px' }}
                         onClick={() => {
                           setCurrentTopic({ ...t });
                           setIsTopicModalOpen(true);
@@ -992,23 +2101,332 @@ export const RoadmapManager: React.FC = () => {
         </div>
       )}
 
+      {/* ── MODAL: STUDENT PREVIEW (XEM TRƯỚC NHƯ HỌC SINH) ── */}
+      {previewLesson && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
+            backdropFilter: 'blur(5px)',
+            zIndex: 1100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+          onClick={() => setPreviewLesson(null)}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '860px',
+              maxWidth: '95vw',
+              maxHeight: '90vh',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-surface-elevated)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: 'var(--shadow-lg)'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Preview Banner */}
+            <div style={{
+              padding: '8px 22px',
+              background: 'var(--primary-subtle)',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.76rem',
+              fontWeight: 800,
+              color: 'var(--accent-cyan)'
+            }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Eye size={14} /> CHẾ ĐỘ XEM TRƯỚC NHƯ HỌC SINH (MARKDOWN & KATEX)
+              </span>
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                Mã bài: {previewLesson.id || 'Mới'}
+              </span>
+            </div>
+
+            {/* Header */}
+            <div style={{
+              padding: '16px 24px',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'var(--bg-surface)'
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
+                    Tuần {previewLesson.week || 1}
+                  </span>
+                  <span className={`badge ${previewLesson.priority === 'MUST' ? 'diff-tag-easy' : 'diff-tag-hard'}`} style={{ fontSize: '0.72rem' }}>
+                    {previewLesson.priority === 'MUST' ? 'Bắt buộc' : 'Mở rộng'}
+                  </span>
+                  <span className="badge diff-tag-easy" style={{ fontSize: '0.72rem' }}>
+                    {previewLesson.difficulty || 'Dễ'}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Clock size={12} /> {previewLesson.estimatedMinutes || 45} phút
+                  </span>
+                </div>
+                <h3 style={{ fontSize: '1.18rem', fontWeight: 800, margin: '6px 0 0 0', color: 'var(--text-main)' }}>
+                  {previewLesson.title || '(Chưa đặt tiêu đề bài học)'}
+                </h3>
+              </div>
+
+              <button
+                onClick={() => setPreviewLesson(null)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
+                aria-label="Đóng xem trước"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              {/* Skills & Prerequisites */}
+              {((previewLesson.newSkills && previewLesson.newSkills.length > 0) ||
+                (previewLesson.prerequisiteIds && previewLesson.prerequisiteIds.length > 0)) && (
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {previewLesson.prerequisiteIds && previewLesson.prerequisiteIds.length > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <GitBranch size={12} /> Tiên quyết:
+                      </span>
+                      {previewLesson.prerequisiteIds.map(pid => (
+                        <span key={pid} style={{ fontSize: '0.72rem', padding: '2px 7px', borderRadius: '4px', background: 'var(--status-tle-bg)', color: 'var(--status-tle-text)', border: '1px solid var(--status-tle-border)' }}>
+                          {lessonById.get(pid)?.title || pid}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {previewLesson.newSkills && previewLesson.newSkills.length > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {previewLesson.newSkills.map(sk => (
+                        <span key={sk} style={{ fontSize: '0.72rem', padding: '2px 7px', borderRadius: '4px', background: 'var(--primary-subtle)', color: 'var(--accent-cyan)', fontWeight: 600 }}>
+                          #{sk}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Theory */}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 800, fontSize: '0.92rem' }}>
+                  <BookOpen size={17} /> Lý Thuyết Trọng Tâm
+                </div>
+                <div style={{
+                  background: 'var(--bg-app)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '16px',
+                  fontSize: '0.86rem',
+                  lineHeight: 1.65,
+                  color: 'var(--text-main)'
+                }}>
+                  {(previewLesson.theoryNote || previewLesson.shortTheoryNote) ? (
+                    <MathText content={previewLesson.theoryNote || previewLesson.shortTheoryNote} />
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Chưa có nội dung lý thuyết.</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Worked Example */}
+              {previewLesson.workedExample && (previewLesson.workedExample.statement || previewLesson.workedExample.solutionCode) && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-emerald)', fontWeight: 800, fontSize: '0.92rem' }}>
+                    <Code2 size={17} /> Ví Dụ Mẫu & Lời Giải Hoàn Chỉnh
+                  </div>
+                  <div style={{
+                    background: 'var(--bg-app)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}>
+                    {previewLesson.workedExample.statement && (
+                      <div>
+                        <strong style={{ color: 'var(--text-main)', fontSize: '0.85rem' }}>Đề bài ví dụ:</strong>
+                        <div style={{ marginTop: '4px', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                          <MathText content={previewLesson.workedExample.statement} />
+                        </div>
+                      </div>
+                    )}
+
+                    {(previewLesson.workedExample.sampleInput || previewLesson.workedExample.sampleOutput) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                        <div>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>INPUT MẪU:</span>
+                          <pre style={{
+                            background: 'var(--bg-code, var(--bg-surface-elevated))',
+                            border: '1px solid var(--border-subtle)',
+                            padding: '8px 12px',
+                            borderRadius: '6px',
+                            fontSize: '0.8rem',
+                            fontFamily: 'var(--font-mono)',
+                            margin: '4px 0 0 0',
+                            color: 'var(--accent-cyan)',
+                            overflowX: 'auto'
+                          }}>
+                            {previewLesson.workedExample.sampleInput || '(trống)'}
+                          </pre>
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>OUTPUT MẪU:</span>
+                          <pre style={{
+                            background: 'var(--bg-code, var(--bg-surface-elevated))',
+                            border: '1px solid var(--border-subtle)',
+                            padding: '8px 12px',
+                            borderRadius: '6px',
+                            fontSize: '0.8rem',
+                            fontFamily: 'var(--font-mono)',
+                            margin: '4px 0 0 0',
+                            color: 'var(--accent-emerald)',
+                            overflowX: 'auto'
+                          }}>
+                            {previewLesson.workedExample.sampleOutput || '(trống)'}
+                          </pre>
+                        </div>
+                      </div>
+                    )}
+
+                    {previewLesson.workedExample.solutionCode && (
+                      <div>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>MÃ NGUỒN C++17 CHUẨN:</span>
+                        <pre style={{
+                          background: 'var(--bg-code, var(--bg-surface-elevated))',
+                          border: '1px solid var(--border-medium)',
+                          padding: '12px 14px',
+                          borderRadius: '8px',
+                          fontSize: '0.8rem',
+                          fontFamily: 'var(--font-mono)',
+                          lineHeight: 1.5,
+                          color: 'var(--text-main)',
+                          overflowX: 'auto',
+                          margin: '4px 0 0 0'
+                        }}>
+                          {previewLesson.workedExample.solutionCode}
+                        </pre>
+                      </div>
+                    )}
+
+                    {previewLesson.workedExample.explanationSteps && previewLesson.workedExample.explanationSteps.length > 0 && (
+                      <div>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>CÁC BƯỚC TƯ DUY GIẢI THUẬT:</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+                          {previewLesson.workedExample.explanationSteps.map((step, sIdx) => (
+                            <div key={sIdx} style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 800 }}>•</span>
+                              <MathText content={step} style={{ display: 'inline', flex: 1 }} />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Hints */}
+              {previewLesson.hints && previewLesson.hints.length > 0 && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-amber)', fontWeight: 800, fontSize: '0.88rem' }}>
+                    <HelpCircle size={16} /> Gợi Ý Tư Duy Làm Bài
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {previewLesson.hints.map((h, hIdx) => (
+                      <div key={hIdx} style={{
+                        fontSize: '0.82rem',
+                        color: 'var(--text-main)',
+                        background: 'var(--status-tle-bg)',
+                        border: '1px solid var(--status-tle-border)',
+                        padding: '8px 12px',
+                        borderRadius: '6px',
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: '6px'
+                      }}>
+                        <span>💡</span>
+                        <MathText content={h} style={{ display: 'inline', flex: 1 }} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Attached Practice Exercises */}
+              {previewLesson.problemIds && previewLesson.problemIds.length > 0 && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--text-main)', fontWeight: 800, fontSize: '0.88rem' }}>
+                    <Layers size={16} color="var(--accent-cyan)" /> Bài Tập Thực Hành Đính Kèm ({previewLesson.problemIds.length})
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+                    {previewLesson.problemIds.map(pid => {
+                      const prob = problemByCode.get(pid.toUpperCase());
+                      return (
+                        <div key={pid} style={{
+                          padding: '10px 12px',
+                          borderRadius: '6px',
+                          background: 'var(--bg-app)',
+                          border: '1px solid var(--border-subtle)'
+                        }}>
+                          <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>{pid}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>{prob?.title || 'Bài tập kho đề'}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              padding: '12px 24px',
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              background: 'var(--bg-surface)'
+            }}>
+              <button className="btn btn-primary btn-sm" onClick={() => setPreviewLesson(null)}>
+                Đóng Xem Trước
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── MODAL: EDIT STAGE ── */}
       {isStageModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div className="glass-panel" style={{ width: '640px', maxWidth: '95vw', maxHeight: '90vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>Chỉnh Sửa Giai Đoạn</h3>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.7))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '640px', maxWidth: '95vw', maxHeight: '90vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>Chỉnh Sửa Giai Đoạn</h3>
               <button onClick={() => setIsStageModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
             </div>
 
             <form onSubmit={handleSaveStage} style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
                 <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tiêu Đề Giai Đoạn</label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={stageForm.title || ''} 
-                  onChange={e => setStageForm({ ...stageForm, title: e.target.value })} 
+                <input
+                  type="text"
+                  className="input-field"
+                  value={stageForm.title || ''}
+                  onChange={e => setStageForm({ ...stageForm, title: e.target.value })}
                   style={{ width: '100%', marginTop: '4px' }}
                 />
               </div>
@@ -1016,33 +2434,33 @@ export const RoadmapManager: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Phạm Vi Tuần</label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={stageForm.weekRange || ''} 
-                    onChange={e => setStageForm({ ...stageForm, weekRange: e.target.value })} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={stageForm.weekRange || ''}
+                    onChange={e => setStageForm({ ...stageForm, weekRange: e.target.value })}
                     placeholder="VD: Tuần 1–3"
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tháng</label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={stageForm.monthRange || ''} 
-                    onChange={e => setStageForm({ ...stageForm, monthRange: e.target.value })} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={stageForm.monthRange || ''}
+                    onChange={e => setStageForm({ ...stageForm, monthRange: e.target.value })}
                     placeholder="VD: Tháng 1"
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Điểm Chuẩn Vượt (%)</label>
-                  <input 
-                    type="number" 
-                    className="input-field" 
-                    value={stageForm.passScore ?? 70} 
-                    onChange={e => setStageForm({ ...stageForm, passScore: Number(e.target.value) })} 
+                  <input
+                    type="number"
+                    className="input-field"
+                    value={stageForm.passScore ?? 70}
+                    onChange={e => setStageForm({ ...stageForm, passScore: Number(e.target.value) })}
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
@@ -1050,10 +2468,10 @@ export const RoadmapManager: React.FC = () => {
 
               <div>
                 <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mục Tiêu Giai Đoạn</label>
-                <textarea 
-                  className="input-field" 
-                  rows={3} 
-                  value={stageForm.goal || ''} 
+                <textarea
+                  className="input-field"
+                  rows={3}
+                  value={stageForm.goal || ''}
                   onChange={e => setStageForm({ ...stageForm, goal: e.target.value })}
                   style={{ width: '100%', marginTop: '4px', resize: 'vertical' }}
                 />
@@ -1061,10 +2479,10 @@ export const RoadmapManager: React.FC = () => {
 
               <div>
                 <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Chuẩn Kỹ Năng Đầu Ra</label>
-                <textarea 
-                  className="input-field" 
-                  rows={2} 
-                  value={stageForm.skillGained || stageForm.skillGainedAtEnd || ''} 
+                <textarea
+                  className="input-field"
+                  rows={2}
+                  value={stageForm.skillGained || stageForm.skillGainedAtEnd || ''}
                   onChange={e => setStageForm({ ...stageForm, skillGained: e.target.value, skillGainedAtEnd: e.target.value })}
                   style={{ width: '100%', marginTop: '4px', resize: 'vertical' }}
                 />
@@ -1081,13 +2499,23 @@ export const RoadmapManager: React.FC = () => {
 
       {/* ── MODAL: CREATE/EDIT LESSON ── */}
       {isLessonModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div className="glass-panel" style={{ width: '880px', maxWidth: '95vw', maxHeight: '92vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.75))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '880px', maxWidth: '95vw', maxHeight: '92vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
                 {lessons.some(l => l.id === lessonForm.id) ? `Chỉnh Sửa Bài Học [${lessonForm.id}]` : 'Thêm Bài Học Mới'}
               </h3>
-              <button onClick={() => setIsLessonModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setPreviewLesson(lessonForm)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', color: 'var(--accent-cyan)' }}
+                >
+                  <Eye size={13} /> Xem trước như Học sinh
+                </button>
+                <button onClick={() => setIsLessonModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
+              </div>
             </div>
 
             <form onSubmit={handleSaveLesson} style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -1095,21 +2523,21 @@ export const RoadmapManager: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 140px 90px', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mã Bài Học</label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={lessonForm.id || ''} 
-                    onChange={e => setLessonForm({ ...lessonForm, id: e.target.value })} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={lessonForm.id || ''}
+                    onChange={e => setLessonForm({ ...lessonForm, id: e.target.value })}
                     style={{ width: '100%', marginTop: '4px', fontFamily: 'var(--font-mono)' }}
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tiêu Đề Bài Học *</label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={lessonForm.title || ''} 
-                    onChange={e => setLessonForm({ ...lessonForm, title: e.target.value })} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={lessonForm.title || ''}
+                    onChange={e => setLessonForm({ ...lessonForm, title: e.target.value })}
                     placeholder="VD: Cấu trúc chương trình C++ & Fast I/O"
                     style={{ width: '100%', marginTop: '4px' }}
                     required
@@ -1130,11 +2558,11 @@ export const RoadmapManager: React.FC = () => {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tuần</label>
-                  <input 
-                    type="number" 
-                    className="input-field" 
-                    value={lessonForm.week || 1} 
-                    onChange={e => setLessonForm({ ...lessonForm, week: Number(e.target.value) })} 
+                  <input
+                    type="number"
+                    className="input-field"
+                    value={lessonForm.week || 1}
+                    onChange={e => setLessonForm({ ...lessonForm, week: Number(e.target.value) })}
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
@@ -1169,21 +2597,21 @@ export const RoadmapManager: React.FC = () => {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thời Lượng (Phút)</label>
-                  <input 
-                    type="number" 
-                    className="input-field" 
-                    value={lessonForm.estimatedMinutes || 45} 
-                    onChange={e => setLessonForm({ ...lessonForm, estimatedMinutes: Number(e.target.value) })} 
+                  <input
+                    type="number"
+                    className="input-field"
+                    value={lessonForm.estimatedMinutes || 45}
+                    onChange={e => setLessonForm({ ...lessonForm, estimatedMinutes: Number(e.target.value) })}
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thứ Tự Bài</label>
-                  <input 
-                    type="number" 
-                    className="input-field" 
-                    value={lessonForm.order || 1} 
-                    onChange={e => setLessonForm({ ...lessonForm, order: Number(e.target.value) })} 
+                  <input
+                    type="number"
+                    className="input-field"
+                    value={lessonForm.order || 1}
+                    onChange={e => setLessonForm({ ...lessonForm, order: Number(e.target.value) })}
                     style={{ width: '100%', marginTop: '4px' }}
                   />
                 </div>
@@ -1194,16 +2622,16 @@ export const RoadmapManager: React.FC = () => {
                 <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <BookOpen size={14} /> Tóm Tắt Lý Thuyết Trọng Tâm (Markdown & C++ Code)
                 </label>
-                <textarea 
-                  className="input-field" 
-                  rows={5} 
-                  value={lessonForm.theoryNote || lessonForm.shortTheoryNote || ''} 
-                  onChange={e => setLessonForm({ ...lessonForm, theoryNote: e.target.value, shortTheoryNote: e.target.value })} 
+                <textarea
+                  className="input-field"
+                  rows={5}
+                  value={lessonForm.theoryNote || lessonForm.shortTheoryNote || ''}
+                  onChange={e => setLessonForm({ ...lessonForm, theoryNote: e.target.value, shortTheoryNote: e.target.value })}
                   style={{ width: '100%', marginTop: '4px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', resize: 'vertical' }}
                   placeholder="### Kiến thức trọng tâm&#10;Giải thích ngắn gọn lý thuyết và đoạn code mẫu..."
                 />
                 {(lessonForm.theoryNote || lessonForm.shortTheoryNote) && (
-                  <div style={{ marginTop: '8px', padding: '10px 14px', background: 'rgba(0,0,0,0.3)', borderRadius: '6px', border: '1px dashed var(--border-subtle)', fontSize: '0.82rem' }}>
+                  <div style={{ marginTop: '8px', padding: '10px 14px', background: 'var(--bg-app)', borderRadius: '6px', border: '1px dashed var(--border-medium)', fontSize: '0.82rem' }}>
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px' }}>XEM TRƯỚC HIỂN THỊ CÔNG THỨC TOÁN (KATEX):</div>
                     <MathText content={lessonForm.theoryNote || lessonForm.shortTheoryNote} />
                   </div>
@@ -1211,24 +2639,24 @@ export const RoadmapManager: React.FC = () => {
               </div>
 
               {/* Worked Example */}
-              <div style={{ background: 'rgba(0,0,0,0.2)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ background: 'var(--bg-app)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--accent-emerald)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Code2 size={16} /> Ví Dụ Minh Họa & Lời Giải Mẫu C++17
                 </div>
 
                 <div style={{ marginBottom: '10px' }}>
                   <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Đề Bài Ví Dụ Minh Họa</label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={lessonForm.workedExample?.statement || ''} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={lessonForm.workedExample?.statement || ''}
                     onChange={e => setLessonForm({
                       ...lessonForm,
                       workedExample: {
                         ...(lessonForm.workedExample as any),
                         statement: e.target.value
                       }
-                    })} 
+                    })}
                     placeholder="VD: Cho hai số A và B. Tính và in ra tổng A + B..."
                     style={{ width: '100%', marginTop: '3px' }}
                   />
@@ -1237,33 +2665,33 @@ export const RoadmapManager: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                   <div>
                     <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Input Mẫu</label>
-                    <textarea 
-                      className="input-field" 
-                      rows={2} 
-                      value={lessonForm.workedExample?.sampleInput || ''} 
+                    <textarea
+                      className="input-field"
+                      rows={2}
+                      value={lessonForm.workedExample?.sampleInput || ''}
                       onChange={e => setLessonForm({
                         ...lessonForm,
                         workedExample: {
                           ...(lessonForm.workedExample as any),
                           sampleInput: e.target.value
                         }
-                      })} 
+                      })}
                       style={{ width: '100%', marginTop: '3px', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
                     />
                   </div>
                   <div>
                     <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Output Mẫu</label>
-                    <textarea 
-                      className="input-field" 
-                      rows={2} 
-                      value={lessonForm.workedExample?.sampleOutput || ''} 
+                    <textarea
+                      className="input-field"
+                      rows={2}
+                      value={lessonForm.workedExample?.sampleOutput || ''}
                       onChange={e => setLessonForm({
                         ...lessonForm,
                         workedExample: {
                           ...(lessonForm.workedExample as any),
                           sampleOutput: e.target.value
                         }
-                      })} 
+                      })}
                       style={{ width: '100%', marginTop: '3px', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
                     />
                   </div>
@@ -1271,20 +2699,117 @@ export const RoadmapManager: React.FC = () => {
 
                 <div>
                   <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mã Nguồn C++17 Giải Mẫu</label>
-                  <textarea 
-                    className="input-field" 
-                    rows={6} 
-                    value={lessonForm.workedExample?.solutionCode || ''} 
+                  <textarea
+                    className="input-field"
+                    rows={6}
+                    value={lessonForm.workedExample?.solutionCode || ''}
                     onChange={e => setLessonForm({
                       ...lessonForm,
                       workedExample: {
                         ...(lessonForm.workedExample as any),
                         solutionCode: e.target.value
                       }
-                    })} 
+                    })}
                     style={{ width: '100%', marginTop: '3px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', resize: 'vertical' }}
                   />
                 </div>
+
+                {/* Explanation Steps quick add */}
+                <div style={{ marginTop: '10px' }}>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Các bước giải thích thuật toán</label>
+                  <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                    <input
+                      type="text"
+                      className="input-field"
+                      value={explanationStepInput}
+                      onChange={e => setExplanationStepInput(e.target.value)}
+                      placeholder="Thêm bước giải thích..."
+                      style={{ flex: 1, fontSize: '0.8rem' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        if (!explanationStepInput.trim()) return;
+                        const prevSteps = lessonForm.workedExample?.explanationSteps || [];
+                        setLessonForm({
+                          ...lessonForm,
+                          workedExample: {
+                            ...(lessonForm.workedExample as any),
+                            explanationSteps: [...prevSteps, explanationStepInput.trim()]
+                          }
+                        });
+                        setExplanationStepInput('');
+                      }}
+                    >
+                      + Thêm
+                    </button>
+                  </div>
+                  {(lessonForm.workedExample?.explanationSteps || []).length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
+                      {(lessonForm.workedExample?.explanationSteps || []).map((st, idx) => (
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', padding: '4px 8px', background: 'var(--bg-surface)', borderRadius: '4px', border: '1px solid var(--border-subtle)' }}>
+                          <span>• {st}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (lessonForm.workedExample?.explanationSteps || []).filter((_, i) => i !== idx);
+                              setLessonForm({
+                                ...lessonForm,
+                                workedExample: { ...(lessonForm.workedExample as any), explanationSteps: next }
+                              });
+                            }}
+                            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Hints quick add */}
+              <div>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-amber)' }}>Gợi Ý Tư Duy (Hints)</label>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={hintInput}
+                    onChange={e => setHintInput(e.target.value)}
+                    placeholder="Thêm gợi ý ngắn cho học sinh..."
+                    style={{ flex: 1, fontSize: '0.8rem' }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      if (!hintInput.trim()) return;
+                      setLessonForm({ ...lessonForm, hints: [...(lessonForm.hints || []), hintInput.trim()] });
+                      setHintInput('');
+                    }}
+                  >
+                    + Thêm
+                  </button>
+                </div>
+                {(lessonForm.hints || []).length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
+                    {(lessonForm.hints || []).map((h, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', padding: '4px 8px', background: 'var(--status-tle-bg)', borderRadius: '4px', border: '1px solid var(--status-tle-border)' }}>
+                        <span>💡 {h}</span>
+                        <button
+                          type="button"
+                          onClick={() => setLessonForm({ ...lessonForm, hints: (lessonForm.hints || []).filter((_, i) => i !== idx) })}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
@@ -1296,11 +2821,87 @@ export const RoadmapManager: React.FC = () => {
         </div>
       )}
 
+      {/* ── MODAL: LEGACY TOPIC CREATE/EDIT ── */}
+      {isTopicModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.75))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '580px', maxWidth: '95vw', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-medium)', overflow: 'hidden' }}>
+            <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                {currentTopic.id ? 'Chỉnh Sửa Chủ Đề Tự Do' : 'Thêm Chủ Đề Tự Do Mới'}
+              </h3>
+              <button onClick={() => setIsTopicModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSaveTopic} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tên Chủ Đề *</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={currentTopic.title || ''}
+                  onChange={e => setCurrentTopic({ ...currentTopic, title: e.target.value })}
+                  required
+                  style={{ width: '100%', marginTop: '4px' }}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: '10px' }}>
+                <div>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Cấp Độ</label>
+                  <select
+                    className="input-field"
+                    value={currentTopic.level || 'Cơ bản'}
+                    onChange={e => setCurrentTopic({ ...currentTopic, level: e.target.value })}
+                    style={{ width: '100%', marginTop: '4px' }}
+                  >
+                    <option value="Cơ bản">Cơ bản</option>
+                    <option value="Trung cấp">Trung cấp</option>
+                    <option value="Nâng cao">Nâng cao</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thứ Tự</label>
+                  <input
+                    type="number"
+                    className="input-field"
+                    value={currentTopic.order || 1}
+                    onChange={e => setCurrentTopic({ ...currentTopic, order: Number(e.target.value) })}
+                    style={{ width: '100%', marginTop: '4px' }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mô Tả Ngắn</label>
+                <textarea
+                  className="input-field"
+                  rows={2}
+                  value={currentTopic.description || ''}
+                  onChange={e => setCurrentTopic({ ...currentTopic, description: e.target.value })}
+                  style={{ width: '100%', marginTop: '4px' }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Hướng Dẫn / Lý Thuyết</label>
+                <textarea
+                  className="input-field"
+                  rows={4}
+                  value={currentTopic.guide || ''}
+                  onChange={e => setCurrentTopic({ ...currentTopic, guide: e.target.value })}
+                  style={{ width: '100%', marginTop: '4px' }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsTopicModalOpen(false)}>Hủy</button>
+                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 700 }}>Lưu Chủ Đề</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ── MODAL: ASSIGN PROBLEMS (TO LESSON, STAGE CHECKPOINT, OR TOPIC) ── */}
       {assignTarget && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div className="glass-panel" style={{ width: '720px', maxWidth: '95vw', maxHeight: '88vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.75))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '720px', maxWidth: '95vw', maxHeight: '88vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
               <div>
                 <span style={{ fontSize: '0.74rem', color: 'var(--accent-cyan)', fontWeight: 800, textTransform: 'uppercase' }}>
                   GÁN BÀI TẬP VÀO:
@@ -1315,12 +2916,12 @@ export const RoadmapManager: React.FC = () => {
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
               <div style={{ position: 'relative', flex: 1 }}>
                 <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  placeholder="Tìm mã hoặc tên bài tập trong kho..." 
-                  value={problemSearchQuery} 
-                  onChange={e => setProblemSearchQuery(e.target.value)} 
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Tìm mã hoặc tên bài tập trong kho..."
+                  value={problemSearchQuery}
+                  onChange={e => setProblemSearchQuery(e.target.value)}
                   style={{ width: '100%', paddingLeft: '32px', fontSize: '0.82rem' }}
                 />
               </div>
@@ -1346,7 +2947,7 @@ export const RoadmapManager: React.FC = () => {
                         padding: '10px 12px',
                         borderRadius: '6px',
                         border: isChecked ? '1.5px solid var(--accent-emerald)' : '1px solid var(--border-subtle)',
-                        background: isChecked ? 'rgba(34, 197, 94, 0.12)' : 'var(--bg-app)',
+                        background: isChecked ? 'var(--status-ac-bg)' : 'var(--bg-app)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -1356,7 +2957,7 @@ export const RoadmapManager: React.FC = () => {
                     >
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.82rem', color: isChecked ? 'var(--accent-emerald)' : 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.82rem', color: isChecked ? 'var(--status-ac-text)' : 'var(--accent-cyan)' }}>
                             {p.code}
                           </span>
                           <span className={`badge ${p.difficulty === 'Dễ' ? 'diff-tag-easy' : p.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'}`} style={{ fontSize: '0.64rem', padding: '1px 5px' }}>
@@ -1369,14 +2970,14 @@ export const RoadmapManager: React.FC = () => {
                       </div>
 
                       <div style={{ width: '18px', height: '18px', borderRadius: '4px', border: `1.5px solid ${isChecked ? 'var(--accent-emerald)' : 'var(--border-medium)'}`, background: isChecked ? 'var(--accent-emerald)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {isChecked && <Check size={12} color="#000" strokeWidth={3} />}
+                        {isChecked && <Check size={12} color="#fff" strokeWidth={3} />}
                       </div>
                     </div>
                   );
                 })}
             </div>
 
-            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: 'var(--bg-surface)' }}>
               <button className="btn btn-secondary btn-sm" onClick={() => setAssignTarget(null)}>Hủy</button>
               <button className="btn btn-primary btn-sm" onClick={handleSaveAssignedProblems} style={{ fontWeight: 700 }}>
                 Lưu Danh Sách Bài Tập

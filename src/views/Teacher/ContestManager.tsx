@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
+import { saveDraft, loadDraft, clearDraft } from '../../lib/draftIdb';
 import { Contest, Problem, ClassGroup, LeaderboardEntry, TestCase, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
+import { ContestWizardModal } from '../../components/ContestWizard/ContestWizardModal';
+import { ProjectorCardModal } from '../../components/ContestWizard/ProjectorCardModal';
+import { WizardImportedProblem, WizardStepIndex } from '../../components/ContestWizard/types';
 import { 
   Trophy, 
   Plus, 
@@ -42,7 +48,9 @@ import {
   Save,
   Code2,
   Edit2,
-  RotateCcw
+  RotateCcw,
+  Copy,
+  Monitor
 } from 'lucide-react';
 
 export const ContestManager: React.FC = () => {
@@ -58,9 +66,11 @@ export const ContestManager: React.FC = () => {
   const [filterMode, setFilterMode] = useState<'all' | 'running' | 'upcoming' | 'ended' | 'offline' | 'online'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Modal Create / Edit Contest
+  // Modal Create / Edit Contest (4-Step Wizard + Projector Card)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingContestId, setEditingContestId] = useState<string | null>(null);
+  const [wizardStep, setWizardStep] = useState<WizardStepIndex>(1);
+  const [projectorContest, setProjectorContest] = useState<Contest | null>(null);
   const [formContest, setFormContest] = useState<Partial<Contest>>({
     title: '',
     description: '',
@@ -106,28 +116,8 @@ export const ContestManager: React.FC = () => {
   const [contestPasteText, setContestPasteText] = useState('');
   const reformContestFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Folder-based Test Cases Import State
-  const [importedFolderProblems, setImportedFolderProblems] = useState<{
-    code: string;
-    title: string;
-    description?: string;
-    statement?: string;
-    statementHtml?: string;
-    inputDescription?: string;
-    outputDescription?: string;
-    constraints?: string;
-    subtasks?: any[];
-    points?: number;
-    timeLimit?: number; // seconds
-    memoryLimit?: number; // MB
-    ioMode?: 'stdin' | 'freopen';
-    inputFile?: string;
-    outputFile?: string;
-    samples?: { input: string; output: string; explanation?: string }[];
-    testCases: { name: string; input: string; expectedOutput: string; points: number }[];
-    status: 'valid' | 'invalid';
-    error?: string;
-  }[]>([]);
+  // Folder-based Test Cases & Parser v2 Problems State
+  const [importedFolderProblems, setImportedFolderProblems] = useState<WizardImportedProblem[]>([]);
   const [sampleInputs, setSampleInputs] = useState<Record<string, { input: string; output: string; explanation?: string }>>({});
   const [folderErrors, setFolderErrors] = useState<string[]>([]);
   const [folderSuccessMsg, setFolderSuccessMsg] = useState<string | null>(null);
@@ -257,14 +247,15 @@ export const ContestManager: React.FC = () => {
     }
   }, [serverUrl, socket]);
 
-  const fetchInitialData = async (forceRefresh = false) => {
+  const fetchInitialData = async (forceRefresh = false, silent = false) => {
     try {
       const q = forceRefresh ? '?refresh=true' : '';
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [resContests, resProblems, resClasses, resUsers] = await Promise.all([
-        apiFetch(`${serverUrl}/api/contests${q}`),
-        apiFetch(`${serverUrl}/api/problems${q}`),
-        apiFetch(`${serverUrl}/api/classes`),
-        apiFetch(`${serverUrl}/api/users`)
+        apiFetch(`${serverUrl}/api/contests${q}`, reqInit),
+        apiFetch(`${serverUrl}/api/problems${q}`, reqInit),
+        apiFetch(`${serverUrl}/api/classes`, reqInit),
+        apiFetch(`${serverUrl}/api/users`, reqInit)
       ]);
 
       if (resContests.ok) setContests(await resContests.json());
@@ -283,25 +274,32 @@ export const ContestManager: React.FC = () => {
     } catch (e) {
       console.error(e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  useCacheRevalidate(
+    ['/api/contests', '/api/problems', '/api/classes', '/api/users'],
+    () => {
+      void fetchInitialData(false, true);
+    },
+    '/teacher/contests'
+  );
 
   // Auto-save Contest Draft State
   const [draftStatus, setDraftStatus] = useState<string>('Đã lưu nháp');
   const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(false);
   const draftTimerRef = useRef<any>(null);
 
-  // Auto-save contest draft when form fields change (only during Create mode)
+  // Auto-save contest draft to IndexedDB when form fields change (only during Create mode)
   useEffect(() => {
     if (!isModalOpen || editingContestId) return;
-    // Don't auto-save completely empty default form
     if (!formContest.title && importedFolderProblems.length === 0 && !pendingContestPdf) return;
 
     setDraftStatus('⏳ Đang lưu...');
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
 
-    draftTimerRef.current = setTimeout(() => {
+    draftTimerRef.current = setTimeout(async () => {
       try {
         const payload = {
           formContest,
@@ -309,14 +307,15 @@ export const ContestManager: React.FC = () => {
           pendingContestPdf,
           savedAt: new Date().toISOString()
         };
-        localStorage.setItem('schooljudge_contest_draft', JSON.stringify(payload));
+        const res = await saveDraft('schooljudge_contest_draft', payload);
         const now = new Date();
         const pad = (n: number) => n < 10 ? '0' + n : n;
-        setDraftStatus(`💾 Đã lưu lúc ${pad(now.getHours())}:${pad(now.getMinutes())}`);
-      } catch (e) {
+        const badge = res.storage === 'indexeddb' ? 'IDB' : res.storage === 'localStorage' ? 'LS' : 'RAM';
+        setDraftStatus(`💾 Đã lưu (${badge}) ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+      } catch {
         setDraftStatus('⚠ Không thể lưu');
       }
-    }, 700);
+    }, 650);
 
     return () => {
       if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
@@ -335,7 +334,7 @@ export const ContestManager: React.FC = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isModalOpen, editingContestId, formContest.title, importedFolderProblems.length]);
 
-  const handleManualSaveDraft = () => {
+  const handleManualSaveDraft = async () => {
     try {
       const payload = {
         formContest,
@@ -343,27 +342,27 @@ export const ContestManager: React.FC = () => {
         pendingContestPdf,
         savedAt: new Date().toISOString()
       };
-      localStorage.setItem('schooljudge_contest_draft', JSON.stringify(payload));
+      await saveDraft('schooljudge_contest_draft', payload);
       const now = new Date();
       const pad = (n: number) => n < 10 ? '0' + n : n;
-      setDraftStatus(`💾 Đã lưu lúc ${pad(now.getHours())}:${pad(now.getMinutes())}`);
-      alert(`✓ Đã lưu bản nháp kỳ thi lúc ${pad(now.getHours())}:${pad(now.getMinutes())}! Dữ liệu của bạn được bảo toàn an toàn.`);
-    } catch (e) {
-      alert('Không thể lưu bản nháp: Bộ nhớ cục bộ bị đầy hoặc bị chặn.');
+      setDraftStatus(`💾 Đã lưu (IDB) ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+      alert(`✓ Đã lưu bản nháp kỳ thi vào IndexedDB lúc ${pad(now.getHours())}:${pad(now.getMinutes())}!`);
+    } catch {
+      alert('Không thể lưu bản nháp vào bộ nhớ trình duyệt.');
     }
   };
 
-  const handleClearDraft = () => {
+  const handleClearDraft = async () => {
     if (confirm('Bạn có chắc chắn muốn XÓA BẢN NHÁP này? Toàn bộ thông tin kỳ thi và các bài tập chưa tạo sẽ bị xóa.')) {
-      localStorage.removeItem('schooljudge_contest_draft');
+      await clearDraft('schooljudge_contest_draft');
       setHasRestoredDraft(false);
-      handleOpenCreateModal(true);
+      await handleOpenCreateModal(true);
     }
   };
 
   const handleCloseModalWithCheck = () => {
     if (!editingContestId && (formContest.title || importedFolderProblems.length > 0)) {
-      if (confirm('Bản nháp của bạn đã được tự động lưu. Bạn có chắc muốn đóng cửa sổ? Khi mở lại, hệ thống sẽ khôi phục lại bản nháp này.')) {
+      if (confirm('Bản nháp của bạn đã được tự động lưu vào IndexedDB. Bạn có chắc muốn đóng cửa sổ?')) {
         setIsModalOpen(false);
         setEditingContestId(null);
       }
@@ -373,7 +372,7 @@ export const ContestManager: React.FC = () => {
     }
   };
 
-  const handleOpenCreateModal = (forceFresh = false) => {
+  const handleOpenCreateModal = async (forceFresh = false) => {
     const now = new Date();
     const duration = 45;
     const end = new Date(now.getTime() + duration * 60 * 1000);
@@ -383,31 +382,27 @@ export const ContestManager: React.FC = () => {
     };
 
     setEditingContestId(null);
+    setWizardStep(1);
 
-    // Try loading saved draft
+    // Try loading saved draft from IndexedDB (with legacy localStorage fallback)
     if (!forceFresh) {
-      const savedDraft = localStorage.getItem('schooljudge_contest_draft');
-      if (savedDraft) {
-        try {
-          const parsed = JSON.parse(savedDraft);
-          if (parsed && (parsed.formContest?.title || (parsed.importedFolderProblems && parsed.importedFolderProblems.length > 0))) {
-            setFormContest(parsed.formContest);
-            setImportedFolderProblems(parsed.importedFolderProblems || []);
-            setPendingContestPdf(parsed.pendingContestPdf || null);
-            setRemoveContestPdf(false);
-            setShowContestPdfPreview(false);
-            setFolderErrors([]);
-            setFolderSuccessMsg(null);
-            setExpandedProblemCodes(new Set((parsed.importedFolderProblems || []).map((p: any) => p.code)));
-            setProblemPickerTab('selected');
-            setHasRestoredDraft(true);
-            const dTime = parsed.savedAt ? new Date(parsed.savedAt) : new Date();
-            const pad = (n: number) => n < 10 ? '0' + n : n;
-            setDraftStatus(`Khôi phục (${pad(dTime.getHours())}:${pad(dTime.getMinutes())})`);
-            setIsModalOpen(true);
-            return;
-          }
-        } catch (e) {}
+      const parsed = await loadDraft<any>('schooljudge_contest_draft');
+      if (parsed && (parsed.formContest?.title || (parsed.importedFolderProblems && parsed.importedFolderProblems.length > 0))) {
+        setFormContest(parsed.formContest);
+        setImportedFolderProblems(parsed.importedFolderProblems || []);
+        setPendingContestPdf(parsed.pendingContestPdf || null);
+        setRemoveContestPdf(false);
+        setShowContestPdfPreview(false);
+        setFolderErrors([]);
+        setFolderSuccessMsg(null);
+        setExpandedProblemCodes(new Set((parsed.importedFolderProblems || []).map((p: any) => p.code)));
+        setProblemPickerTab('selected');
+        setHasRestoredDraft(true);
+        const dTime = parsed.savedAt ? new Date(parsed.savedAt) : new Date();
+        const pad = (n: number) => n < 10 ? '0' + n : n;
+        setDraftStatus(`Khôi phục IDB (${pad(dTime.getHours())}:${pad(dTime.getMinutes())})`);
+        setIsModalOpen(true);
+        return;
       }
     }
 
@@ -548,6 +543,91 @@ export const ContestManager: React.FC = () => {
     setFolderSuccessMsg(null);
     setExpandedProblemCodes(new Set(mappedProblems.map(p => p.code)));
     setProblemPickerTab('selected');
+    setWizardStep(1);
+    setIsModalOpen(true);
+  };
+
+  const handleCloneContest = (c: Contest) => {
+    const now = new Date();
+    const duration = c.durationMinutes || 45;
+    const end = new Date(now.getTime() + duration * 60 * 1000);
+    const formatDT = (d: Date) => {
+      const pad = (n: number) => n < 10 ? '0' + n : n;
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+
+    const contestTotal = c.totalScore || 100;
+    const derivedScope = c.scopeType || (
+      (c.candidateIds && c.candidateIds.length > 0) ? 'STUDENT' :
+      (c.targetGrades && c.targetGrades.length > 0) ? 'GRADE' :
+      (c.classIds && c.classIds.length > 0) ? 'CLASS' : 'ALL'
+    );
+
+    const contestProbs = (c.problems && c.problems.length > 0)
+      ? c.problems
+      : (c.problemIds || []).map(pId => problems.find(p => p.id === pId || p.code === pId)).filter(Boolean) as Problem[];
+
+    const basePts = Math.floor(contestTotal / (contestProbs.length || 1));
+    const remPts = contestTotal - (basePts * (contestProbs.length || 1));
+
+    const mappedProblems: WizardImportedProblem[] = contestProbs.map((p, pIdx) => {
+      const rawCount = p.testCount !== undefined ? p.testCount : (p.testCases || []).length;
+      const tcs = (Array.isArray(p.testCases) && p.testCases.length > 0)
+        ? p.testCases.map((tc, idx) => ({
+            name: tc.name || `test${String(idx + 1).padStart(2, '0')}`,
+            input: tc.input || '',
+            expectedOutput: tc.expectedOutput || '',
+            points: tc.score ?? tc.points ?? Math.round((p.points || 100) / (p.testCases?.length || 1))
+          }))
+        : [];
+      const defaultPts = pIdx === contestProbs.length - 1 ? (basePts + remPts) : basePts;
+      return {
+        id: p.id,
+        code: p.code.toLowerCase(),
+        title: p.title || p.code,
+        description: p.description || '',
+        points: p.points || defaultPts,
+        timeLimit: Math.round(((p.timeLimit || 1000) / 1000) * 10) / 10,
+        memoryLimit: p.memoryLimit || 256,
+        ioMode: p.ioMode || (c.requireFreopen ? 'freopen' : 'stdin'),
+        inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
+        outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
+        samples: Array.isArray(p.samples) ? p.samples : [],
+        testCases: tcs,
+        testCount: rawCount,
+        isExisting: true,
+        status: 'valid'
+      };
+    });
+
+    setEditingContestId(null);
+    setHasRestoredDraft(false);
+    setDraftStatus('Nhân bản từ kỳ thi cũ');
+    setFormContest({
+      ...c,
+      id: undefined,
+      title: `${c.title} (Bản sao)`,
+      scopeType: derivedScope,
+      targetGrades: [...(c.targetGrades || [])],
+      targetClasses: [...(c.targetClasses || c.classIds || [])],
+      targetStudents: [...(c.targetStudents || c.candidateIds || [])],
+      classIds: [...(c.targetClasses || c.classIds || [])],
+      candidateIds: [...(c.targetStudents || c.candidateIds || [])],
+      totalScore: contestTotal,
+      durationMinutes: duration,
+      startTime: formatDT(now),
+      endTime: formatDT(end),
+      pinCode: '',
+      status: 'running',
+      pdfUrl: undefined,
+      pdfFileName: undefined
+    });
+    setPendingContestPdf(null);
+    setRemoveContestPdf(false);
+    setImportedFolderProblems(mappedProblems);
+    setFolderErrors([]);
+    setFolderSuccessMsg(null);
+    setWizardStep(1);
     setIsModalOpen(true);
   };
 
@@ -631,13 +711,14 @@ export const ContestManager: React.FC = () => {
     if (!data || !data.contest) return;
 
     // 1. Fill contest basic info
+    const hasFreopenProb = Array.isArray(data.problems) && data.problems.some((p: any) => p.requireFreopen || p.ioMode === 'file' || p.ioMode === 'freopen');
     setFormContest(prev => ({
       ...prev,
       title: data.contest.title || prev.title,
       durationMinutes: data.contest.durationMinutes || prev.durationMinutes,
       totalScore: data.contest.totalScore || prev.totalScore,
-      requireFreopen: true,
-      ioMode: 'freopen'
+      requireFreopen: hasFreopenProb,
+      ioMode: hasFreopenProb ? 'freopen' : 'stdin'
     }));
 
     if (fileName && base64) {
@@ -646,9 +727,9 @@ export const ContestManager: React.FC = () => {
       setShowContestPdfPreview(true);
     }
 
-    // 2. Fill problems into importedFolderProblems
+    // 2. Fill problems into importedFolderProblems (preserving v2 warnings, confidence, sampleCode, ioMode)
     if (Array.isArray(data.problems) && data.problems.length > 0) {
-      const mappedProblems = data.problems.map((p: any) => {
+      const mappedProblems: WizardImportedProblem[] = data.problems.map((p: any) => {
         const testCases = (Array.isArray(p.samples) && p.samples.length > 0)
           ? p.samples.map((s: any, idx: number) => ({
               name: `test${String(idx + 1).padStart(2, '0')}`,
@@ -665,6 +746,7 @@ export const ContestManager: React.FC = () => {
               }
             ];
 
+        const probFreopen = Boolean(p.requireFreopen || p.ioMode === 'file' || p.ioMode === 'freopen');
         return {
           code: p.code,
           title: p.title,
@@ -678,10 +760,13 @@ export const ContestManager: React.FC = () => {
           points: p.points || 5,
           timeLimit: (p.timeLimit || 1000) / 1000,
           memoryLimit: p.memoryLimit || 256,
-          ioMode: 'freopen' as const,
+          ioMode: probFreopen ? 'freopen' : 'stdin',
           inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
           outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
           samples: p.samples || [],
+          sampleCode: p.sampleCode,
+          warnings: Array.isArray(p.warnings) ? p.warnings : [],
+          confidence: typeof p.confidence === 'number' ? p.confidence : undefined,
           testCases,
           status: 'valid' as const
         };
@@ -689,6 +774,7 @@ export const ContestManager: React.FC = () => {
 
       setImportedFolderProblems(mappedProblems);
       setExpandedProblemCodes(new Set(mappedProblems.map((p: any) => p.code)));
+      setWizardStep(3);
     }
 
     const isPdfSource = data.source === 'pdf' || (fileName && /\.pdf$/i.test(fileName));
@@ -1327,7 +1413,7 @@ export const ContestManager: React.FC = () => {
           } catch (e) {}
         }
 
-        localStorage.removeItem('schooljudge_contest_draft');
+        await clearDraft('schooljudge_contest_draft');
         setHasRestoredDraft(false);
         setIsModalOpen(false);
         setEditingContestId(null);
@@ -1336,6 +1422,9 @@ export const ContestManager: React.FC = () => {
         setImportedFolderProblems([]);
         setFolderErrors([]);
         setFolderSuccessMsg(null);
+        if (!isEdit && saved && saved.id) {
+          setProjectorContest(saved);
+        }
         fetchInitialData();
       } else {
         let errorMsg = `Có lỗi xảy ra trên máy chủ (HTTP ${res.status})`;
@@ -2064,15 +2153,15 @@ export const ContestManager: React.FC = () => {
                         )}
                         <div style={{ display: 'flex', gap: '5px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
                           {c.scoringMode === 'OLYMPIC_LATEST' ? (
-                            <span className="badge" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', fontSize: '0.7rem' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
+                            <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', fontSize: '0.7rem' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
                               🟣 Olympic
                             </span>
                           ) : c.scoringMode === 'PRETEST' ? (
-                            <span className="badge" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.3)', fontSize: '0.7rem' }} title="Pretest: Chấm thử, không tính điểm chính thức">
+                            <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.3)', fontSize: '0.7rem' }} title="Pretest: Chấm thử, không tính điểm chính thức">
                               🟡 Pretest
                             </span>
                           ) : (
-                            <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.7rem' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
+                            <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.7rem' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
                               🔵 Vừa chấm vừa nộp
                             </span>
                           )}
@@ -2207,6 +2296,26 @@ export const ContestManager: React.FC = () => {
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
+                          onClick={() => setProjectorContest(c)}
+                          style={{ padding: '3px 6px', color: 'var(--accent-primary)' }}
+                          title="Mở Thẻ Chiếu Bảng (URL + PIN)"
+                        >
+                          <Monitor size={12} />
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleCloneContest(c)}
+                          style={{ padding: '3px 6px' }}
+                          title="Nhân bản kỳ thi này"
+                        >
+                          <Copy size={12} />
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
                           onClick={() => handleOpenEditModal(c)}
                           style={{ padding: '3px 6px' }}
                           title="Chỉnh sửa kỳ thi"
@@ -2233,1748 +2342,64 @@ export const ContestManager: React.FC = () => {
         </div>
       )}
 
-      {/* ── MODAL: TẠO / CHỈNH SỬA KỲ THI ───────────────────── */}
+      {/* ── MODAL: TẠO / CHỈNH SỬA KỲ THI (4-STEP WIZARD) ───────────────────── */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={handleCloseModalWithCheck}>
-          <div 
-            className="glass-panel" 
-            style={{ width: '100%', maxWidth: '880px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Trophy size={20} style={{ color: 'var(--accent-amber)' }} />
-                <h3 style={{ fontSize: '1.2rem', margin: 0 }}>
-                  {editingContestId ? 'Chỉnh Sửa Kỳ Thi' : 'Thiết Lập Kỳ Thi / Kiểm Tra Mới'}
-                </h3>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                {!editingContestId && (
-                  <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '0.74rem',
-                    background: 'var(--bg-app)',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--border-subtle)',
-                    color: hasRestoredDraft ? 'var(--accent-cyan)' : 'var(--text-muted)'
-                  }}>
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--accent-emerald)' }}></span>
-                    <span>{draftStatus}</span>
-                  </div>
-                )}
-                <button type="button" className="btn btn-outline btn-sm" onClick={handleCloseModalWithCheck}>
-                  <X size={15} />
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveContest} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px', paddingRight: '6px' }}>
-              {/* REFORM CONTEST TOOLBAR */}
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(6, 182, 212, 0.08))',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                borderRadius: 'var(--radius-md)',
-                padding: '14px 18px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap'
-              }}>
-                <div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={16} color="var(--accent-emerald)" />
-                    TRÍCH XUẤT ĐỀ THI TỰ ĐỘNG (REFORM TỪ ĐỀ WORD / PDF)
-                  </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                    Nạp file đề tổng hợp (180 phút, nhiều bài) để hệ thống tự điền Tên kỳ thi, Thời gian, và tự tạo danh sách bài tập kèm test ví dụ.
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <input 
-                    type="file" 
-                    ref={reformContestFileInputRef} 
-                    accept=".pdf,.docx,.doc,.txt,.md" 
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) handleReformContestFile(f);
-                      e.target.value = '';
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => reformContestFileInputRef.current?.click()}
-                    disabled={isReformingContest}
-                    style={{ 
-                      display: 'inline-flex', 
-                      alignItems: 'center', 
-                      gap: '6px', 
-                      fontSize: '0.8rem', 
-                      borderColor: 'var(--accent-emerald)', 
-                      color: 'var(--accent-emerald)',
-                      background: 'rgba(16, 185, 129, 0.1)',
-                      fontWeight: 600
-                    }}
-                  >
-                    <Upload size={14} />
-                    {isReformingContest ? 'Đang bóc tách đề...' : 'Chọn file Đề (.pdf / .docx)'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => setShowContestPasteModal(true)}
-                    disabled={isReformingContest}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
-                  >
-                    <FileText size={14} />
-                    Dán văn bản đề
-                  </button>
-                </div>
-              </div>
-
-              {reformContestSuccess && (
-                <div style={{
-                  background: 'rgba(34, 197, 94, 0.15)',
-                  border: '1px solid rgba(34, 197, 94, 0.4)',
-                  color: '#86efac',
-                  borderRadius: 'var(--radius-sm)',
-                  padding: '10px 16px',
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}>
-                  <Check size={16} />
-                  {reformContestSuccess}
-                </div>
-              )}
-
-              {/* 1. Basic Info */}
-              <div>
-                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  TÊN KỲ THI / BÀI KIỂM TRA *
-                </label>
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="Ví dụ: Kiểm tra 1 tiết Tin 10 - Học kỳ 1"
-                  value={formContest.title || ''}
-                  onChange={e => setFormContest({ ...formContest, title: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  HƯỚNG DẪN / QUY CHẾ LÀM BÀI
-                </label>
-                <textarea
-                  className="input-field"
-                  rows={2}
-                  placeholder="Ví dụ: Học sinh tự làm bài, không sử dụng tài liệu, bài nộp chạy trong thời gian quy định..."
-                  value={formContest.description || ''}
-                  onChange={e => setFormContest({ ...formContest, description: e.target.value })}
-                />
-              </div>
-
-              {/* 2. CHỌN CHẾ ĐỘ THI (OFFLINE LAN vs ONLINE INTERNET) */}
-              <div style={{ background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '16px' }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '10px' }}>
-                  LỰA CHỌN CHẾ ĐỘ THI (ONLINE / OFFLINE) *
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  {/* Option 1: Offline LAN */}
-                  <label style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    padding: '12px 14px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `2px solid ${formContest.mode === 'offline' ? '#10b981' : 'var(--border-subtle)'}`,
-                    background: formContest.mode === 'offline' ? 'rgba(16,185,129,0.08)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="radio"
-                        name="mode"
-                        checked={formContest.mode === 'offline'}
-                        onChange={() => setFormContest({ ...formContest, mode: 'offline' })}
-                      />
-                      <Wifi size={16} style={{ color: '#10b981' }} />
-                      <strong style={{ color: formContest.mode === 'offline' ? '#34d399' : 'inherit' }}>
-                        Chế độ Offline (Mạng LAN Phòng Máy)
-                      </strong>
-                    </div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', paddingLeft: '24px' }}>
-                      Chạy nội bộ trong phòng tin học của trường. Máy trạm học sinh tự động dò thấy máy chủ qua UDP Beacon mạng LAN. <strong>Không cần kết nối Internet</strong>, cô lập và bảo mật tuyệt đối.
-                    </span>
-                  </label>
-
-                  {/* Option 2: Online Internet */}
-                  <label style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    padding: '12px 14px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `2px solid ${formContest.mode === 'online' ? '#38bdf8' : 'var(--border-subtle)'}`,
-                    background: formContest.mode === 'online' ? 'rgba(56,189,248,0.08)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="radio"
-                        name="mode"
-                        checked={formContest.mode === 'online'}
-                        onChange={() => setFormContest({ ...formContest, mode: 'online' })}
-                      />
-                      <Globe size={16} style={{ color: '#38bdf8' }} />
-                      <strong style={{ color: formContest.mode === 'online' ? '#38bdf8' : 'inherit' }}>
-                        Chế độ Online (Trực tuyến qua Internet)
-                      </strong>
-                    </div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', paddingLeft: '24px' }}>
-                      Dành cho học sinh làm bài từ xa tại nhà qua Web/Internet. Tự động kích hoạt <strong>Chống gian lận (Anti-Cheat)</strong>: cảnh báo khi chuyển tab, chống copy-paste.
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              {/* 3. PHẠM VI ÁP DỤNG ĐỀ THI (Rule 28, 29, 34) */}
-              <div style={{ background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-purple)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <School size={16} /> PHẠM VI ĐỀ THI (ĐỐI TƯỢNG ĐƯỢC THI) *
-                  </label>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                    Quy định học sinh nào sẽ nhìn thấy và được phép vào ca thi này
-                  </span>
-                </div>
-
-                {/* 4 Scope Radio Options */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '14px' }}>
-                  {/* 1. Toàn trường */}
-                  <label style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1.5px solid ${(!formContest.scopeType || formContest.scopeType === 'ALL') ? 'var(--primary)' : 'var(--border-subtle)'}`,
-                    background: (!formContest.scopeType || formContest.scopeType === 'ALL') ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <input
-                      type="radio"
-                      name="scopeType"
-                      checked={!formContest.scopeType || formContest.scopeType === 'ALL'}
-                      onChange={() => setFormContest({ ...formContest, scopeType: 'ALL', targetClasses: [], classIds: [], targetStudents: [], candidateIds: [], targetGrades: [] })}
-                    />
-                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Toàn trường</span>
-                  </label>
-
-                  {/* 2. Theo khối */}
-                  <label style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1.5px solid ${formContest.scopeType === 'GRADE' ? 'var(--accent-purple)' : 'var(--border-subtle)'}`,
-                    background: formContest.scopeType === 'GRADE' ? 'rgba(168, 85, 247, 0.1)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <input
-                      type="radio"
-                      name="scopeType"
-                      checked={formContest.scopeType === 'GRADE'}
-                      onChange={() => setFormContest({ ...formContest, scopeType: 'GRADE' })}
-                    />
-                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Theo khối</span>
-                  </label>
-
-                  {/* 3. Chọn lớp */}
-                  <label style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1.5px solid ${formContest.scopeType === 'CLASS' ? 'var(--accent-cyan)' : 'var(--border-subtle)'}`,
-                    background: formContest.scopeType === 'CLASS' ? 'rgba(6, 182, 212, 0.1)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <input
-                      type="radio"
-                      name="scopeType"
-                      checked={formContest.scopeType === 'CLASS'}
-                      onChange={() => setFormContest({ ...formContest, scopeType: 'CLASS' })}
-                    />
-                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Chọn lớp</span>
-                  </label>
-
-                  {/* 4. Chọn học sinh */}
-                  <label style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1.5px solid ${formContest.scopeType === 'STUDENT' ? 'var(--accent-rose)' : 'var(--border-subtle)'}`,
-                    background: formContest.scopeType === 'STUDENT' ? 'rgba(244, 63, 94, 0.1)' : 'transparent',
-                    cursor: 'pointer'
-                  }}>
-                    <input
-                      type="radio"
-                      name="scopeType"
-                      checked={formContest.scopeType === 'STUDENT'}
-                      onChange={() => setFormContest({ ...formContest, scopeType: 'STUDENT' })}
-                    />
-                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Chọn học sinh</span>
-                  </label>
-                </div>
-
-                {/* Contextual Scope Details */}
-                {(!formContest.scopeType || formContest.scopeType === 'ALL') && (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '8px 12px', background: 'rgba(255,255,255,0.02)', borderRadius: '4px' }}>
-                    ✓ Mọi học sinh trong toàn trường đều có thể nhìn thấy và làm bài thi này.
-                  </div>
-                )}
-
-                {formContest.scopeType === 'GRADE' && (
-                  <div style={{ padding: '12px', background: 'rgba(168, 85, 247, 0.05)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(168, 85, 247, 0.2)' }}>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-purple)', marginBottom: '8px' }}>
-                      CHỌN CÁC KHỐI ĐƯỢC THI:
-                    </div>
-                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                      {[6, 7, 8, 9, 10, 11, 12].map(g => {
-                        const isChecked = (formContest.targetGrades || []).includes(g);
-                        return (
-                          <label key={g} style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '6px 14px',
-                            borderRadius: '6px',
-                            background: isChecked ? 'var(--accent-purple)' : 'var(--bg-surface)',
-                            color: isChecked ? '#fff' : 'var(--text-main)',
-                            border: `1px solid ${isChecked ? 'var(--accent-purple)' : 'var(--border-medium)'}`,
-                            cursor: 'pointer',
-                            fontSize: '0.82rem',
-                            fontWeight: 600
-                          }}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={e => {
-                                const current = formContest.targetGrades || [];
-                                const next = e.target.checked ? [...current, g] : current.filter(x => x !== g);
-                                setFormContest({ ...formContest, targetGrades: next });
-                              }}
-                            />
-                            <span>Khối {g}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '8px' }}>
-                      Học sinh thuộc bất kỳ lớp nào trong các khối trên sẽ được phép tham gia.
-                    </div>
-                  </div>
-                )}
-
-                {formContest.scopeType === 'CLASS' && (
-                  <div style={{ padding: '12px', background: 'rgba(6, 182, 212, 0.05)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(6, 182, 212, 0.2)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
-                        CHỌN CÁC LỚP ÁP DỤNG ({((formContest.targetClasses || formContest.classIds) || []).length}/{classes.length} lớp):
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          style={{ fontSize: '0.72rem', padding: '2px 8px' }}
-                          onClick={() => {
-                            const allIds = classes.map(c => c.id);
-                            setFormContest({ ...formContest, targetClasses: allIds, classIds: allIds });
-                          }}
-                        >
-                          Chọn tất cả
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          style={{ fontSize: '0.72rem', padding: '2px 8px' }}
-                          onClick={() => setFormContest({ ...formContest, targetClasses: [], classIds: [] })}
-                        >
-                          Bỏ chọn
-                        </button>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '160px', overflowY: 'auto' }}>
-                      {classes.map(c => {
-                        const selected = (formContest.targetClasses || formContest.classIds || []).includes(c.id);
-                        return (
-                          <label key={c.id} style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            background: selected ? 'var(--primary)' : 'var(--bg-surface)',
-                            color: selected ? '#fff' : 'var(--text-main)',
-                            border: `1px solid ${selected ? 'var(--primary)' : 'var(--border-medium)'}`,
-                            cursor: 'pointer',
-                            fontSize: '0.82rem',
-                            fontWeight: 600
-                          }}>
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              onChange={e => {
-                                const current = formContest.targetClasses || formContest.classIds || [];
-                                const next = e.target.checked ? [...current, c.id] : current.filter(x => x !== c.id);
-                                setFormContest({ ...formContest, targetClasses: next, classIds: next });
-                              }}
-                            />
-                            <span>{c.name}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {formContest.scopeType === 'STUDENT' && (
-                  <div style={{ padding: '12px', background: 'rgba(244, 63, 94, 0.05)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(244, 63, 94, 0.2)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-rose)' }}>
-                        CHỌN HỌC SINH ĐƯỢC THI ({((formContest.targetStudents || formContest.candidateIds) || []).length} em):
-                      </div>
-                      <div style={{ position: 'relative', width: '220px' }}>
-                        <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                        <input
-                          type="text"
-                          placeholder="Tìm học sinh theo tên, user..."
-                          className="input-field"
-                          style={{ height: '28px', fontSize: '0.75rem', paddingLeft: '26px' }}
-                          value={studentScopeSearch}
-                          onChange={e => setStudentScopeSearch(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
-                      {users.filter(u => u.role !== 'host').filter(u => {
-                        if (!studentScopeSearch.trim()) return true;
-                        const q = studentScopeSearch.toLowerCase();
-                        return (u.fullName || '').toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q);
-                      }).map(u => {
-                        const selected = (formContest.targetStudents || formContest.candidateIds || []).includes(u.id);
-                        return (
-                          <label key={u.id} style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '6px 8px',
-                            borderRadius: '4px',
-                            background: selected ? 'rgba(244, 63, 94, 0.15)' : 'var(--bg-surface)',
-                            border: `1px solid ${selected ? 'rgba(244, 63, 94, 0.4)' : 'var(--border-subtle)'}`,
-                            cursor: 'pointer',
-                            fontSize: '0.78rem'
-                          }}>
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              onChange={e => {
-                                const current = formContest.targetStudents || formContest.candidateIds || [];
-                                const next = e.target.checked ? [...current, u.id] : current.filter(x => x !== u.id);
-                                setFormContest({ ...formContest, targetStudents: next, candidateIds: next });
-                              }}
-                            />
-                            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {u.fullName || u.username}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 4. UPLOAD FILE PDF ĐỀ THI TỔNG HỢP CỦA KỲ THI */}
-              <div style={{ 
-                background: 'var(--bg-surface-elevated)', 
-                border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '14px 16px' 
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <FileText size={16} color="var(--accent-rose)" /> FILE ĐỀ THI TỔNG HỢP DẠNG PDF (TOÀN BỘ ĐỀ THI)
-                  </label>
-                  {formContest.pdfUrl && !removeContestPdf && (
-                    <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent-emerald)', fontSize: '0.75rem' }}>
-                      Đang có file PDF đề thi
-                    </span>
-                  )}
-                </div>
-
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                  Tải lên file PDF tổng hợp chứa tất cả câu hỏi của kỳ thi (xuất từ Word/LaTeX). Học sinh có thể xem toàn bộ đề thi trực tiếp trong phòng thi mà không cần in giấy.
-                </p>
-
-                {(pendingContestPdf || (formContest.pdfUrl && !removeContestPdf)) ? (
-                  <div>
-                    <div style={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      justifyContent: 'space-between',
-                      background: 'var(--bg-surface)', 
-                      padding: '10px 14px', 
-                      borderRadius: 'var(--radius-sm)',
-                      border: '1px solid var(--border-subtle)',
-                      marginBottom: '10px'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <FileText size={22} color="var(--accent-rose)" />
-                        <div>
-                          <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                            {pendingContestPdf ? pendingContestPdf.name : (formContest.pdfFileName || `${formContest.title || 'de_thi'}.pdf`)}
-                          </div>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                            {pendingContestPdf ? '(Chờ bấm "Lưu Thay Đổi" để cập nhật)' : '(Đã đính kèm trên máy chủ)'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button 
-                          type="button" 
-                          className="btn btn-outline btn-sm"
-                          style={{ fontSize: '0.78rem' }}
-                          onClick={() => setShowContestPdfPreview(!showContestPdfPreview)}
-                        >
-                          {showContestPdfPreview ? 'Ẩn Xem Trước' : 'Xem Trước Đề'}
-                        </button>
-                        <button 
-                          type="button" 
-                          className="btn btn-secondary btn-sm"
-                          style={{ fontSize: '0.78rem' }}
-                          onClick={() => contestPdfInputRef.current?.click()}
-                        >
-                          <Upload size={13} /> Thay File
-                        </button>
-                        <button 
-                          type="button" 
-                          className="btn btn-danger btn-sm"
-                          style={{ fontSize: '0.78rem' }}
-                          onClick={() => {
-                            setPendingContestPdf(null);
-                            setRemoveContestPdf(true);
-                          }}
-                        >
-                          <Trash2 size={13} /> Gỡ Bỏ
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Inline Statement Preview Viewer */}
-                    {showContestPdfPreview && (
-                      <div style={{ height: '360px', marginBottom: '8px' }}>
-                        <StatementViewer 
-                          src={pendingContestPdf ? pendingContestPdf.base64 : `${serverUrl}${formContest.pdfUrl}`} 
-                          url={pendingContestPdf ? pendingContestPdf.base64 : `${serverUrl}${formContest.pdfUrl}`} 
-                          fileName={pendingContestPdf ? pendingContestPdf.name : (formContest.pdfFileName || 'de_thi')}
-                          title={formContest.title || 'Đề thi'}
-                          serverUrl={serverUrl}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div 
-                    style={{ 
-                      border: '1.5px dashed var(--border-medium)', 
-                      borderRadius: 'var(--radius-sm)', 
-                      padding: '16px', 
-                      textAlign: 'center', 
-                      cursor: 'pointer',
-                      background: 'rgba(255,255,255,0.02)',
-                      transition: 'all 0.2s ease'
-                    }}
-                    onClick={() => contestPdfInputRef.current?.click()}
-                  >
-                    <Upload size={24} color="var(--primary-light)" style={{ marginBottom: '6px' }} />
-                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                      Nhấp vào đây để chọn file Đề Thi đính kèm
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Hỗ trợ: PDF (.pdf), Word (.docx, .doc), Ảnh đề bài (.png, .jpg), Văn bản (.txt, .md)
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 4. IMPORT BỘ TEST CASE (FOLDER HOẶC TEST RIÊNG LẺ) */}
-              <div style={{ background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '16px' }}>
-                {/* Hidden folder input */}
-                <input
-                  type="file"
-                  ref={folderInputRef}
-                  {...({ webkitdirectory: '', directory: '' } as any)}
-                  multiple
-                  onChange={(e) => handleTestFilesUpload(Array.from(e.target.files || []))}
-                  style={{ display: 'none' }}
-                />
-
-                {/* Hidden individual files input */}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept=".inp,.out,.ans,.txt"
-                  multiple
-                  onChange={(e) => handleTestFilesUpload(Array.from(e.target.files || []))}
-                  style={{ display: 'none' }}
-                />
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                  <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FolderUp size={18} color="var(--accent-cyan)" /> IMPORT / FETCH TEST CASE *
-                    </div>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                      Hỗ trợ chọn cả thư mục <code>TestCases/</code> (nhiều bài) hoặc chọn file test riêng lẻ (<code>.inp</code> + <code>.out</code>).
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => folderInputRef.current?.click()}
-                      disabled={isReadingFolder}
-                      style={{
-                        background: 'linear-gradient(135deg, #10b981, #059669)',
-                        border: 'none',
-                        padding: '7px 14px',
-                        fontWeight: 600,
-                        fontSize: '0.8rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 2px 8px rgba(16,185,129,0.3)'
-                      }}
-                    >
-                      <FolderUp size={15} /> 
-                      {isReadingFolder ? 'Đang đọc...' : 'Chọn Cả Thư Mục (Folder)'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isReadingFolder}
-                      style={{
-                        padding: '7px 14px',
-                        fontWeight: 600,
-                        fontSize: '0.8rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        borderColor: 'var(--accent-cyan)',
-                        color: 'var(--accent-cyan)'
-                      }}
-                    >
-                      <FileCheck size={15} /> 
-                      Chọn File Riêng Lẻ (.inp, .out)
-                    </button>
-
-                    {importedFolderProblems.length > 0 && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => {
-                            if (expandedProblemCodes.size === importedFolderProblems.length) {
-                              setExpandedProblemCodes(new Set());
-                            } else {
-                              setExpandedProblemCodes(new Set(importedFolderProblems.map(p => p.code)));
-                            }
-                          }}
-                          style={{ fontSize: '0.74rem' }}
-                        >
-                          {expandedProblemCodes.size === importedFolderProblems.length ? 'Thu Gọn Tất Cả' : 'Mở Rộng Tất Cả'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={handleClearAllImported}
-                          style={{ fontSize: '0.74rem', color: 'var(--accent-rose)' }}
-                          title="Xóa tất cả bộ test đã import"
-                        >
-                          <Trash2 size={13} /> Xóa tất cả
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Success Alert Banner */}
-                {folderSuccessMsg && (
-                  <div style={{
-                    background: 'rgba(16, 185, 129, 0.12)',
-                    border: '1px solid #10b981',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '10px 14px',
-                    marginBottom: '12px',
-                    fontSize: '0.82rem',
-                    color: '#6ee7b7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={16} color="#10b981" />
-                      <span>{folderSuccessMsg}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFolderSuccessMsg(null)}
-                      style={{ background: 'none', border: 'none', color: '#6ee7b7', cursor: 'pointer', padding: 0 }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                )}
-
-                {/* Validation Errors Alert Box */}
-                {folderErrors.length > 0 && (
-                  <div style={{
-                    background: 'rgba(239, 68, 68, 0.12)',
-                    border: '1px solid #ef4444',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '12px 16px',
-                    marginBottom: '14px',
-                    fontSize: '0.82rem'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f87171', fontWeight: 700 }}>
-                        <AlertTriangle size={16} /> Thông báo kiểm tra Test Case ({folderErrors.length}):
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setFolderErrors([])}
-                        style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0 }}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <ul style={{ margin: 0, paddingLeft: '20px', color: '#fca5a5', lineHeight: '1.6' }}>
-                      {folderErrors.map((err, idx) => (
-                        <li key={idx}>{err}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* TEST CASE ĐÃ FETCH / IMPORT BANNER & TABLE */}
-                {importedFolderProblems.length > 0 ? (
-                  <div>
-                    {/* Summary Overview Card */}
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.7)',
-                      border: '1px solid var(--border-medium)',
-                      borderRadius: 'var(--radius-sm)',
-                      padding: '12px 14px',
-                      marginBottom: '12px'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <FileCheck size={16} color="var(--accent-emerald)" /> TEST CASE ĐÃ FETCH ({importedFolderProblems.length} BÀI)
-                        </div>
-                        <div style={{
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          color: 'var(--accent-emerald)',
-                          background: 'rgba(16, 185, 129, 0.15)',
-                          border: '1px solid rgba(16, 185, 129, 0.3)',
-                          padding: '3px 10px',
-                          borderRadius: '20px'
-                        }}>
-                          Tổng cộng: {importedFolderProblems.reduce((sum, p) => sum + (p.testCases?.length || 0), 0)} Test Case
-                        </div>
-                      </div>
-
-                      {/* Problem Quick Badges */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {importedFolderProblems.map(p => (
-                          <div key={p.code} style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '4px 10px',
-                            background: 'rgba(59, 130, 246, 0.1)',
-                            border: '1px solid rgba(59, 130, 246, 0.25)',
-                            borderRadius: '6px',
-                            fontSize: '0.78rem'
-                          }}>
-                            <Check size={13} color="var(--accent-emerald)" />
-                            <strong style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>{p.code}</strong>
-                            <span style={{ color: 'var(--text-secondary)' }}>{(p.testCases || []).length} Test Case</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Score Validation Banner */}
-                    <div style={{ marginBottom: '12px' }}>
-                      {(() => {
-                        const sumPoints = importedFolderProblems.reduce((s, p) => s + (Number(p.points) || 0), 0);
-                        const contestTotal = Number(formContest.totalScore) || 100;
-                        const isMatch = sumPoints === contestTotal;
-
-                        return (
-                          <div style={{
-                            padding: '10px 14px',
-                            borderRadius: 'var(--radius-sm)',
-                            border: `1px solid ${isMatch ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                            background: isMatch ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: '8px'
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              {isMatch ? (
-                                <CheckCircle2 size={18} color="var(--accent-emerald)" />
-                              ) : (
-                                <AlertTriangle size={18} color="var(--accent-rose)" />
-                              )}
-                              <div>
-                                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: isMatch ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
-                                  {isMatch ? '✓ Tổng điểm các bài hợp lệ' : '⚠ Tổng điểm các bài chưa khớp với Tổng điểm kỳ thi'}
-                                </div>
-                                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                                  Tổng điểm kỳ thi: <strong>{contestTotal} điểm</strong> • Tổng điểm các bài: <strong>{sumPoints} điểm</strong>
-                                  {!isMatch && (
-                                    <span style={{ color: 'var(--accent-rose)', marginLeft: '6px', fontWeight: 700 }}>
-                                      ({sumPoints < contestTotal ? `Còn thiếu: ${contestTotal - sumPoints} điểm` : `Thừa: ${sumPoints - contestTotal} điểm`})
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={handleDistributePoints}
-                              style={{
-                                background: isMatch ? 'var(--bg-surface-elevated)' : 'var(--primary)',
-                                color: '#fff',
-                                fontSize: '0.78rem',
-                                padding: '5px 12px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                border: '1px solid var(--border-subtle)'
-                              }}
-                            >
-                              <Sparkles size={14} /> ⚡ Tự động chia đều điểm
-                            </button>
-                          </div>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Table View */}
-                    <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
-                        <thead>
-                          <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.76rem' }}>
-                            <th style={{ padding: '10px 14px', width: '28%' }}>Bài / Tên bài</th>
-                            <th style={{ padding: '10px 10px', width: '16%' }}>Điểm bài</th>
-                            <th style={{ padding: '10px 10px', width: '16%' }}>Time Limit (giây)</th>
-                            <th style={{ padding: '10px 10px', width: '16%' }}>RAM (MB)</th>
-                            <th style={{ padding: '10px 10px', width: '12%' }}>Số Test Case</th>
-                            <th style={{ padding: '10px 14px', width: '12%', textAlign: 'right' }}>Thao tác</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {importedFolderProblems.map((prob) => {
-                            const isExpanded = expandedProblemCodes.has(prob.code);
-                            const testCount = prob.testCount !== undefined ? prob.testCount : (prob.testCases || []).length;
-
-                            return (
-                              <React.Fragment key={prob.code}>
-                                <tr 
-                                  style={{ 
-                                    borderBottom: '1px solid var(--border-subtle)',
-                                    background: isExpanded ? 'rgba(99, 102, 241, 0.04)' : 'transparent',
-                                    transition: 'background 0.15s ease'
-                                  }}
-                                >
-                                  {/* Problem Code & Title */}
-                                  <td style={{ padding: '10px 14px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setExpandedProblemCodes(prev => {
-                                            const next = new Set(prev);
-                                            next.has(prob.code) ? next.delete(prob.code) : next.add(prob.code);
-                                            return next;
-                                          });
-                                        }}
-                                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '3px 0 0', display: 'flex', alignItems: 'center' }}
-                                        title={isExpanded ? 'Thu gọn test case' : 'Xem các test case'}
-                                      >
-                                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                                      </button>
-                                      <div style={{ flex: 1 }}>
-                                        <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)', fontWeight: 800, fontSize: '0.9rem' }}>
-                                          {prob.code}
-                                        </div>
-                                        <input
-                                          type="text"
-                                          className="input-field"
-                                          placeholder="Tên bài toán"
-                                          value={prob.title || ''}
-                                          onChange={(e) => updateProblemConfig(prob.code, 'title', e.target.value)}
-                                          style={{ fontSize: '0.78rem', padding: '3px 6px', height: '26px', marginTop: '3px', width: '100%' }}
-                                        />
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-                                          {(prob.ioMode === 'freopen' || formContest.requireFreopen) ? (
-                                            <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.7rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
-                                              FREOPEN ({prob.inputFile || `${prob.code.toLowerCase()}.inp`} / {prob.outputFile || `${prob.code.toLowerCase()}.out`})
-                                            </span>
-                                          ) : (
-                                            <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.7rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                                              STDIN / STDOUT
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </td>
-
-                                  {/* Points */}
-                                  <td style={{ padding: '10px 10px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        max={1000}
-                                        className="input-field"
-                                        value={prob.points ?? ''}
-                                        onChange={(e) => updateProblemConfig(prob.code, 'points', Number(e.target.value))}
-                                        style={{ width: '70px', fontWeight: 700, color: 'var(--accent-emerald)', padding: '4px 6px', fontSize: '0.85rem' }}
-                                      />
-                                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>đ</span>
-                                    </div>
-                                  </td>
-
-                                  {/* Time Limit */}
-                                  <td style={{ padding: '10px 10px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                      <input
-                                        type="number"
-                                        step="0.1"
-                                        min={0.1}
-                                        max={30}
-                                        className="input-field"
-                                        value={prob.timeLimit ?? 1}
-                                        onChange={(e) => updateProblemConfig(prob.code, 'timeLimit', Number(e.target.value))}
-                                        style={{ width: '65px', fontFamily: 'var(--font-mono)', padding: '4px 6px', fontSize: '0.85rem' }}
-                                      />
-                                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>s</span>
-                                    </div>
-                                  </td>
-
-                                  {/* Memory Limit */}
-                                  <td style={{ padding: '10px 10px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                      <input
-                                        type="number"
-                                        step={1}
-                                        min={16}
-                                        max={5120}
-                                        className="input-field"
-                                        value={prob.memoryLimit ?? 256}
-                                        onChange={(e) => updateProblemConfig(prob.code, 'memoryLimit', Number(e.target.value))}
-                                        style={{ width: '75px', fontFamily: 'var(--font-mono)', padding: '4px 6px', fontSize: '0.85rem' }}
-                                      />
-                                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>MB</span>
-                                    </div>
-                                  </td>
-
-                                  {/* Test Case Count */}
-                                  <td style={{ padding: '10px 10px' }}>
-                                    <span style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>
-                                      {testCount}
-                                    </span>
-                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: '3px' }}>test</span>
-                                  </td>
-
-                                  {/* Actions */}
-                                  <td style={{ padding: '10px 14px', textAlign: 'right' }}>
-                                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        onClick={() => {
-                                          setExpandedProblemCodes(prev => {
-                                            const next = new Set(prev);
-                                            next.has(prob.code) ? next.delete(prob.code) : next.add(prob.code);
-                                            return next;
-                                          });
-                                        }}
-                                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                                      >
-                                        {isExpanded ? 'Thu gọn' : 'Xem test'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        onClick={() => handleDeleteImportedProblem(prob.code)}
-                                        style={{ fontSize: '0.72rem', padding: '3px 8px', color: 'var(--accent-rose)', borderColor: 'rgba(239,68,68,0.3)' }}
-                                        title="Xóa bài này"
-                                      >
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-
-                                {/* Tree view of test cases and sample tests */}
-                                {isExpanded && (
-                                  <tr>
-                                    <td colSpan={6} style={{ padding: '14px 18px 16px 34px', background: 'rgba(0, 0, 0, 0.25)', borderBottom: '1px solid var(--border-subtle)' }}>
-                                      {/* SECTION 0: CẤU HÌNH CHƯƠNG TRÌNH & PHƯƠNG THỨC I/O */}
-                                      <div style={{
-                                        marginBottom: '14px',
-                                        background: 'rgba(245, 158, 11, 0.05)',
-                                        border: '1px solid rgba(245, 158, 11, 0.25)',
-                                        borderRadius: '6px',
-                                        padding: '10px 14px'
-                                      }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                          <div style={{ fontWeight: 700, color: 'var(--accent-amber)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            ⚙️ CẤU HÌNH CHƯƠNG TRÌNH (I/O)
-                                          </div>
-                                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                            Phương thức vào/ra dữ liệu của bài {prob.code}
-                                          </span>
-                                        </div>
-                                        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.8rem' }}>
-                                            <input
-                                              type="radio"
-                                              name={`ioMode_${prob.code}`}
-                                              checked={prob.ioMode !== 'freopen' && !formContest.requireFreopen}
-                                              onChange={() => updateProblemConfig(prob.code, 'ioMode', 'stdin')}
-                                            />
-                                            <span>● stdin / stdout (cin / cout)</span>
-                                          </label>
-                                          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.8rem' }}>
-                                            <input
-                                              type="radio"
-                                              name={`ioMode_${prob.code}`}
-                                              checked={prob.ioMode === 'freopen' || (formContest.requireFreopen && prob.ioMode !== 'stdin')}
-                                              onChange={() => updateProblemConfig(prob.code, 'ioMode', 'freopen')}
-                                            />
-                                            <span>○ freopen (đọc/ghi file .inp/.out)</span>
-                                          </label>
-                                        </div>
-                                        {(prob.ioMode === 'freopen' || (formContest.requireFreopen && prob.ioMode !== 'stdin')) && (
-                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '8px' }}>
-                                            <div>
-                                              <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Input file:</label>
-                                              <input
-                                                type="text"
-                                                className="input-field"
-                                                placeholder={`${prob.code.toLowerCase()}.inp`}
-                                                value={prob.inputFile || `${prob.code.toLowerCase()}.inp`}
-                                                onChange={e => updateProblemConfig(prob.code, 'inputFile', e.target.value)}
-                                                style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}
-                                              />
-                                            </div>
-                                            <div>
-                                              <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Output file:</label>
-                                              <input
-                                                type="text"
-                                                className="input-field"
-                                                placeholder={`${prob.code.toLowerCase()}.out`}
-                                                value={prob.outputFile || `${prob.code.toLowerCase()}.out`}
-                                                onChange={e => updateProblemConfig(prob.code, 'outputFile', e.target.value)}
-                                                style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}
-                                              />
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                      {/* SECTION 1: TEST MẪU (SAMPLES) — TÙY CHỌN */}
-                                      <div style={{
-                                        marginBottom: '16px',
-                                        background: 'rgba(56, 189, 248, 0.05)',
-                                        border: '1px solid rgba(56, 189, 248, 0.2)',
-                                        borderRadius: '6px',
-                                        padding: '12px 14px'
-                                      }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--accent-cyan)', fontSize: '0.84rem' }}>
-                                            <Code2 size={15} /> 🧪 TEST MẪU (SAMPLES) — TÙY CHỌN CHO HỌC SINH
-                                          </div>
-                                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                            {prob.samples && prob.samples.length > 0 ? `${prob.samples.length} test mẫu` : 'Không có test mẫu'}
-                                          </span>
-                                        </div>
-                                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
-                                          Test mẫu do giáo viên tự nhập để minh họa đề bài. Nếu không nhập, học sinh sẽ <strong>không thấy</strong> mục Test mẫu. Test mẫu <strong>không dùng để chấm điểm</strong>.
-                                        </div>
-                                        {prob.samples && prob.samples.length > 0 && (
-                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                                            {prob.samples.map((s, sIdx) => (
-                                              <div key={sIdx} style={{
-                                                background: 'var(--bg-surface)',
-                                                border: '1px solid var(--border-subtle)',
-                                                borderRadius: '4px',
-                                                padding: '8px 10px',
-                                                display: 'grid',
-                                                gridTemplateColumns: '1fr 1fr auto',
-                                                gap: '10px',
-                                                alignItems: 'start'
-                                              }}>
-                                                <div>
-                                                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Input mẫu {sIdx + 1}:</span>
-                                                  <pre style={{ margin: '3px 0 0', background: 'var(--bg-code)', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
-                                                    {s.input || '(Trống)'}
-                                                  </pre>
-                                                </div>
-                                                <div>
-                                                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>Output mẫu {sIdx + 1}:</span>
-                                                  <pre style={{ margin: '3px 0 0', background: 'var(--bg-code)', padding: '4px 6px', borderRadius: '3px', fontSize: '0.76rem', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
-                                                    {s.output || '(Trống)'}
-                                                  </pre>
-                                                </div>
-                                                <button
-                                                  type="button"
-                                                  className="btn btn-outline btn-sm"
-                                                  onClick={() => handleDeleteSampleFromProblem(prob.code, sIdx)}
-                                                  style={{ color: 'var(--accent-rose)', borderColor: 'rgba(239,68,68,0.3)', padding: '2px 6px', fontSize: '0.72rem', marginTop: '16px' }}
-                                                  title="Xóa test mẫu này"
-                                                >
-                                                  <Trash2 size={12} />
-                                                </button>
-                                              </div>
-                                            ))}
-                                          </div>
-                                        )}
-                                        <div style={{ background: 'rgba(0,0,0,0.2)', padding: '8px 10px', borderRadius: '4px', border: '1px dashed var(--border-subtle)' }}>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' }}>
-                                            + Thêm Test Mẫu mới cho bài {prob.code}:
-                                          </div>
-                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '6px' }}>
-                                            <div>
-                                              <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Input mẫu:</label>
-                                              <textarea
-                                                className="input-field"
-                                                rows={2}
-                                                placeholder="Ví dụ: 5 7"
-                                                value={sampleInputs[prob.code]?.input || ''}
-                                                onChange={(e) => setSampleInputs(prev => ({
-                                                  ...prev,
-                                                  [prob.code]: { ...(prev[prob.code] || { output: '' }), input: e.target.value }
-                                                }))}
-                                                style={{ width: '100%', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}
-                                              />
-                                            </div>
-                                            <div>
-                                              <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>Output mẫu:</label>
-                                              <textarea
-                                                className="input-field"
-                                                rows={2}
-                                                placeholder="Ví dụ: 12"
-                                                value={sampleInputs[prob.code]?.output || ''}
-                                                onChange={(e) => setSampleInputs(prev => ({
-                                                  ...prev,
-                                                  [prob.code]: { ...(prev[prob.code] || { input: '' }), output: e.target.value }
-                                                }))}
-                                                style={{ width: '100%', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}
-                                              />
-                                            </div>
-                                          </div>
-                                          <button
-                                            type="button"
-                                            className="btn btn-secondary btn-sm"
-                                            onClick={() => handleAddSampleToProblem(prob.code)}
-                                            style={{ fontSize: '0.72rem', padding: '3px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                          >
-                                            <Plus size={12} /> Thêm Test Mẫu
-                                          </button>
-                                        </div>
-                                      </div>
-                                      {/* SECTION 2: OFFICIAL TEST CASES (BẢO MẬT) */}
-                                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', lineHeight: '2' }}>
-                                        <div style={{ fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                          <Lock size={13} style={{ color: 'var(--accent-amber)' }} /> {prob.code}/ (BỘ TEST CHẤM ĐIỂM CHÍNH THỨC - BẢO MẬT)
-                                        </div>
-                                        {(prob.testCases || []).map((tc, idx) => {
-                                          const isLast = idx === (prob.testCases?.length || 0) - 1;
-                                          return (
-                                            <div key={idx} style={{ color: 'var(--text-secondary)', paddingLeft: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                              <div>
-                                                <span style={{ color: 'var(--text-muted)' }}>{isLast ? '└── ' : '├── '}</span>
-                                                <strong style={{ color: 'var(--text-main)' }}>{tc.name}</strong>
-                                                <span style={{ color: 'var(--accent-emerald)', marginLeft: '6px', fontWeight: 700 }}>✓</span>
-                                                <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginLeft: '10px' }}>
-                                                  ({prob.code}.inp, {prob.code}.out • {tc.points || 0} điểm)
-                                                </span>
-                                              </div>
-                                              <button
-                                                type="button"
-                                                onClick={() => handleDeleteTestCase(prob.code, idx)}
-                                                title={`Xóa test ${tc.name}`}
-                                                style={{
-                                                  background: 'none',
-                                                  border: 'none',
-                                                  color: 'var(--text-muted)',
-                                                  cursor: 'pointer',
-                                                  padding: '2px 6px',
-                                                  fontSize: '0.75rem',
-                                                  borderRadius: '4px'
-                                                }}
-                                                onMouseEnter={e => (e.currentTarget.style.color = '#ef4444')}
-                                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
-                                              >
-                                                <X size={13} />
-                                              </button>
-                                            </div>
-                                          );
-                                        })}
-                                        <div style={{ marginTop: '8px', paddingLeft: '8px', fontWeight: 600, color: 'var(--accent-emerald)', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                          <CheckCircle2 size={14} /> Tổng: {testCount} Test Case ({prob.points ?? (prob.testCases || []).reduce((sum, t) => sum + (t.points || 0), 0)} điểm)
-                                        </div>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                )}
-                              </React.Fragment>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    {/* Mode 1: Folder Card */}
-                    <div 
-                      style={{
-                        border: '1.5px dashed var(--border-medium)',
-                        borderRadius: 'var(--radius-sm)',
-                        padding: '24px 16px',
-                        textAlign: 'center',
-                        background: 'rgba(255,255,255,0.015)',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease'
-                      }}
-                      onClick={() => folderInputRef.current?.click()}
-                    >
-                      <FolderUp size={30} color="var(--accent-emerald)" style={{ marginBottom: '8px' }} />
-                      <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
-                        Trường hợp 1: Chọn Thư Mục (Folder)
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-                        Chọn thư mục <code>TestCases/</code> (chứa nhiều bài) hoặc folder bài <code>bai1/</code>. Hệ thống sẽ tự quét và ghép test tự động.
-                      </div>
-                    </div>
-
-                    {/* Mode 2: Individual Files Card */}
-                    <div 
-                      style={{
-                        border: '1.5px dashed var(--border-medium)',
-                        borderRadius: 'var(--radius-sm)',
-                        padding: '24px 16px',
-                        textAlign: 'center',
-                        background: 'rgba(255,255,255,0.015)',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease'
-                      }}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <FileCheck size={30} color="var(--accent-cyan)" style={{ marginBottom: '8px' }} />
-                      <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
-                        Trường hợp 2: Chọn Test Riêng Lẻ
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-                        Chọn trực tiếp các file <code>bai1.inp</code> và <code>bai1.out</code> riêng lẻ. Hệ thống sẽ tự ghép thành Test Case cho bài tương ứng.
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Option to hide test details from students */}
-                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontSize: '0.82rem' }}>
-                    <input 
-                      type="checkbox"
-                      checked={formContest.hideTestDetailsForStudents !== false}
-                      onChange={e => setFormContest({ ...formContest, hideTestDetailsForStudents: e.target.checked })}
-                      style={{ marginTop: '2px' }}
-                    />
-                    <span>
-                      <strong>Ẩn chi tiết Input / Output đối với thí sinh khi đang thi</strong>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem', marginTop: '2px' }}>
-                        Thí sinh chỉ biết Đúng / Sai ở từng Test Case (Ví dụ: Test 01: Đúng, Test 03: Sai — 3/5 Test), không xem được nội dung file .inp/.out để đảm bảo tính nghiêm túc của kỳ thi thật. Giáo viên vẫn xem được đầy đủ chi tiết.
-                      </div>
-                    </span>
-                  </label>
-                </div>
-
-                {/* Backward compatibility: Optional library selection toggle */}
-                {problems.length > 0 && (
-                  <details style={{ marginTop: '12px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    <summary style={{ cursor: 'pointer', userSelect: 'none', color: 'var(--text-secondary)' }}>
-                      Hoặc chọn thêm bài từ kho bài tập có sẵn ({problems.length} bài trong kho)
-                    </summary>
-                    <div style={{ marginTop: '8px', padding: '10px', background: 'var(--bg-surface)', borderRadius: '4px', border: '1px solid var(--border-subtle)', maxHeight: '140px', overflowY: 'auto' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                        {problems.map(p => {
-                          const checked = (formContest.problemIds || []).includes(p.id);
-                          return (
-                            <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem' }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={e => {
-                                  const cur = new Set(formContest.problemIds || []);
-                                  e.target.checked ? cur.add(p.id) : cur.delete(p.id);
-                                  setFormContest({ ...formContest, problemIds: Array.from(cur) });
-                                }}
-                              />
-                              <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>[{p.code}]</span>
-                              <span>{p.title}</span>
-                              <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>({p.testCases?.length || 0}t)</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </details>
-                )}
-              </div>
-
-              {/* 5. Score & Timing Settings */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-                <div>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                    TỔNG ĐIỂM KỲ THI *
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    className="input-field"
-                    value={formContest.totalScore || 100}
-                    onChange={e => setFormContest({ ...formContest, totalScore: Number(e.target.value) })}
-                    required
-                    style={{ fontWeight: 700, color: 'var(--accent-emerald)' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                    THỜI LƯỢNG LÀM BÀI (PHÚT) *
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={360}
-                    className="input-field"
-                    value={formContest.durationMinutes || 45}
-                    onChange={e => handleDurationChange(Number(e.target.value))}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                    THỜI GIAN MỞ (BẮT ĐẦU) *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    className="input-field"
-                    value={formContest.startTime || ''}
-                    onChange={e => handleStartTimeChange(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                    THỜI GIAN ĐÓNG (KẾT THÚC) *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    className="input-field"
-                    value={formContest.endTime || ''}
-                    onChange={e => handleEndTimeChange(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* 6. Grading & Anti-Cheat Settings */}
-              <div style={{ background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-md)', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>HÌNH THỨC CHẤM & PHÂN LOẠI KỲ THI</div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Phân loại kỳ thi:
-                    </label>
-                    <select
-                      className="input-field"
-                      value={formContest.category || 'regular'}
-                      onChange={e => setFormContest({ ...formContest, category: e.target.value as any })}
-                    >
-                      <option value="regular">Kiểm tra thường xuyên</option>
-                      <option value="midterm">Giữa kỳ</option>
-                      <option value="final">Cuối kỳ</option>
-                      <option value="practice">Luyện tập</option>
-                      <option value="olympic">Olympic</option>
-                      <option value="hsg">Học sinh giỏi (HSG)</option>
-                      <option value="other">Khác</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Thời điểm công bố kết quả (Feedback):
-                    </label>
-                    <select
-                      className="input-field"
-                      value={formContest.gradingMode || 'direct'}
-                      onChange={e => setFormContest({ ...formContest, gradingMode: e.target.value as any })}
-                    >
-                      <option value="direct">Biết điểm ngay (Thí sinh xem điểm & test case ngay khi nộp)</option>
-                      <option value="batch_after_deadline">Ẩn điểm khi đang thi (Chỉ chấm & công bố sau khi hết giờ)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Đóng băng Bảng điểm (phút cuối):
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    className="input-field"
-                    value={formContest.freezeScoreboardMinutes || 0}
-                    onChange={e => setFormContest({ ...formContest, freezeScoreboardMinutes: Number(e.target.value) })}
-                  />
-                </div>
-
-                {/* File I/O (freopen) & IP Whitelist settings */}
-                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontSize: '0.82rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={!!formContest.requireFreopen}
-                      onChange={e => setFormContest({ ...formContest, requireFreopen: e.target.checked })}
-                      style={{ marginTop: '2px' }}
-                    />
-                    <span>
-                      <strong style={{ color: formContest.requireFreopen ? 'var(--accent-amber)' : 'var(--text-main)' }}>
-                        File I/O (freopen) - Bắt buộc dùng tệp nhập/xuất
-                      </strong>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem', marginTop: '2px' }}>
-                        Bắt buộc mã nguồn thí sinh phải mở đúng tệp <code>&lt;TÊN_BÀI&gt;.inp</code> để đọc và <code>&lt;TÊN_BÀI&gt;.out</code> để ghi. Nếu không có freopen hoặc sai tên tệp sẽ báo lỗi không tìm thấy tệp kết quả (WA). Bỏ chọn nếu cho phép nhập xuất tự do qua bàn phím (cin/cout).
-                      </div>
-                    </span>
-                  </label>
-
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Khóa dải IP phòng thi (IP Whitelist):
-                    </label>
-                    <input
-                      type="text"
-                      className="input-field"
-                      placeholder="Ví dụ: 192.168.1.* hoặc 192.168.1.10-50 (để trống = cho phép mọi máy)"
-                      value={formContest.ipWhitelist || ''}
-                      onChange={e => setFormContest({ ...formContest, ipWhitelist: e.target.value })}
-                      style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
-                    />
-                    <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: '2px' }}>
-                      Chỉ cho phép các máy tính có IP thuộc danh sách trên được nộp bài. Có thể nhập nhiều dải IP cách nhau bởi dấu phẩy.
-                    </div>
-                  </div>
-                </div>
-
-                {/* ⚙️ CẤU HÌNH THAM GIA & KẾT THÚC */}
-                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-purple)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    ⚙️ CẤU HÌNH THAM GIA & KẾT THÚC (VÀO LẠI KỲ THI)
-                  </div>
-                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>
-                      Cho phép thí sinh vào lại kỳ thi sau khi thoát (Reopen)?
-                    </div>
-                    <div style={{ display: 'flex', gap: '20px', fontSize: '0.82rem', flexWrap: 'wrap' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="allowReopen"
-                          checked={formContest.allowReopen !== false}
-                          onChange={() => setFormContest({ ...formContest, allowReopen: true })}
-                        />
-                        <span>● <strong>Có</strong> (Thí sinh được phép vào lại tiếp tục làm bài nếu chưa bấm Kết thúc thi)</span>
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="allowReopen"
-                          checked={formContest.allowReopen === false}
-                          onChange={() => setFormContest({ ...formContest, allowReopen: false })}
-                        />
-                        <span>○ <strong>Không</strong> (Sau khi rời màn hình thi sẽ bị khóa, không được phép vào lại)</span>
-                      </label>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-                      Áp dụng cho cả thi trực tiếp và thi ảo: Khi thoát ra (bấm Quay lại, đóng màn hình, F5), nếu chọn "Có" thì học sinh có thể quay lại phòng thi làm tiếp trong thời gian cho phép.
-                    </div>
-
-                    <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed var(--border-subtle)' }}>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>
-                        Cơ chế kết thúc kỳ thi:
-                      </div>
-                      <div style={{ display: 'flex', gap: '20px', fontSize: '0.82rem', flexWrap: 'wrap' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                          <input
-                            type="radio"
-                            name="manualEndOnly"
-                            checked={formContest.manualEndOnly !== false}
-                            onChange={() => setFormContest({ ...formContest, manualEndOnly: true })}
-                          />
-                          <span>● <strong>Chỉ kết thúc khi giáo viên bấm nút "Dừng"</strong> (Khuyên dùng - Giáo viên chủ động thu bài, học sinh không bị ngắt nộp bài đột ngột)</span>
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                          <input
-                            type="radio"
-                            name="manualEndOnly"
-                            checked={formContest.manualEndOnly === false}
-                            onChange={() => setFormContest({ ...formContest, manualEndOnly: false })}
-                          />
-                          <span>○ <strong>Tự động kết thúc đúng thời gian đóng (endTime)</strong></span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ⚙️ CẤU HÌNH CHẤM ĐIỂM (SCORING MODE) */}
-                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    ⚙️ QUY TẮC CHỌN BÀI TÍNH ĐIỂM TỔNG KẾT (SCORING MODE)
-                  </div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                    Quy định <strong>lần nộp nào</strong> được hệ thống chọn để tính vào điểm cuối cùng của bài thi (khác với <em>Thời điểm công bố điểm</em> ở trên).
-                  </div>
-                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="scoringMode"
-                          checked={(formContest.scoringMode || 'LIVE_BEST') === 'LIVE_BEST'}
-                          onChange={() => setFormContest({ ...formContest, scoringMode: 'LIVE_BEST' })}
-                          style={{ marginTop: '3px' }}
-                        />
-                        <div>
-                          <strong style={{ color: (formContest.scoringMode || 'LIVE_BEST') === 'LIVE_BEST' ? 'var(--accent-cyan)' : 'var(--text-main)', fontSize: '0.84rem' }}>
-                            🔵 Vừa chấm vừa nộp (LIVE_BEST)
-                          </strong>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            Cho phép thí sinh nộp bài nhiều lần trong thời gian thi. Mỗi lần nộp được chấm và cập nhật điểm. Khi kỳ thi kết thúc, hệ thống lấy bài có điểm cao nhất làm kết quả cuối cùng (nếu bằng điểm, ưu tiên nộp sớm hơn).
-                          </div>
-                        </div>
-                      </label>
-
-                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="scoringMode"
-                          checked={formContest.scoringMode === 'OLYMPIC_LATEST'}
-                          onChange={() => setFormContest({ ...formContest, scoringMode: 'OLYMPIC_LATEST' })}
-                          style={{ marginTop: '3px' }}
-                        />
-                        <div>
-                          <strong style={{ color: formContest.scoringMode === 'OLYMPIC_LATEST' ? 'var(--accent-purple)' : 'var(--text-main)', fontSize: '0.84rem' }}>
-                            🟣 Olympic (OLYMPIC_LATEST)
-                          </strong>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            Thí sinh có thể nộp bài nhiều lần. Hệ thống chấm từng lần nộp, nhưng kết quả cuối cùng của mỗi bài là kết quả của lần nộp gần nhất (không tự động lấy bài điểm cao nhất).
-                          </div>
-                        </div>
-                      </label>
-
-                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                        <input
-                          type="radio"
-                          name="scoringMode"
-                          checked={formContest.scoringMode === 'PRETEST'}
-                          onChange={() => setFormContest({ ...formContest, scoringMode: 'PRETEST' })}
-                          style={{ marginTop: '3px' }}
-                        />
-                        <div>
-                          <strong style={{ color: formContest.scoringMode === 'PRETEST' ? 'var(--accent-amber)' : 'var(--text-main)', fontSize: '0.84rem' }}>
-                            🟡 Pretest (PRETEST)
-                          </strong>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            Bài kiểm tra thử trước kỳ thi chính. Thí sinh có thể nộp và được chấm để kiểm tra chương trình. Kết quả Pretest được lưu riêng và không tính vào điểm/bảng xếp hạng chính thức của kỳ thi.
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Online Anti-Cheat specifics */}
-                {formContest.mode === 'online' && (
-                  <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
-                      TÍNH NĂNG CHỐNG GIAN LẬN KHI THI ONLINE:
-                    </div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={formContest.antiCheat?.preventTabSwitch !== false}
-                        onChange={e => setFormContest({
-                          ...formContest,
-                          antiCheat: { ...formContest.antiCheat!, preventTabSwitch: e.target.checked }
-                        })}
-                      />
-                      <span>Cảnh báo và đếm số lần học sinh chuyển tab / rời khỏi cửa sổ làm bài (Tối đa: {formContest.antiCheat?.maxTabViolations || 3} lần)</span>
-                    </label>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={formContest.antiCheat?.preventCopyPaste !== false}
-                        onChange={e => setFormContest({
-                          ...formContest,
-                          antiCheat: { ...formContest.antiCheat!, preventCopyPaste: e.target.checked }
-                        })}
-                      />
-                      <span>Khóa thao tác dán mã nguồn từ bên ngoài (Chống copy-paste code)</span>
-                    </label>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={!!formContest.antiCheat?.matchDevice}
-                        onChange={e => setFormContest({
-                          ...formContest,
-                          antiCheat: { ...formContest.antiCheat!, matchDevice: e.target.checked }
-                        })}
-                      />
-                      <span>Đối chiếu thiết bị (Đối chiếu mã máy & MachineGuid trong mạng LAN, cảnh báo nếu đổi máy)</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Live Point Matching Validation */}
-              {importedFolderProblems.length > 0 && (() => {
-                const contestTotal = Number(formContest.totalScore) || 100;
-                const currentSum = importedFolderProblems.reduce((s, p) => s + (Number(p.points) || 0), 0);
-                const isMatch = currentSum === contestTotal;
-                return (
-                  <div style={{
-                    padding: '12px 16px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1px solid ${isMatch ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)'}`,
-                    background: isMatch ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem' }}>
-                      <span style={{ fontWeight: 700, color: isMatch ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
-                        {isMatch ? '✓ TỔNG ĐIỂM CHUẨN XÁC:' : '⚠ TỔNG ĐIỂM CHƯA KHỚP:'}
-                      </span>
-                      <span style={{ color: 'var(--text-main)' }}>
-                        Tổng điểm {importedFolderProblems.length} bài toán = <strong style={{ color: isMatch ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>{currentSum}đ</strong> / Tổng điểm kỳ thi = <strong>{contestTotal}đ</strong>
-                        {!isMatch && ` (${currentSum < contestTotal ? `Thiếu ${contestTotal - currentSum}đ` : `Thừa ${currentSum - contestTotal}đ`})`}
-                      </span>
-                    </div>
-                    {!isMatch && (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        onClick={handleDistributePoints}
-                        style={{ borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)', fontSize: '0.78rem', padding: '4px 10px' }}
-                      >
-                        ⚖ Tự Động Chia Đều Điểm
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Submit Buttons & Draft Management */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '10px', flexWrap: 'wrap' }}>
-                {!editingContestId ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <button 
-                      type="button" 
-                      className="btn btn-outline btn-sm" 
-                      onClick={handleManualSaveDraft}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem' }}
-                      title="Lưu thủ công bản nháp ngay bây giờ"
-                    >
-                      <Save size={13} /> Lưu Bản Nháp
-                    </button>
-                    <button 
-                      type="button" 
-                      className="btn btn-outline btn-sm" 
-                      onClick={handleClearDraft}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', color: 'var(--accent-rose)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
-                      title="Xóa bản nháp và bắt đầu lại form trống"
-                    >
-                      <Trash2 size={13} /> Xóa Bản Nháp
-                    </button>
-                  </div>
-                ) : <div />}
-
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button type="button" className="btn btn-outline" onClick={handleCloseModalWithCheck}>
-                    Huỷ Bỏ
-                  </button>
-                  <button type="submit" className="btn btn-primary" style={{ padding: '8px 22px', fontWeight: 700 }} disabled={isSavingContest}>
-                    {isSavingContest ? 'Đang lưu...' : (editingContestId ? 'Lưu Thay Đổi' : 'Tạo Kỳ Thi')}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ContestWizardModal
+          serverUrl={serverUrl}
+          editingContestId={editingContestId}
+          wizardStep={wizardStep}
+          setWizardStep={setWizardStep}
+          formContest={formContest}
+          setFormContest={setFormContest}
+          contests={contests}
+          problems={problems}
+          classes={classes}
+          users={users}
+          studentScopeSearch={studentScopeSearch}
+          setStudentScopeSearch={setStudentScopeSearch}
+          draftStatus={draftStatus}
+          hasRestoredDraft={hasRestoredDraft}
+          isSavingContest={isSavingContest}
+          handleManualSaveDraft={handleManualSaveDraft}
+          handleClearDraft={handleClearDraft}
+          handleCloseModalWithCheck={handleCloseModalWithCheck}
+          handleSaveContest={handleSaveContest}
+          handleDurationChange={handleDurationChange}
+          handleStartTimeChange={handleStartTimeChange}
+          handleEndTimeChange={handleEndTimeChange}
+          pendingContestPdf={pendingContestPdf}
+          setPendingContestPdf={setPendingContestPdf}
+          removeContestPdf={removeContestPdf}
+          setRemoveContestPdf={setRemoveContestPdf}
+          contestPdfInputRef={contestPdfInputRef}
+          handleContestPdfSelected={handleContestPdfSelected}
+          isReformingContest={isReformingContest}
+          reformContestFileInputRef={reformContestFileInputRef}
+          handleReformContestFile={handleReformContestFile}
+          setShowContestPasteModal={setShowContestPasteModal}
+          reformContestSuccess={reformContestSuccess}
+          importedFolderProblems={importedFolderProblems}
+          setImportedFolderProblems={setImportedFolderProblems}
+          folderErrors={folderErrors}
+          folderSuccessMsg={folderSuccessMsg}
+          isReadingFolder={isReadingFolder}
+          folderInputRef={folderInputRef}
+          fileInputRef={fileInputRef}
+          handleTestFilesUpload={handleTestFilesUpload}
+          handleDistributePoints={handleDistributePoints}
+          updateProblemConfig={updateProblemConfig}
+          handleDeleteImportedProblem={handleDeleteImportedProblem}
+          handleOpenSampleModal={openSampleModal}
+        />
+      )}
+
+      {/* ── MODAL: THẺ CHIẾU BẢNG PHÒNG THI (PROJECTOR CARD) ────────────────── */}
+      {projectorContest && (
+        <ProjectorCardModal
+          contest={projectorContest}
+          serverUrl={serverUrl}
+          onClose={() => setProjectorContest(null)}
+        />
       )}
 
       {/* ── MODAL: QUẢN LÝ ĐỀ & TEST CASES CỦA RIÊNG KỲ THI (Quick Manager) ── */}
@@ -4332,8 +2757,8 @@ export const ContestManager: React.FC = () => {
       )}
 
       {/* ── MODAL: NẠP ĐỀ MẪU TỪ THƯ MỤC TEST (LUCKY, PLAN, TEAM) ─ */}
-      {sampleModalOpen && (
-        <div className="modal-overlay" onClick={() => setSampleModalOpen(false)}>
+      {sampleModalOpen && createPortal(
+        <div className="modal-overlay" onClick={() => setSampleModalOpen(false)} style={{ zIndex: 1350 }}>
           <div 
             className="glass-panel" 
             style={{ width: '100%', maxWidth: '720px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
@@ -4428,7 +2853,8 @@ export const ContestManager: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ── MODAL: XEM TRỰC TIẾP FILE ĐỀ THI / ĐỀ BÀI ─────── */}
@@ -4939,7 +3365,7 @@ export const ContestManager: React.FC = () => {
                       <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>
                         Người lập bảng
                       </div>
-                      <div style={{ marginTop: '50px', fontSize: '0.8rem', color: '#94a3b8' }}>
+                      <div style={{ marginTop: '50px', fontSize: '0.8rem', color: '#475569' }}>
                         (Ký và ghi rõ họ tên)
                       </div>
                     </div>
@@ -4952,8 +3378,8 @@ export const ContestManager: React.FC = () => {
       )}
 
       {/* Paste Contest Text Reform Modal */}
-      {showContestPasteModal && (
-        <div className="modal-overlay" onClick={() => setShowContestPasteModal(false)}>
+      {showContestPasteModal && createPortal(
+        <div className="modal-overlay" onClick={() => setShowContestPasteModal(false)} style={{ zIndex: 1350 }}>
           <div 
             className="glass-panel" 
             style={{ width: '100%', maxWidth: '720px', padding: '24px' }}
@@ -5008,7 +3434,8 @@ export const ContestManager: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,0 +1,393 @@
+'use strict';
+
+const COSMETIC_CATEGORIES = [
+  { id: 'ac_effect', label: 'Hiệu ứng AC 3D', column: 'equipped_ac' },
+  { id: 'avatar_frame', label: 'Khung Avatar 3D', column: 'equipped_frame' },
+  { id: 'nameplate', label: 'Tên Codeforces', column: 'equipped_nameplate' },
+  { id: 'profile_aura', label: 'Hào Quang Hồ Sơ', column: 'equipped_aura' }
+];
+
+const CATEGORY_TO_COLUMN = {
+  ac_effect: 'equipped_ac',
+  avatar_frame: 'equipped_frame',
+  nameplate: 'equipped_nameplate',
+  profile_aura: 'equipped_aura'
+};
+
+const RARITY_TIERS = [
+  {
+    id: 'newbie',
+    label: 'Newbie',
+    shortLabel: 'NB',
+    ratingBand: '<1200',
+    color: '#808080',
+    accentColor: '#a1a1aa',
+    rankOrder: 1,
+    weight: 340,
+    dropRate: 34.0,
+    dupShards: 10,
+    shardPrice: 50,
+    pointsPrice: 80
+  },
+  {
+    id: 'pupil',
+    label: 'Pupil',
+    shortLabel: 'PU',
+    ratingBand: '1200+',
+    color: '#22c55e',
+    accentColor: '#4ade80',
+    rankOrder: 2,
+    weight: 260,
+    dropRate: 26.0,
+    dupShards: 20,
+    shardPrice: 100,
+    pointsPrice: 150
+  },
+  {
+    id: 'specialist',
+    label: 'Specialist',
+    shortLabel: 'SP',
+    ratingBand: '1400+',
+    color: '#03A89E',
+    accentColor: '#2dd4bf',
+    rankOrder: 3,
+    weight: 170,
+    dropRate: 17.0,
+    dupShards: 35,
+    shardPrice: 180,
+    pointsPrice: 260
+  },
+  {
+    id: 'expert',
+    label: 'Expert',
+    shortLabel: 'EX',
+    ratingBand: '1600+',
+    color: '#3b82f6',
+    accentColor: '#60a5fa',
+    rankOrder: 4,
+    weight: 110,
+    dropRate: 11.0,
+    dupShards: 60,
+    shardPrice: 300,
+    pointsPrice: 420
+  },
+  {
+    id: 'candidate_master',
+    label: 'Candidate Master',
+    shortLabel: 'CM',
+    ratingBand: '1900+',
+    color: '#c026d3',
+    accentColor: '#e879f9',
+    rankOrder: 5,
+    weight: 65,
+    dropRate: 6.5,
+    dupShards: 110,
+    shardPrice: 520,
+    pointsPrice: 700
+  },
+  {
+    id: 'master',
+    label: 'Master',
+    shortLabel: 'MS',
+    ratingBand: '2100+',
+    color: '#FF8C00',
+    accentColor: '#fbbf24',
+    rankOrder: 6,
+    weight: 35,
+    dropRate: 3.5,
+    dupShards: 200,
+    shardPrice: 900,
+    pointsPrice: 1200
+  },
+  {
+    id: 'grandmaster',
+    label: 'Grandmaster',
+    shortLabel: 'GM',
+    ratingBand: '2400+',
+    color: '#EF4444',
+    accentColor: '#f87171',
+    rankOrder: 7,
+    weight: 15,
+    dropRate: 1.5,
+    dupShards: 380,
+    shardPrice: 1500,
+    pointsPrice: 2000
+  },
+  {
+    id: 'legendary_grandmaster',
+    label: 'Legendary Grandmaster',
+    shortLabel: 'LGM',
+    ratingBand: '3000+',
+    color: '#DC2626',
+    accentColor: '#111827',
+    rankOrder: 8,
+    weight: 5,
+    dropRate: 0.5,
+    dupShards: 750,
+    shardPrice: 2400,
+    pointsPrice: null
+  }
+];
+
+const RARITY_BY_ID = Object.freeze(
+  RARITY_TIERS.reduce((acc, tier) => {
+    acc[tier.id] = tier;
+    return acc;
+  }, {})
+);
+
+const TOTAL_GACHA_WEIGHT = RARITY_TIERS.reduce((sum, t) => sum + t.weight, 0);
+
+// 20 Bespoke Multi-Color Artistic Palettes across 8 Craftsmanship Tiers
+// (2/tier for Tiers 1-4, 3/tier for Tiers 5-8 -> x4 categories = 80 items total)
+const PALETTES = Object.freeze({
+  silver_spark: Object.freeze({ primary: '#94a3b8', secondary: '#e2e8f0', accent: '#cbd5e1', glow: '#94a3b8', style: 'silver_spark' }),
+  pastel_cloud: Object.freeze({ primary: '#7dd3fc', secondary: '#fef3c7', accent: '#bae6fd', glow: '#38bdf8', style: 'pastel_cloud' }),
+
+  emerald_leaf: Object.freeze({ primary: '#22c55e', secondary: '#86efac', accent: '#4ade80', glow: '#22c55e', style: 'emerald_leaf' }),
+  sakura_mint: Object.freeze({ primary: '#34d399', secondary: '#f9a8d4', accent: '#6ee7b7', glow: '#f472b6', style: 'sakura_mint' }),
+
+  cyan_crystal: Object.freeze({ primary: '#06b6d4', secondary: '#67e8f9', accent: '#2dd4bf', glow: '#06b6d4', style: 'cyan_crystal' }),
+  lavender_mist: Object.freeze({ primary: '#a78bfa', secondary: '#e2e8f0', accent: '#c4b5fd', glow: '#8b5cf6', style: 'lavender_mist' }),
+
+  sapphire_shield: Object.freeze({ primary: '#3b82f6', secondary: '#93c5fd', accent: '#60a5fa', glow: '#2563eb', style: 'sapphire_shield' }),
+  amber_forge: Object.freeze({ primary: '#f59e0b', secondary: '#b45309', accent: '#fcd34d', glow: '#d97706', style: 'amber_forge' }),
+
+  violet_eclipse: Object.freeze({ primary: '#c026d3', secondary: '#4c1d95', accent: '#e879f9', glow: '#a855f7', style: 'violet_eclipse' }),
+  midnight_aurora: Object.freeze({ primary: '#14b8a6', secondary: '#4338ca', accent: '#5eead4', glow: '#2dd4bf', style: 'midnight_aurora' }),
+  coral_sunset: Object.freeze({ primary: '#fb7185', secondary: '#f59e0b', accent: '#fda4af', glow: '#f43f5e', style: 'coral_sunset' }),
+
+  golden_phoenix: Object.freeze({ primary: '#ff8c00', secondary: '#fbbf24', accent: '#fde047', glow: '#f59e0b', style: 'golden_phoenix' }),
+  emerald_lotus: Object.freeze({ primary: '#10b981', secondary: '#fbbf24', accent: '#6ee7b7', glow: '#059669', style: 'emerald_lotus' }),
+  neon_synthwave: Object.freeze({ primary: '#ec4899', secondary: '#06b6d4', accent: '#f472b6', glow: '#22d3ee', style: 'neon_synthwave' }),
+
+  crimson_warp: Object.freeze({ primary: '#ef4444', secondary: '#991b1b', accent: '#fca5a5', glow: '#dc2626', style: 'crimson_warp' }),
+  abyssal_frost: Object.freeze({ primary: '#38bdf8', secondary: '#e2e8f0', accent: '#bae6fd', glow: '#0ea5e9', style: 'abyssal_frost' }),
+  solaris_gold: Object.freeze({ primary: '#eab308', secondary: '#fef9c3', accent: '#fde047', glow: '#facc15', style: 'solaris_gold' }),
+
+  lgm_singularity: Object.freeze({ primary: '#dc2626', secondary: '#09090b', accent: '#f87171', glow: '#ef4444', style: 'lgm_singularity' }),
+  celestial_prism: Object.freeze({ primary: '#a855f7', secondary: '#38bdf8', accent: '#fde047', glow: '#ec4899', style: 'celestial_prism' }),
+  sakura_dragon: Object.freeze({ primary: '#f43f5e', secondary: '#f9a8d4', accent: '#fbbf24', glow: '#fb7185', style: 'sakura_dragon' })
+});
+
+const RAW_ITEMS = [
+  // ── 1. AC 3D Effects (20 items across 8 tiers) ─────────────────────────────
+  { id: 'ac_newbie_spark', category: 'ac_effect', rarity: 'newbie', name: 'Newbie Spark 3D', description: 'Tia sáng bạc khởi đầu khi đạt AC đầu tiên.', previewMode: 'medal3d', palette: PALETTES.silver_spark },
+  { id: 'ac_newbie_pastel_cloud', category: 'ac_effect', rarity: 'newbie', name: 'Pastel Cloud Burst', description: 'Đám mây xanh trời–kem dịu mắt bung nở nhẹ nhàng khi AC.', previewMode: 'medal3d', palette: PALETTES.pastel_cloud },
+
+  { id: 'ac_pupil_leaf', category: 'ac_effect', rarity: 'pupil', name: 'Pupil Emerald Leaf', description: 'Lá ngọc lục bảo bung nở nhẹ nhàng khi AC.', previewMode: 'medal3d', palette: PALETTES.emerald_leaf },
+  { id: 'ac_pupil_sakura_mint', category: 'ac_effect', rarity: 'pupil', name: 'Sakura Mint Petals', description: 'Cánh hoa anh đào hồng phấn hòa cùng làn gió bạc hà khi giải bài.', previewMode: 'holoCard3d', palette: PALETTES.sakura_mint },
+
+  { id: 'ac_specialist_crystal', category: 'ac_effect', rarity: 'specialist', name: 'Specialist Cyan Crystal', description: 'Tinh thể lam ngọc xoay 3D rực rỡ khi giải bài.', previewMode: 'cubeBurst3d', palette: PALETTES.cyan_crystal },
+  { id: 'ac_specialist_lavender_mist', category: 'ac_effect', rarity: 'specialist', name: 'Lavender Mist Prism', description: 'Lăng kính oải hương ánh bạc xoay 3D tinh tế.', previewMode: 'cubeBurst3d', palette: PALETTES.lavender_mist },
+
+  { id: 'ac_expert_shield', category: 'ac_effect', rarity: 'expert', name: 'Expert Cobalt Shield', description: 'Khiên ánh xanh Expert xoay 3D uy lực.', previewMode: 'holoCard3d', palette: PALETTES.sapphire_shield },
+  { id: 'ac_expert_amber_forge', category: 'ac_effect', rarity: 'expert', name: 'Amber Forge Strike', description: 'Tia lửa hổ phách–đồng cổ rực cháy đậm chất lò rèn thuật toán.', previewMode: 'cyberStrike3d', palette: PALETTES.amber_forge },
+
+  { id: 'ac_cm_eclipse', category: 'ac_effect', rarity: 'candidate_master', name: 'Candidate Master Eclipse', description: 'Nhật thực tím huyền ảo kèm vòng sáng 3D.', previewMode: 'warpPortal3d', palette: PALETTES.violet_eclipse },
+  { id: 'ac_cm_midnight_aurora', category: 'ac_effect', rarity: 'candidate_master', name: 'Midnight Aurora Wave', description: 'Cực quang ngọc lam–chàm đêm cuốn vòng 3D ngoạn mục.', previewMode: 'warpPortal3d', palette: PALETTES.midnight_aurora },
+  { id: 'ac_cm_coral_sunset', category: 'ac_effect', rarity: 'candidate_master', name: 'Coral Sunset Flare', description: 'Ánh hoàng hôn san hô–vàng hồng bung tỏa rực rỡ.', previewMode: 'supernova3d', palette: PALETTES.coral_sunset },
+
+  { id: 'ac_master_phoenix', category: 'ac_effect', rarity: 'master', name: 'Master Solar Phoenix', description: 'Hào quang cam vàng rực cháy khi AC.', previewMode: 'supernova3d', palette: PALETTES.golden_phoenix },
+  { id: 'ac_master_emerald_lotus', category: 'ac_effect', rarity: 'master', name: 'Emerald Lotus Bloom', description: 'Đóa sen ngọc bích viền vàng kim nở rộ cùng sóng xung kích 3D.', previewMode: 'supernova3d', palette: PALETTES.emerald_lotus },
+  { id: 'ac_master_neon_synthwave', category: 'ac_effect', rarity: 'master', name: 'Neon Synthwave Overdrive', description: 'Lưới laser hồng neon–cyan 80s kèm sấm chớp Cyber.', previewMode: 'cyberStrike3d', palette: PALETTES.neon_synthwave },
+
+  { id: 'ac_gm_crimson_warp', category: 'ac_effect', rarity: 'grandmaster', name: 'Grandmaster Crimson Warp', description: 'Cổng không gian đỏ thẫm 3D đẳng cấp GM.', previewMode: 'warpPortal3d', palette: PALETTES.crimson_warp },
+  { id: 'ac_gm_abyssal_frost', category: 'ac_effect', rarity: 'grandmaster', name: 'Abyssal Frost Nova', description: 'Bão băng bạch kim–xanh băng tinh khiết nổ tung toàn màn hình.', previewMode: 'cyberStrike3d', palette: PALETTES.abyssal_frost },
+  { id: 'ac_gm_solaris_gold', category: 'ac_effect', rarity: 'grandmaster', name: 'Solaris Imperial Gold', description: 'Vương quang hoàng kim–ngà voi rực chói như mặt trời.', previewMode: 'supernova3d', palette: PALETTES.solaris_gold },
+
+  { id: 'ac_lgm_singularity', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Singularity 3D', description: 'Hố đen Đen–Đỏ huyền thoại độc quyền bậc LGM.', previewMode: 'supernova3d', palette: PALETTES.lgm_singularity },
+  { id: 'ac_lgm_celestial_prism', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Celestial Prism Nova', description: 'Siêu tân tinh cầu vồng kim cương 3D đa sắc đỉnh cao bậc LGM.', previewMode: 'supernova3d', palette: PALETTES.celestial_prism },
+  { id: 'ac_lgm_sakura_dragon', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Sakura Cyber Dragon', description: 'Lôi long anh đào vàng hồng–đỏ thẫm giáng sấm 3D huyền thoại.', previewMode: 'cyberStrike3d', palette: PALETTES.sakura_dragon },
+
+  // ── 2. Avatar Frames 3D (20 items across 8 tiers) ──────────────────────────
+  { id: 'frame_newbie', category: 'avatar_frame', rarity: 'newbie', name: 'Khung Newbie Slate', description: 'Viền bạc tối giản cho lập trình viên mới.', palette: PALETTES.silver_spark },
+  { id: 'frame_newbie_pastel_cloud', category: 'avatar_frame', rarity: 'newbie', name: 'Khung Pastel Cloud', description: 'Viền mây trời xanh–kem nhẹ nhàng phong cách Cozy.', palette: PALETTES.pastel_cloud },
+
+  { id: 'frame_pupil', category: 'avatar_frame', rarity: 'pupil', name: 'Khung Pupil Emerald', description: 'Viền lục bảo sáng khỏe khoắn.', palette: PALETTES.emerald_leaf },
+  { id: 'frame_pupil_sakura_mint', category: 'avatar_frame', rarity: 'pupil', name: 'Khung Sakura Mint', description: 'Viền bạc hà điểm xuyết sắc hồng hoa anh đào tươi sáng.', palette: PALETTES.sakura_mint },
+
+  { id: 'frame_specialist', category: 'avatar_frame', rarity: 'specialist', name: 'Khung Specialist Cyan', description: 'Khung ngọc lam có tia sáng chuyển động.', palette: PALETTES.cyan_crystal },
+  { id: 'frame_specialist_lavender_mist', category: 'avatar_frame', rarity: 'specialist', name: 'Khung Lavender Mist', description: 'Khung tím oải hương ánh bạc thanh lịch.', palette: PALETTES.lavender_mist },
+
+  { id: 'frame_expert', category: 'avatar_frame', rarity: 'expert', name: 'Khung Expert Royal Blue', description: 'Vòng ánh sáng xanh dương cao cấp.', palette: PALETTES.sapphire_shield },
+  { id: 'frame_expert_amber_forge', category: 'avatar_frame', rarity: 'expert', name: 'Khung Amber Forge', description: 'Viền hổ phách–đồng cổ rực lửa chiến binh.', palette: PALETTES.amber_forge },
+
+  { id: 'frame_cm', category: 'avatar_frame', rarity: 'candidate_master', name: 'Khung Candidate Master Violet', description: 'Khung tím neon xoay 3D nổi bật trên BXH.', palette: PALETTES.violet_eclipse },
+  { id: 'frame_cm_midnight_aurora', category: 'avatar_frame', rarity: 'candidate_master', name: 'Khung Midnight Aurora', description: 'Vòng cực quang ngọc lam–chàm xoay 3D huyền ảo.', palette: PALETTES.midnight_aurora },
+  { id: 'frame_cm_coral_sunset', category: 'avatar_frame', rarity: 'candidate_master', name: 'Khung Coral Sunset', description: 'Vòng hoàng hôn san hô–vàng hồng ấm áp sang trọng.', palette: PALETTES.coral_sunset },
+
+  { id: 'frame_master', category: 'avatar_frame', rarity: 'master', name: 'Khung Master Solar Gold', description: 'Vòng vàng cam kim loại ánh dương.', palette: PALETTES.golden_phoenix },
+  { id: 'frame_master_emerald_lotus', category: 'avatar_frame', rarity: 'master', name: 'Khung Emerald Lotus', description: 'Vòng ngọc bích khảm vàng kim xoay 3D tinh xảo.', palette: PALETTES.emerald_lotus },
+  { id: 'frame_master_neon_synthwave', category: 'avatar_frame', rarity: 'master', name: 'Khung Neon Synthwave', description: 'Vòng đôi hồng neon–cyan phát sáng đậm chất Esports.', palette: PALETTES.neon_synthwave },
+
+  { id: 'frame_gm', category: 'avatar_frame', rarity: 'grandmaster', name: 'Khung Grandmaster Crimson', description: 'Hào quang đỏ rực của bậc Đại Kiện Tướng.', palette: PALETTES.crimson_warp },
+  { id: 'frame_gm_abyssal_frost', category: 'avatar_frame', rarity: 'grandmaster', name: 'Khung Abyssal Frost', description: 'Vòng quỹ đạo băng tinh–bạch kim sắc lạnh bậc GM.', palette: PALETTES.abyssal_frost },
+  { id: 'frame_gm_solaris_gold', category: 'avatar_frame', rarity: 'grandmaster', name: 'Khung Solaris Imperial Gold', description: 'Vòng hoàng kim–ngà voi tỏa nắng uy nghi bậc GM.', palette: PALETTES.solaris_gold },
+
+  { id: 'frame_lgm', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Black–Red Crown', description: 'Vương miện Đen–Đỏ xoay 3D biểu tượng Legendary Grandmaster.', palette: PALETTES.lgm_singularity },
+  { id: 'frame_lgm_celestial_prism', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Celestial Prism', description: 'Vương miện đa sắc cầu vồng kim cương xoay 3D tuyệt đỉnh.', palette: PALETTES.celestial_prism },
+  { id: 'frame_lgm_sakura_dragon', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Sakura Dragon', description: 'Vương miện anh đào vàng hồng–lôi long đỏ thẫm độc quyền LGM.', palette: PALETTES.sakura_dragon },
+
+  // ── 3. Codeforces Nameplates (20 items across 8 tiers) ─────────────────────
+  { id: 'name_newbie', category: 'nameplate', rarity: 'newbie', name: 'Tên Newbie Xám', description: 'Hiển thị tên phong cách Codeforces Newbie.', palette: PALETTES.silver_spark },
+  { id: 'name_newbie_pastel_cloud', category: 'nameplate', rarity: 'newbie', name: 'Tên Pastel Cloud', description: 'Tên chuyển sắc xanh trời dịu nhẹ phong cách Cozy.', palette: PALETTES.pastel_cloud },
+
+  { id: 'name_pupil', category: 'nameplate', rarity: 'pupil', name: 'Tên Pupil Xanh Lá', description: 'Hiển thị tên màu xanh lục Pupil chuẩn Codeforces.', palette: PALETTES.emerald_leaf },
+  { id: 'name_pupil_sakura_mint', category: 'nameplate', rarity: 'pupil', name: 'Tên Sakura Mint', description: 'Tên chuyển sắc bạc hà–anh đào tươi tắn nổi bật.', palette: PALETTES.sakura_mint },
+
+  { id: 'name_specialist', category: 'nameplate', rarity: 'specialist', name: 'Tên Specialist Ngọc Lam', description: 'Hiển thị tên màu Cyan Specialist sắc nét.', palette: PALETTES.cyan_crystal },
+  { id: 'name_specialist_lavender_mist', category: 'nameplate', rarity: 'specialist', name: 'Tên Lavender Mist', description: 'Tên sắc tím oải hương ánh bạc dịu mắt.', palette: PALETTES.lavender_mist },
+
+  { id: 'name_expert', category: 'nameplate', rarity: 'expert', name: 'Tên Expert Xanh Dương', description: 'Hiển thị tên màu xanh dương Expert nổi bật.', palette: PALETTES.sapphire_shield },
+  { id: 'name_expert_amber_forge', category: 'nameplate', rarity: 'expert', name: 'Tên Amber Forge', description: 'Tên ánh hổ phách–đồng cổ mạnh mẽ chuẩn cao thủ.', palette: PALETTES.amber_forge },
+
+  { id: 'name_cm', category: 'nameplate', rarity: 'candidate_master', name: 'Tên Candidate Master Tím', description: 'Tên màu tím quý tộc Candidate Master.', palette: PALETTES.violet_eclipse },
+  { id: 'name_cm_midnight_aurora', category: 'nameplate', rarity: 'candidate_master', name: 'Tên Midnight Aurora', description: 'Tên cực quang ngọc lam–chàm ánh kim sắc nét.', palette: PALETTES.midnight_aurora },
+  { id: 'name_cm_coral_sunset', category: 'nameplate', rarity: 'candidate_master', name: 'Tên Coral Sunset', description: 'Tên hoàng hôn san hô–vàng hồng lấp lánh.', palette: PALETTES.coral_sunset },
+
+  { id: 'name_master', category: 'nameplate', rarity: 'master', name: 'Tên Master Cam Vàng', description: 'Tên cam rực rỡ ánh kim Master.', palette: PALETTES.golden_phoenix },
+  { id: 'name_master_emerald_lotus', category: 'nameplate', rarity: 'master', name: 'Tên Emerald Lotus', description: 'Tên ngọc bích dát vàng ánh kim sang trọng.', palette: PALETTES.emerald_lotus },
+  { id: 'name_master_neon_synthwave', category: 'nameplate', rarity: 'master', name: 'Tên Neon Synthwave', description: 'Tên hồng neon–cyan phát sáng chuẩn Cyber Esports.', palette: PALETTES.neon_synthwave },
+
+  { id: 'name_gm', category: 'nameplate', rarity: 'grandmaster', name: 'Tên Grandmaster Đỏ Rực', description: 'Tên đỏ rực đầy uy lực của Grandmaster.', palette: PALETTES.crimson_warp },
+  { id: 'name_gm_abyssal_frost', category: 'nameplate', rarity: 'grandmaster', name: 'Tên Abyssal Frost', description: 'Tên ánh băng xanh–bạch kim tỏa khí chất lạnh lùng bậc GM.', palette: PALETTES.abyssal_frost },
+  { id: 'name_gm_solaris_gold', category: 'nameplate', rarity: 'grandmaster', name: 'Tên Solaris Imperial Gold', description: 'Tên hoàng kim rực chói lướt ánh kim bậc GM.', palette: PALETTES.solaris_gold },
+
+  { id: 'name_lgm', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Đen–Đỏ Huyền Thoại', description: 'Chữ cái đầu ĐEN + phần còn lại ĐỎ — đặc trưng Legendary Grandmaster!', palette: PALETTES.lgm_singularity },
+  { id: 'name_lgm_celestial_prism', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Celestial Prism', description: 'Tên cầu vồng kim cương đa sắc chuyển động rực rỡ bậc LGM.', palette: PALETTES.celestial_prism },
+  { id: 'name_lgm_sakura_dragon', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Sakura Dragon', description: 'Tên vàng hồng–anh đào ánh lôi long huyền thoại bậc LGM.', palette: PALETTES.sakura_dragon },
+
+  // ── 4. Profile Auras (20 items across 8 tiers) ─────────────────────────────
+  { id: 'aura_newbie', category: 'profile_aura', rarity: 'newbie', name: 'Hào Quang Newbie Mist', description: 'Vầng sáng sương bạc nhẹ nhàng quanh hồ sơ.', palette: PALETTES.silver_spark },
+  { id: 'aura_newbie_pastel_cloud', category: 'profile_aura', rarity: 'newbie', name: 'Hào Quang Pastel Cloud', description: 'Làn mây xanh trời–kem êm dịu quanh thẻ hồ sơ.', palette: PALETTES.pastel_cloud },
+
+  { id: 'aura_pupil', category: 'profile_aura', rarity: 'pupil', name: 'Hào Quang Pupil Meadow', description: 'Sắc xanh mát dịu lan tỏa quanh thẻ học bạ.', palette: PALETTES.emerald_leaf },
+  { id: 'aura_pupil_sakura_mint', category: 'profile_aura', rarity: 'pupil', name: 'Hào Quang Sakura Mint', description: 'Ánh bạc hà điểm cánh hoa anh đào mềm mại.', palette: PALETTES.sakura_mint },
+
+  { id: 'aura_specialist', category: 'profile_aura', rarity: 'specialist', name: 'Hào Quang Specialist Prism', description: 'Tia lăng kính ngọc lam xoay nhẹ.', palette: PALETTES.cyan_crystal },
+  { id: 'aura_specialist_lavender_mist', category: 'profile_aura', rarity: 'specialist', name: 'Hào Quang Lavender Mist', description: 'Làn sương oải hương ánh bạc bao quanh hồ sơ.', palette: PALETTES.lavender_mist },
+
+  { id: 'aura_expert', category: 'profile_aura', rarity: 'expert', name: 'Hào Quang Expert Pulse', description: 'Nhịp sóng năng lượng xanh dương Expert.', palette: PALETTES.sapphire_shield },
+  { id: 'aura_expert_amber_forge', category: 'profile_aura', rarity: 'expert', name: 'Hào Quang Amber Forge', description: 'Nhiệt quang hổ phách–đồng cổ tỏa ấm thẻ cá nhân.', palette: PALETTES.amber_forge },
+
+  { id: 'aura_cm', category: 'profile_aura', rarity: 'candidate_master', name: 'Hào Quang CM Nebula', description: 'Tinh vân tím lấp lánh đẳng cấp CM.', palette: PALETTES.violet_eclipse },
+  { id: 'aura_cm_midnight_aurora', category: 'profile_aura', rarity: 'candidate_master', name: 'Hào Quang Midnight Aurora', description: 'Dải cực quang ngọc lam–chàm lướt nhẹ trên hồ sơ.', palette: PALETTES.midnight_aurora },
+  { id: 'aura_cm_coral_sunset', category: 'profile_aura', rarity: 'candidate_master', name: 'Hào Quang Coral Sunset', description: 'Vầng sáng hoàng hôn san hô–vàng hồng quyến rũ.', palette: PALETTES.coral_sunset },
+
+  { id: 'aura_master', category: 'profile_aura', rarity: 'master', name: 'Hào Quang Master Corona', description: 'Vầng nhật hoa vàng cam rực sáng.', palette: PALETTES.golden_phoenix },
+  { id: 'aura_master_emerald_lotus', category: 'profile_aura', rarity: 'master', name: 'Hào Quang Emerald Lotus', description: 'Làn sáng sen ngọc bích ánh vàng quý phái.', palette: PALETTES.emerald_lotus },
+  { id: 'aura_master_neon_synthwave', category: 'profile_aura', rarity: 'master', name: 'Hào Quang Neon Synthwave', description: 'Hào quang hồng neon–cyan phát sáng phong cách tương lai.', palette: PALETTES.neon_synthwave },
+
+  { id: 'aura_gm', category: 'profile_aura', rarity: 'grandmaster', name: 'Hào Quang GM Inferno', description: 'Khí chất đỏ rực của cao thủ Grandmaster.', palette: PALETTES.crimson_warp },
+  { id: 'aura_gm_abyssal_frost', category: 'profile_aura', rarity: 'grandmaster', name: 'Hào Quang Abyssal Frost', description: 'Khí băng bạch kim–xanh băng tỏa sáng uy nghiêm bậc GM.', palette: PALETTES.abyssal_frost },
+  { id: 'aura_gm_solaris_gold', category: 'profile_aura', rarity: 'grandmaster', name: 'Hào Quang Solaris Gold', description: 'Ánh hào quang hoàng kim–ngà voi rực rỡ bậc GM.', palette: PALETTES.solaris_gold },
+
+  { id: 'aura_lgm', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Event Horizon', description: 'Vòng chân trời sự kiện Đen–Đỏ độc tôn LGM.', palette: PALETTES.lgm_singularity },
+  { id: 'aura_lgm_celestial_prism', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Celestial Prism', description: 'Vầng hào quang cầu vồng kim cương đa chiều độc tôn bậc LGM.', palette: PALETTES.celestial_prism },
+  { id: 'aura_lgm_sakura_dragon', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Sakura Dragon', description: 'Lôi quang anh đào vàng hồng–đỏ thẫm uy quyền bậc LGM.', palette: PALETTES.sakura_dragon }
+];
+
+const COSMETIC_ITEMS = RAW_ITEMS.map(item => {
+  const tier = RARITY_BY_ID[item.rarity];
+  return Object.freeze({
+    ...item,
+    rarityLabel: tier.label,
+    ratingBand: tier.ratingBand,
+    color: tier.color,
+    rankOrder: tier.rankOrder,
+    dupShards: tier.dupShards,
+    shardPrice: tier.shardPrice,
+    pointsPrice: tier.pointsPrice
+  });
+});
+
+const ITEM_BY_ID = Object.freeze(
+  COSMETIC_ITEMS.reduce((acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  }, {})
+);
+
+const ITEMS_BY_RARITY = Object.freeze(
+  RARITY_TIERS.reduce((acc, tier) => {
+    acc[tier.id] = COSMETIC_ITEMS.filter(it => it.rarity === tier.id);
+    return acc;
+  }, {})
+);
+
+const AVATAR_PRESETS = Object.freeze([
+  { id: 'preset:coder_cat', name: 'Mèo Lập Trình', tag: 'Cute' },
+  { id: 'preset:coder_fox', name: 'Cáo Thuật Toán', tag: 'Cute' },
+  { id: 'preset:coder_owl', name: 'Cú Đêm C++', tag: 'Focus' },
+  { id: 'preset:coder_panda', name: 'Gấu Trúc AC', tag: 'Cozy' },
+  { id: 'preset:coder_shiba', name: 'Shiba Debug', tag: 'Cute' },
+  { id: 'preset:coder_bunny', name: 'Thỏ Tốc Độ', tag: 'Cozy' },
+  { id: 'preset:pixel_bot', name: 'Robot Pixel', tag: 'Tech' },
+  { id: 'preset:astro_kid', name: 'Phi Hành Gia', tag: 'Tech' },
+  { id: 'preset:matcha_mochi', name: 'Mochi Matcha', tag: 'Cozy' },
+  { id: 'preset:berry_bear', name: 'Gấu Dâu Tây', tag: 'Cozy' },
+  { id: 'preset:cyber_knight', name: 'Hiệp Sĩ Cyber', tag: 'Pro' },
+  { id: 'preset:lgm_crown', name: 'Vương Miện LGM', tag: 'Legend' }
+]);
+
+const AVATAR_PRESET_SET = new Set(AVATAR_PRESETS.map(p => p.id));
+
+const PITY_THRESHOLDS = Object.freeze({
+  cm: 10,
+  master: 25,
+  gm: 50,
+  lgm: 80
+});
+
+const DEFAULT_COSMETICS_CONFIG = Object.freeze({
+  gachaEnabled: true,
+  singlePullPoints: 60,
+  tenPullPoints: 540,
+  allowAvatarUpload: true,
+  globalSpectacleBanners: true
+});
+
+function getItem(itemId) {
+  if (!itemId) return null;
+  return ITEM_BY_ID[String(itemId)] || null;
+}
+
+function getRarity(rarityId) {
+  if (!rarityId) return null;
+  return RARITY_BY_ID[String(rarityId)] || null;
+}
+
+function isValidAvatarPreset(presetId) {
+  return typeof presetId === 'string' && AVATAR_PRESET_SET.has(presetId);
+}
+
+function getCatalogPayload() {
+  return {
+    categories: COSMETIC_CATEGORIES,
+    rarities: RARITY_TIERS,
+    items: COSMETIC_ITEMS,
+    avatarPresets: AVATAR_PRESETS,
+    pityThresholds: PITY_THRESHOLDS
+  };
+}
+
+module.exports = {
+  COSMETIC_CATEGORIES,
+  CATEGORY_TO_COLUMN,
+  RARITY_TIERS,
+  RARITY_BY_ID,
+  TOTAL_GACHA_WEIGHT,
+  PALETTES,
+  COSMETIC_ITEMS,
+  ITEM_BY_ID,
+  ITEMS_BY_RARITY,
+  AVATAR_PRESETS,
+  AVATAR_PRESET_SET,
+  PITY_THRESHOLDS,
+  DEFAULT_COSMETICS_CONFIG,
+  getItem,
+  getRarity,
+  isValidAvatarPreset,
+  getCatalogPayload
+};

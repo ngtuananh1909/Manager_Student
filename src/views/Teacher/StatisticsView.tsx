@@ -3,39 +3,52 @@ import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { Problem, Submission, Contest, ClassGroup, ContestReport } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
+import { IsometricBarChart3D, IsometricBarItem } from '../../components/IsometricBarChart3D';
 import { 
   BarChart3, 
+  BarChart2,
+  Box,
   Download, 
   TrendingUp, 
   AlertTriangle, 
-  CheckCircle, 
-  PieChart, 
-  Users, 
-  Trophy, 
-  Clock, 
-  Layers, 
-  Filter, 
-  FileText, 
   FileCheck, 
   FileSpreadsheet, 
   Printer, 
   X, 
   Search, 
-  ChevronRight,
   ShieldCheck,
-  Sparkles,
   RefreshCw,
   Code,
-  Eye,
   Copy,
-  Check
+  Check,
+  Trophy,
+  Layers
 } from 'lucide-react';
+
+const STATS_CHART_MODE_KEY = 'schooljudge_stats_chart_mode';
 
 export const StatisticsView: React.FC = () => {
   const { serverUrl } = useNetwork();
 
   // Navigation sub-tabs inside Statistics
   const [activeSubTab, setActiveSubTab] = useState<'overview' | 'submissions' | 'reports'>('overview');
+
+  // Persistent 2D / 3D Isometric chart view mode
+  const [chartViewMode, setChartViewMode] = useState<'3d' | '2d'>(() => {
+    try {
+      const saved = localStorage.getItem(STATS_CHART_MODE_KEY);
+      if (saved === '2d' || saved === '3d') return saved;
+    } catch {}
+    return '3d';
+  });
+  const [overviewContestId, setOverviewContestId] = useState<string>('all');
+
+  const handleChangeChartViewMode = (mode: '3d' | '2d') => {
+    setChartViewMode(mode);
+    try {
+      localStorage.setItem(STATS_CHART_MODE_KEY, mode);
+    } catch {}
+  };
 
   // Core Data
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -197,31 +210,112 @@ export const StatisticsView: React.FC = () => {
   });
 
   // Compute metrics based on REAL submissions
-  const realSubs = submissions.filter(s => !s.isVirtual && s.participationType !== 'VIRTUAL');
-  const virtualSubs = submissions.filter(s => !!s.isVirtual || s.participationType === 'VIRTUAL');
+  const realSubs = useMemo(
+    () => submissions.filter(s => !s.isVirtual && s.participationType !== 'VIRTUAL'),
+    [submissions]
+  );
+  const virtualSubs = useMemo(
+    () => submissions.filter(s => !!s.isVirtual || s.participationType === 'VIRTUAL'),
+    [submissions]
+  );
 
-  const totalSubs = submissions.length;
-  const acSubs = realSubs.filter(s => s.status === 'AC').length;
-  const waSubs = realSubs.filter(s => s.status === 'WA').length;
-  const tleSubs = realSubs.filter(s => s.status === 'TLE').length;
-  const acRate = realSubs.length > 0 ? Math.round((acSubs / realSubs.length) * 100) : 0;
+  const overviewRealSubs = useMemo(
+    () => (overviewContestId === 'all' ? realSubs : realSubs.filter(s => s.contestId === overviewContestId)),
+    [realSubs, overviewContestId]
+  );
 
-  // Stats per problem
-  const probStats = problems.map(prob => {
-    const pSubs = realSubs.filter(s => s.problemId === prob.id || s.problemCode === prob.code);
-    const pAC = pSubs.filter(s => s.status === 'AC').length;
-    const pWA = pSubs.filter(s => s.status === 'WA').length;
-    const pTLE = pSubs.filter(s => s.status === 'TLE').length;
-    const rate = pSubs.length > 0 ? Math.round((pAC / pSubs.length) * 100) : 0;
-    return {
-      ...prob,
-      total: pSubs.length,
-      ac: pAC,
-      wa: pWA,
-      tle: pTLE,
-      rate
-    };
-  });
+  const acSubs = overviewRealSubs.filter(s => s.status === 'AC').length;
+  const waSubs = overviewRealSubs.filter(s => s.status === 'WA').length;
+  const tleSubs = overviewRealSubs.filter(s => s.status === 'TLE').length;
+  const acRate = overviewRealSubs.length > 0 ? Math.round((acSubs / overviewRealSubs.length) * 100) : 0;
+
+  // Stats per problem (scoped to overviewContestId)
+  const overviewProblems = useMemo(() => {
+    if (overviewContestId === 'all') return problems;
+    const contest = contests.find(c => c.id === overviewContestId);
+    if (contest?.problemIds && contest.problemIds.length > 0) {
+      return problems.filter(p => contest.problemIds.includes(p.id) || contest.problemIds.includes(p.code));
+    }
+    const used = new Set(overviewRealSubs.map(s => s.problemCode || s.problemId));
+    return used.size > 0 ? problems.filter(p => used.has(p.id) || used.has(p.code)) : problems;
+  }, [overviewContestId, contests, problems, overviewRealSubs]);
+
+  const probStats = useMemo(() => {
+    return overviewProblems.map(prob => {
+      const pSubs = overviewRealSubs.filter(s => s.problemId === prob.id || s.problemCode === prob.code);
+      const pAC = pSubs.filter(s => s.status === 'AC').length;
+      const pWA = pSubs.filter(s => s.status === 'WA').length;
+      const pTLE = pSubs.filter(s => s.status === 'TLE').length;
+      const rate = pSubs.length > 0 ? Math.round((pAC / pSubs.length) * 100) : 0;
+      return {
+        ...prob,
+        total: pSubs.length,
+        ac: pAC,
+        wa: pWA,
+        tle: pTLE,
+        rate
+      };
+    });
+  }, [overviewProblems, overviewRealSubs]);
+
+  // 1. Score Distribution (0-100 buckets) for IsometricBarChart3D
+  const scoreDistributionItems = useMemo<IsometricBarItem[]>(() => {
+    const buckets: Array<{
+      id: string;
+      label: string;
+      fullLabel: string;
+      min: number;
+      max: number;
+      tone: IsometricBarItem['tone'];
+      count: number;
+    }> = [
+      { id: 'b0', label: '0', fullLabel: 'Điểm 0 (Chưa qua test)', min: 0, max: 0, tone: 'rose', count: 0 },
+      { id: 'b1', label: '1–20', fullLabel: 'Điểm 1 – 20', min: 1, max: 20, tone: 'peach', count: 0 },
+      { id: 'b2', label: '21–40', fullLabel: 'Điểm 21 – 40', min: 21, max: 40, tone: 'amber', count: 0 },
+      { id: 'b3', label: '41–60', fullLabel: 'Điểm 41 – 60', min: 41, max: 60, tone: 'purple', count: 0 },
+      { id: 'b4', label: '61–80', fullLabel: 'Điểm 61 – 80', min: 61, max: 80, tone: 'cyan', count: 0 },
+      { id: 'b5', label: '81–99', fullLabel: 'Điểm 81 – 99', min: 81, max: 99, tone: 'indigo', count: 0 },
+      { id: 'b6', label: '100', fullLabel: 'Điểm tuyệt đối 100 (AC)', min: 100, max: 100, tone: 'emerald', count: 0 }
+    ];
+
+    const total = overviewRealSubs.length;
+    overviewRealSubs.forEach(sub => {
+      const rawScore = Number(sub.score) || 0;
+      const s = Math.max(0, Math.min(100, Math.round(rawScore)));
+      const target = buckets.find(b => s >= b.min && s <= b.max);
+      if (target) target.count += 1;
+    });
+
+    return buckets.map(b => ({
+      id: b.id,
+      label: b.label,
+      fullLabel: b.fullLabel,
+      value: b.count,
+      displayValue: String(b.count),
+      percentage: total > 0 ? Math.round((b.count / total) * 100) : 0,
+      detail: total > 0
+        ? `${b.count} / ${total} bài nộp chính thức`
+        : 'Chưa có bài nộp',
+      tone: b.tone
+    }));
+  }, [overviewRealSubs]);
+
+  // 2. Per-Problem AC Rate (%) for IsometricBarChart3D (top 10 most active problems)
+  const problemAcRateItems = useMemo<IsometricBarItem[]>(() => {
+    const activeFirst = [...probStats]
+      .sort((a, b) => (b.total - a.total) || (b.rate - a.rate))
+      .slice(0, 10);
+
+    return activeFirst.map(p => ({
+      id: p.id,
+      label: p.code || p.title.slice(0, 8),
+      fullLabel: `[${p.code}] ${p.title}`,
+      value: p.rate,
+      displayValue: `${p.rate}%`,
+      detail: `${p.ac}/${p.total} lượt AC • ${p.wa} WA • ${p.tle} TLE`,
+      tone: p.rate >= 70 ? 'emerald' : p.rate >= 40 ? 'amber' : 'rose'
+    }));
+  }, [probStats]);
 
   return (
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
@@ -283,20 +377,20 @@ export const StatisticsView: React.FC = () => {
       {activeSubTab === 'overview' && (
         <>
           {/* KPI Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-            <div className="glass-card">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '22px' }}>
+            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                 BÀI NỘP CHÍNH THỨC (REAL)
               </div>
               <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
-                {realSubs.length}
+                {overviewRealSubs.length}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <ShieldCheck size={13} /> Dùng tính điểm kỳ thi
               </div>
             </div>
 
-            <div className="glass-card">
+            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                 BÀI NỘP ẢO / LUYỆN TẬP
               </div>
@@ -308,7 +402,7 @@ export const StatisticsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="glass-card">
+            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                 TỶ LỆ ACCEPTED (AC)
               </div>
@@ -320,7 +414,7 @@ export const StatisticsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="glass-card">
+            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                 WRONG ANSWER (WA)
               </div>
@@ -332,7 +426,7 @@ export const StatisticsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="glass-card">
+            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                 TIME LIMIT (TLE)
               </div>
@@ -345,8 +439,99 @@ export const StatisticsView: React.FC = () => {
             </div>
           </div>
 
+          {/* 3D Isometric Charts Section Header & Persistent 2D / 3D Toggle */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '12px 18px',
+              marginBottom: '16px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <BarChart3 size={16} color="var(--accent-cyan)" /> Biểu Đồ Phân Tích Trực Quan
+              </span>
+              <select
+                className="input-field"
+                aria-label="Phạm vi kỳ thi cho biểu đồ"
+                value={overviewContestId}
+                onChange={(e) => setOverviewContestId(e.target.value)}
+                style={{ fontSize: '0.8rem', padding: '4px 10px', height: '32px', borderRadius: '6px', minWidth: '210px' }}
+              >
+                <option value="all">Tất cả kỳ thi ({realSubs.length} bài nộp chính thức)</option>
+                {contests.map(c => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                Chế độ biểu đồ:
+              </span>
+              <div className="iso3d-mode-toggle" data-testid="stats-chart-mode-toggle" role="group" aria-label="Chuyển đổi 3D Isometric và 2D">
+                <button
+                  type="button"
+                  data-testid="stats-toggle-3d"
+                  className={`iso3d-mode-btn ${chartViewMode === '3d' ? 'is-active' : ''}`}
+                  onClick={() => handleChangeChartViewMode('3d')}
+                  aria-pressed={chartViewMode === '3d'}
+                >
+                  <Box size={13} /> 3D Isometric
+                </button>
+                <button
+                  type="button"
+                  data-testid="stats-toggle-2d"
+                  className={`iso3d-mode-btn ${chartViewMode === '2d' ? 'is-active' : ''}`}
+                  onClick={() => handleChangeChartViewMode('2d')}
+                  aria-pressed={chartViewMode === '2d'}
+                >
+                  <BarChart2 size={13} /> 2D Phẳng
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Side-by-Side Isometric 3D Charts Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: '18px', marginBottom: '24px' }}>
+            <IsometricBarChart3D
+              title="Phổ Điểm Bài Nộp (Thang 0 – 100)"
+              subtitle={`Phân bổ ${overviewRealSubs.length} bài nộp chính thức theo 7 khoảng điểm`}
+              items={scoreDistributionItems}
+              viewMode={chartViewMode}
+              onViewModeChange={handleChangeChartViewMode}
+              unit="bài"
+              height={220}
+              emptyMessage="Chưa có bài nộp chính thức nào để vẽ phổ điểm."
+              testId="stats-chart-score-dist"
+            />
+            <IsometricBarChart3D
+              title="Tỷ Lệ AC Theo Từng Bài Toán (%)"
+              subtitle={
+                probStats.length > 10
+                  ? `Top 10 bài có nhiều lượt nộp nhất (trong ${probStats.length} bài)`
+                  : `Tỷ lệ đạt điểm tối đa trên ${probStats.length} bài toán`
+              }
+              items={problemAcRateItems}
+              viewMode={chartViewMode}
+              onViewModeChange={handleChangeChartViewMode}
+              maxValue={100}
+              unit="%"
+              height={220}
+              emptyMessage="Chưa có bài toán nào có dữ liệu chấm bài."
+              testId="stats-chart-ac-rate"
+            />
+          </div>
+
           {/* Breakdown per Problem Table */}
-          <div className="glass-panel" style={{ overflow: 'hidden' }}>
+          <div className="glass-panel" style={{ overflow: 'hidden', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ padding: '16px 20px', background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', fontWeight: 700, fontSize: '0.95rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>TỶ LỆ HOÀN THÀNH THEO TỪNG BÀI TOÁN (CHÍNH THỨC)</span>
               <button 
@@ -536,7 +721,7 @@ export const StatisticsView: React.FC = () => {
                     className="input-field" 
                     style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', borderRadius: '6px' }}
                     value={participationFilter}
-                    onChange={(e) => setParticipationFilter(e.target.value)}
+                    onChange={(e) => setParticipationFilter(e.target.value as 'ALL' | 'REAL' | 'VIRTUAL')}
                   >
                     <option value="ALL">Tất cả bài nộp</option>
                     <option value="REAL">✓ Thi thật (REAL)</option>
@@ -786,10 +971,11 @@ export const StatisticsView: React.FC = () => {
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
+                      disabled={loadingReport}
                       style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 700 }}
                       onClick={() => handleOpenReport(c.id)}
                     >
-                      <FileCheck size={14} /> Tạo Bảng Điểm
+                      <FileCheck size={14} /> {loadingReport ? 'Đang tải...' : 'Tạo Bảng Điểm'}
                     </button>
                     <button
                       type="button"
@@ -1039,8 +1225,8 @@ export const StatisticsView: React.FC = () => {
               flexDirection: 'column',
               borderRadius: '14px',
               border: '1px solid var(--border-subtle)',
-              background: 'var(--bg-card, #1e293b)',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+              background: 'var(--bg-surface)',
+              boxShadow: 'var(--shadow-lg)',
               overflow: 'hidden'
             }}
             onClick={(e) => e.stopPropagation()}
@@ -1052,7 +1238,7 @@ export const StatisticsView: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              background: 'rgba(255, 255, 255, 0.02)'
+              background: 'var(--bg-surface-elevated)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div style={{
@@ -1062,7 +1248,7 @@ export const StatisticsView: React.FC = () => {
                   width: '36px',
                   height: '36px',
                   borderRadius: '8px',
-                  background: 'rgba(56, 189, 248, 0.1)',
+                  background: 'var(--primary-subtle)',
                   color: 'var(--accent-cyan)'
                 }}>
                   <Code size={20} />
@@ -1077,7 +1263,8 @@ export const StatisticsView: React.FC = () => {
                       fontSize: '0.8rem', 
                       padding: '2px 8px', 
                       borderRadius: '4px',
-                      background: 'rgba(255, 255, 255, 0.06)',
+                      background: 'var(--bg-app)',
+                      border: '1px solid var(--border-subtle)',
                       color: 'var(--text-muted)'
                     }}>
                       @{viewingSub.userId}
@@ -1088,7 +1275,7 @@ export const StatisticsView: React.FC = () => {
                       fontSize: '0.82rem',
                       padding: '2px 8px',
                       borderRadius: '4px',
-                      background: 'rgba(56, 189, 248, 0.12)',
+                      background: 'var(--primary-subtle)',
                       color: 'var(--accent-cyan)'
                     }}>
                       [{viewingSub.problemCode || viewingSub.problemId}]
@@ -1136,7 +1323,7 @@ export const StatisticsView: React.FC = () => {
               alignItems: 'center',
               padding: '10px 20px',
               borderBottom: '1px solid var(--border-subtle)',
-              background: 'rgba(0, 0, 0, 0.15)'
+              background: 'var(--bg-app)'
             }}>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button
@@ -1214,18 +1401,18 @@ export const StatisticsView: React.FC = () => {
                 <>
                   {viewingSub.compileError && (
                     <div style={{
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      background: 'var(--status-wa-bg)',
+                      border: '1px solid var(--status-wa-border)',
                       borderRadius: '8px',
                       padding: '12px 16px'
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f87171', fontWeight: 700, fontSize: '0.85rem', marginBottom: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--status-wa-text)', fontWeight: 700, fontSize: '0.85rem', marginBottom: '6px' }}>
                         <AlertTriangle size={15} /> Thông báo lỗi biên dịch (Compile Error)
                       </div>
                       <pre style={{
                         fontFamily: 'var(--font-mono)',
                         fontSize: '0.8rem',
-                        color: '#fca5a5',
+                        color: 'var(--status-wa-text)',
                         margin: 0,
                         whiteSpace: 'pre-wrap',
                         wordBreak: 'break-all',
@@ -1241,11 +1428,11 @@ export const StatisticsView: React.FC = () => {
                     <pre style={{
                       margin: 0,
                       padding: '16px',
-                      background: 'var(--bg-code, #0b1120)',
+                      background: 'var(--bg-code, var(--bg-app))',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: '8px',
-                      color: '#e2e8f0',
-                      fontFamily: 'Consolas, "Fira Code", monospace',
+                      color: 'var(--text-main)',
+                      fontFamily: 'var(--font-mono)',
                       fontSize: '0.85rem',
                       lineHeight: '1.6',
                       overflowX: 'auto',

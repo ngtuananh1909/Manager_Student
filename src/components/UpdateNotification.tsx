@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNetwork } from '../context/NetworkContext';
-import { Download, RefreshCw, X, CheckCircle, AlertTriangle, ArrowUpCircle, Loader2, Sparkles, FolderOpen } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import { Download, RefreshCw, X, CheckCircle, AlertTriangle, ArrowUpCircle, Loader2, Sparkles, FolderOpen, Globe, Wifi } from 'lucide-react';
 
 interface UpdateInfo {
   updateAvailable: boolean;
@@ -23,6 +22,36 @@ interface DownloadProgress {
 
 type UpdateStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'error' | 'up-to-date' | 'success-updated';
 
+function isTunnelEndpoint(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const normalized = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : `http://${rawUrl}`;
+    const parsed = new URL(normalized);
+    if (parsed.protocol === 'https:') return true;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local') || host.endsWith('.lan')) {
+      return false;
+    }
+    const ipv4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      if (
+        a === 10 ||
+        a === 127 ||
+        (a === 192 && b === 168) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 169 && b === 254)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const UpdateNotification: React.FC = () => {
   const { serverUrl, isConnected, socket } = useNetwork();
   const [status, setStatus] = useState<UpdateStatus>('idle');
@@ -36,6 +65,7 @@ export const UpdateNotification: React.FC = () => {
 
   const electronAPI = (window as any).electronAPI;
   const timerRef = useRef<any>(null);
+  const isTunnel = useMemo(() => isTunnelEndpoint(serverUrl), [serverUrl]);
 
   // Helper check if student is actively taking an exam or solving a problem
   const isExamActive = () => {
@@ -58,27 +88,6 @@ export const UpdateNotification: React.FC = () => {
           setUpdatedVersion(res.version || res.targetVersion || '');
           setStatus('success-updated');
           setDismissed(false);
-          try {
-            confetti({
-              particleCount: 120,
-              spread: 80,
-              origin: { y: 0.6 }
-            });
-            setTimeout(() => {
-              confetti({
-                particleCount: 60,
-                angle: 60,
-                spread: 60,
-                origin: { x: 0.1, y: 0.7 }
-              });
-              confetti({
-                particleCount: 60,
-                angle: 120,
-                spread: 60,
-                origin: { x: 0.9, y: 0.7 }
-              });
-            }, 350);
-          } catch (e) {}
 
           // Auto-dismiss success toast after 6 seconds
           setTimeout(() => {
@@ -289,9 +298,11 @@ export const UpdateNotification: React.FC = () => {
   if (dismissed && status !== 'downloading' && status !== 'downloaded' && status !== 'installing') return null;
   if (status === 'idle' || status === 'checking') return null;
 
+  const transportLabel = isTunnel ? 'Tải qua máy chủ Tunnel' : 'Tải nội bộ LAN tốc độ cao';
+
   return (
     <div style={styles.toastOverlay}>
-      <div style={styles.toastCard}>
+      <div className="update-toast-card" style={styles.toastCard}>
         {/* Close button */}
         {status !== 'downloading' && status !== 'installing' && status !== 'downloaded' && (
           <button
@@ -308,12 +319,12 @@ export const UpdateNotification: React.FC = () => {
           <div>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
               <div style={styles.iconBoxIndigo}>
-                <ArrowUpCircle size={26} style={{ color: '#818cf8' }} />
+                <ArrowUpCircle size={26} style={{ color: 'var(--primary)' }} />
               </div>
 
               <div style={{ flex: 1, paddingRight: 20 }}>
                 <div style={styles.badgeTop}>
-                  <Sparkles size={11} style={{ color: '#a5b4fc' }} />
+                  <Sparkles size={11} style={{ color: 'var(--primary)' }} />
                   <span>BẢN CẬP NHẬT MỚI</span>
                 </div>
 
@@ -322,25 +333,28 @@ export const UpdateNotification: React.FC = () => {
                 </h3>
 
                 <p style={styles.cardDesc}>
-                  Máy chủ đã phát hành bản cập nhật mới (đang dùng: v{currentVersion || '1.0.0'}). Bạn nên cập nhật để đồng bộ tốt nhất.
+                  Máy chủ đã phát hành bản cập nhật mới (đang dùng: v{currentVersion || '1.9.0'}). Bạn nên cập nhật để đồng bộ tốt nhất.
                 </p>
 
                 {updateInfo.fileSizeMB && (
                   <div style={styles.metaRow}>
-                    <span>Dung lượng: <strong>{updateInfo.fileSizeMB} MB</strong></span>
+                    <span>Dung lượng: <strong style={{ color: 'var(--text-main)' }}>{updateInfo.fileSizeMB} MB</strong></span>
                     <span>•</span>
-                    <span style={{ color: '#34d399' }}>Tải nội bộ tốc độ cao</span>
+                    <span style={{ color: 'var(--status-ac-text)', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}>
+                      {isTunnel ? <Globe size={12} /> : <Wifi size={12} />}
+                      {transportLabel}
+                    </span>
                   </div>
                 )}
               </div>
             </div>
 
             <div style={styles.actionRow}>
-              <button style={styles.btnPrimary} onClick={handleDownload}>
+              <button className="btn btn-primary" style={styles.btnPrimary} onClick={handleDownload}>
                 <Download size={15} />
                 Cập nhật ngay
               </button>
-              <button style={styles.btnSecondary} onClick={handleSkipThisVersion} title="Không hiện lại thông báo cho phiên bản này">
+              <button className="btn btn-outline" style={styles.btnSecondary} onClick={handleSkipThisVersion} title="Không hiện lại thông báo cho phiên bản này">
                 Bỏ qua bản này
               </button>
             </div>
@@ -351,10 +365,16 @@ export const UpdateNotification: React.FC = () => {
         {status === 'downloading' && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <Loader2 size={24} style={{ color: '#818cf8', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+              <Loader2 size={24} style={{ color: 'var(--primary)', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
               <div>
-                <h4 style={styles.cardTitle}>Đang tải bản cập nhật...</h4>
-                <div style={styles.cardDesc}>Quá trình tải đang diễn ra trong nền, bạn vẫn có thể sử dụng bình thường.</div>
+                <h4 style={styles.cardTitle}>
+                  {isTunnel ? 'Đang tải bản cập nhật qua Tunnel...' : 'Đang tải bản cập nhật qua LAN...'}
+                </h4>
+                <div style={styles.cardDesc}>
+                  {isTunnel
+                    ? 'Tự động nối tiếp nếu mạng chập chờn — bạn vẫn có thể sử dụng bình thường.'
+                    : 'Quá trình tải đang diễn ra trong nền, bạn vẫn có thể sử dụng bình thường.'}
+                </div>
               </div>
             </div>
 
@@ -378,10 +398,10 @@ export const UpdateNotification: React.FC = () => {
           <div>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
               <div style={styles.iconBoxGreen}>
-                <CheckCircle size={24} style={{ color: '#34d399' }} />
+                <CheckCircle size={24} style={{ color: 'var(--status-ac-text)' }} />
               </div>
               <div style={{ flex: 1 }}>
-                <h4 style={styles.cardTitle}>Đã tải xong bộ cài đặt mới!</h4>
+                <h4 style={styles.cardTitle}>Đã tải & xác minh toàn vẹn SHA-256!</h4>
                 <p style={styles.cardDesc}>
                   Hệ thống chuẩn bị cài đặt bản mới (tự động cập nhật sau <strong>{autoInstallCountdown ?? 4}s</strong>)...
                 </p>
@@ -403,11 +423,11 @@ export const UpdateNotification: React.FC = () => {
         {/* 4. INSTALLING */}
         {status === 'installing' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <Loader2 size={28} style={{ color: '#fbbf24', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+            <Loader2 size={28} style={{ color: 'var(--accent-amber)', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
             <div>
               <h4 style={styles.cardTitle}>Đang tiến hành cập nhật...</h4>
               <p style={{ ...styles.cardDesc, margin: 0 }}>
-                Hệ thống đang cài đặt bản mới trong nền và sẽ tự khởi động lại trong giây lát.
+                Hệ thống đang lưu an toàn dữ liệu và cài đặt bản mới trong nền.
               </p>
             </div>
           </div>
@@ -418,10 +438,10 @@ export const UpdateNotification: React.FC = () => {
           <div>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
               <div style={styles.iconBoxRed}>
-                <AlertTriangle size={22} style={{ color: '#f87171' }} />
+                <AlertTriangle size={22} style={{ color: 'var(--status-wa-text)' }} />
               </div>
               <div style={{ flex: 1, paddingRight: 20 }}>
-                <h4 style={{ ...styles.cardTitle, color: '#f87171' }}>Sự cố cập nhật</h4>
+                <h4 style={{ ...styles.cardTitle, color: 'var(--status-wa-text)' }}>Sự cố cập nhật</h4>
                 <p style={styles.cardDesc}>{errorMessage || 'Không thể hoàn tất cập nhật.'}</p>
               </div>
             </div>
@@ -445,22 +465,33 @@ export const UpdateNotification: React.FC = () => {
         {/* 6. UP TO DATE */}
         {status === 'up-to-date' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <CheckCircle size={24} style={{ color: '#34d399', flexShrink: 0 }} />
+            <CheckCircle size={24} style={{ color: 'var(--status-ac-text)', flexShrink: 0 }} />
             <div>
-              <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 14 }}>Đang dùng phiên bản mới nhất</div>
-              <div style={{ color: 'rgba(255, 255, 255, 0.55)', fontSize: 12 }}>Phiên bản hiện tại: v{currentVersion}</div>
+              <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: 14 }}>Đang dùng phiên bản mới nhất</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: 12 }}>Phiên bản hiện tại: v{currentVersion}</div>
             </div>
           </div>
         )}
 
-        {/* 7. JUST UPDATED SUCCESS */}
+        {/* 7. JUST UPDATED SUCCESS (Compact 3D Flipping Badge + Self-Drawing SVG Checkmark) */}
         {status === 'success-updated' && (
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <div style={styles.iconBoxGreen}>
-              <CheckCircle size={24} style={{ color: '#34d399' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="update3d-badge-scene" aria-hidden="true">
+              <div className="update3d-badge-disc">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                  <path
+                    className="update3d-check-path"
+                    d="M6.5 14.8L11.6 19.8L21.5 9.2"
+                    stroke="#ffffff"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
             </div>
             <div style={{ flex: 1, paddingRight: 16 }}>
-              <h4 style={{ ...styles.cardTitle, color: '#34d399' }}>Nâng cấp thành công!</h4>
+              <h4 style={{ ...styles.cardTitle, color: 'var(--status-ac-text)' }}>Nâng cấp thành công!</h4>
               <p style={{ ...styles.cardDesc, margin: '4px 0 0 0' }}>
                 ChauCaoJudge đã được cập nhật lên phiên bản <strong>v{updatedVersion || currentVersion}</strong>.
               </p>
@@ -484,7 +515,7 @@ export const UpdateNotification: React.FC = () => {
 };
 
 // ========================================
-// Inline Styles (Floating non-blocking toast)
+// Theme-Adaptive Styles (Dark / Light / Cozy Pastel Bento)
 // ========================================
 const styles: Record<string, React.CSSProperties> = {
   toastOverlay: {
@@ -497,11 +528,12 @@ const styles: Record<string, React.CSSProperties> = {
     pointerEvents: 'auto'
   },
   toastCard: {
-    background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.98), rgba(20, 29, 52, 0.98))',
-    border: '1px solid rgba(99, 102, 241, 0.35)',
-    borderRadius: 16,
+    background: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    border: '1px solid var(--border-medium)',
+    borderRadius: 'var(--radius-xl, 16px)',
     padding: '18px 20px',
-    boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65), 0 0 35px rgba(99, 102, 241, 0.15)',
+    boxShadow: 'var(--shadow-lg)',
     backdropFilter: 'blur(16px)',
     position: 'relative',
     animation: 'modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
@@ -510,12 +542,12 @@ const styles: Record<string, React.CSSProperties> = {
     position: 'absolute',
     top: 14,
     right: 14,
-    background: 'rgba(255, 255, 255, 0.06)',
-    border: 'none',
+    background: 'var(--bg-surface-elevated)',
+    border: '1px solid var(--border-subtle)',
     borderRadius: 8,
     padding: '6px',
     cursor: 'pointer',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-secondary)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -525,8 +557,8 @@ const styles: Record<string, React.CSSProperties> = {
     width: 44,
     height: 44,
     borderRadius: 12,
-    background: 'rgba(99, 102, 241, 0.15)',
-    border: '1px solid rgba(99, 102, 241, 0.3)',
+    background: 'var(--primary-subtle)',
+    border: '1px solid var(--border-medium)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -536,8 +568,8 @@ const styles: Record<string, React.CSSProperties> = {
     width: 44,
     height: 44,
     borderRadius: 12,
-    background: 'rgba(16, 185, 129, 0.15)',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
+    background: 'var(--status-ac-bg)',
+    border: '1px solid var(--status-ac-border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -547,8 +579,8 @@ const styles: Record<string, React.CSSProperties> = {
     width: 40,
     height: 40,
     borderRadius: 10,
-    background: 'rgba(239, 68, 68, 0.15)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
+    background: 'var(--status-wa-bg)',
+    border: '1px solid var(--status-wa-border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -559,10 +591,10 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 5,
     padding: '2px 8px',
-    borderRadius: 6,
-    background: 'rgba(99, 102, 241, 0.2)',
-    border: '1px solid rgba(99, 102, 241, 0.3)',
-    color: '#c7d2fe',
+    borderRadius: 9999,
+    background: 'var(--primary-subtle)',
+    border: '1px solid var(--border-medium)',
+    color: 'var(--primary)',
     fontSize: 10,
     fontWeight: 700,
     letterSpacing: '0.04em',
@@ -571,22 +603,23 @@ const styles: Record<string, React.CSSProperties> = {
   cardTitle: {
     fontSize: 15,
     fontWeight: 700,
-    color: '#f8fafc',
+    color: 'var(--text-main)',
     margin: '0 0 4px 0',
     lineHeight: 1.4
   },
   cardDesc: {
     fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.65)',
+    color: 'var(--text-secondary)',
     lineHeight: 1.5,
     margin: '0 0 8px 0'
   },
   metaRow: {
     display: 'flex',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-muted)',
     marginBottom: 14
   },
   actionRow: {
@@ -597,8 +630,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   btnPrimary: {
     flex: 1,
-    background: 'linear-gradient(135deg, #4f46e5, #6366f1)',
-    color: '#fff',
+    background: 'var(--primary)',
+    color: '#ffffff',
     border: 'none',
     borderRadius: 10,
     padding: '9px 16px',
@@ -609,13 +642,13 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    boxShadow: '0 4px 15px rgba(99, 102, 241, 0.35)',
+    boxShadow: 'var(--shadow-sm)',
     transition: 'all 0.2s'
   },
   btnSuccess: {
     flex: 1,
-    background: 'linear-gradient(135deg, #059669, #10b981)',
-    color: '#fff',
+    background: 'var(--accent-emerald)',
+    color: '#ffffff',
     border: 'none',
     borderRadius: 10,
     padding: '9px 16px',
@@ -626,17 +659,17 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    boxShadow: '0 4px 15px rgba(16, 185, 129, 0.35)',
+    boxShadow: 'var(--shadow-sm)',
     transition: 'all 0.2s'
   },
   btnSecondary: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    color: 'rgba(255, 255, 255, 0.75)',
-    border: '1px solid rgba(255, 255, 255, 0.1)',
+    background: 'var(--bg-surface-elevated)',
+    color: 'var(--text-secondary)',
+    border: '1px solid var(--border-medium)',
     borderRadius: 10,
     padding: '9px 14px',
     fontSize: 13,
-    fontWeight: 500,
+    fontWeight: 600,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
@@ -647,22 +680,23 @@ const styles: Record<string, React.CSSProperties> = {
   progressBar: {
     width: '100%',
     height: 8,
-    background: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 4,
+    background: 'var(--bg-surface-elevated)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: 9999,
     overflow: 'hidden'
   },
   progressFill: {
     height: '100%',
-    background: 'linear-gradient(90deg, #6366f1, #34d399)',
-    borderRadius: 4,
+    background: 'linear-gradient(90deg, var(--primary), var(--accent-emerald))',
+    borderRadius: 9999,
     transition: 'width 0.2s ease'
   },
   progressStats: {
     display: 'flex',
     justifyContent: 'space-between',
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.55)',
+    color: 'var(--text-secondary)',
     marginTop: 8,
-    fontFamily: 'monospace'
+    fontFamily: 'var(--font-mono)'
   }
 };

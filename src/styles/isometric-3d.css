@@ -1,0 +1,734 @@
+/* ==========================================================================
+   PURE-GPU 3D ISOMETRIC BAR CHART (60fps CSS 3D, ZERO THREE.JS)
+   Theme-harmonized across Dark, Light, Cozy Pastel Bento & Custom Theme.
+   Strict guards for data-ui-3d="off", data-reduced-motion="true" & prefers-reduced-motion.
+   ========================================================================== */
+
+.iso3d-card {
+  position: relative;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+  box-shadow: var(--shadow-xs);
+}
+
+.iso3d-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.iso3d-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.iso3d-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+/* Segmented 2D / 3D Toggle Pill */
+.iso3d-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+}
+
+.iso3d-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  white-space: nowrap;
+}
+
+.iso3d-mode-btn:hover {
+  color: var(--text-main);
+}
+
+.iso3d-mode-btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+/* Plot Stage Container */
+.iso3d-stage {
+  --iso-depth: 12px;
+  position: relative;
+  width: 100%;
+  padding: 28px 18px 10px 44px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  overflow: visible;
+}
+
+/* Gridlines & Y-Axis Ticks */
+.iso3d-grid {
+  position: absolute;
+  inset: 28px 16px 38px 44px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.iso3d-grid-row {
+  position: relative;
+  width: 100%;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.iso3d-grid-row:last-child {
+  border-top: 1.5px solid var(--border-medium);
+}
+
+.iso3d-grid-tick {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -8px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Perspective Floor Plinth in 3D Mode */
+.iso3d-stage-floor {
+  position: absolute;
+  left: 38px;
+  right: 12px;
+  bottom: 30px;
+  height: 16px;
+  border-radius: 4px;
+  background: linear-gradient(
+    180deg,
+    rgba(148, 163, 184, 0.08) 0%,
+    rgba(148, 163, 184, 0.02) 100%
+  );
+  border-top: 1px solid var(--border-medium);
+  transform: perspective(480px) rotateX(48deg);
+  transform-origin: center top;
+  pointer-events: none;
+}
+
+.iso3d-stage.is-2d .iso3d-stage-floor {
+  display: none;
+}
+
+/* Bar Columns Track */
+.iso3d-bars-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 10px;
+  width: 100%;
+  padding-right: 10px;
+}
+
+.iso3d-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 34px;
+  max-width: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  outline: none;
+}
+
+.iso3d-col-plot {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* Extruded 3D Bar Prism */
+.iso3d-bar-wrap {
+  position: relative;
+  width: min(40px, 72%);
+  height: var(--bar-h, 0px);
+  min-height: 4px;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease;
+  will-change: transform;
+}
+
+.iso3d-bar-wrap.is-animate-in {
+  animation: iso3d-grow-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes iso3d-grow-up {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.45;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.iso3d-bar-wrap.is-zero {
+  min-height: 3px;
+  opacity: 0.42;
+}
+
+/* Hover / Focus 3D Lift */
+.iso3d-col:hover .iso3d-bar-wrap,
+.iso3d-col:focus-within .iso3d-bar-wrap {
+  transform: translateY(-6px) scale(1.03);
+  filter: brightness(1.08);
+}
+
+/* Ambient Floor Shadow */
+.iso3d-floor-shadow {
+  position: absolute;
+  left: 4px;
+  bottom: -6px;
+  width: calc(100% + var(--iso-depth));
+  height: 9px;
+  background: rgba(2, 6, 23, 0.42);
+  transform: skewX(-45deg);
+  transform-origin: bottom left;
+  filter: blur(4px);
+  border-radius: 3px;
+  pointer-events: none;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.iso3d-col:hover .iso3d-floor-shadow,
+.iso3d-col:focus-within .iso3d-floor-shadow {
+  transform: translateY(6px) skewX(-45deg) scale(1.08);
+  opacity: 0.28;
+}
+
+/* Front Face */
+.iso3d-face-front {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--bar-front-top) 0%, var(--bar-front-bottom) 100%);
+  border-radius: 2px 2px 3px 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 1px 0 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Lit Top Face (exact isometric cap meeting right face at (W + D, -D)) */
+.iso3d-face-top {
+  position: absolute;
+  left: 0;
+  top: calc(var(--iso-depth) * -1);
+  width: 100%;
+  height: var(--iso-depth);
+  background: linear-gradient(135deg, var(--bar-top-hi) 0%, var(--bar-top-lo) 100%);
+  transform-origin: 0 100%;
+  transform: skewX(-45deg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+/* Shaded Right Side Face */
+.iso3d-face-right {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: var(--iso-depth);
+  height: 100%;
+  background: linear-gradient(180deg, var(--bar-side-top) 0%, var(--bar-side-bottom) 100%);
+  transform-origin: 0 0;
+  transform: skewY(-45deg);
+  pointer-events: none;
+}
+
+/* Value Label Above Prism */
+.iso3d-value-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--iso-depth) + 4px);
+  transform: translateX(calc(-50% + 5px));
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* X-Axis Category Label */
+.iso3d-x-label {
+  margin-top: 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.iso3d-col:hover .iso3d-x-label,
+.iso3d-col:focus-within .iso3d-x-label {
+  color: var(--text-main);
+}
+
+/* Floating Tooltip */
+.iso3d-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--iso-depth) + 26px);
+  transform: translateX(-50%) translateY(6px);
+  min-width: 156px;
+  max-width: 230px;
+  padding: 8px 11px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong, var(--border-medium));
+  box-shadow: var(--shadow-md);
+  color: var(--text-main);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 30;
+  transition: opacity 150ms ease, transform 150ms ease;
+  text-align: left;
+}
+
+.iso3d-col.is-edge-left .iso3d-tooltip {
+  left: 0;
+  transform: translateX(0) translateY(6px);
+}
+
+.iso3d-col.is-edge-right .iso3d-tooltip {
+  left: auto;
+  right: 0;
+  transform: translateX(0) translateY(6px);
+}
+
+.iso3d-col:hover .iso3d-tooltip,
+.iso3d-col:focus-within .iso3d-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.iso3d-col.is-edge-left:hover .iso3d-tooltip,
+.iso3d-col.is-edge-left:focus-within .iso3d-tooltip,
+.iso3d-col.is-edge-right:hover .iso3d-tooltip,
+.iso3d-col.is-edge-right:focus-within .iso3d-tooltip {
+  transform: translateX(0) translateY(0);
+}
+
+.iso3d-tooltip-title {
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 3px;
+  word-break: break-word;
+}
+
+.iso3d-tooltip-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.iso3d-tooltip-detail {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   2D MODE (FLAT ARCHITECTURAL BARS)
+   ========================================================================== */
+.iso3d-stage.is-2d {
+  --iso-depth: 0px;
+  padding-top: 22px;
+}
+
+.iso3d-stage.is-2d .iso3d-face-top,
+.iso3d-stage.is-2d .iso3d-face-right,
+.iso3d-stage.is-2d .iso3d-floor-shadow {
+  display: none;
+}
+
+.iso3d-stage.is-2d .iso3d-face-front {
+  border-radius: 6px 6px 2px 2px;
+  box-shadow: none;
+}
+
+.iso3d-stage.is-2d .iso3d-value-label {
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+}
+
+.iso3d-stage.is-2d .iso3d-col:hover .iso3d-bar-wrap,
+.iso3d-stage.is-2d .iso3d-col:focus-within .iso3d-bar-wrap {
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   TONE PALETTES — DARK THEME (DEFAULT: LUMINOUS BEVELED PRISMS)
+   ========================================================================== */
+.iso3d-tone-indigo {
+  --bar-front-top: #6366f1;
+  --bar-front-bottom: #4338ca;
+  --bar-top-hi: #a5b4fc;
+  --bar-top-lo: #818cf8;
+  --bar-side-top: #3730a3;
+  --bar-side-bottom: #27227a;
+}
+
+.iso3d-tone-cyan {
+  --bar-front-top: #22d3ee;
+  --bar-front-bottom: #0891b2;
+  --bar-top-hi: #a5f3fc;
+  --bar-top-lo: #67e8f9;
+  --bar-side-top: #0e7490;
+  --bar-side-bottom: #155e75;
+}
+
+.iso3d-tone-emerald {
+  --bar-front-top: #34d399;
+  --bar-front-bottom: #059669;
+  --bar-top-hi: #a7f3d0;
+  --bar-top-lo: #6ee7b7;
+  --bar-side-top: #047857;
+  --bar-side-bottom: #065f46;
+}
+
+.iso3d-tone-amber {
+  --bar-front-top: #fbbf24;
+  --bar-front-bottom: #d97706;
+  --bar-top-hi: #fde68a;
+  --bar-top-lo: #fcd34d;
+  --bar-side-top: #b45309;
+  --bar-side-bottom: #92400e;
+}
+
+.iso3d-tone-rose {
+  --bar-front-top: #fb7185;
+  --bar-front-bottom: #e11d48;
+  --bar-top-hi: #fecdd3;
+  --bar-top-lo: #fda4af;
+  --bar-side-top: #be123c;
+  --bar-side-bottom: #9f1239;
+}
+
+.iso3d-tone-purple {
+  --bar-front-top: #c084fc;
+  --bar-front-bottom: #9333ea;
+  --bar-top-hi: #e9d5ff;
+  --bar-top-lo: #d8b4fe;
+  --bar-side-top: #7e22ce;
+  --bar-side-bottom: #6b21a8;
+}
+
+.iso3d-tone-peach {
+  --bar-front-top: #fb923c;
+  --bar-front-bottom: #ea580c;
+  --bar-top-hi: #fed7aa;
+  --bar-top-lo: #fdba74;
+  --bar-side-top: #c2410c;
+  --bar-side-bottom: #9a3412;
+}
+
+.iso3d-tone-sky {
+  --bar-front-top: #60a5fa;
+  --bar-front-bottom: #2563eb;
+  --bar-top-hi: #bfdbfe;
+  --bar-top-lo: #93c5fd;
+  --bar-side-top: #1d4ed8;
+  --bar-side-bottom: #1e40af;
+}
+
+/* ==========================================================================
+   LIGHT THEME — ARCHITECTURAL MATTE COLUMNS + WCAG AA CONTRAST
+   ========================================================================== */
+[data-theme="light"] .iso3d-stage {
+  background: #f8fafc;
+}
+
+[data-theme="light"] .iso3d-stage-floor {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0.01) 100%);
+}
+
+[data-theme="light"] .iso3d-floor-shadow {
+  background: rgba(15, 23, 42, 0.22);
+}
+
+[data-theme="light"] .iso3d-value-label {
+  color: #0f172a;
+  text-shadow: none;
+}
+
+/* ==========================================================================
+   COZY PASTEL BENTO — GLOSSY 3D PASTEL CLAY BLOCKS ON WARM CREAM GRID
+   ========================================================================== */
+[data-theme="cozy"] .iso3d-card {
+  border-radius: 18px;
+}
+
+[data-theme="cozy"] .iso3d-stage {
+  background-color: #fffbf4;
+  background-image:
+    linear-gradient(to right, rgba(180, 148, 120, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(180, 148, 120, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border-color: rgba(180, 148, 120, 0.26);
+  border-radius: 14px;
+}
+
+[data-theme="cozy"] .iso3d-stage-floor {
+  background: linear-gradient(180deg, rgba(217, 178, 140, 0.22) 0%, rgba(255, 250, 240, 0.04) 100%);
+  border-top-color: rgba(180, 148, 120, 0.35);
+}
+
+[data-theme="cozy"] .iso3d-floor-shadow {
+  background: rgba(120, 86, 62, 0.2);
+}
+
+[data-theme="cozy"] .iso3d-face-front {
+  border-radius: 4px 4px 6px 6px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), inset 2px 0 0 rgba(255, 255, 255, 0.42);
+}
+
+[data-theme="cozy"] .iso3d-face-top {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="cozy"] .iso3d-value-label {
+  color: var(--text-main);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Pastel Clay Tones: Strawberry, Matcha, Butter, Taro, Peach, Sky */
+[data-theme="cozy"] .iso3d-tone-rose {
+  --bar-front-top: #f79ab5;
+  --bar-front-bottom: #e87296;
+  --bar-top-hi: #ffd1e0;
+  --bar-top-lo: #fbb6cb;
+  --bar-side-top: #d65b81;
+  --bar-side-bottom: #be486d;
+}
+
+[data-theme="cozy"] .iso3d-tone-emerald {
+  --bar-front-top: #8ad6ad;
+  --bar-front-bottom: #5eb989;
+  --bar-top-hi: #c8f2db;
+  --bar-top-lo: #a9e5c5;
+  --bar-side-top: #4b9f73;
+  --bar-side-bottom: #3c8660;
+}
+
+[data-theme="cozy"] .iso3d-tone-amber {
+  --bar-front-top: #fbd576;
+  --bar-front-bottom: #eab443;
+  --bar-top-hi: #fff0be;
+  --bar-top-lo: #fde29b;
+  --bar-side-top: #d1992c;
+  --bar-side-bottom: #b7811f;
+}
+
+[data-theme="cozy"] .iso3d-tone-purple,
+[data-theme="cozy"] .iso3d-tone-indigo {
+  --bar-front-top: #c2a7f7;
+  --bar-front-bottom: #9d7be8;
+  --bar-top-hi: #e4d8ff;
+  --bar-top-lo: #d4c1fc;
+  --bar-side-top: #835fd4;
+  --bar-side-bottom: #6c4ab9;
+}
+
+[data-theme="cozy"] .iso3d-tone-peach {
+  --bar-front-top: #fbb087;
+  --bar-front-bottom: #eb8a5b;
+  --bar-top-hi: #ffdbc6;
+  --bar-top-lo: #fcc6a8;
+  --bar-side-top: #d57143;
+  --bar-side-bottom: #bc5c31;
+}
+
+[data-theme="cozy"] .iso3d-tone-cyan,
+[data-theme="cozy"] .iso3d-tone-sky {
+  --bar-front-top: #89ccf9;
+  --bar-front-bottom: #5caee8;
+  --bar-top-hi: #cdeaff;
+  --bar-top-lo: #acdcfb;
+  --bar-side-top: #4695cf;
+  --bar-side-bottom: #367db3;
+}
+
+/* ==========================================================================
+   CUSTOM THEME — DERIVE BAR TINTS FROM ACTIVE THEME CSS VARIABLES
+   ========================================================================== */
+[data-theme="custom"] .iso3d-tone-indigo {
+  --bar-front-top: color-mix(in srgb, var(--primary) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--primary) 88%, black 12%);
+  --bar-top-hi: color-mix(in srgb, var(--primary) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--primary) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--primary) 76%, black 24%);
+  --bar-side-bottom: color-mix(in srgb, var(--primary) 64%, black 36%);
+}
+
+[data-theme="custom"] .iso3d-tone-emerald {
+  --bar-front-top: color-mix(in srgb, var(--accent-emerald) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--accent-emerald) 86%, black 14%);
+  --bar-top-hi: color-mix(in srgb, var(--accent-emerald) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--accent-emerald) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--accent-emerald) 74%, black 26%);
+  --bar-side-bottom: color-mix(in srgb, var(--accent-emerald) 62%, black 38%);
+}
+
+[data-theme="custom"] .iso3d-tone-amber {
+  --bar-front-top: color-mix(in srgb, var(--accent-amber) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--accent-amber) 86%, black 14%);
+  --bar-top-hi: color-mix(in srgb, var(--accent-amber) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--accent-amber) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--accent-amber) 74%, black 26%);
+  --bar-side-bottom: color-mix(in srgb, var(--accent-amber) 62%, black 38%);
+}
+
+[data-theme="custom"] .iso3d-tone-rose {
+  --bar-front-top: color-mix(in srgb, var(--accent-rose) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--accent-rose) 86%, black 14%);
+  --bar-top-hi: color-mix(in srgb, var(--accent-rose) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--accent-rose) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--accent-rose) 74%, black 26%);
+  --bar-side-bottom: color-mix(in srgb, var(--accent-rose) 62%, black 38%);
+}
+
+[data-theme="custom"] .iso3d-tone-purple {
+  --bar-front-top: color-mix(in srgb, var(--accent-purple) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--accent-purple) 86%, black 14%);
+  --bar-top-hi: color-mix(in srgb, var(--accent-purple) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--accent-purple) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--accent-purple) 74%, black 26%);
+  --bar-side-bottom: color-mix(in srgb, var(--accent-purple) 62%, black 38%);
+}
+
+[data-theme="custom"] .iso3d-tone-cyan {
+  --bar-front-top: color-mix(in srgb, var(--accent-cyan) 92%, white 8%);
+  --bar-front-bottom: color-mix(in srgb, var(--accent-cyan) 86%, black 14%);
+  --bar-top-hi: color-mix(in srgb, var(--accent-cyan) 55%, white 45%);
+  --bar-top-lo: color-mix(in srgb, var(--accent-cyan) 72%, white 28%);
+  --bar-side-top: color-mix(in srgb, var(--accent-cyan) 74%, black 26%);
+  --bar-side-bottom: color-mix(in srgb, var(--accent-cyan) 62%, black 38%);
+}
+
+[data-theme="custom"][data-custom-base="light"] .iso3d-value-label,
+[data-theme="custom"][data-custom-base="cozy"] .iso3d-value-label {
+  text-shadow: none;
+}
+
+/* ==========================================================================
+   STRICT GLOBAL 3D & REDUCED-MOTION GUARDS
+   ========================================================================== */
+:root[data-ui-3d="off"] .iso3d-stage,
+:root[data-reduced-motion="true"] .iso3d-stage,
+:root[data-exam-focus="true"] .iso3d-stage {
+  --iso-depth: 0px;
+}
+
+:root[data-ui-3d="off"] .iso3d-face-top,
+:root[data-ui-3d="off"] .iso3d-face-right,
+:root[data-ui-3d="off"] .iso3d-floor-shadow,
+:root[data-ui-3d="off"] .iso3d-stage-floor,
+:root[data-reduced-motion="true"] .iso3d-face-top,
+:root[data-reduced-motion="true"] .iso3d-face-right,
+:root[data-reduced-motion="true"] .iso3d-floor-shadow,
+:root[data-reduced-motion="true"] .iso3d-stage-floor,
+:root[data-exam-focus="true"] .iso3d-face-top,
+:root[data-exam-focus="true"] .iso3d-face-right,
+:root[data-exam-focus="true"] .iso3d-floor-shadow,
+:root[data-exam-focus="true"] .iso3d-stage-floor {
+  display: none !important;
+}
+
+:root[data-ui-3d="off"] .iso3d-value-label,
+:root[data-reduced-motion="true"] .iso3d-value-label,
+:root[data-exam-focus="true"] .iso3d-value-label {
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+}
+
+:root[data-ui-3d="off"] .iso3d-bar-wrap,
+:root[data-reduced-motion="true"] .iso3d-bar-wrap,
+:root[data-exam-focus="true"] .iso3d-bar-wrap {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-ui-3d="off"] .iso3d-col:hover .iso3d-bar-wrap,
+:root[data-reduced-motion="true"] .iso3d-col:hover .iso3d-bar-wrap,
+:root[data-exam-focus="true"] .iso3d-col:hover .iso3d-bar-wrap {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iso3d-stage {
+    --iso-depth: 0px;
+  }
+  .iso3d-face-top,
+  .iso3d-face-right,
+  .iso3d-floor-shadow,
+  .iso3d-stage-floor {
+    display: none !important;
+  }
+  .iso3d-value-label {
+    bottom: calc(100% + 5px);
+    transform: translateX(-50%);
+  }
+  .iso3d-bar-wrap,
+  .iso3d-col:hover .iso3d-bar-wrap {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.iso3d-empty {
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-style: italic;
+}

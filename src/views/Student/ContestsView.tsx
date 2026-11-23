@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
+import { useCacheRevalidate } from '../../lib/apiCache';
 import { createViolationDeduper, ViolationSignal } from '../../lib/violationDeduper';
 import { Contest, Problem, Submission, VirtualSession, LeaderboardEntry } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
@@ -9,6 +10,7 @@ import { ProblemDetail } from './ProblemDetail';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
+import { ExamUnsealOverlay3D, is3DMotionAllowed } from '../../components/SplitFlap3D';
 import { 
   Trophy, 
   Wifi, 
@@ -48,7 +50,20 @@ export const ContestsView: React.FC = () => {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [viewingContestPdf, setViewingContestPdf] = useState(false);
   const [enteringContestId, setEnteringContestId] = useState<string | null>(null);
+  const [unsealingContest, setUnsealingContest] = useState<{ title: string; problemCount: number; durationMinutes: number } | null>(null);
   const [filterTab, setFilterTab] = useState<'all' | 'running' | 'ended'>('all');
+  const filterTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [tabSlider, setTabSlider] = useState<{ left: number; width: number; visible: boolean }>({ left: 0, width: 0, visible: false });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = filterTabRefs.current[filterTab];
+      if (!el) return;
+      setTabSlider(prev => (prev.left === el.offsetLeft && prev.width === el.offsetWidth && prev.visible ? prev : { left: el.offsetLeft, width: el.offsetWidth, visible: true }));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [filterTab, contests.length]);
 
   // Quick Join Class State
   const [showJoinClassModal, setShowJoinClassModal] = useState(false);
@@ -535,11 +550,14 @@ export const ContestsView: React.FC = () => {
     return () => clearInterval(interval);
   }, [activeContest, activeVirtualSession, user]);
 
-  const fetchContests = async () => {
-    setLoading(true);
-    setFetchError(null);
+  const fetchContests = async (forceRefresh = false, silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setFetchError(null);
+    }
     try {
-      const res = await apiFetch(`${serverUrl}/api/contests`);
+      const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
+      const res = await apiFetch(`${serverUrl}/api/contests`, reqInit);
       if (res.ok) {
         const rawList: Contest[] = await res.json();
         // Rule 35 & 37: Deduplicate by examId (a contest only appears once even if student satisfies multiple criteria)
@@ -554,7 +572,7 @@ export const ContestsView: React.FC = () => {
 
         // Fetch virtual sessions history for ended contests in a single fast batch call
         if (user) {
-          apiFetch(`${serverUrl}/api/student/virtual-sessions`)
+          apiFetch(`${serverUrl}/api/student/virtual-sessions`, reqInit)
             .then(async vRes => {
               if (vRes.ok) {
                 const vsList = await vRes.json();
@@ -577,9 +595,24 @@ export const ContestsView: React.FC = () => {
       console.error(e);
       setFetchError('Không thể kết nối đến máy chủ: ' + (e?.message || 'Lỗi mạng LAN'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  useCacheRevalidate(['/api/contests', '/api/student/virtual-sessions'], () => {
+    if (!activeContest) void fetchContests(false, true);
+  }, '/contests');
+
+  // Silently keep time-derived contest statuses (upcoming -> running -> ended) fresh via 0-byte ETag SWR
+  useEffect(() => {
+    if (activeContest) return;
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void fetchContests(false, true);
+      }
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [activeContest, serverUrl]);
 
   const executeEnterContest = async (c: Contest, className: string, pinCode: string) => {
     setEnteringContestId(c.id);
@@ -607,6 +640,21 @@ export const ContestsView: React.FC = () => {
       }
       const problems = fullContest.problems || [];
       const firstProblem = problems.length > 0 ? problems[0] : null;
+
+      // Crisp ~380ms 3D Exam Envelope Unseal animation when entering a contest (auto-skipped if 3D off / reduced motion / already in exam)
+      if (!activeContest && is3DMotionAllowed()) {
+        setJoinModalContest(null);
+        setUnsealingContest({
+          title: fullContest.title || c.title,
+          problemCount: problems.length || (fullContest.problemIds?.length ?? 0),
+          durationMinutes: Number(fullContest.durationMinutes) || Number(c.durationMinutes) || 45
+        });
+        await new Promise<void>(resolve => {
+          window.setTimeout(resolve, 380);
+        });
+        setUnsealingContest(null);
+      }
+
       setActiveContest(fullContest);
       setActiveContestProblems(problems);
       setActiveProblem(firstProblem);
@@ -644,6 +692,7 @@ export const ContestsView: React.FC = () => {
         }
       }
     } finally {
+      setUnsealingContest(null);
       setEnteringContestId(null);
     }
   };
@@ -1002,15 +1051,15 @@ export const ContestsView: React.FC = () => {
             <div className="arena-title-group">
               <h2 className="arena-contest-title">{activeContest.title}</h2>
               {activeContest.scoringMode === 'OLYMPIC_LATEST' ? (
-                <span className="badge" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#d8b4fe', border: '1px solid rgba(168, 85, 247, 0.4)' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
+                <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#d8b4fe', border: '1px solid rgba(168, 85, 247, 0.4)' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
                   🟣 OLYMPIC
                 </span>
               ) : activeContest.scoringMode === 'PRETEST' ? (
-                <span className="badge" style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#fde047', border: '1px solid rgba(234, 179, 8, 0.4)' }} title="Pretest: Bài kiểm tra thử, không tính điểm chính thức">
+                <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#fde047', border: '1px solid rgba(234, 179, 8, 0.4)' }} title="Pretest: Bài kiểm tra thử, không tính điểm chính thức">
                   🟡 PRETEST
                 </span>
               ) : (
-                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd', border: '1px solid rgba(59, 130, 246, 0.4)' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
+                <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd', border: '1px solid rgba(59, 130, 246, 0.4)' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
                   🔵 VỪA CHẤM VỪA NỘP
                 </span>
               )}
@@ -1104,7 +1153,7 @@ export const ContestsView: React.FC = () => {
                       return (
                         <tr 
                           key={prob.id} 
-                          className="data-table-row interactive"
+                          className="data-table-row interactive contest-3d-row"
                           onClick={() => {
                             setActiveProblem(prob);
                             navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
@@ -1121,11 +1170,11 @@ export const ContestsView: React.FC = () => {
                                 <span className="pdf-tag"><FileText size={10} /> Problem</span>
                               )}
                               {(prob.ioMode === 'freopen' || activeContest.requireFreopen) ? (
-                                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--medal-amber-text)', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                                   FREOPEN ({prob.inputFile || `${prob.code.toLowerCase()}.inp`} / {prob.outputFile || `${prob.code.toLowerCase()}.out`})
                                 </span>
                               ) : (
-                                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: 'var(--tone-blue-text)', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                                   STDIN / STDOUT
                                 </span>
                               )}
@@ -1290,8 +1339,18 @@ export const ContestsView: React.FC = () => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {/* Linear Segmented Tabs */}
-          <div className="linear-tabs">
+          <div className={`linear-tabs ${tabSlider.visible ? 'has-slider' : ''}`}>
+            <div
+              className="linear-tabs-slider"
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${tabSlider.left}px, 0, 0)`,
+                width: `${tabSlider.width}px`,
+                opacity: tabSlider.visible ? 1 : 0,
+              }}
+            />
             <button 
+              ref={(el) => { filterTabRefs.current.all = el; }}
               type="button" 
               className={`linear-tab ${filterTab === 'all' ? 'active' : ''}`}
               onClick={() => setFilterTab('all')}
@@ -1299,6 +1358,7 @@ export const ContestsView: React.FC = () => {
               Tất Cả ({contests.length})
             </button>
             <button 
+              ref={(el) => { filterTabRefs.current.running = el; }}
               type="button" 
               className={`linear-tab ${filterTab === 'running' ? 'active' : ''}`}
               onClick={() => setFilterTab('running')}
@@ -1306,6 +1366,7 @@ export const ContestsView: React.FC = () => {
               <span className="live-indicator-dot" /> Đang Thi ({contests.filter(c => c.status === 'running').length})
             </button>
             <button 
+              ref={(el) => { filterTabRefs.current.ended = el; }}
               type="button" 
               className={`linear-tab ${filterTab === 'ended' ? 'active' : ''}`}
               onClick={() => setFilterTab('ended')}
@@ -1327,7 +1388,7 @@ export const ContestsView: React.FC = () => {
           <button 
             type="button"
             className="btn btn-outline btn-sm" 
-            onClick={fetchContests}
+            onClick={() => void fetchContests(true)}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             title="Làm mới danh sách kỳ thi từ máy chủ"
@@ -1336,6 +1397,60 @@ export const ContestsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* ── ASYMMETRIC BENTO OVERVIEW STRIP ── */}
+      {!loading && !fetchError && (
+        <div className="bento-grid" style={{ marginBottom: '20px' }}>
+          <div className="glass-card bento-wide bento-tile bento-tile-butter" style={{ padding: '16px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Trophy size={16} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
+                <span>Không Gian Thi C++ — {user?.fullName || user?.username || 'Thí sinh'}</span>
+              </div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                {contests.filter(c => c.status === 'running').length > 0
+                  ? `Hiện có ${contests.filter(c => c.status === 'running').length} kỳ thi đang mở đề. Bấm "Vào Thi" để bắt đầu làm bài ngay.`
+                  : 'Chưa có ca thi trực tiếp nào đang mở — bạn có thể luyện tập lại với Virtual Contest bất cứ lúc nào.'}
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              <span className="badge badge-primary" style={{ fontSize: '0.74rem' }}>
+                Tổng {contests.length} kỳ thi
+              </span>
+            </div>
+          </div>
+
+          <div className="bento-stat-stack">
+            <div
+              className="glass-card bento-stat bento-tile bento-tile-matcha interactive contest-3d-card"
+              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center' }}
+              onClick={() => setFilterTab('running')}
+              title="Lọc các kỳ thi đang mở"
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Đang Mở Đề
+              </div>
+              <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-emerald)', lineHeight: 1.15, marginTop: '4px' }}>
+                {contests.filter(c => c.status === 'running').length}
+              </div>
+            </div>
+
+            <div
+              className="glass-card bento-stat bento-tile bento-tile-taro interactive contest-3d-card"
+              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center' }}
+              onClick={() => setFilterTab('ended')}
+              title="Lọc các kỳ thi có thể luyện Virtual"
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Thi Ảo (Virtual)
+              </div>
+              <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--primary-light)', lineHeight: 1.15, marginTop: '4px' }}>
+                {contests.filter(c => c.status === 'ended').length}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
@@ -1349,7 +1464,7 @@ export const ContestsView: React.FC = () => {
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', maxWidth: '440px', margin: '0 auto 14px auto' }}>
             {fetchError}
           </p>
-          <button className="btn btn-primary btn-sm" onClick={fetchContests} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <button className="btn btn-primary btn-sm" onClick={() => void fetchContests(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <RefreshCw size={13} /> Thử lại
           </button>
         </div>
@@ -1360,7 +1475,7 @@ export const ContestsView: React.FC = () => {
           <p style={{ fontSize: '0.82rem', maxWidth: '400px', margin: '0 auto 14px auto' }}>
             Hiện tại chưa có đợt thi nào phù hợp với bộ lọc đã chọn. Bấm <strong>"Làm Mới"</strong> khi được thông báo mở đề.
           </p>
-          <button className="btn btn-outline btn-sm" onClick={fetchContests} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <button className="btn btn-outline btn-sm" onClick={() => void fetchContests(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <RefreshCw size={13} /> Làm Mới
           </button>
         </div>
@@ -1404,7 +1519,7 @@ export const ContestsView: React.FC = () => {
                       )}
                       {isUpcoming && <span className="badge badge-tle">Upcoming</span>}
                       {isEnded && (
-                        <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', border: '1px solid rgba(129, 140, 248, 0.3)' }}>
+                        <span className="badge badge-contest-ended" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', border: '1px solid rgba(129, 140, 248, 0.3)' }}>
                           Ended
                         </span>
                       )}
@@ -1419,15 +1534,15 @@ export const ContestsView: React.FC = () => {
                         )}
                         <div style={{ display: 'flex', gap: '5px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
                           {c.scoringMode === 'OLYMPIC_LATEST' ? (
-                            <span className="badge" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', fontSize: '0.7rem' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
+                            <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', fontSize: '0.7rem' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
                               🟣 Olympic
                             </span>
                           ) : c.scoringMode === 'PRETEST' ? (
-                            <span className="badge" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.3)', fontSize: '0.7rem' }} title="Pretest: Chấm thử, không tính điểm chính thức">
+                            <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.3)', fontSize: '0.7rem' }} title="Pretest: Chấm thử, không tính điểm chính thức">
                               🟡 Pretest
                             </span>
                           ) : (
-                            <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.7rem' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
+                            <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.7rem' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
                               🔵 Vừa chấm vừa nộp
                             </span>
                           )}
@@ -1560,7 +1675,7 @@ export const ContestsView: React.FC = () => {
                                 return (
                                   <button 
                                     type="button"
-                                    className="btn btn-primary btn-sm" 
+                                    className="btn btn-primary btn-sm cozy-btn-resume" 
                                     style={{ 
                                       padding: '4px 10px', 
                                       fontSize: '0.76rem', 
@@ -1581,7 +1696,7 @@ export const ContestsView: React.FC = () => {
                               return (
                                 <button 
                                   type="button"
-                                  className="btn btn-primary btn-sm" 
+                                  className="btn btn-primary btn-sm cozy-btn-virtual" 
                                   style={{ 
                                     padding: '4px 10px', 
                                     fontSize: '0.76rem', 
@@ -1729,7 +1844,7 @@ export const ContestsView: React.FC = () => {
                           background: entry.userId === user?.id ? 'rgba(99, 102, 241, 0.12)' : 'transparent'
                         }}
                       >
-                        <td style={{ padding: '10px 8px', fontWeight: 800, color: idx === 0 ? '#fbbf24' : idx === 1 ? '#94a3b8' : idx === 2 ? '#b45309' : 'var(--text-muted)' }}>
+                        <td style={{ padding: '10px 8px', fontWeight: 800, color: idx === 0 ? 'var(--medal-gold-text)' : idx === 1 ? 'var(--medal-silver-text)' : idx === 2 ? 'var(--medal-bronze-text)' : 'var(--text-muted)' }}>
                           #{idx + 1}
                         </td>
                         <td style={{ padding: '10px 8px' }}>
@@ -1955,6 +2070,14 @@ export const ContestsView: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {unsealingContest && (
+        <ExamUnsealOverlay3D
+          contestTitle={unsealingContest.title}
+          problemCount={unsealingContest.problemCount}
+          durationMinutes={unsealingContest.durationMinutes}
+        />
       )}
 
     </div>

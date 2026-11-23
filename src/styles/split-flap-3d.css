@@ -1,0 +1,556 @@
+/* ============================================================================
+ * Pure-GPU 3D Split-Flap Mechanical Display & 3D Exam Envelope Unseal Styles
+ * Zero Three.js • Zero External Assets • 60fps CSS 3D
+ * Respects data-ui-3d="off|subtle|full", data-reduced-motion & prefers-reduced-motion
+ * ============================================================================ */
+
+/* ── 1. SPLIT-FLAP 3D MECHANICAL TILES ──────────────────────────────────── */
+.sf3d-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  perspective: 900px;
+  user-select: none;
+}
+
+.sf3d-group--md {
+  gap: 5px;
+}
+
+.sf3d-group--xl {
+  gap: 11px;
+}
+
+.sf3d-spacer {
+  width: 12px;
+  flex-shrink: 0;
+}
+
+.sf3d-colon {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 3px;
+}
+
+.sf3d-colon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sf-colon-color, #818cf8);
+  box-shadow: 0 0 10px var(--sf-colon-glow, rgba(129, 140, 248, 0.55));
+  animation: sf3dColonPulse 1s ease-in-out infinite;
+}
+
+.sf3d-group--md .sf3d-colon-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.sf3d-group--xl .sf3d-colon-dot {
+  width: 9px;
+  height: 9px;
+}
+
+@keyframes sf3dColonPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.38; transform: scale(0.86); }
+}
+
+.sf3d-tile {
+  --sf-w: 54px;
+  --sf-h: 74px;
+  --sf-font: 2.35rem;
+  --sf-radius: 10px;
+  --sf-top-bg: linear-gradient(180deg, #1b2338 0%, #131929 100%);
+  --sf-bot-bg: linear-gradient(180deg, #101624 0%, #182034 100%);
+  --sf-border: rgba(129, 140, 248, 0.35);
+  --sf-text: #f8fafc;
+  --sf-shadow: 0 10px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --sf-hinge: rgba(5, 8, 18, 0.9);
+
+  position: relative;
+  width: var(--sf-w);
+  height: var(--sf-h);
+  border-radius: var(--sf-radius);
+  perspective: 420px;
+  transform-style: preserve-3d;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-weight: 900;
+  font-size: var(--sf-font);
+  line-height: var(--sf-h);
+  color: var(--sf-text);
+  box-shadow: var(--sf-shadow);
+  border: 1px solid var(--sf-border);
+  background: #0f1523;
+  flex-shrink: 0;
+}
+
+.sf3d-tile--md {
+  --sf-w: 40px;
+  --sf-h: 54px;
+  --sf-font: 1.6rem;
+  --sf-radius: 8px;
+}
+
+.sf3d-tile--lg {
+  --sf-w: 56px;
+  --sf-h: 76px;
+  --sf-font: 2.45rem;
+  --sf-radius: 11px;
+}
+
+.sf3d-tile--xl {
+  --sf-w: 76px;
+  --sf-h: 102px;
+  --sf-font: 3.45rem;
+  --sf-radius: 14px;
+}
+
+.sf3d-tile--clock {
+  --sf-border: rgba(52, 211, 153, 0.38);
+  --sf-text: #ecfdf5;
+  --sf-colon-color: #34d399;
+  --sf-colon-glow: rgba(52, 211, 153, 0.55);
+}
+
+/* Theme harmony: Light theme keeps crisp dark mechanical plates for high-contrast classroom projection */
+:root[data-theme="light"] .sf3d-tile {
+  --sf-top-bg: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  --sf-bot-bg: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  --sf-border: rgba(79, 70, 229, 0.32);
+  --sf-text: #ffffff;
+  --sf-shadow: 0 10px 22px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+:root[data-theme="light"] .sf3d-tile--clock {
+  --sf-top-bg: linear-gradient(180deg, #064e3b 0%, #022c22 100%);
+  --sf-bot-bg: linear-gradient(180deg, #022c22 0%, #065f46 100%);
+  --sf-border: rgba(16, 185, 129, 0.42);
+  --sf-text: #f0fdf4;
+}
+
+/* Theme harmony: Cozy Pastel Bento — warm plum/espresso ceramic split-flap tiles with creamy digits */
+:root[data-theme="cozy"] .sf3d-tile {
+  --sf-top-bg: linear-gradient(180deg, #3b3054 0%, #2b2240 100%);
+  --sf-bot-bg: linear-gradient(180deg, #241c38 0%, #34294d 100%);
+  --sf-border: rgba(167, 139, 250, 0.48);
+  --sf-text: #fff9f2;
+  --sf-shadow: 0 10px 22px rgba(45, 34, 68, 0.24), inset 0 1.5px 0 rgba(255, 255, 255, 0.22);
+  --sf-hinge: rgba(20, 14, 34, 0.85);
+}
+
+:root[data-theme="cozy"] .sf3d-tile--clock {
+  --sf-top-bg: linear-gradient(180deg, #2c4a43 0%, #1f3731 100%);
+  --sf-bot-bg: linear-gradient(180deg, #1b312b 0%, #27433c 100%);
+  --sf-border: rgba(110, 231, 183, 0.48);
+  --sf-text: #f6fffb;
+}
+
+.sf3d-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.sf3d-half-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--sf-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+}
+
+.sf3d-half--top {
+  top: 0;
+  background: var(--sf-top-bg);
+  border-radius: calc(var(--sf-radius) - 1px) calc(var(--sf-radius) - 1px) 0 0;
+}
+
+.sf3d-half--top .sf3d-half-inner {
+  top: 0;
+}
+
+.sf3d-half--bottom {
+  bottom: 0;
+  background: var(--sf-bot-bg);
+  border-radius: 0 0 calc(var(--sf-radius) - 1px) calc(var(--sf-radius) - 1px);
+}
+
+.sf3d-half--bottom .sf3d-half-inner {
+  bottom: 0;
+}
+
+/* Hinged top flap folding downward 0deg -> -90deg */
+.sf3d-flap--top {
+  z-index: 4;
+  transform-origin: 50% 100%;
+  will-change: transform;
+  animation: sf3dFlipTop 110ms cubic-bezier(0.45, 0, 0.85, 0.55) var(--sf-delay, 0ms) forwards;
+}
+
+.sf3d-flap--top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.45) 100%);
+  opacity: 0;
+  animation: sf3dShadowIn 110ms ease-in var(--sf-delay, 0ms) forwards;
+}
+
+/* Hinged bottom flap snapping flat 90deg -> 0deg */
+.sf3d-flap--bottom {
+  z-index: 5;
+  transform-origin: 50% 0%;
+  transform: rotateX(90deg);
+  will-change: transform;
+  animation: sf3dFlipBottom 110ms cubic-bezier(0.15, 0.55, 0.35, 1) calc(var(--sf-delay, 0ms) + 110ms) forwards;
+}
+
+@keyframes sf3dFlipTop {
+  0% { transform: rotateX(0deg); }
+  100% { transform: rotateX(-90deg); }
+}
+
+@keyframes sf3dFlipBottom {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+@keyframes sf3dShadowIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Realistic mechanical center split crease & side hinge pins */
+.sf3d-hinge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--sf-hinge);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.09);
+  z-index: 8;
+  pointer-events: none;
+}
+
+.sf3d-hinge::before,
+.sf3d-hinge::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.sf3d-hinge::before { left: 2px; }
+.sf3d-hinge::after { right: 2px; }
+
+/* ── 2. SUBTLE 3D CONTEST CARD / ROW HOVER DEPTH ────────────────────────── */
+.contest-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+  will-change: transform;
+}
+
+.contest-3d-card:hover {
+  transform: perspective(800px) translateY(-3px) rotateX(1.5deg) translateZ(6px);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.18);
+}
+
+.contest-3d-row {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.contest-3d-row:hover {
+  transform: translateY(-1.5px) scale(1.003);
+}
+
+/* ── 3. 3D EXAM ENVELOPE UNSEAL OVERLAY (~380ms) ────────────────────────── */
+.exam-unseal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1450;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(10, 14, 28, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: examUnsealBackdropIn 120ms ease-out forwards;
+}
+
+:root[data-theme="light"] .exam-unseal-overlay {
+  background: rgba(15, 23, 42, 0.46);
+}
+
+:root[data-theme="cozy"] .exam-unseal-overlay {
+  background: rgba(48, 38, 66, 0.44);
+}
+
+@keyframes examUnsealBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.exam-unseal-stage {
+  position: relative;
+  width: 380px;
+  height: 235px;
+  perspective: 1100px;
+  transform-style: preserve-3d;
+}
+
+.exam-unseal-envelope {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #1e293b 0%, #0f172a 100%);
+  border: 1.5px solid rgba(129, 140, 248, 0.48);
+  border-top-color: transparent;
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.48), 0 0 36px rgba(99, 102, 241, 0.22);
+  transform-style: preserve-3d;
+  animation: examEnvelopeFloat 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+:root[data-theme="light"] .exam-unseal-envelope {
+  background: linear-gradient(155deg, #f8fafc 0%, #e2e8f0 100%);
+  border-color: rgba(79, 70, 229, 0.35);
+  box-shadow: 0 24px 54px rgba(15, 23, 42, 0.24);
+}
+
+:root[data-theme="cozy"] .exam-unseal-envelope {
+  background: linear-gradient(155deg, #fff5eb 0%, #f5e6ff 100%);
+  border: 2px solid rgba(167, 139, 250, 0.55);
+  box-shadow: 0 24px 54px rgba(76, 56, 112, 0.22);
+}
+
+@keyframes examEnvelopeFloat {
+  0% { transform: scale(0.92) rotateX(10deg); }
+  55% { transform: scale(1.01) rotateX(2deg); }
+  100% { transform: scale(1) rotateX(0deg); }
+}
+
+/* Exam Paper Sheet sliding upward out of the unsealed envelope */
+.exam-unseal-paper {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 22px;
+  height: 185px;
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.26);
+  color: #0f172a;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform: translateY(16px) translateZ(4px);
+  animation: examPaperSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) 115ms forwards;
+}
+
+@keyframes examPaperSlideUp {
+  0% { transform: translateY(18px) translateZ(4px) scale(0.97); opacity: 0.7; }
+  100% { transform: translateY(-76px) translateZ(4px) scale(1); opacity: 1; }
+}
+
+.exam-unseal-paper-tag {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #4f46e5;
+}
+
+.exam-unseal-paper-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.exam-unseal-paper-meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+  display: flex;
+  gap: 10px;
+}
+
+.exam-unseal-paper-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.exam-unseal-paper-lines span {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.32);
+}
+
+/* Front lower pocket of the envelope (covers lower portion of rising paper) */
+.exam-unseal-pocket {
+  position: absolute;
+  inset: 0;
+  border-radius: 15px;
+  z-index: 5;
+  transform: translateZ(8px);
+  pointer-events: none;
+  background:
+    linear-gradient(212deg, transparent 50%, rgba(99, 102, 241, 0.22) 50.5%, rgba(30, 41, 59, 0.95) 52%),
+    linear-gradient(148deg, transparent 50%, rgba(99, 102, 241, 0.22) 50.5%, rgba(15, 23, 42, 0.97) 52%);
+  clip-path: polygon(0 28%, 50% 62%, 100% 28%, 100% 100%, 0 100%);
+}
+
+:root[data-theme="light"] .exam-unseal-pocket {
+  background:
+    linear-gradient(212deg, transparent 50%, rgba(99, 102, 241, 0.14) 50.5%, #e2e8f0 52%),
+    linear-gradient(148deg, transparent 50%, rgba(99, 102, 241, 0.14) 50.5%, #f1f5f9 52%);
+}
+
+:root[data-theme="cozy"] .exam-unseal-pocket {
+  background:
+    linear-gradient(212deg, transparent 50%, rgba(167, 139, 250, 0.25) 50.5%, #f3e4ff 52%),
+    linear-gradient(148deg, transparent 50%, rgba(251, 191, 36, 0.18) 50.5%, #ffefe2 52%);
+}
+
+/* 3D Hinged Triangular Top Flap flipping open rotateX(0 -> -165deg) */
+.exam-unseal-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 145px;
+  transform-origin: 50% 0%;
+  transform-style: preserve-3d;
+  z-index: 6;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: linear-gradient(180deg, #312e81 0%, #1e1b4b 100%);
+  border-top: 2px solid rgba(165, 180, 252, 0.6);
+  will-change: transform;
+  animation: examFlapOpen 240ms cubic-bezier(0.32, 0.08, 0.24, 1) 50ms forwards;
+}
+
+:root[data-theme="light"] .exam-unseal-flap {
+  background: linear-gradient(180deg, #c7d2fe 0%, #a5b4fc 100%);
+}
+
+:root[data-theme="cozy"] .exam-unseal-flap {
+  background: linear-gradient(180deg, #ddd6fe 0%, #fbcfe8 100%);
+}
+
+@keyframes examFlapOpen {
+  0% { transform: rotateX(0deg); z-index: 6; }
+  45% { z-index: 6; }
+  50% { z-index: 1; }
+  100% { transform: rotateX(-165deg); z-index: 1; }
+}
+
+/* Wax Seal Emblem cracking & glowing */
+.exam-unseal-seal {
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  margin-top: -34px;
+  border-radius: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.58rem;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  color: #fef3c7;
+  background: radial-gradient(circle at 32% 28%, #f43f5e 0%, #be123c 62%, #881337 100%);
+  border: 2.5px solid #fbbf24;
+  box-shadow: 0 6px 18px rgba(190, 18, 60, 0.5), 0 0 24px rgba(251, 191, 36, 0.45);
+  animation: examSealCrack 210ms ease-out 20ms forwards;
+}
+
+@keyframes examSealCrack {
+  0% { transform: scale(1) rotate(0deg); opacity: 1; }
+  35% { transform: scale(1.16) rotate(-6deg); opacity: 1; box-shadow: 0 0 34px rgba(251, 191, 36, 0.85); }
+  100% { transform: scale(0.45) translateY(-18px) rotate(12deg); opacity: 0; }
+}
+
+.exam-unseal-caption {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* ── 4. STRICT REDUCED-MOTION / UI-3D-OFF / EXAM-FOCUS GUARDS ───────────── */
+:root[data-ui-3d="off"] .sf3d-flap--top,
+:root[data-ui-3d="off"] .sf3d-flap--bottom,
+:root[data-ui-3d="off"] .sf3d-colon-dot,
+:root[data-reduced-motion="true"] .sf3d-flap--top,
+:root[data-reduced-motion="true"] .sf3d-flap--bottom,
+:root[data-reduced-motion="true"] .sf3d-colon-dot,
+:root[data-ui-3d="off"] .exam-unseal-flap,
+:root[data-ui-3d="off"] .exam-unseal-paper,
+:root[data-ui-3d="off"] .exam-unseal-seal,
+:root[data-reduced-motion="true"] .exam-unseal-flap,
+:root[data-reduced-motion="true"] .exam-unseal-paper,
+:root[data-reduced-motion="true"] .exam-unseal-seal {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-ui-3d="off"] .contest-3d-card:hover,
+:root[data-ui-3d="off"] .contest-3d-row:hover,
+:root[data-reduced-motion="true"] .contest-3d-card:hover,
+:root[data-reduced-motion="true"] .contest-3d-row:hover,
+:root[data-exam-focus="true"] .contest-3d-card:hover,
+:root[data-exam-focus="true"] .contest-3d-row:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf3d-flap--top,
+  .sf3d-flap--bottom,
+  .sf3d-colon-dot,
+  .exam-unseal-flap,
+  .exam-unseal-paper,
+  .exam-unseal-seal {
+    animation: none !important;
+    transition: none !important;
+  }
+  .contest-3d-card:hover,
+  .contest-3d-row:hover {
+    transform: none !important;
+  }
+}

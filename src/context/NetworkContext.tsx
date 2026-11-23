@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { DiscoveredServer } from '../types';
 import { AUTH_CHANGED_EVENT, getAccessToken } from '../lib/api';
+import { apiCache } from '../lib/apiCache';
 
 export type NetworkMode = 'lan' | 'internet';
 
@@ -78,6 +79,15 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
   const serverUrl = cleanUrl(networkMode === 'lan' || !internetUrl ? lanUrl : internetUrl);
+  const prevServerUrlRef = useRef<string>(serverUrl);
+
+  // Immediately wipe client RAM cache whenever target serverUrl changes
+  useEffect(() => {
+    if (prevServerUrlRef.current !== serverUrl) {
+      apiCache.clearAll();
+      prevServerUrlRef.current = serverUrl;
+    }
+  }, [serverUrl]);
 
   const setNetworkMode = (mode: NetworkMode) => {
     setNetworkModeState(mode);
@@ -102,48 +112,14 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
   }, []);
 
-  // Socket.io connection instance. Anonymous clients use HTTP ping only.
-  useEffect(() => {
-    const accessToken = getAccessToken();
-    const newSocket = accessToken ? io(serverUrl, {
-      reconnectionDelayMax: 5000,
-      timeout: 4000,
-      auth: { token: accessToken }
-    }) : null;
-
-    if (newSocket) {
-      newSocket.on('connect', () => {
-        setIsConnected(true);
-        checkLatency();
-      });
-
-      newSocket.on('disconnect', () => {
-        setLatency(null);
-      });
-
-      newSocket.on('connect_error', () => {
-        setSocket(null);
-      });
-    }
-
-    setSocket(newSocket);
-    checkLatency();
-
-    // Baseline check on socket connect, and relaxed 30s interval to prevent CPU/render thrashing
-    const pingInterval = setInterval(checkLatency, 30000);
-
-    return () => {
-      clearInterval(pingInterval);
-      newSocket?.disconnect();
-    };
-  }, [serverUrl, authVersion]);
-
-  const checkLatency = async () => {
+  const checkLatency = useCallback(async (isCancelled?: () => boolean): Promise<boolean> => {
     try {
       const start = Date.now();
-      const res = await fetch(`${serverUrl}/api/ping`, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(`${serverUrl}/api/ping`, { signal: AbortSignal.timeout(2500) });
+      if (isCancelled?.()) return false;
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (isCancelled?.()) return true;
         const measured = Date.now() - start;
         // Only trigger state update if latency changed significantly (> 15ms) to avoid re-rendering entire app tree
         setLatency(prev => (prev === null || Math.abs(prev - measured) > 15 ? measured : prev));
@@ -155,14 +131,179 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const offset = estimatedServerNow - Date.now();
           setServerTimeOffset(prev => Math.abs(prev - offset) > 500 ? offset : prev);
         }
+        return true;
       } else {
         setIsConnected(false);
+        return false;
       }
-    } catch (e) {
-      setIsConnected(false);
-      setLatency(null);
+    } catch {
+      if (!isCancelled?.()) {
+        setIsConnected(false);
+        setLatency(null);
+      }
+      return false;
     }
-  };
+  }, [serverUrl]);
+
+  // Socket.io connection instance + fast startup reconnect for deferred local Host boot.
+  useEffect(() => {
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+    let startupRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    const STARTUP_RETRY_DELAYS = [250, 500, 1000, 2000];
+
+    const clearStartupRetry = () => {
+      if (startupRetryTimer !== null) {
+        clearTimeout(startupRetryTimer);
+        startupRetryTimer = null;
+      }
+    };
+
+    const accessToken = getAccessToken();
+    const newSocket = accessToken ? io(serverUrl, {
+      reconnectionDelay: 350,
+      reconnectionDelayMax: 3000,
+      timeout: 3000,
+      auth: { token: accessToken }
+    }) : null;
+
+    if (newSocket) {
+      newSocket.on('connect', () => {
+        clearStartupRetry();
+        setSocket(newSocket);
+        setIsConnected(true);
+        void checkLatency(isCancelled);
+      });
+
+      newSocket.on('disconnect', () => {
+        setLatency(null);
+      });
+
+      newSocket.on('connect_error', () => {
+        setSocket(null);
+      });
+
+      // Layer 1 Realtime Invalidation: keep client RAM cache coherent with live Socket.IO events
+      const socketInvalidationRules: ReadonlyArray<[string[], string[]]> = [
+        [
+          ['contest:created', 'contest:updated', 'contest:deleted', 'contests:update'],
+          ['/api/contests', '/api/problems', '/api/leaderboard', '/api/statistics', '/api/student/virtual-sessions', '/api/virtual'],
+        ],
+        [
+          ['problem:created', 'problem:updated', 'problem:deleted', 'problems:update', 'problems:delete'],
+          ['/api/problems', '/api/contests', '/api/roadmap'],
+        ],
+        [
+          ['submission:finished', 'submission:created'],
+          ['/api/submissions', '/api/leaderboard', '/api/roadmap', '/api/statistics', '/api/achievements', '/api/transcript'],
+        ],
+        [
+          ['leaderboard:update', 'leaderboard:rating:update'],
+          ['/api/leaderboard', '/api/statistics'],
+        ],
+        [
+          ['settings:update'],
+          ['/api/settings', '/api/system/status', '/api/diagnostics'],
+        ],
+        [
+          ['user:updated', 'users:update'],
+          ['/api/users', '/api/leaderboard', '/api/statistics'],
+        ],
+        [
+          ['class:updated', 'classes:update'],
+          ['/api/classes', '/api/users', '/api/contests', '/api/statistics'],
+        ],
+        [
+          ['achievement:unlocked', 'achievements:update'],
+          ['/api/achievements', '/api/rewards', '/api/leaderboard'],
+        ],
+        [
+          ['batch:grade:progress'],
+          ['/api/submissions', '/api/leaderboard', '/api/statistics'],
+        ],
+      ];
+
+      for (const [events, prefixes] of socketInvalidationRules) {
+        const handler = () => {
+          apiCache.invalidateByPrefixes(prefixes);
+        };
+        for (const eventName of events) {
+          newSocket.on(eventName, handler);
+        }
+      }
+
+      // Realtime school custom theme & policy broadcast (Admin -> all connected clients)
+      newSocket.on('theme:school_updated', (data: any) => {
+        apiCache.invalidateByPrefixes(['/api/theme']);
+        window.dispatchEvent(new CustomEvent('schooljudge:school-theme-updated', { detail: data }));
+      });
+
+      // Realtime cross-user Avatar & Codeforces 3D Cosmetics sync (Sidebar, Leaderboard, Arena, LiveMonitor, StudentManager, Transcript)
+      newSocket.on('profile:cosmetics_updated', (data: any) => {
+        apiCache.invalidateByPrefixes([
+          '/api/users',
+          '/api/leaderboard',
+          '/api/contests',
+          '/api/student/transcript',
+          '/api/cosmetics'
+        ]);
+        window.dispatchEvent(new CustomEvent('schooljudge:profile-cosmetics-updated', { detail: data }));
+      });
+
+      newSocket.on('cosmetics:config_updated', (data: any) => {
+        apiCache.invalidateByPrefixes(['/api/cosmetics', '/api/admin/cosmetics']);
+        window.dispatchEvent(new CustomEvent('schooljudge:cosmetics-config-updated', { detail: data }));
+      });
+
+      newSocket.on('cosmetics:tickets_granted', (data: any) => {
+        apiCache.invalidateByPrefixes(['/api/cosmetics']);
+        window.dispatchEvent(new CustomEvent('schooljudge:cosmetics-tickets-granted', { detail: data }));
+      });
+
+      // Server-wide Esports Spectacle Broadcasts (Gacha Master/GM/LGM, First Blood, AC Streak)
+      newSocket.on('global:spectacle_event', (payload: any) => {
+        window.dispatchEvent(new CustomEvent('schooljudge:global-spectacle', { detail: payload }));
+      });
+    }
+
+    setSocket(newSocket);
+    if (serverUrl) {
+      window.dispatchEvent(new CustomEvent('schooljudge:server-url-ready', { detail: { serverUrl } }));
+    }
+
+    // Run initial ping immediately; if the local Host server is still booting asynchronously,
+    // retry quickly with backoff (250ms -> 500ms -> 1000ms -> 2000ms, max 4 retries) instead of waiting 30s.
+    const runStartupPing = async (attempt: number) => {
+      const ok = await checkLatency(isCancelled);
+      if (ok || cancelled) {
+        clearStartupRetry();
+        return;
+      }
+      if (attempt < STARTUP_RETRY_DELAYS.length) {
+        const delay = STARTUP_RETRY_DELAYS[attempt];
+        startupRetryTimer = setTimeout(() => {
+          startupRetryTimer = null;
+          if (!cancelled) {
+            void runStartupPing(attempt + 1);
+          }
+        }, delay);
+      }
+    };
+
+    void runStartupPing(0);
+
+    // Relaxed 30s baseline check after startup to prevent CPU/render thrashing
+    const pingInterval = setInterval(() => {
+      void checkLatency(isCancelled);
+    }, 30000);
+
+    return () => {
+      cancelled = true;
+      clearStartupRetry();
+      clearInterval(pingInterval);
+      newSocket?.disconnect();
+    };
+  }, [serverUrl, authVersion, checkLatency]);
 
   useEffect(() => {
     // Automatically scan for teacher server on startup

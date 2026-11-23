@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 // @ts-ignore
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { RefreshCw, AlertCircle, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
+import { RefreshCw, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -35,25 +35,41 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageInput, setPageInput] = useState<string>('1');
   const [pagesMeta, setPagesMeta] = useState<PageMeta[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(800);
 
-  // Measure container width for Fit Width / Fit Page calculations
   useEffect(() => {
+    setPageInput(String(currentPage));
+  }, [currentPage]);
+
+  // Measure live pane width via ResizeObserver so Fit-Width tracks ResizableSplitPane smoothly
+  useEffect(() => {
+    const el = containerRef.current;
     const updateWidth = () => {
-      if (containerRef.current) {
+      if (containerRef.current && containerRef.current.clientWidth > 0) {
         setContainerWidth(containerRef.current.clientWidth);
       }
     };
     updateWidth();
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateWidth());
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);
-  }, []);
+  }, [error]);
 
-  // Load PDF document
+  // Load PDF document & reset per-document state cleanly on url switch
   useEffect(() => {
+    setCurrentPage(1);
+    setPageInput('1');
+    setPagesMeta([]);
+    setError(null);
+
     if (!url) {
       setPdfDoc(null);
       setNumPages(0);
@@ -63,10 +79,9 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
 
     let isCancelled = false;
     setLoading(true);
-    setError(null);
 
     let docSource: any = {
-      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',
+      cMapUrl: './cmaps/',
       cMapPacked: true
     };
 
@@ -183,21 +198,30 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
     );
   }
 
-  // Calculate scaling factor for Word layout
-  // Standard A4 aspect ratio: 595 x 842 pt
+  // Calculate scaling factor for exact A4 Fit-Width without horizontal overflow
   const basePageWidth = pagesMeta[0]?.width || 595;
-  let targetWidth = 820; // Standard Word desktop reading width
+  let targetWidth = 820;
 
   if (fitMode === 'fit-width') {
-    targetWidth = Math.max(480, containerWidth - 48);
+    targetWidth = Math.max(260, containerWidth - 36);
   } else if (fitMode === 'fit-page') {
-    targetWidth = Math.min(680, Math.max(400, containerWidth - 120));
+    targetWidth = Math.min(680, Math.max(260, containerWidth - 96));
   } else {
-    // normal with zoomLevel: 820px * zoomLevel%
     targetWidth = Math.round(820 * (zoomLevel / 100));
   }
 
   const renderScale = targetWidth / basePageWidth;
+
+  const commitPageJump = () => {
+    const parsed = parseInt(pageInput, 10);
+    if (!Number.isNaN(parsed) && numPages > 0) {
+      const clamped = Math.max(1, Math.min(numPages, parsed));
+      scrollToPage(clamped);
+      setPageInput(String(clamped));
+    } else {
+      setPageInput(String(currentPage));
+    }
+  };
 
   return (
     <div
@@ -248,8 +272,35 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
             <ChevronLeft size={14} />
           </button>
 
-          <span>
-            Trang <strong style={{ color: '#0284c7' }}>{currentPage}</strong> / {numPages}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            Trang
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Chuyển tới trang"
+              value={pageInput}
+              onChange={(e) => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
+              onBlur={commitPageJump}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitPageJump();
+                }
+              }}
+              style={{
+                width: '38px',
+                textAlign: 'center',
+                padding: '1px 4px',
+                borderRadius: '4px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0284c7',
+                fontWeight: 800,
+                fontSize: '0.78rem',
+                fontFamily: 'var(--font-mono)',
+              }}
+            />
+            / {numPages}
           </span>
 
           <button
@@ -280,13 +331,13 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
         style={{
           flex: 1,
           overflowY: 'auto',
-          overflowX: 'auto',
+          overflowX: fitMode === 'fit-width' ? 'hidden' : 'auto',
           background: '#e2e8f0', // Canvas background like Microsoft Word
-          padding: '24px 16px',
+          padding: '18px 14px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: '22px'
+          gap: '18px'
         }}
       >
         {loading && (
@@ -320,7 +371,7 @@ interface PdfPageSheetProps {
 
 const PdfPageSheet: React.FC<PdfPageSheetProps> = ({ pdfDoc, pageNum, scale, meta }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [rendered, setRendered] = useState<boolean>(false);
+  const [, setRendered] = useState<boolean>(false);
   const renderTaskRef = useRef<any>(null);
 
   // Scaled dimensions
@@ -355,6 +406,7 @@ const PdfPageSheet: React.FC<PdfPageSheetProps> = ({ pdfDoc, pageNum, scale, met
         }
 
         const renderContext = {
+          canvas,
           canvasContext: ctx,
           viewport: viewport
         };

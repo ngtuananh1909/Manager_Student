@@ -27,6 +27,21 @@
   --accent-rose: #f43f5e;
   --accent-purple: #a855f7;
 
+  /* Podium Medal & Semantic Accent Text Tokens (Dark keeps vibrant hues) */
+  --medal-gold-text: #eab308;
+  --medal-gold-bg: rgba(0, 0, 0, 0.2);
+  --medal-gold-border: rgba(234, 179, 8, 0.45);
+  --medal-silver-text: #94a3b8;
+  --medal-silver-bg: rgba(0, 0, 0, 0.2);
+  --medal-silver-border: rgba(148, 163, 184, 0.4);
+  --medal-bronze-text: #d97706;
+  --medal-bronze-bg: rgba(0, 0, 0, 0.2);
+  --medal-bronze-border: rgba(217, 119, 6, 0.4);
+  --medal-amber-text: #f59e0b;
+  --tone-orange-text: #f97316;
+  --tone-cyan-text: #06b6d4;
+  --tone-blue-text: #60a5fa;
+
   /* Verdict Status Tokens */
   --status-ac-bg: rgba(16, 185, 129, 0.13);
   --status-ac-text: #34d399;
@@ -111,6 +126,21 @@
   --accent-amber: #d97706;
   --accent-rose: #e11d48;
   --accent-purple: #7c3aed;
+
+  /* Podium Medal & Semantic Accent Text Tokens (WCAG AA >= 5.2:1 on Light) */
+  --medal-gold-text: #78350f;
+  --medal-gold-bg: #fef3c7;
+  --medal-gold-border: rgba(180, 83, 9, 0.38);
+  --medal-silver-text: #334155;
+  --medal-silver-bg: #f1f5f9;
+  --medal-silver-border: rgba(71, 85, 105, 0.34);
+  --medal-bronze-text: #9a3412;
+  --medal-bronze-bg: #ffedd5;
+  --medal-bronze-border: rgba(154, 52, 18, 0.34);
+  --medal-amber-text: #92400e;
+  --tone-orange-text: #c2410c;
+  --tone-cyan-text: #0e7490;
+  --tone-blue-text: #1d4ed8;
 
   --status-ac-bg: rgba(16, 185, 129, 0.12);
   --status-ac-text: #047857;
@@ -1461,6 +1491,58 @@ input[type="radio"] {
 [data-theme="light"] pre[style*="color: #f8fafc"],
 [data-theme="light"] div[style*="color: #e2e8f0"] {
   color: var(--text-main) !important;
+}
+
+/* Light Mode WCAG AA (>= 4.5:1) Badge Contrast Overrides (ENDED, OLYMPIC, PRETEST, LIVE_BEST) */
+html[data-theme="light"] .badge-contest-ended,
+html[data-theme="light"] .badge[style*="color: rgb(165, 180, 252)"],
+html[data-theme="light"] .badge[style*="color: #a5b4fc"] {
+  background: #ede9fe !important;
+  color: #4338ca !important;
+  border-color: #c4b5fd !important;
+}
+
+html[data-theme="light"] .badge-mode-olympic,
+html[data-theme="light"] .badge[style*="color: rgb(192, 132, 252)"],
+html[data-theme="light"] .badge[style*="color: #c084fc"] {
+  background: #f3e8ff !important;
+  color: #6b21a8 !important;
+  border-color: #d8b4fe !important;
+}
+
+html[data-theme="light"] .badge-mode-pretest,
+html[data-theme="light"] .badge[style*="color: rgb(250, 204, 21)"],
+html[data-theme="light"] .badge[style*="color: #facc15"],
+html[data-theme="light"] .badge[style*="color: rgb(253, 224, 71)"],
+html[data-theme="light"] .badge[style*="color: #fde047"] {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #fcd34d !important;
+}
+
+html[data-theme="light"] .badge-mode-live,
+html[data-theme="light"] .badge[style*="color: rgb(96, 165, 250)"],
+html[data-theme="light"] .badge[style*="color: #60a5fa"] {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+/* Light Mode WCAG AA safety net for legacy hardcoded gold/amber/slate inline text colors */
+html[data-theme="light"] [style*="color: #eab308"],
+html[data-theme="light"] [style*="color: #facc15"],
+html[data-theme="light"] [style*="color: #fbbf24"],
+html[data-theme="light"] [style*="color: #fde047"],
+html[data-theme="light"] [style*="color: rgb(234, 179, 8)"],
+html[data-theme="light"] [style*="color: rgb(250, 204, 21)"],
+html[data-theme="light"] [style*="color: rgb(251, 191, 36)"],
+html[data-theme="light"] [style*="color: rgb(253, 224, 71)"] {
+  color: var(--medal-gold-text) !important;
+}
+
+html[data-theme="light"] [style*="color: #94a3b8"],
+html[data-theme="light"] [style*="color: rgb(148, 163, 184)"] {
+  color: var(--medal-silver-text) !important;
 }
 
 

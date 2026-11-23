@@ -24,9 +24,37 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const docxTargetRef = useRef<HTMLDivElement | null>(null);
-  const [loadingDocx, setLoadingDocx] = useState<boolean>(!fallbackHtml);
-  const [useFallback, setUseFallback] = useState<boolean>(!!fallbackHtml);
+  const [loadingDocx, setLoadingDocx] = useState<boolean>(!!url);
+  const [useFallback, setUseFallback] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(800);
+  const [docNaturalSize, setDocNaturalSize] = useState<{ width: number; height: number }>({ width: 794, height: 0 });
+
+  // Measure live pane width via ResizeObserver so fit-width tracks ResizableSplitPane smoothly
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (containerRef.current) {
+        setContainerWidth(containerRef.current.clientWidth || 800);
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => measure());
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  // Reset per-document state cleanly whenever URL switches
+  useEffect(() => {
+    setUseFallback(false);
+    setErrorMsg(null);
+    setDocNaturalSize({ width: 794, height: 0 });
+  }, [url]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -86,15 +114,25 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
             ignoreFonts: false,
             breakPages: true,
             ignoreLastRenderedPageBreak: true,
-            experimental: false,
+            experimental: true,
             trimXmlDeclaration: false
           });
 
-          // Check if rendered docx contains text content (using textContent which is style-independent)
+          // Check if rendered docx contains text or visual elements (images/tables/math)
           const textLength = docxTargetRef.current?.textContent?.trim()?.length || 0;
-          if (textLength === 0 && fallbackHtml) {
-            console.warn('[DocxDocumentViewer] Docx rendered with 0 text length, falling back to HTML statement');
+          const hasVisuals = Boolean(docxTargetRef.current?.querySelector('img, svg, table, math'));
+          if (textLength === 0 && !hasVisuals && fallbackHtml) {
+            console.warn('[DocxDocumentViewer] Docx rendered with 0 content, falling back to HTML statement');
             setUseFallback(true);
+          } else {
+            // Measure natural page section dimensions on next frame for exact fit-width scaling
+            window.requestAnimationFrame(() => {
+              if (isCancelled || !docxTargetRef.current) return;
+              const sec = docxTargetRef.current.querySelector<HTMLElement>('.docx-preview-root-wrapper > section, section.docx-preview-root, section');
+              const natW = sec?.offsetWidth || docxTargetRef.current.scrollWidth || 794;
+              const natH = docxTargetRef.current.scrollHeight || sec?.offsetHeight || 0;
+              setDocNaturalSize({ width: Math.max(320, natW), height: natH });
+            });
           }
         }
 
@@ -128,6 +166,18 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
       setLoadingDocx(false);
     }
   }, [fallbackHtml, errorMsg, url]);
+
+  const effectiveScale =
+    fitMode === 'fit-width'
+      ? Math.max(0.45, Math.min(1.5, (Math.max(320, containerWidth - 36)) / Math.max(320, docNaturalSize.width)))
+      : fitMode === 'fit-page'
+        ? Math.max(0.45, Math.min(1.15, (Math.max(320, containerWidth - 72)) / Math.max(320, docNaturalSize.width)))
+        : zoomLevel / 100;
+
+  const scaledHeightStyle =
+    !loadingDocx && docNaturalSize.height > 0 && effectiveScale !== 1
+      ? { height: `${Math.ceil(docNaturalSize.height * effectiveScale) + 24}px` }
+      : {};
 
   return (
     <div
@@ -171,7 +221,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
               boxShadow: !useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <FileText size={13} /> Bản in Word {loadingDocx ? '(Đang tải...)' : ''}
+            <FileText size={13} /> 📄 Bản gốc Word (.docx) {loadingDocx ? '(Đang tải...)' : ''}
           </button>
           <button
             type="button"
@@ -191,7 +241,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
               boxShadow: useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <FileCode2 size={13} /> Bản chuẩn HTML (Đầy đủ bảng & công thức)
+            <FileCode2 size={13} /> 📝 Bản HTML rút gọn
           </button>
         </div>
       )}
@@ -201,9 +251,9 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         style={{
           flex: 1,
           overflowY: 'auto',
-          overflowX: 'auto',
+          overflowX: fitMode === 'fit-width' ? 'hidden' : 'auto',
           background: '#cbd5e1',
-          padding: '24px 16px',
+          padding: '18px 14px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -223,19 +273,26 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         {/* 1. NATIVE DOCX PREVIEW (True Word Fidelity: Colors, Fonts, Tables, Bold) */}
         <div
           style={{
-            transform: fitMode === 'fit-width' ? 'none' : `scale(${zoomLevel / 100})`,
-            transformOrigin: 'top center',
-            transition: 'transform 0.15s ease',
-            display: !useFallback && !errorMsg ? 'block' : 'none',
+            display: !useFallback && !errorMsg ? 'flex' : 'none',
+            justifyContent: 'center',
+            width: '100%',
             visibility: loadingDocx ? 'hidden' : 'visible',
-            height: loadingDocx ? 0 : 'auto',
-            overflow: loadingDocx ? 'hidden' : 'visible'
+            overflow: loadingDocx ? 'hidden' : 'visible',
+            ...(loadingDocx ? { height: 0 } : scaledHeightStyle)
           }}
         >
           <div
-            ref={docxTargetRef}
-            className="docx-viewer-host"
-          />
+            style={{
+              transform: `scale(${effectiveScale.toFixed(4)})`,
+              transformOrigin: 'top center',
+              transition: 'transform 0.14s ease',
+            }}
+          >
+            <div
+              ref={docxTargetRef}
+              className="docx-viewer-host"
+            />
+          </div>
         </div>
 
         {/* 2. FALLBACK HTML (Sheet Format with high contrast readability) */}
@@ -287,30 +344,9 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
       </div>
 
       <style>{`
-        /* Giữ nguyên màu chữ, bảng biểu, in đậm của Word gốc do docx-preview tạo ra */
+        /* Giữ nguyên 100% màu chữ, font, căn lề, bảng biểu gốc do docx-preview kết xuất */
         .docx-viewer-host {
-          color: #0f172a !important;
-          font-family: 'Calibri', 'Times New Roman', -apple-system, BlinkMacSystemFont, sans-serif !important;
-        }
-
-        /* KHẮC PHỤC TRIỆT ĐỂ CHỮ TRẮNG TRÊN NỀN TRẮNG */
-        .docx-viewer-host,
-        .docx-viewer-host *,
-        .docx-viewer-host p,
-        .docx-viewer-host span,
-        .docx-viewer-host div,
-        .docx-viewer-host td,
-        .docx-viewer-host th,
-        .docx-viewer-host li,
-        .docx-viewer-host h1,
-        .docx-viewer-host h2,
-        .docx-viewer-host h3,
-        .docx-viewer-host h4,
-        .docx-viewer-host b,
-        .docx-viewer-host strong,
-        .docx-viewer-host em,
-        .docx-viewer-host i {
-          color: #0f172a !important;
+          color: #0f172a;
         }
 
         .docx-viewer-host .docx-preview-root-wrapper {
@@ -324,34 +360,13 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         .docx-viewer-host section.docx-preview-root,
         .docx-viewer-host section,
         .docx-viewer-host .docx-preview-root-wrapper > section {
-          margin: 18px auto 28px !important;
+          margin: 10px auto 22px !important;
           box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14), 0 2px 4px rgba(0,0,0,0.06) !important;
           border-radius: 2px !important;
           border: 1px solid #cbd5e1 !important;
           background: #ffffff !important;
-          color: #0f172a !important;
-          padding: 40px 50px !important;
+          color: #0f172a;
           box-sizing: border-box !important;
-        }
-
-        /* 1. KHẮC PHỤC CHỮ QUÁ SÁT NHAU: Giãn dòng tự nhiên và thoáng đãng */
-        .docx-viewer-host p {
-          color: #0f172a !important;
-          line-height: 1.62 !important;
-          margin-top: 0.25em !important;
-          margin-bottom: 0.55em !important;
-        }
-
-        /* 2. CÁCH ĐẦU DÒNG: Thụt đầu dòng cho các đoạn văn miêu tả đề bài */
-        .docx-viewer-host section > article > p:not(:has(table)) {
-          text-indent: 1.8em;
-        }
-
-        /* Không thụt đầu dòng cho tiêu đề có chữ in đậm đầu dòng, hoặc trong ô bảng */
-        .docx-viewer-host p:has(strong:first-child),
-        .docx-viewer-host p:has(b:first-child),
-        .docx-viewer-host h1, .docx-viewer-host h2, .docx-viewer-host h3, .docx-viewer-host h4 {
-          text-indent: 0 !important;
         }
 
         /* Hỗ trợ hiển thị ký tự Tab trong Word */
