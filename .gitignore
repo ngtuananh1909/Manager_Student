@@ -91,4 +91,7 @@ reports/temp_db/
 *.db-shm
 data/*.db*
 data/backups/
+data/workspaces/
+data/skills/
+video/
 *.bak

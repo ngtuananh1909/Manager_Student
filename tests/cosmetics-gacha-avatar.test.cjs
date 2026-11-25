@@ -104,11 +104,26 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   });
 
-  it('1. 8-tier Codeforces catalog has exact 80 items (32 legacy IDs intact), weights=1000, 12 presets & LGM shards-only', () => {
+  it('1. 8-tier Codeforces catalog has exact 101 items across 7 categories (80 legacy IDs intact + 21 VFX slots), weights=1000, 12 presets & LGM shards-only', () => {
     assert.equal(catalog.RARITY_TIERS.length, 8);
     assert.equal(catalog.TOTAL_GACHA_WEIGHT, 1000);
-    assert.equal(catalog.COSMETIC_ITEMS.length, 80);
+    assert.equal(catalog.COSMETIC_CATEGORIES.length, 7);
+    assert.equal(catalog.COSMETIC_ITEMS.length, 101);
+    assert.equal(catalog.DEFAULT_FREE_ITEM_IDS.length, 7);
     assert.equal(catalog.AVATAR_PRESETS.length, 12);
+
+    // Every Gacha pool tier must strictly exclude isDefaultFree items (94 gacha items total)
+    let gachaPoolCount = 0;
+    for (const tier of catalog.RARITY_TIERS) {
+      const poolItems = catalog.ITEMS_BY_RARITY[tier.id];
+      assert.ok(Array.isArray(poolItems) && poolItems.length > 0, `Expected non-empty pool for ${tier.id}`);
+      for (const it of poolItems) {
+        assert.equal(it.isDefaultFree, false, `Free starter ${it.id} must not be in Gacha pool`);
+        assert.equal(catalog.isDefaultFreeItem(it.id), false);
+      }
+      gachaPoolCount += poolItems.length;
+    }
+    assert.equal(gachaPoolCount, 94);
 
     const lgmTier = catalog.getRarity('legendary_grandmaster');
     assert.equal(lgmTier.weight, 5);
@@ -116,7 +131,7 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     assert.equal(lgmTier.shardPrice, 2400);
     assert.equal(lgmTier.pointsPrice, null);
 
-    const expectedIds = [
+    const expectedLegacyIds = [
       'ac_newbie_spark', 'ac_pupil_leaf', 'ac_specialist_crystal', 'ac_expert_shield',
       'ac_cm_eclipse', 'ac_master_phoenix', 'ac_gm_crimson_warp', 'ac_lgm_singularity',
       'frame_newbie', 'frame_pupil', 'frame_specialist', 'frame_expert',
@@ -126,9 +141,45 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
       'aura_newbie', 'aura_pupil', 'aura_specialist', 'aura_expert',
       'aura_cm', 'aura_master', 'aura_gm', 'aura_lgm'
     ];
-    for (const id of expectedIds) {
-      assert.ok(catalog.getItem(id), `Expected cosmetic item ${id} to exist`);
+    for (const id of expectedLegacyIds) {
+      assert.ok(catalog.getItem(id), `Expected legacy cosmetic item ${id} to exist`);
     }
+
+    const legacyCategoryCount = catalog.COSMETIC_ITEMS.filter(
+      it => ['ac_effect', 'avatar_frame', 'nameplate', 'profile_aura'].includes(it.category)
+    ).length;
+    assert.equal(legacyCategoryCount, 80);
+
+    const expectedNewIds = [
+      'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula', 'tk_pixel_parade',
+      'tk_constellation_laser', 'tk_golden_code_rain', 'tk_prism_shatter', 'tk_arcane_lightning', 'tk_black_hole',
+      'vb_cute_corners', 'vb_sakura_petals', 'vb_frost_ice', 'vb_streak_aura', 'vb_cyber_circuit', 'vb_galaxy_nebula',
+      'ct_stardust', 'ct_cat_paws', 'ct_pastel_rainbow', 'ct_sakura_blossom', 'ct_cyber_plasma', 'ct_celestial_comet'
+    ];
+    for (const id of expectedNewIds) {
+      assert.ok(catalog.getItem(id), `Expected new VFX cosmetic item ${id} to exist`);
+    }
+
+    const expectedFreeIds = [
+      'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula',
+      'vb_cute_corners', 'vb_sakura_petals',
+      'ct_stardust', 'ct_cat_paws'
+    ];
+    assert.deepEqual([...catalog.DEFAULT_FREE_ITEM_IDS].sort(), [...expectedFreeIds].sort());
+    for (const fid of expectedFreeIds) {
+      const it = catalog.getItem(fid);
+      assert.equal(it.isDefaultFree, true);
+      assert.equal(it.shardPrice, 0);
+      assert.equal(it.pointsPrice, 0);
+      assert.equal(catalog.isDefaultFreeItem(fid), true);
+    }
+
+    // Verify frontend src/types/cosmetics.ts declares every exact item ID from backend catalog
+    const tsSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'types', 'cosmetics.ts'), 'utf8');
+    for (const item of catalog.COSMETIC_ITEMS) {
+      assert.ok(tsSource.includes(`id: '${item.id}'`), `src/types/cosmetics.ts missing item id '${item.id}'`);
+    }
+
     assert.deepEqual(catalog.PITY_THRESHOLDS, { cm: 10, master: 25, gm: 50, lgm: 80 });
   });
 
@@ -411,5 +462,141 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     assert.ok(Array.isArray(overview.recentPulls) && overview.recentPulls.length > 0);
     assert.ok(Array.isArray(overview.topCollectors) && overview.topCollectors.length > 0);
     assert.equal(typeof overview.config.gachaEnabled, 'boolean');
+  });
+
+  it('8. Round 17 VFX Slots: 7 free starters auto-owned & equippable without points, rare purchase/equip/unequip, Gacha excludes free items, and legacy SQLite table auto-upgrades', async () => {
+    const sqlite = pool.dbInstance;
+    const dummyHash = '$2a$10$abcdefghijklmnopqrstuv1234567890123456789012345678901';
+    const freshStudent = db.createUser({
+      id: 'usr-cf-vfx-fresh',
+      username: 'vfx_fresh_kid',
+      passwordHash: dummyHash,
+      fullName: 'Lê Minh VFX',
+      role: 'user',
+      classId: cls1.id,
+      classes: [cls1.id],
+      points: 0
+    });
+    await db._writeChain;
+
+    // 1. Fresh student with 0 points automatically owns all 7 free starter items
+    const initState = cosmeticsStore.getUserCosmeticsState(freshStudent.id);
+    for (const fid of catalog.DEFAULT_FREE_ITEM_IDS) {
+      assert.ok(initState.ownedItemIds.includes(fid), `Fresh student should auto-own free starter ${fid}`);
+    }
+
+    // 2. Equipping free starters succeeds immediately with 0 points & persists to public cache
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_kawaii_rain' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'viewport_border', itemId: 'vb_cute_corners' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: 'ct_cat_paws' });
+    const pubFree = cosmeticsStore.getPublicProfileCosmetics(freshStudent.id);
+    assert.equal(pubFree.equipped.screen_takeover, 'tk_kawaii_rain');
+    assert.equal(pubFree.equipped.viewport_border, 'vb_cute_corners');
+    assert.equal(pubFree.equipped.cursor_trail, 'ct_cat_paws');
+
+    // 3. Buying a free starter is cleanly rejected (400)
+    assert.throws(
+      () => cosmeticsStore.buyCosmeticItem(freshStudent.id, { itemId: 'tk_kawaii_rain', currency: 'points' }),
+      (err) => err.status === 400 && err.message.includes('miễn phí')
+    );
+
+    // 4. Unowned rare VFX items strictly return 403 on equip
+    assert.throws(
+      () => cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_black_hole' }),
+      (err) => err.status === 403
+    );
+    assert.throws(
+      () => cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'viewport_border', itemId: 'vb_frost_ice' }),
+      (err) => err.status === 403
+    );
+    assert.throws(
+      () => cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: 'ct_pastel_rainbow' }),
+      (err) => err.status === 403
+    );
+
+    // 5. LGM takeover tk_black_hole is shards-only (points -> 400), while specialist VFX items can be bought with points/shards
+    assert.throws(
+      () => cosmeticsStore.buyCosmeticItem(freshStudent.id, { itemId: 'tk_black_hole', currency: 'points' }),
+      (err) => err.status === 400
+    );
+
+    db.updateUser(freshStudent.id, { points: 1500 });
+    await db._writeChain;
+    sqlite.prepare('UPDATE user_cosmetics_profile SET shards = 3000 WHERE user_id = ?').run(freshStudent.id);
+
+    const boughtBorder = cosmeticsStore.buyCosmeticItem(freshStudent.id, { itemId: 'vb_frost_ice', currency: 'points' });
+    assert.ok(boughtBorder.ownedItemIds.includes('vb_frost_ice'));
+    assert.ok(boughtBorder.ownedItemIds.includes('tk_kawaii_rain'));
+
+    const boughtTrail = cosmeticsStore.buyCosmeticItem(freshStudent.id, { itemId: 'ct_pastel_rainbow', currency: 'points' });
+    assert.ok(boughtTrail.ownedItemIds.includes('ct_pastel_rainbow'));
+
+    const boughtLgmTk = cosmeticsStore.buyCosmeticItem(freshStudent.id, { itemId: 'tk_black_hole', currency: 'shards' });
+    assert.ok(boughtLgmTk.ownedItemIds.includes('tk_black_hole'));
+    assert.equal(boughtLgmTk.shards, 600);
+
+    // Equip rare items + unequip one cleanly
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_black_hole' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'viewport_border', itemId: 'vb_frost_ice' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: 'ct_pastel_rainbow' });
+    let stateAfterEquip = cosmeticsStore.getUserCosmeticsState(freshStudent.id);
+    assert.equal(stateAfterEquip.equipped.screen_takeover, 'tk_black_hole');
+    assert.equal(stateAfterEquip.equipped.viewport_border, 'vb_frost_ice');
+    assert.equal(stateAfterEquip.equipped.cursor_trail, 'ct_pastel_rainbow');
+
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: null });
+    stateAfterEquip = cosmeticsStore.getUserCosmeticsState(freshStudent.id);
+    assert.equal(stateAfterEquip.equipped.cursor_trail, null);
+
+    // 6. Gacha rolls never drop any isDefaultFree item
+    cosmeticsStore.grantTickets({ userId: freshStudent.id, amount: 20 });
+    const g1 = cosmeticsStore.rollGacha(freshStudent.id, { count: 10, currency: 'tickets' });
+    const g2 = cosmeticsStore.rollGacha(freshStudent.id, { count: 10, currency: 'tickets' });
+    for (const r of [...g1.results, ...g2.results]) {
+      assert.equal(catalog.isDefaultFreeItem(r.itemId), false, `Gacha must never drop free item ${r.itemId}`);
+    }
+
+    // 7. Legacy SQLite table without the 3 new VFX columns auto-upgrades idempotently via ALTER TABLE
+    sqlite.exec(`
+      CREATE TABLE user_cosmetics_profile_legacy (
+        user_id TEXT PRIMARY KEY,
+        avatar_url TEXT DEFAULT NULL,
+        shards INTEGER DEFAULT 0,
+        tickets INTEGER DEFAULT 0,
+        equipped_ac TEXT DEFAULT NULL,
+        equipped_frame TEXT DEFAULT NULL,
+        equipped_nameplate TEXT DEFAULT NULL,
+        equipped_aura TEXT DEFAULT NULL,
+        pity_cm INTEGER DEFAULT 0,
+        pity_master INTEGER DEFAULT 0,
+        pity_gm INTEGER DEFAULT 0,
+        pity_lgm INTEGER DEFAULT 0,
+        total_pulls INTEGER DEFAULT 0,
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
+      INSERT INTO user_cosmetics_profile_legacy (
+        user_id, avatar_url, shards, tickets, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura,
+        pity_cm, pity_master, pity_gm, pity_lgm, total_pulls, updated_at
+      )
+      SELECT
+        user_id, avatar_url, shards, tickets, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura,
+        pity_cm, pity_master, pity_gm, pity_lgm, total_pulls, updated_at
+      FROM user_cosmetics_profile;
+      DROP TABLE user_cosmetics_profile;
+      ALTER TABLE user_cosmetics_profile_legacy RENAME TO user_cosmetics_profile;
+    `);
+
+    const colsBefore = sqlite.prepare('PRAGMA table_info(user_cosmetics_profile)').all().map(c => c.name);
+    assert.equal(colsBefore.includes('equipped_takeover'), false);
+
+    cosmeticsStore.reloadPublicCache();
+    const colsAfter = sqlite.prepare('PRAGMA table_info(user_cosmetics_profile)').all().map(c => c.name);
+    assert.ok(colsAfter.includes('equipped_takeover'));
+    assert.ok(colsAfter.includes('equipped_viewport_border'));
+    assert.ok(colsAfter.includes('equipped_cursor_trail'));
+
+    // Re-equipping after legacy upgrade persists cleanly
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_black_hole' });
+    assert.equal(cosmeticsStore.getPublicProfileCosmetics(freshStudent.id).equipped.screen_takeover, 'tk_black_hole');
   });
 });

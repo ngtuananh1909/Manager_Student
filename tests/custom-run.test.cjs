@@ -259,8 +259,8 @@ describe('Custom-Run Engine, cerr Capture, ifstream/freopen & HTTP Resource Guar
     const bigCodeRes = await postCustomRun({ code: 'a'.repeat(128 * 1024 + 1), input: '' });
     assert.equal(bigCodeRes.response.status, 413);
 
-    // 3. Oversize input (> 1 MB) -> 413
-    const bigInputRes = await postCustomRun({ code: 'int main(){}', input: 'x'.repeat(1024 * 1024 + 1) });
+    // 3. Oversize input (> 5 MB) -> 413
+    const bigInputRes = await postCustomRun({ code: 'int main(){}', input: 'x'.repeat(5 * 1024 * 1024 + 1) });
     assert.equal(bigInputRes.response.status, 413);
 
     // 4. Verify server-side clamping, forwarding & 429 concurrency lock

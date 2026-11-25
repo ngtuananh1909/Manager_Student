@@ -47,7 +47,10 @@ import {
   Download,
   RotateCcw,
   HardDrive,
-  Palette
+  Palette,
+  ArrowRight,
+  ShieldCheck,
+  X
 } from 'lucide-react';
 
 type CpuVendorMode = 'auto' | 'intel_hybrid' | 'intel_standard' | 'amd_ryzen' | 'generic_vm';
@@ -67,6 +70,60 @@ interface BackupItemDto {
   sizeMB: number;
   createdAt: string;
   isAuto: boolean;
+}
+
+interface StorageBreakdownDto {
+  dbBytes: number;
+  workspacesBytes: number;
+  workspacesStudentCount: number;
+  testcasesBytes: number;
+  uploadsBytes: number;
+  backupsBytes: number;
+  updatesBytes: number;
+  totalBytes: number;
+}
+
+interface StorageInfoDto {
+  dataDir: string;
+  defaultDataDir?: string;
+  customDataDir?: string | null;
+  isCustomActive: boolean;
+  fallbackWarning?: string | null;
+  disk: {
+    freeBytes: number | null;
+    totalBytes: number | null;
+    writable?: boolean;
+  };
+  breakdown: StorageBreakdownDto;
+  limits: {
+    maxWorkspaceBytes: number;
+    maxProjects: number;
+    maxFilesPerProject: number;
+    maxFileBytes: number;
+  };
+}
+
+interface PickedDataDirProbe {
+  path: string;
+  writable: boolean;
+  validTarget: boolean;
+  freeBytes: number | null;
+  totalBytes: number | null;
+  error?: string;
+}
+
+function formatStorageBytes(bytes?: number | null): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let val = bytes;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  const digits = idx >= 3 ? 2 : idx >= 2 ? 1 : 0;
+  return `${val.toFixed(digits)} ${units[idx]}`;
 }
 
 const CPU_VENDOR_OPTIONS: Array<{ value: CpuVendorMode; label: string; hint: string }> = [
@@ -158,6 +215,8 @@ export const JudgeSettings: React.FC = () => {
   const [pgPassword, setPgPassword] = useState<string>('');
   const [migratingData, setMigratingData] = useState<boolean>(false);
   const [migrationStatus, setMigrationStatus] = useState<{ ok: boolean; title: string; details: string } | null>(null);
+  const [autoSyncRoadmapAfterMigration, setAutoSyncRoadmapAfterMigration] = useState<boolean>(true);
+  const [syncingRoadmap, setSyncingRoadmap] = useState<boolean>(false);
   const sqlFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // CPU Profile & Hot-Apply Performance State
@@ -171,6 +230,16 @@ export const JudgeSettings: React.FC = () => {
   const [customQueueConcurrency, setCustomQueueConcurrency] = useState<string>('');
   const [showCpuAdvanced, setShowCpuAdvanced] = useState<boolean>(false);
   const [cpuStatusMsg, setCpuStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Custom Data Directory & Server Storage Manager State (2TB-ready disk workspaces)
+  const [storageInfo, setStorageInfo] = useState<StorageInfoDto | null>(null);
+  const [storageLoading, setStorageLoading] = useState<boolean>(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [pickedTargetProbe, setPickedTargetProbe] = useState<PickedDataDirProbe | null>(null);
+  const [pickingDataDir, setPickingDataDir] = useState<boolean>(false);
+  const [showMigrateModal, setShowMigrateModal] = useState<boolean>(false);
+  const [migratingDataDir, setMigratingDataDir] = useState<boolean>(false);
+  const [migrateFeedback, setMigrateFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // SQLite Online Auto-Backup & Restore State
   const [backupsList, setBackupsList] = useState<BackupItemDto[]>([]);
@@ -210,6 +279,7 @@ export const JudgeSettings: React.FC = () => {
   useEffect(() => {
     fetchDiagnostics();
     fetchCpuProfile();
+    fetchStorageInfo();
     fetchBackups();
     fetchSchoolThemePolicy();
     fetchUpdateInfo();
@@ -385,6 +455,167 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (!showMigrateModal) return;
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !migratingDataDir) {
+        setShowMigrateModal(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showMigrateModal, migratingDataDir]);
+
+  const fetchStorageInfo = async (explicitRefresh = false) => {
+    setStorageLoading(true);
+    setStorageError(null);
+    try {
+      const electronApi = (window as any).electronAPI;
+      const [ipcRes, httpRes] = await Promise.all([
+        electronApi?.getStorageInfo
+          ? Promise.resolve(electronApi.getStorageInfo()).catch(() => null)
+          : Promise.resolve(null),
+        serverUrl
+          ? apiFetch(
+              `${serverUrl}/api/system/storage-info`,
+              explicitRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : {}
+            )
+              .then(async (r) => (r.ok ? r.json().catch(() => null) : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      const ipcData = ipcRes && ipcRes.success ? ipcRes : null;
+      const apiData = httpRes && httpRes.ok ? httpRes : null;
+
+      if (!ipcData && !apiData) {
+        setStorageError('Không thể tải thông tin thư mục lưu trữ máy chủ.');
+        return;
+      }
+
+      const dataDir = String(ipcData?.dataDir || apiData?.dataDir || '');
+      const breakdownSource = ipcData?.breakdown || apiData?.breakdown || {};
+      const diskSource = ipcData?.disk || apiData?.disk || {};
+      const limitsSource = apiData?.limits || {};
+
+      setStorageInfo({
+        dataDir,
+        defaultDataDir: ipcData?.defaultDataDir,
+        customDataDir: ipcData?.customDataDir ?? null,
+        isCustomActive: Boolean(ipcData?.isCustomActive),
+        fallbackWarning: ipcData?.fallbackWarning ?? null,
+        disk: {
+          freeBytes: typeof diskSource.freeBytes === 'number' ? diskSource.freeBytes : null,
+          totalBytes: typeof diskSource.totalBytes === 'number' ? diskSource.totalBytes : null,
+          writable: typeof diskSource.writable === 'boolean' ? diskSource.writable : undefined,
+        },
+        breakdown: {
+          dbBytes: Number(breakdownSource.dbBytes) || 0,
+          workspacesBytes: Number(breakdownSource.workspacesBytes) || 0,
+          workspacesStudentCount: Number(breakdownSource.workspacesStudentCount) || 0,
+          testcasesBytes: Number(breakdownSource.testcasesBytes) || 0,
+          uploadsBytes: Number(breakdownSource.uploadsBytes) || 0,
+          backupsBytes: Number(breakdownSource.backupsBytes) || 0,
+          updatesBytes: Number(breakdownSource.updatesBytes) || 0,
+          totalBytes: Number(breakdownSource.totalBytes) || 0,
+        },
+        limits: {
+          maxWorkspaceBytes: Number(limitsSource.maxWorkspaceBytes) || 50 * 1024 * 1024,
+          maxProjects: Number(limitsSource.maxProjects) || 100,
+          maxFilesPerProject: Number(limitsSource.maxFilesPerProject) || 100,
+          maxFileBytes: Number(limitsSource.maxFileBytes) || 5 * 1024 * 1024,
+        },
+      });
+    } catch (err: any) {
+      setStorageError(err?.message || 'Lỗi khi kiểm tra dung lượng lưu trữ.');
+    } finally {
+      setStorageLoading(false);
+    }
+  };
+
+  const handleOpenDataDirectory = async () => {
+    const electronApi = (window as any).electronAPI;
+    if (!electronApi?.openDataDirectory) return;
+    try {
+      const res = await electronApi.openDataDirectory();
+      if (res && res.success === false && res.error) {
+        setMigrateFeedback({ ok: false, text: res.error });
+      }
+    } catch (err: any) {
+      setMigrateFeedback({ ok: false, text: err?.message || 'Không thể mở thư mục dữ liệu.' });
+    }
+  };
+
+  const handlePickDataDirectory = async () => {
+    const electronApi = (window as any).electronAPI;
+    if (!electronApi?.pickDataDirectory || pickingDataDir) return;
+    setPickingDataDir(true);
+    setMigrateFeedback(null);
+    try {
+      const res = await electronApi.pickDataDirectory();
+      if (!res || res.canceled || !res.path) return;
+      let probe: PickedDataDirProbe = {
+        path: String(res.path),
+        writable: Boolean(res.writable),
+        validTarget: res.validTarget !== undefined ? Boolean(res.validTarget) : Boolean(res.writable && !res.error),
+        freeBytes: typeof res.freeBytes === 'number' ? res.freeBytes : null,
+        totalBytes: typeof res.totalBytes === 'number' ? res.totalBytes : null,
+        error: res.error,
+      };
+      if (res.validTarget === undefined && electronApi.probeDataDirectory) {
+        const probed = await electronApi.probeDataDirectory(probe.path).catch(() => null);
+        if (probed) {
+          probe = {
+            path: probe.path,
+            writable: Boolean(probed.writable),
+            validTarget: probed.validTarget !== undefined ? Boolean(probed.validTarget) : Boolean(probed.ok && probed.writable),
+            freeBytes: typeof probed.freeBytes === 'number' ? probed.freeBytes : probe.freeBytes,
+            totalBytes: typeof probed.totalBytes === 'number' ? probed.totalBytes : probe.totalBytes,
+            error: probed.error || probe.error,
+          };
+        }
+      }
+      setPickedTargetProbe(probe);
+    } catch (err: any) {
+      setMigrateFeedback({ ok: false, text: err?.message || 'Không thể chọn thư mục đích.' });
+    } finally {
+      setPickingDataDir(false);
+    }
+  };
+
+  const handleConfirmMigrateDataDir = async () => {
+    const electronApi = (window as any).electronAPI;
+    if (!electronApi?.migrateDataDirectory || !pickedTargetProbe?.path || migratingDataDir) return;
+    setMigratingDataDir(true);
+    setMigrateFeedback(null);
+    try {
+      const res = await electronApi.migrateDataDirectory(pickedTargetProbe.path);
+      if (res && res.success) {
+        setShowMigrateModal(false);
+        setMigrateFeedback({
+          ok: true,
+          text: res.relaunching
+            ? `Đã sao chép & xác thực SHA-256 thành công (${res.copiedFiles ?? 0} tệp). Ứng dụng đang tự khởi động lại trên thư mục mới (thư mục cũ vẫn được giữ nguyên làm bản dự phòng).`
+            : `Đã di chuyển & áp dụng thư mục dữ liệu mới thành công! Thư mục cũ vẫn được giữ nguyên tại ${res.backupPreservedAt || storageInfo?.dataDir || ''}.`,
+        });
+        setPickedTargetProbe(null);
+        await fetchStorageInfo(true);
+      } else {
+        setMigrateFeedback({
+          ok: false,
+          text: res?.error || 'Di chuyển thư mục dữ liệu thất bại — dữ liệu gốc vẫn an toàn 100%.',
+        });
+      }
+    } catch (err: any) {
+      setMigrateFeedback({
+        ok: false,
+        text: err?.message || 'Lỗi không xác định khi di chuyển dữ liệu — dữ liệu gốc vẫn an toàn.',
+      });
+    } finally {
+      setMigratingDataDir(false);
+    }
+  };
+
   const fetchBackups = async (explicitRefresh = false) => {
     if (!serverUrl) return;
     setBackupsLoading(true);
@@ -555,12 +786,30 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
+  const formatRoadmapSyncSummary = (rs: any): string => {
+    if (!rs || typeof rs !== 'object') return '';
+    if (rs.error) return ` • Lỗi đồng bộ Lộ trình v2.0: ${rs.error}`;
+    if (rs.skipped) return ` • Lộ trình v${rs.version || '2.0.0'}: đã đồng bộ sẵn`;
+    if (
+      rs.stagesSynced !== undefined ||
+      rs.lessonsSynced !== undefined ||
+      rs.problemsSynced !== undefined ||
+      rs.testcasesWritten !== undefined
+    ) {
+      return ` • Lộ trình chuẩn v${rs.version || '2.0.0'}: ${rs.stagesSynced ?? 0} Giai đoạn, ${rs.lessonsSynced ?? 0} Bài học, ${rs.problemsSynced ?? 0} Bài RM_*, ${rs.testcasesWritten ?? 0} Testcase`;
+    }
+    return '';
+  };
+
   const handleMigrateFromDockerPostgres = async () => {
-    if (migratingData) return;
+    if (migratingData || syncingRoadmap) return;
     const confirmed = window.confirm(
       `Xác nhận chuyển toàn bộ dữ liệu từ Docker PostgreSQL (${pgHost}:${pgPort}/${pgDatabase}) sang SQLite nội bộ?\n\n` +
       `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (backup .bak) cho CSDL SQLite hiện tại trước khi chuyển.\n` +
-      `• Toàn bộ học sinh, lớp học, bài tập, testcase, kỳ thi và lịch sử nộp bài sẽ được đồng bộ ngay lập tức.`
+      `• Toàn bộ học sinh, lớp học, bài tập, testcase, kỳ thi và lịch sử nộp bài sẽ được đồng bộ ngay lập tức.` +
+      (autoSyncRoadmapAfterMigration
+        ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
+        : '')
     );
     if (!confirmed) return;
 
@@ -575,16 +824,18 @@ export const JudgeSettings: React.FC = () => {
           port: Number(pgPort) || 5432,
           database: pgDatabase.trim(),
           user: pgUser.trim(),
+          autoSyncRoadmap: autoSyncRoadmapAfterMigration,
           ...(pgPassword ? { password: pgPassword } : {})
         })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success) {
         const counts = data.tableCounts || {};
+        const roadmapSummary = formatRoadmapSyncSummary(data.roadmapSync);
         setMigrationStatus({
           ok: true,
           title: `Chuyển dữ liệu từ Docker PostgreSQL thành công (${data.totalRecords || 0} bản ghi trong ${data.durationMs || 0}ms)!`,
-          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
+          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}${roadmapSummary}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
         });
         fetchDiagnostics();
         detectDockerPostgres(true);
@@ -609,11 +860,14 @@ export const JudgeSettings: React.FC = () => {
   const handleSqlBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || migratingData) return;
+    if (!file || migratingData || syncingRoadmap) return;
 
     const confirmed = window.confirm(
       `Xác nhận nhập dữ liệu từ tệp sao lưu "${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB)?\n\n` +
-      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (.bak) cho CSDL SQLite hiện tại trước khi nhập.`
+      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (.bak) cho CSDL SQLite hiện tại trước khi nhập.` +
+      (autoSyncRoadmapAfterMigration
+        ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
+        : '')
     );
     if (!confirmed) return;
 
@@ -621,21 +875,24 @@ export const JudgeSettings: React.FC = () => {
     setMigrationStatus(null);
     try {
       const sqlText = await file.text();
-      const res = await apiFetch(`${serverUrl}/api/system/migration/from-sql`, {
+      const autoSyncFlag = autoSyncRoadmapAfterMigration ? '1' : '0';
+      const res = await apiFetch(`${serverUrl}/api/system/migration/from-sql?autoSyncRoadmap=${autoSyncFlag}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fileName: file.name,
-          sqlText
+          sqlText,
+          autoSyncRoadmap: autoSyncRoadmapAfterMigration
         })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success) {
         const counts = data.tableCounts || {};
+        const roadmapSummary = formatRoadmapSyncSummary(data.roadmapSync);
         setMigrationStatus({
           ok: true,
           title: `Nhập tệp "${file.name}" thành công (${data.totalRecords || 0} bản ghi trong ${data.durationMs || 0}ms)!`,
-          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
+          details: `Học sinh/TK: ${counts.users ?? 0} • Lớp: ${counts.classes ?? 0} • Bài tập: ${counts.problems ?? 0} • Testcase: ${counts.test_cases ?? 0} • Kỳ thi: ${counts.contests ?? 0} • Bài nộp: ${counts.submissions ?? 0} • Lỗi khóa ngoại: ${data.fkViolations ?? 0}${roadmapSummary}. Bản sao lưu an toàn: ${data.backupPath || 'đã lưu'}`
         });
         fetchDiagnostics();
       } else {
@@ -653,6 +910,53 @@ export const JudgeSettings: React.FC = () => {
       });
     } finally {
       setMigratingData(false);
+    }
+  };
+
+  const handleSyncRoadmapCurriculum = async () => {
+    if (syncingRoadmap || migratingData) return;
+    const confirmed = window.confirm(
+      `Xác nhận Ghi Đè Đồng Bộ Lộ Trình Chuẩn v2.0?\n\n` +
+      `• Tự động sao lưu (.bak) CSDL SQLite hiện tại trước khi chạy.\n` +
+      `• Ghi đè & cập nhật toàn bộ 9 Giai đoạn, 168 bài học và 340+ bài tập RM_* + testcase chuẩn.\n` +
+      `• GIỮ NGUYÊN 100% học sinh, lớp học, kỳ thi, lịch sử bài nộp và bài tập riêng của giáo viên.`
+    );
+    if (!confirmed) return;
+
+    setSyncingRoadmap(true);
+    setMigrationStatus(null);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/system/roadmap/sync-curriculum`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success !== false) {
+        const fkCount = Array.isArray(data.fkViolations)
+          ? data.fkViolations.length
+          : (data.fkViolations ?? 0);
+        setMigrationStatus({
+          ok: true,
+          title: `Đồng bộ Lộ trình chuẩn v${data.version || '2.0.0'} thành công!`,
+          details: `Giai đoạn: ${data.stagesSynced ?? 0} • Bài học: ${data.lessonsSynced ?? 0} • Bài RM_*: ${data.problemsSynced ?? 0} • Testcase đã ghi: ${data.testcasesWritten ?? 0} • Bài GV giữ nguyên: ${data.preservedNonRmProblems ?? 0} • Lỗi khóa ngoại: ${fkCount} • Sao lưu: ${data.backupPath || 'đã lưu'}`
+        });
+        fetchDiagnostics();
+      } else {
+        setMigrationStatus({
+          ok: false,
+          title: 'Không thể đồng bộ Lộ trình chuẩn v2.0',
+          details: data?.error || `HTTP ${res.status}`
+        });
+      }
+    } catch (err: any) {
+      setMigrationStatus({
+        ok: false,
+        title: 'Lỗi kết nối khi đồng bộ Lộ trình chuẩn v2.0',
+        details: err?.message || 'Lỗi không xác định'
+      });
+    } finally {
+      setSyncingRoadmap(false);
     }
   };
 
@@ -1424,6 +1728,459 @@ export const JudgeSettings: React.FC = () => {
           </div>
 
           {/* ================================================================= */}
+          {/* THẺ QUẢN LÝ THƯ MỤC LƯU DỮ LIỆU MÁY CHỦ (2TB-READY / CHUYỂN Ổ)    */}
+          {/* ================================================================= */}
+          {(() => {
+            const electronApi = (window as any).electronAPI;
+            const canPickDir = Boolean(electronApi?.pickDataDirectory);
+            const canOpenDir = Boolean(electronApi?.openDataDirectory);
+            const canMigrateDir = Boolean(electronApi?.migrateDataDirectory);
+            const diskFree = storageInfo?.disk?.freeBytes ?? null;
+            const diskTotal = storageInfo?.disk?.totalBytes ?? null;
+            const usedRatio =
+              diskFree !== null && diskTotal !== null && diskTotal > 0
+                ? Math.min(100, Math.max(0, Math.round(((diskTotal - diskFree) / diskTotal) * 100)))
+                : null;
+            const bd = storageInfo?.breakdown;
+            const maxWsMb = Math.round((storageInfo?.limits?.maxWorkspaceBytes || 50 * 1024 * 1024) / (1024 * 1024));
+            const targetIsReady = Boolean(
+              canMigrateDir &&
+              pickedTargetProbe?.path &&
+              pickedTargetProbe.writable &&
+              pickedTargetProbe.validTarget
+            );
+
+            return (
+              <div
+                className="glass-card"
+                data-testid="card-custom-data-dir"
+                style={{ borderLeft: '4px solid var(--accent-cyan)' }}
+              >
+                {/* Header */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '14px',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Database size={22} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+                    <div>
+                      <h3 style={{ fontSize: '1.12rem', margin: 0, color: 'var(--text-main)' }}>
+                        Thư mục lưu dữ liệu máy chủ
+                      </h3>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '2px 0 0 0' }}>
+                        Quản lý thư mục chứa CSDL SQLite, Workspace C++ học sinh, Testcases, Uploads &amp; Backups — dễ dàng chuyển sang ổ đĩa lớn (vd: <code>D:\ChauCaoJudge_Data</code>)
+                      </p>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        background: storageInfo?.isCustomActive
+                          ? 'rgba(16, 185, 129, 0.16)'
+                          : 'rgba(56, 189, 248, 0.14)',
+                        color: storageInfo?.isCustomActive ? '#34d399' : '#38bdf8',
+                        border: storageInfo?.isCustomActive
+                          ? '1px solid rgba(16, 185, 129, 0.4)'
+                          : '1px solid rgba(56, 189, 248, 0.35)',
+                      }}
+                    >
+                      {storageInfo?.isCustomActive ? '✓ Ổ đĩa tùy chỉnh' : 'Mặc định AppData'}
+                    </span>
+
+                    {canOpenDir && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        data-testid="btn-open-data-dir"
+                        onClick={handleOpenDataDirectory}
+                        title="Mở thư mục dữ liệu trong File Explorer"
+                      >
+                        <FolderOpen size={14} /> Mở thư mục
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => void fetchStorageInfo(true)}
+                      disabled={storageLoading}
+                      title="Cập nhật dung lượng ổ đĩa & Workspace học sinh"
+                    >
+                      <RefreshCw size={14} className={storageLoading ? 'animate-spin' : ''} /> Làm mới
+                    </button>
+                  </div>
+                </div>
+
+                {storageInfo?.fallbackWarning && (
+                  <div
+                    style={{
+                      marginBottom: '12px',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      color: '#fbbf24',
+                      fontSize: '0.8rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                    <span>{storageInfo.fallbackWarning}</span>
+                  </div>
+                )}
+
+                {storageError && (
+                  <div
+                    style={{
+                      marginBottom: '12px',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: '#f87171',
+                      fontSize: '0.8rem',
+                    }}
+                  >
+                    {storageError}
+                  </div>
+                )}
+
+                {/* 1. Đường dẫn gốc hiện tại */}
+                <div style={{ marginBottom: '14px' }}>
+                  <div
+                    style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      color: 'var(--text-secondary)',
+                      marginBottom: '6px',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.04em',
+                    }}
+                  >
+                    Đường dẫn gốc hiện tại
+                  </div>
+                  <div
+                    data-testid="storage-current-dir"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      background: 'var(--bg-code)',
+                      border: '1px solid var(--border-subtle)',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.84rem',
+                      color: 'var(--text-main)',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    {storageInfo?.dataDir || (storageLoading ? 'Đang kiểm tra thư mục dữ liệu...' : 'Chưa xác định')}
+                  </div>
+                </div>
+
+                {/* 2 & 3. Disk Free + Workspace C++ Usage & Breakdown Grid */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                    gap: '12px',
+                    marginBottom: '16px',
+                  }}
+                >
+                  {/* Disk Space Panel */}
+                  <div
+                    data-testid="storage-disk-free"
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                        💾 Dung lượng ổ đĩa còn trống
+                      </span>
+                      {usedRatio !== null && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: usedRatio > 90 ? '#f87171' : usedRatio > 75 ? '#fbbf24' : '#34d399',
+                          }}
+                        >
+                          Đã dùng {usedRatio}%
+                        </span>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      {diskFree !== null && diskTotal !== null
+                        ? `Còn trống ${formatStorageBytes(diskFree)} / ${formatStorageBytes(diskTotal)}`
+                        : 'Đang đo dung lượng ổ đĩa...'}
+                    </div>
+
+                    <div
+                      style={{
+                        height: '8px',
+                        width: '100%',
+                        borderRadius: '999px',
+                        background: 'var(--bg-code)',
+                        overflow: 'hidden',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${usedRatio ?? 0}%`,
+                          borderRadius: '999px',
+                          background:
+                            usedRatio !== null && usedRatio > 90
+                              ? '#ef4444'
+                              : usedRatio !== null && usedRatio > 75
+                                ? '#f59e0b'
+                                : 'linear-gradient(90deg, #38bdf8, #10b981)',
+                          transition: 'width 0.3s ease',
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                      Tổng dữ liệu ChauCaoJudge đang chiếm: <strong style={{ color: 'var(--text-main)' }}>{formatStorageBytes(bd?.totalBytes ?? 0)}</strong>
+                    </div>
+                  </div>
+
+                  {/* Workspace C++ & Breakdown Panel */}
+                  <div
+                    data-testid="storage-workspace-usage"
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                        💻 Workspace C++ học sinh &amp; Phân bổ
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: 'rgba(139, 92, 246, 0.16)',
+                          color: '#c4b5fd',
+                          border: '1px solid rgba(139, 92, 246, 0.35)',
+                        }}
+                      >
+                        Hạn mức: {maxWsMb} MB / học sinh
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      {formatStorageBytes(bd?.workspacesBytes ?? 0)} · {bd?.workspacesStudentCount ?? 0} học sinh
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {[
+                        { label: 'CSDL SQLite', val: bd?.dbBytes ?? 0 },
+                        { label: 'Testcases', val: bd?.testcasesBytes ?? 0 },
+                        { label: 'Uploads', val: bd?.uploadsBytes ?? 0 },
+                        { label: 'Backups', val: bd?.backupsBytes ?? 0 },
+                        { label: 'Updates', val: bd?.updatesBytes ?? 0 },
+                      ].map((chip) => (
+                        <span
+                          key={chip.label}
+                          style={{
+                            fontSize: '0.72rem',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            background: 'var(--bg-code)',
+                            border: '1px solid var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {chip.label}: <strong style={{ color: 'var(--text-main)' }}>{formatStorageBytes(chip.val)}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Tùy chỉnh & Di chuyển thư mục dữ liệu */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    Tùy chỉnh &amp; Di chuyển thư mục dữ liệu (vd: <code>D:\ChauCaoJudge_Data</code>)
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div
+                      data-testid="storage-picked-target-path"
+                      style={{
+                        flex: 1,
+                        minWidth: '240px',
+                        padding: '8px 10px',
+                        borderRadius: '7px',
+                        background: 'var(--bg-code)',
+                        border: '1px solid var(--border-subtle)',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.8rem',
+                        color: pickedTargetProbe?.path ? 'var(--text-main)' : 'var(--text-muted)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={pickedTargetProbe?.path || 'Chưa chọn thư mục đích'}
+                    >
+                      {pickedTargetProbe?.path || 'Chưa chọn thư mục đích — bấm "Chọn thư mục…" để chọn ổ đĩa mới'}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      data-testid="btn-pick-data-dir"
+                      onClick={() => void handlePickDataDirectory()}
+                      disabled={!canPickDir || pickingDataDir || migratingDataDir}
+                      title={
+                        canPickDir
+                          ? 'Mở hộp thoại chọn thư mục lưu trữ trên máy chủ'
+                          : 'Chỉ khả dụng khi mở trực tiếp trên ứng dụng ChauCaoJudge Desktop (Máy chủ Host)'
+                      }
+                    >
+                      {pickingDataDir ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}
+                      Chọn thư mục…
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      data-testid="btn-migrate-data-dir"
+                      onClick={() => setShowMigrateModal(true)}
+                      disabled={!targetIsReady || migratingDataDir}
+                      title={
+                        targetIsReady
+                          ? 'Mở hộp thoại xác nhận sao chép & đối chiếu SHA-256 an toàn'
+                          : 'Chọn một thư mục đích hợp lệ có quyền ghi để di chuyển dữ liệu'
+                      }
+                    >
+                      <HardDrive size={14} /> Chuyển dữ liệu &amp; Áp dụng
+                    </button>
+                  </div>
+
+                  {!canPickDir && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      ℹ️ Tính năng chọn &amp; di chuyển ổ đĩa chỉ khả dụng trực tiếp trên ứng dụng <strong>ChauCaoJudge Desktop (Host)</strong> để bảo vệ an toàn hệ thống tệp máy chủ.
+                    </div>
+                  )}
+
+                  {/* Live Target Validation Pill */}
+                  {pickedTargetProbe && (
+                    <div
+                      data-testid="storage-target-probe-pill"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '7px',
+                        padding: '6px 10px',
+                        borderRadius: '7px',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        alignSelf: 'flex-start',
+                        background:
+                          pickedTargetProbe.writable && pickedTargetProbe.validTarget
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : 'rgba(239, 68, 68, 0.14)',
+                        color:
+                          pickedTargetProbe.writable && pickedTargetProbe.validTarget
+                            ? '#34d399'
+                            : '#f87171',
+                        border:
+                          pickedTargetProbe.writable && pickedTargetProbe.validTarget
+                            ? '1px solid rgba(16, 185, 129, 0.35)'
+                            : '1px solid rgba(239, 68, 68, 0.35)',
+                      }}
+                    >
+                      {pickedTargetProbe.writable && pickedTargetProbe.validTarget ? (
+                        <>
+                          <CheckCircle size={15} />
+                          <span>
+                            Quyền ghi OK
+                            {pickedTargetProbe.freeBytes !== null
+                              ? ` · Còn trống ${formatStorageBytes(pickedTargetProbe.freeBytes)}`
+                              : ''}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle size={15} />
+                          <span>
+                            {pickedTargetProbe.error || 'Thư mục đích không hợp lệ hoặc không có quyền ghi.'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {migrateFeedback && (
+                    <div
+                      style={{
+                        padding: '9px 12px',
+                        borderRadius: '8px',
+                        fontSize: '0.8rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        background: migrateFeedback.ok
+                          ? 'rgba(16, 185, 129, 0.14)'
+                          : 'rgba(239, 68, 68, 0.14)',
+                        color: migrateFeedback.ok ? '#34d399' : '#f87171',
+                        border: migrateFeedback.ok
+                          ? '1px solid rgba(16, 185, 129, 0.35)'
+                          : '1px solid rgba(239, 68, 68, 0.35)',
+                      }}
+                    >
+                      {migrateFeedback.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                      <span>{migrateFeedback.text}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ================================================================= */}
           {/* THẺ SAO LƯU & KHÔI PHỤC SQLITE TỰ ĐỘNG (ONLINE WAL BACKUP)        */}
           {/* ================================================================= */}
           <div className="glass-card" data-testid="sqlite-backup-card" style={{ borderLeft: '4px solid var(--accent-emerald)' }}>
@@ -2122,7 +2879,7 @@ export const JudgeSettings: React.FC = () => {
                   type="button"
                   className="btn btn-outline btn-sm"
                   onClick={() => detectDockerPostgres(true)}
-                  disabled={pgDetectLoading || migratingData}
+                  disabled={pgDetectLoading || migratingData || syncingRoadmap}
                 >
                   <RefreshCw size={13} /> {pgDetectLoading ? 'Đang dò...' : 'Dò lại Docker PG'}
                 </button>
@@ -2240,12 +2997,49 @@ export const JudgeSettings: React.FC = () => {
               onChange={handleSqlBackupFileSelected}
             />
 
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                padding: '10px 12px',
+                marginBottom: '14px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                cursor: (migratingData || syncingRoadmap) ? 'not-allowed' : 'pointer',
+                opacity: (migratingData || syncingRoadmap) ? 0.7 : 1,
+                fontSize: '0.83rem',
+                lineHeight: 1.5,
+                color: 'var(--text-main)'
+              }}
+            >
+              <input
+                type="checkbox"
+                data-testid="checkbox-auto-sync-roadmap"
+                checked={autoSyncRoadmapAfterMigration}
+                onChange={e => setAutoSyncRoadmapAfterMigration(e.target.checked)}
+                disabled={migratingData || syncingRoadmap}
+                style={{
+                  marginTop: '3px',
+                  accentColor: 'var(--accent-emerald)',
+                  width: '16px',
+                  height: '16px',
+                  flexShrink: 0,
+                  cursor: 'inherit'
+                }}
+              />
+              <span>
+                Tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài <code>RM_*</code> &amp; testcase) ngay sau khi đồng bộ — giữ nguyên toàn bộ học sinh, lớp, kỳ thi, bài nộp và bài giáo viên tự tạo.
+              </span>
+            </label>
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={handleMigrateFromDockerPostgres}
-                disabled={migratingData}
+                disabled={migratingData || syncingRoadmap}
               >
                 <Database size={16} />
                 {migratingData ? 'Đang chuyển dữ liệu an toàn...' : 'Chuyển Dữ Liệu Từ Docker Ngay'}
@@ -2255,9 +3049,24 @@ export const JudgeSettings: React.FC = () => {
                 type="button"
                 className="btn btn-outline"
                 onClick={() => sqlFileInputRef.current?.click()}
-                disabled={migratingData}
+                disabled={migratingData || syncingRoadmap}
               >
                 <FileUp size={16} /> Nhập Từ File Backup (.sql)
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-sync-roadmap-curriculum"
+                className="btn btn-outline"
+                onClick={handleSyncRoadmapCurriculum}
+                disabled={migratingData || syncingRoadmap}
+                style={{
+                  borderColor: 'var(--accent-emerald)',
+                  color: 'var(--accent-emerald)'
+                }}
+              >
+                {syncingRoadmap ? <Loader2 size={16} /> : <RefreshCw size={16} />}
+                {syncingRoadmap ? 'Đang ghi đè đồng bộ Lộ trình v2.0...' : 'Ghi Đè Đồng Bộ Lộ Trình Chuẩn v2.0'}
               </button>
             </div>
           </div>
@@ -2385,6 +3194,214 @@ export const JudgeSettings: React.FC = () => {
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Safe Confirmation Modal: Migrate Server Data Directory */}
+      {showMigrateModal && pickedTargetProbe?.path && (
+        <div
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !migratingDataDir) {
+              setShowMigrateModal(false);
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-migrate-data-dir-title"
+            data-testid="modal-confirm-data-migrate"
+            style={{
+              width: '100%',
+              maxWidth: '580px',
+              borderRadius: '14px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.55)',
+              overflow: 'hidden',
+              color: 'var(--text-main)',
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '16px 20px',
+                borderBottom: '1px solid var(--border-subtle)',
+                background: 'var(--bg-surface-elevated)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <ShieldCheck size={22} style={{ color: '#34d399', flexShrink: 0 }} />
+                <div>
+                  <h3 id="modal-migrate-data-dir-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                    Xác nhận di chuyển thư mục lưu dữ liệu
+                  </h3>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    Sao chép toàn bộ CSDL, Workspace học sinh &amp; Testcases sang ổ đĩa mới an toàn
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Đóng hộp thoại"
+                disabled={migratingDataDir}
+                onClick={() => setShowMigrateModal(false)}
+                style={{ padding: '4px', minWidth: '28px', height: '28px' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Old -> New Path Comparison */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-code)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  fontSize: '0.8rem',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    Thư mục nguồn hiện tại
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', wordBreak: 'break-all', marginTop: '2px' }}>
+                    {storageInfo?.dataDir || '(Đang tải...)'}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#38bdf8', fontWeight: 700, fontSize: '0.74rem' }}>
+                  <ArrowRight size={14} /> Chuyển sang thư mục mới
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase' }}>
+                    Thư mục đích
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-main)', fontWeight: 700, wordBreak: 'break-all', marginTop: '2px' }}>
+                    {pickedTargetProbe.path}
+                  </div>
+                </div>
+              </div>
+
+              {/* 4-Step Safe Workflow */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  fontSize: '0.8rem',
+                }}
+              >
+                <div style={{ fontWeight: 800, marginBottom: '8px', color: 'var(--text-main)' }}>
+                  Quy trình di chuyển an toàn 4 bước:
+                </div>
+                <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px', color: 'var(--text-secondary)' }}>
+                  <li><strong>Bước 1 — WAL Checkpoint:</strong> Ghi xả toàn bộ giao dịch đang chờ vào tệp <code>schooljudge.db</code>.</li>
+                  <li><strong>Bước 2 — Đóng SQLite an toàn:</strong> Ngắt ghi tạm thời để đảm bảo tệp CSDL nguyên vẹn tuyệt đối.</li>
+                  <li><strong>Bước 3 — Sao chép &amp; Đối chiếu SHA-256:</strong> Sao chép toàn bộ CSDL, Workspace học sinh, Testcases, Uploads, Backups và kiểm tra khớp mã băm SHA-256 trước khi ghi cấu hình.</li>
+                  <li><strong>Bước 4 — Tự khởi động lại:</strong> Máy chủ tự khởi động lại trên thư mục mới.</li>
+                </ol>
+              </div>
+
+              {/* Non-Destructive Backup Pledge */}
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.38)',
+                  color: '#34d399',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                }}
+              >
+                <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  Cam kết an toàn dữ liệu: Hệ thống <strong>KHÔNG xóa thư mục cũ</strong> — toàn bộ dữ liệu gốc được giữ nguyên 100% làm bản dự phòng.
+                </span>
+              </div>
+
+              {migrateFeedback && !migrateFeedback.ok && (
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(239, 68, 68, 0.38)',
+                    color: '#f87171',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  {migrateFeedback.text}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: '10px',
+                padding: '14px 20px',
+                borderTop: '1px solid var(--border-subtle)',
+                background: 'var(--bg-surface-elevated)',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={migratingDataDir}
+                onClick={() => setShowMigrateModal(false)}
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                data-testid="btn-confirm-migrate-data-dir"
+                disabled={migratingDataDir}
+                onClick={() => void handleConfirmMigrateDataDir()}
+              >
+                {migratingDataDir ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Đang sao chép &amp; đối chiếu SHA-256...
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={14} /> Bắt đầu chuyển dữ liệu an toàn
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

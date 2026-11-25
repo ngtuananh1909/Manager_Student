@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, screen, clipboard } = require('electron');
 
 // Bỏ qua hạn chế AppArmor sandbox trên Ubuntu 22.04 / 24.04
 if (process.platform === 'linux') {
@@ -12,6 +12,9 @@ const http = require('http');
 const { pathToFileURL } = require('url');
 const { spawn, execFile } = require('child_process');
 const lan = require('../server/lanDiscovery.cjs');
+const ideBridge = require('./ideBridge.cjs');
+const dataDirManager = require('./dataDirManager.cjs');
+const competitiveCompanion = require('./competitiveCompanion.cjs');
 const {
   VerifiedUpdateState,
   downloadWithResumeAndVerify,
@@ -22,19 +25,61 @@ const {
 } = require('../server/updateSecurity.cjs');
 let serverModule = null;
 let hostServerBootPromise = null;
+let resolvedDataDirState = null;
+let storageMigrationInFlight = false;
+let ojCompanionServer = null;
+let ojSubmitWindow = null;
+const MAX_EXTERNAL_SUBMIT_CODE_BYTES = 256 * 1024;
+
+function getDefaultDataDir() {
+  return app && app.isPackaged
+    ? path.join(app.getPath('userData'), 'data')
+    : path.join(__dirname, '..', 'data');
+}
+
+function getLegacyUpdatesDir() {
+  const appDataDir = process.env.APPDATA || process.env.HOME || process.cwd();
+  return path.join(appDataDir, 'SchoolJudge LAN', 'updates');
+}
+
+function getEffectiveUpdatesDir() {
+  if (process.env.SCHOOLJUDGE_UPDATES_DIR && process.env.SCHOOLJUDGE_UPDATES_DIR.trim()) {
+    return path.resolve(process.env.SCHOOLJUDGE_UPDATES_DIR.trim());
+  }
+  if (resolvedDataDirState && resolvedDataDirState.isCustomActive && resolvedDataDirState.dataDir) {
+    return path.join(resolvedDataDirState.dataDir, 'updates');
+  }
+  return getLegacyUpdatesDir();
+}
 
 function ensureServerRuntimeEnv() {
-  if (app && app.isPackaged) {
-    if (!process.env.SCHOOLJUDGE_DATA_DIR) {
-      const userDataDir = path.join(app.getPath('userData'), 'data');
-      if (!fs.existsSync(userDataDir)) {
-        try { fs.mkdirSync(userDataDir, { recursive: true }); } catch (e) {}
-      }
-      process.env.SCHOOLJUDGE_DATA_DIR = userDataDir;
-    } else if (!fs.existsSync(process.env.SCHOOLJUDGE_DATA_DIR)) {
-      try { fs.mkdirSync(process.env.SCHOOLJUDGE_DATA_DIR, { recursive: true }); } catch (e) {}
-    }
+  const defaultDataDir = getDefaultDataDir();
+  const resolved = dataDirManager.resolveEffectiveDataDir({
+    configPath: getConfigPath(),
+    defaultDataDir,
+    envDataDir: process.env.SCHOOLJUDGE_DATA_DIR
+  });
+  resolvedDataDirState = resolved;
+  process.env.SCHOOLJUDGE_DATA_DIR = resolved.dataDir;
 
+  try {
+    if (!fs.existsSync(resolved.dataDir)) {
+      fs.mkdirSync(resolved.dataDir, { recursive: true });
+    }
+    for (const sub of dataDirManager.MANAGED_SUBDIRS) {
+      const subDir = path.join(resolved.dataDir, sub);
+      if (!fs.existsSync(subDir)) {
+        fs.mkdirSync(subDir, { recursive: true });
+      }
+    }
+  } catch {}
+
+  if (resolved.isCustomActive && !process.env.SCHOOLJUDGE_UPDATES_DIR) {
+    process.env.SCHOOLJUDGE_UPDATES_DIR = path.join(resolved.dataDir, 'updates');
+    process.env.SCHOOLJUDGE_UNIFIED_DATA_DIR = '1';
+  }
+
+  if (app && app.isPackaged) {
     if (!process.env.SCHOOLJUDGE_SEED_SQL_PATH && process.resourcesPath) {
       const packagedSeedPath = path.join(process.resourcesPath, 'data', 'seed.sql');
       if (fs.existsSync(packagedSeedPath)) {
@@ -42,6 +87,8 @@ function ensureServerRuntimeEnv() {
       }
     }
   }
+
+  return resolved;
 }
 
 function getOrLoadServerModule() {
@@ -194,18 +241,10 @@ function getSavedRole() {
 
 function saveAppRole(role) {
   try {
-    const p = getConfigPath();
-    const dir = path.dirname(p);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    let cfg = {};
-    if (fs.existsSync(p)) {
-      try {
-        cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
-      } catch (e) {}
-    }
-    cfg.role = (role === 'host' || role === 'student') ? role : null;
-    fs.writeFileSync(p, JSON.stringify(cfg, null, 2), 'utf8');
-  } catch (e) {}
+    dataDirManager.writeAppConfigAtomic(getConfigPath(), {
+      role: (role === 'host' || role === 'student') ? role : null
+    });
+  } catch {}
 }
 
 // ========================================
@@ -821,8 +860,8 @@ ipcMain.handle('update:open-folder', async (event) => {
   if (rejection) return rejection;
   if (getSavedRole() !== 'host') return { success: false, error: 'Chỉ máy Host được mở thư mục cập nhật.' };
   try {
-    const appDataDir = process.env.APPDATA || process.env.HOME || process.cwd();
-    const dir = path.join(appDataDir, 'SchoolJudge LAN', 'updates');
+    if (!resolvedDataDirState) ensureServerRuntimeEnv();
+    const dir = getEffectiveUpdatesDir();
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
@@ -881,8 +920,8 @@ ipcMain.handle('update:publish-file', async (event) => {
       publishedAt: new Date().toISOString()
     };
 
-    const appDataDir = process.env.APPDATA || process.env.HOME || process.cwd();
-    const targetDir = path.join(appDataDir, 'SchoolJudge LAN', 'updates');
+    if (!resolvedDataDirState) ensureServerRuntimeEnv();
+    const targetDir = getEffectiveUpdatesDir();
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
@@ -993,6 +1032,745 @@ ipcMain.handle('screen:capture', async (event, options = {}) => {
 });
 
 // ========================================
+// EXTERNAL IDE PLUGIN BRIDGE & FLOATING COMPANION HUD
+// ========================================
+let ideLoopbackServer = null;
+let ideLoopbackStartPromise = null;
+let activeIdeWorkspace = null;
+let activeIdeWatcher = null;
+let companionWindow = null;
+let lastCompanionState = { problemCode: 'SOLUTION', statusText: 'Đã đồng bộ', tone: 'idle' };
+
+function getIdePrefsPath() {
+  return path.join(app.getPath('userData'), 'ide_prefs.json');
+}
+
+function loadIdePrefs() {
+  try {
+    const p = getIdePrefsPath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    }
+  } catch {}
+  return {};
+}
+
+function saveIdePrefs(patch) {
+  try {
+    const next = { ...loadIdePrefs(), ...patch };
+    fs.writeFileSync(getIdePrefsPath(), JSON.stringify(next, null, 2), 'utf8');
+    return next;
+  } catch {
+    return patch || {};
+  }
+}
+
+function pushCompanionState(state) {
+  if (state && typeof state === 'object') {
+    lastCompanionState = { ...lastCompanionState, ...state };
+  }
+  if (companionWindow && !companionWindow.isDestroyed()) {
+    try {
+      companionWindow.webContents.send('ide:companion-state', lastCompanionState);
+    } catch {}
+  }
+}
+
+function dispatchIdeActionToRenderer(payload) {
+  if (!payload || !payload.action) return;
+  const action = String(payload.action);
+
+  if (action === 'close') {
+    if (companionWindow && !companionWindow.isDestroyed()) {
+      companionWindow.close();
+      companionWindow = null;
+    }
+    return;
+  }
+
+  if (action === 'open-folder') {
+    const dir = activeIdeWorkspace?.workspaceDir;
+    if (dir && fs.existsSync(dir)) {
+      void shell.openPath(dir);
+    }
+    return;
+  }
+
+  if (payload.content !== null && payload.content !== undefined && mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send('ide:file-changed', {
+        fileKind: 'solution',
+        problemCode: payload.problemCode || activeIdeWorkspace?.problemCode || 'SOLUTION',
+        filePath: payload.filePath || activeIdeWorkspace?.solutionPath || '',
+        content: payload.content,
+        bytes: Buffer.byteLength(String(payload.content), 'utf8'),
+        updatedAt: new Date().toISOString()
+      });
+    } catch {}
+  }
+
+  if (action === 'focus' && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send('ide:companion-action', {
+        action,
+        problemCode: payload.problemCode || activeIdeWorkspace?.problemCode || null,
+        source: payload.source || 'companion-hud'
+      });
+    } catch {}
+  }
+}
+
+async function ensureIdeLoopbackBridge() {
+  if (ideLoopbackServer) return ideLoopbackServer;
+  if (ideLoopbackStartPromise) return ideLoopbackStartPromise;
+  ideLoopbackStartPromise = ideBridge
+    .startLoopbackBridge(
+      (payload) => dispatchIdeActionToRenderer(payload),
+      { getActiveWorkspace: () => activeIdeWorkspace }
+    )
+    .then((srv) => {
+      ideLoopbackServer = srv;
+      return srv;
+    })
+    .finally(() => {
+      ideLoopbackStartPromise = null;
+    });
+  return ideLoopbackStartPromise;
+}
+
+function createCompanionWindow(initialState) {
+  if (initialState && typeof initialState === 'object') {
+    lastCompanionState = { ...lastCompanionState, ...initialState };
+  }
+  if (companionWindow && !companionWindow.isDestroyed()) {
+    companionWindow.showInactive();
+    pushCompanionState(lastCompanionState);
+    return companionWindow;
+  }
+
+  const primary = screen.getPrimaryDisplay();
+  const workArea = primary?.workArea || { x: 0, y: 0, width: 1280, height: 720 };
+  const hudWidth = 520;
+  const hudHeight = 58;
+  const x = Math.max(workArea.x + 12, workArea.x + workArea.width - hudWidth - 20);
+  const y = workArea.y + 14;
+
+  companionWindow = new BrowserWindow({
+    width: hudWidth,
+    height: hudHeight,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'companion-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  companionWindow.setAlwaysOnTop(true, 'floating');
+  companionWindow.once('ready-to-show', () => {
+    if (companionWindow && !companionWindow.isDestroyed()) {
+      companionWindow.showInactive();
+      pushCompanionState(lastCompanionState);
+    }
+  });
+  companionWindow.on('closed', () => {
+    companionWindow = null;
+  });
+
+  const blankShell = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><head><meta charset="utf-8"><title>ChauCaoJudge HUD</title></head><body></body></html>');
+  void companionWindow.loadURL(blankShell);
+  return companionWindow;
+}
+
+function cleanupIdeBridgeResources() {
+  if (activeIdeWatcher) {
+    try { activeIdeWatcher.close(); } catch {}
+    activeIdeWatcher = null;
+  }
+  if (companionWindow && !companionWindow.isDestroyed()) {
+    try { companionWindow.close(); } catch {}
+    companionWindow = null;
+  }
+  if (ideLoopbackServer) {
+    try { void ideLoopbackServer.close(); } catch {}
+    ideLoopbackServer = null;
+  }
+}
+
+ipcMain.on('ide:companion-trigger', (event, payload) => {
+  if (!companionWindow || companionWindow.isDestroyed() || event.sender !== companionWindow.webContents) {
+    return;
+  }
+  dispatchIdeActionToRenderer({
+    action: payload?.action,
+    problemCode: activeIdeWorkspace?.problemCode || null,
+    source: 'companion-hud'
+  });
+});
+
+ipcMain.handle('ide:detect', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const prefs = loadIdePrefs();
+    const ides = ideBridge.detectInstalledIdes(prefs.customPaths || {});
+    return { ok: true, ides, workspaceRoot: ideBridge.DEFAULT_WORKSPACE_ROOT };
+  } catch (err) {
+    return { ok: false, error: err.message, ides: [] };
+  }
+});
+
+ipcMain.handle('ide:pick-custom', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Chọn file thực thi IDE C++ (.exe)',
+      properties: ['openFile'],
+      filters: process.platform === 'win32'
+        ? [{ name: 'Executable Files', extensions: ['exe'] }, { name: 'All Files', extensions: ['*'] }]
+        : [{ name: 'All Files', extensions: ['*'] }]
+    });
+    if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+      return { ok: false, canceled: true };
+    }
+    const exePath = res.filePaths[0];
+    const prefs = loadIdePrefs();
+    const customPaths = { ...prefs.customPaths, custom: exePath };
+    saveIdePrefs({ customPaths });
+    const ides = ideBridge.detectInstalledIdes(customPaths);
+    return { ok: true, exePath, ides };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:launch', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const bridge = await ensureIdeLoopbackBridge();
+    const prefs = loadIdePrefs();
+    const ides = ideBridge.detectInstalledIdes(prefs.customPaths || {});
+    const chosenId = String(opts.ideId || 'sublime');
+    const ideEntry = ides.find(i => i.id === chosenId);
+    // Security: NEVER accept renderer-supplied exePath; launch strictly verified/detected IDE paths or native-dialog custom IDE.
+    const exePath = ideEntry?.exePath || null;
+
+    if (!exePath || !fs.existsSync(exePath)) {
+      return { ok: false, error: 'IDE chưa được cài đặt hoặc đường dẫn .exe không hợp lệ.' };
+    }
+
+    const ws = ideBridge.prepareProblemWorkspace({
+      problemCode: opts.problemCode,
+      code: opts.code,
+      sampleInput: opts.sampleInput,
+      inputFileName: opts.inputFileName,
+      outputFileName: opts.outputFileName,
+      genCode: opts.genCode,
+      bruteCode: opts.bruteCode,
+      overwriteSolution: opts.overwriteSolution !== false,
+      bridgePort: bridge.port,
+      bridgeToken: bridge.token
+    });
+
+    if (activeIdeWatcher) {
+      try { activeIdeWatcher.close(); } catch {}
+      activeIdeWatcher = null;
+    }
+
+    activeIdeWorkspace = ws;
+    activeIdeWatcher = ideBridge.watchProblemWorkspace({
+      workspaceDir: ws.workspaceDir,
+      problemCode: ws.problemCode,
+      solutionFileName: ws.solutionFileName,
+      outputFileName: ws.outputFileName,
+      lastWrittenHashes: ws.lastWrittenHashes,
+      debounceMs: 180,
+      onChange: (change) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          try { mainWindow.webContents.send('ide:file-changed', change); } catch {}
+        }
+        pushCompanionState({
+          problemCode: change.problemCode,
+          statusText: '✓ Đã đồng bộ',
+          tone: 'ac'
+        });
+      }
+    });
+
+    ideBridge.spawnExternalIde({
+      exePath,
+      workspaceDir: ws.workspaceDir,
+      solutionPath: ws.solutionPath,
+      ideId: chosenId
+    });
+
+    if (opts.openCompanion !== false) {
+      createCompanionWindow({
+        problemCode: ws.problemCode,
+        statusText: 'Đã đồng bộ',
+        tone: 'idle'
+      });
+    }
+
+    return {
+      ok: true,
+      ideId: chosenId,
+      problemCode: ws.problemCode,
+      workspaceDir: ws.workspaceDir,
+      solutionPath: ws.solutionPath,
+      bridgePort: bridge.port
+    };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:sync-code', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    if (!activeIdeWorkspace) {
+      return { ok: false, error: 'Chưa có thư mục IDE đang hoạt động.' };
+    }
+    const fileKind = String(opts.fileKind || 'solution');
+    const targetPath =
+      fileKind === 'gen'
+        ? activeIdeWorkspace.genPath
+        : fileKind === 'brute'
+        ? activeIdeWorkspace.brutePath
+        : activeIdeWorkspace.solutionPath;
+
+    const synced = ideBridge.syncFileToWorkspace({
+      filePath: targetPath,
+      content: opts.content ?? opts.code ?? '',
+      lastWrittenHashes: activeIdeWorkspace.lastWrittenHashes,
+      workspaceDir: activeIdeWorkspace.workspaceDir
+    });
+    return { ok: true, ...synced };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:stop-watch', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (activeIdeWatcher) {
+    try { activeIdeWatcher.close(); } catch {}
+    activeIdeWatcher = null;
+  }
+  activeIdeWorkspace = null;
+  return { ok: true };
+});
+
+ipcMain.handle('ide:open-folder', async (event, dirPath) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const rawTarget = (typeof dirPath === 'string' && dirPath.trim()) || activeIdeWorkspace?.workspaceDir || ideBridge.DEFAULT_WORKSPACE_ROOT;
+    const target = path.resolve(rawTarget);
+    if (!ideBridge.isPathInsideDir(target, ideBridge.DEFAULT_WORKSPACE_ROOT)) {
+      return { ok: false, error: 'Từ chối mở thư mục nằm ngoài ChauCaoJudge_Workspace.' };
+    }
+    if (!fs.existsSync(target)) {
+      fs.mkdirSync(target, { recursive: true });
+    }
+    const stat = fs.statSync(target);
+    if (!stat.isDirectory()) {
+      return { ok: false, error: 'Đường dẫn mục tiêu không phải là thư mục hợp lệ.' };
+    }
+    await shell.openPath(target);
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:install-sublime-plugin', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const bridge = await ensureIdeLoopbackBridge();
+    return ideBridge.installSublimePlugin({ port: bridge.port, token: bridge.token });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:toggle-companion', async (event, payload = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const show = Boolean(payload?.show);
+    if (show) {
+      createCompanionWindow(payload?.state || lastCompanionState);
+    } else if (companionWindow && !companionWindow.isDestroyed()) {
+      companionWindow.close();
+      companionWindow = null;
+    }
+    return { ok: true, visible: Boolean(companionWindow && !companionWindow.isDestroyed()) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('ide:update-companion-state', async (event, state = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  pushCompanionState(state);
+  return { ok: true };
+});
+
+// ========================================
+// CUSTOM SERVER DATA DIRECTORY & SAFE MIGRATION (HOST-ONLY IPC)
+// ========================================
+
+ipcMain.handle('storage:get-info', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (getSavedRole() !== 'host') {
+    return { success: false, error: 'Chỉ máy Host được xem thông tin thư mục lưu trữ.' };
+  }
+  try {
+    const resolved = resolvedDataDirState || ensureServerRuntimeEnv();
+    const probe = dataDirManager.probeDirectoryWritable(resolved.dataDir, { createIfMissing: false });
+    const breakdown = dataDirManager.measureDataDirBreakdown(resolved.dataDir);
+    return {
+      success: true,
+      dataDir: resolved.dataDir,
+      defaultDataDir: resolved.defaultDataDir,
+      customDataDir: resolved.customDataDir,
+      isCustomActive: resolved.isCustomActive,
+      fallbackWarning: resolved.fallbackWarning,
+      disk: {
+        freeBytes: probe.freeBytes,
+        totalBytes: probe.totalBytes,
+        writable: probe.writable
+      },
+      breakdown
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('storage:pick-directory', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (getSavedRole() !== 'host') {
+    return { success: false, error: 'Chỉ máy Host được chọn thư mục lưu dữ liệu.' };
+  }
+  try {
+    const resolved = resolvedDataDirState || ensureServerRuntimeEnv();
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Chọn thư mục lưu dữ liệu máy chủ ChauCaoJudge (vd: D:\\ChauCaoJudge_Data)',
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { success: true, canceled: true };
+    }
+    const picked = result.filePaths[0];
+    const targetCheck = dataDirManager.validateMigrationTarget(resolved.dataDir, picked);
+    const probe = dataDirManager.probeDirectoryWritable(picked, { createIfMissing: false });
+    const validTarget = Boolean(targetCheck.ok && probe.writable);
+    return {
+      success: true,
+      canceled: false,
+      path: probe.normalizedPath || picked,
+      writable: probe.writable,
+      freeBytes: probe.freeBytes,
+      totalBytes: probe.totalBytes,
+      validTarget,
+      error: !targetCheck.ok ? targetCheck.error : (probe.error || null)
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('storage:probe-directory', async (event, dirPath) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (getSavedRole() !== 'host') {
+    return { success: false, error: 'Chỉ máy Host được kiểm tra thư mục lưu dữ liệu.' };
+  }
+  try {
+    const resolved = resolvedDataDirState || ensureServerRuntimeEnv();
+    const targetCheck = dataDirManager.validateMigrationTarget(resolved.dataDir, dirPath);
+    const probe = dataDirManager.probeDirectoryWritable(dirPath, { createIfMissing: false });
+    const validTarget = Boolean(targetCheck.ok && probe.writable);
+    return {
+      success: true,
+      path: probe.normalizedPath || (typeof dirPath === 'string' ? dirPath.trim() : ''),
+      writable: probe.writable,
+      exists: probe.exists,
+      freeBytes: probe.freeBytes,
+      totalBytes: probe.totalBytes,
+      validTarget,
+      error: !targetCheck.ok ? targetCheck.error : (probe.error || null)
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('storage:migrate-and-relaunch', async (event, targetDir) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (getSavedRole() !== 'host') {
+    return { success: false, error: 'Chỉ máy Host được di chuyển thư mục dữ liệu.' };
+  }
+  if (storageMigrationInFlight) {
+    return { success: false, error: 'Đang thực hiện di chuyển dữ liệu, vui lòng chờ hoàn tất.' };
+  }
+  storageMigrationInFlight = true;
+  try {
+    const resolved = resolvedDataDirState || ensureServerRuntimeEnv();
+    const res = await dataDirManager.migrateDataDirectorySafely({
+      sourceDir: resolved.dataDir,
+      targetDir,
+      legacyUpdatesDir: getLegacyUpdatesDir(),
+      configPath: getConfigPath(),
+      beforeCopy: async () => {
+        if (hostServerBootPromise) {
+          try { await hostServerBootPromise; } catch {}
+        }
+        try {
+          const sqliteHandle = serverModule && serverModule.pool && serverModule.pool.dbInstance;
+          if (sqliteHandle && sqliteHandle.open) {
+            sqliteHandle.pragma('wal_checkpoint(TRUNCATE)');
+          }
+        } catch {}
+        await shutdownHostServer({ closeDb: true });
+      }
+    });
+
+    if (!res.success) {
+      storageMigrationInFlight = false;
+      return res;
+    }
+
+    setTimeout(() => {
+      app.relaunch();
+      app.exit(0);
+    }, 400);
+
+    return { ...res, relaunching: true };
+  } catch (err) {
+    storageMigrationInFlight = false;
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('storage:open-data-dir', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  if (getSavedRole() !== 'host') {
+    return { success: false, error: 'Chỉ máy Host được mở thư mục dữ liệu.' };
+  }
+  try {
+    const resolved = resolvedDataDirState || ensureServerRuntimeEnv();
+    if (!fs.existsSync(resolved.dataDir)) {
+      fs.mkdirSync(resolved.dataDir, { recursive: true });
+    }
+    await shell.openPath(resolved.dataDir);
+    return { success: true, path: resolved.dataDir };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// ========================================
+// COMPETITIVE COMPANION & EXTERNAL OJ SUBMIT IPC
+// ========================================
+
+function getOrCreateOjCompanionServer() {
+  if (!ojCompanionServer) {
+    ojCompanionServer = competitiveCompanion.createCompetitiveCompanionServer({
+      onProblem: (problem) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('oj:companion-problem', problem);
+        }
+      }
+    });
+  }
+  return ojCompanionServer;
+}
+
+function cleanupOjCompanionResources() {
+  if (ojCompanionServer) {
+    ojCompanionServer.stop().catch(() => {});
+  }
+  if (ojSubmitWindow && !ojSubmitWindow.isDestroyed()) {
+    try {
+      ojSubmitWindow.destroy();
+    } catch {}
+    ojSubmitWindow = null;
+  }
+}
+
+ipcMain.handle('oj:companion-start', async (event, port) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    let targetPort;
+    if (port !== undefined && port !== null && port !== '') {
+      const parsedPort = Number(port);
+      if (!Number.isInteger(parsedPort) || parsedPort < 1024 || parsedPort > 65535) {
+        return { success: false, error: 'Cổng Competitive Companion phải nằm trong khoảng 1024–65535.' };
+      }
+      targetPort = parsedPort;
+    }
+    const srv = getOrCreateOjCompanionServer();
+    const status = await srv.start(targetPort);
+    return { success: true, ...status };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Không thể khởi động Competitive Companion.' };
+  }
+});
+
+ipcMain.handle('oj:companion-stop', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    if (!ojCompanionServer) {
+      return {
+        success: true,
+        listening: false,
+        port: null,
+        receivedCount: 0,
+        lastReceivedAt: null
+      };
+    }
+    const status = await ojCompanionServer.stop();
+    return { success: true, ...status };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Không thể dừng Competitive Companion.' };
+  }
+});
+
+ipcMain.handle('oj:companion-status', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  const status = ojCompanionServer
+    ? ojCompanionServer.getStatus()
+    : { listening: false, port: null, receivedCount: 0, lastReceivedAt: null };
+  return { success: true, ...status };
+});
+
+ipcMain.handle('oj:open-submit-window', async (event, opts) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+
+  const payload = opts && typeof opts === 'object' ? opts : {};
+  const urlCheck = competitiveCompanion.validateExternalSubmitUrl(payload.submitUrl);
+  if (!urlCheck.ok) {
+    return { success: false, error: urlCheck.error };
+  }
+
+  let copiedToClipboard = false;
+  if (payload.code !== undefined && payload.code !== null) {
+    if (typeof payload.code !== 'string') {
+      return { success: false, error: 'Mã nguồn gửi lên không hợp lệ.' };
+    }
+    if (Buffer.byteLength(payload.code, 'utf8') > MAX_EXTERNAL_SUBMIT_CODE_BYTES) {
+      return { success: false, error: 'Mã nguồn vượt quá giới hạn tối đa 256 KB.' };
+    }
+    if (payload.code.length > 0) {
+      clipboard.writeText(payload.code);
+      copiedToClipboard = true;
+    }
+  }
+
+  try {
+    if (!ojSubmitWindow || ojSubmitWindow.isDestroyed()) {
+      ojSubmitWindow = new BrowserWindow({
+        width: 1100,
+        height: 780,
+        minWidth: 760,
+        minHeight: 540,
+        title: 'Nộp bài Online Judge — ChauCao IDE',
+        autoHideMenuBar: true,
+        parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+        webPreferences: {
+          partition: 'persist:oj_sessions',
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true
+        }
+      });
+
+      // Allow legitimate HTTPS OAuth/login navigation inside the submit window,
+      // while strictly blocking unsafe protocols (file:, javascript:, data:, http:).
+      ojSubmitWindow.webContents.on('will-navigate', (navEvent, targetUrl) => {
+        try {
+          const parsed = new URL(targetUrl);
+          if (parsed.protocol !== 'https:') {
+            navEvent.preventDefault();
+          }
+        } catch {
+          navEvent.preventDefault();
+        }
+      });
+
+      // Open external HTTPS popups in default browser; strictly deny unsafe protocols.
+      ojSubmitWindow.webContents.setWindowOpenHandler(({ url }) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === 'https:') {
+            shell.openExternal(parsed.toString()).catch(() => {});
+          }
+        } catch {
+          // deny invalid URLs
+        }
+        return { action: 'deny' };
+      });
+
+      ojSubmitWindow.on('closed', () => {
+        ojSubmitWindow = null;
+      });
+    }
+
+    if (ojSubmitWindow.isMinimized()) {
+      ojSubmitWindow.restore();
+    }
+    ojSubmitWindow.show();
+    ojSubmitWindow.focus();
+    await ojSubmitWindow.loadURL(urlCheck.url);
+
+    return {
+      success: true,
+      submitUrl: urlCheck.url,
+      copiedToClipboard
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err?.message || 'Không thể mở cửa sổ nộp bài Online Judge.'
+    };
+  }
+});
+
+// ========================================
 // APP LIFECYCLE
 // ========================================
 
@@ -1010,6 +1788,7 @@ app.whenReady().then(() => {
       : "style-src 'self' 'unsafe-inline'",
     "connect-src 'self' http: https: ws: wss:",
     "img-src 'self' data: blob: http: https:",
+    "media-src 'self' http: https: blob:",
     isDev
       ? "font-src 'self' data: http://localhost:5173 http://127.0.0.1:5173"
       : "font-src 'self' data:",
@@ -1094,6 +1873,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  cleanupIdeBridgeResources();
+  cleanupOjCompanionResources();
   try {
     if (serverModule && typeof serverModule.flushAndCloseDatabaseSync === 'function') {
       serverModule.flushAndCloseDatabaseSync(true);
@@ -1103,6 +1884,8 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
+  cleanupIdeBridgeResources();
+  cleanupOjCompanionResources();
   lan.stopHostBeacon();
   lan.stopDiscoveryListener();
   if (process.platform !== 'darwin') {

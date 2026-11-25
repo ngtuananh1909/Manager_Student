@@ -36,5 +36,47 @@ contextBridge.exposeInMainWorld('electronAPI', {
   captureScreenThumbnail: (options) => ipcRenderer.invoke('screen:capture', options),
 
   // Device Fingerprinting API (SHA-256 hashed hardware and OS identifiers)
-  getDeviceFingerprint: () => ipcRenderer.invoke('device:get-fingerprint')
+  getDeviceFingerprint: () => ipcRenderer.invoke('device:get-fingerprint'),
+
+  // External IDE Plugin Bridge & Always-On-Top Companion HUD APIs
+  detectIdes: () => ipcRenderer.invoke('ide:detect'),
+  pickCustomIde: () => ipcRenderer.invoke('ide:pick-custom'),
+  launchExternalIde: (opts) => ipcRenderer.invoke('ide:launch', opts),
+  syncCodeToExternalIde: (opts) => ipcRenderer.invoke('ide:sync-code', opts),
+  stopIdeWatch: () => ipcRenderer.invoke('ide:stop-watch'),
+  openIdeWorkspaceFolder: (dirPath) => ipcRenderer.invoke('ide:open-folder', dirPath),
+  installSublimePlugin: () => ipcRenderer.invoke('ide:install-sublime-plugin'),
+  toggleIdeCompanion: (show, state) => ipcRenderer.invoke('ide:toggle-companion', { show, state }),
+  updateIdeCompanionState: (state) => ipcRenderer.invoke('ide:update-companion-state', state),
+  onIdeFileChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('ide:file-changed', listener);
+    return () => ipcRenderer.removeListener('ide:file-changed', listener);
+  },
+  onIdeCompanionAction: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('ide:companion-action', listener);
+    return () => ipcRenderer.removeListener('ide:companion-action', listener);
+  },
+
+  // Custom Server Data Directory & Safe 1-Click Migration APIs (Host-only)
+  getStorageInfo: () => ipcRenderer.invoke('storage:get-info'),
+  pickDataDirectory: () => ipcRenderer.invoke('storage:pick-directory'),
+  probeDataDirectory: (dirPath) => ipcRenderer.invoke('storage:probe-directory', dirPath),
+  migrateDataDirectory: (targetDir) => ipcRenderer.invoke('storage:migrate-and-relaunch', targetDir),
+  openDataDirectory: () => ipcRenderer.invoke('storage:open-data-dir'),
+
+  // Competitive Companion Listener & Official OJ Submit Window APIs
+  startCompetitiveCompanion: (port) => ipcRenderer.invoke('oj:companion-start', port),
+  stopCompetitiveCompanion: () => ipcRenderer.invoke('oj:companion-stop'),
+  getCompetitiveCompanionStatus: () => ipcRenderer.invoke('oj:companion-status'),
+  openExternalOjSubmit: (opts) => ipcRenderer.invoke('oj:open-submit-window', opts),
+  onCompetitiveCompanionProblem: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('oj:companion-problem', listener);
+    return () => ipcRenderer.removeListener('oj:companion-problem', listener);
+  }
 });

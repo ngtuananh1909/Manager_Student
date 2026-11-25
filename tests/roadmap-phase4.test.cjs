@@ -14,7 +14,7 @@ const {
   STAGE1_NEW_PROBLEMS_SEED
 } = require('../server/seeds/roadmap/stage1ProblemsSeed.cjs');
 const {
-  EXISTING_RM_PROBLEMS_SEED,
+  ALL_ROADMAP_PROBLEMS_SEED,
   validateRoadmapSeed
 } = require('../server/seeds/roadmap/index.cjs');
 
@@ -24,7 +24,7 @@ test('Phase 4: all 24 Stage 1 lessons have complete problem coverage and valid c
   assert.equal(STAGE1_NEW_PROBLEMS_SEED.length, 19);
 
   const allStage1ProbsByCode = new Map();
-  for (const p of [...EXISTING_RM_PROBLEMS_SEED, ...STAGE1_NEW_PROBLEMS_SEED]) {
+  for (const p of ALL_ROADMAP_PROBLEMS_SEED) {
     allStage1ProbsByCode.set(p.code, p);
   }
 

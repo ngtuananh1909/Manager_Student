@@ -9,10 +9,8 @@ import {
   Shield, 
   Cpu,
   SlidersHorizontal,
-  Circle,
-  Download
+  Circle
 } from 'lucide-react';
-import { isElectron } from '../lib/api';
 
 export const StatusBar: React.FC = () => {
   const { networkMode, isConnected, latency, serverUrl } = useNetwork();
@@ -77,20 +75,6 @@ export const StatusBar: React.FC = () => {
             <div className="status-bar-item user-status">
               <span className="user-name-tag">{user.fullName || user.username}</span>
             </div>
-          )}
-
-          {/* Tải App Desktop khi đang truy cập từ Web */}
-          {!isElectron() && (
-            <a
-              href={`${serverUrl || ''}/api/update/download`}
-              download
-              className="status-bar-item status-bar-interactive"
-              style={{ color: '#60a5fa', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              title="Tải ứng dụng ChauCaoJudge Desktop cho máy trạm (.exe)"
-            >
-              <Download size={11} />
-              <span>Tải App Desktop</span>
-            </a>
           )}
 
           {/* App Version */}

@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, isReducedMotionActive } from '../context/ThemeContext';
-import { getCosmeticPalette } from '../types/cosmetics';
+import { DEFAULT_FREE_ITEM_IDS, EquippedCosmetics, getCosmeticPalette, normalizeEquippedCosmetics } from '../types/cosmetics';
 import { useNetwork } from '../context/NetworkContext';
 import { StatusBar } from './StatusBar';
 import { StudentBroadcaster } from './StudentBroadcaster';
@@ -12,6 +12,11 @@ import { Celebration3D } from './Celebration3D';
 import { GlobalEventBanner3D } from './GlobalEventBanner3D';
 import { UserAvatar3D, CodeforcesNameplate } from './UserAvatar3D';
 import { AvatarPickerModal } from './AvatarPickerModal';
+import { FullscreenTakeoverCanvas } from './VfxStudio/FullscreenTakeoverCanvas';
+import { ViewportVfxLayer } from './VfxStudio/ViewportVfxLayer';
+import { VfxStudioModal, type VfxCosmeticCategory } from './VfxStudio/VfxStudioModal';
+import { VFX_OPEN_STUDIO_EVENT, loadVfxSettings } from './VfxStudio/vfxConfig';
+import '../styles/ide-studio.css';
 import { prefetchTab } from '../lib/prefetcher';
 import { 
   Code2, 
@@ -40,9 +45,10 @@ import {
   CornerDownLeft,
   X,
   ZapOff,
-  Palette
+  Palette,
+  Terminal
 } from 'lucide-react';
-import { isElectron } from '../lib/api';
+import { apiFetch, isElectron } from '../lib/api';
 
 interface Props {
   activeTab?: string;
@@ -56,6 +62,8 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   shortcut?: string;
+  featured?: boolean;
+  badge?: string;
 }
 
 export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, children }) => {
@@ -64,19 +72,96 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const { serverUrl } = useNetwork();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+  const [isVfxStudioOpen, setIsVfxStudioOpen] = useState(false);
+  const [vfxOwnedIds, setVfxOwnedIds] = useState<string[]>([...DEFAULT_FREE_ITEM_IDS]);
+  const [localEquippedOverride, setLocalEquippedOverride] = useState<EquippedCosmetics | null>(null);
+
+  const equipped = useMemo(
+    () => normalizeEquippedCosmetics(localEquippedOverride ?? (user as any)?.equippedCosmetics),
+    [localEquippedOverride, (user as any)?.equippedCosmetics]
+  );
+
+  useEffect(() => {
+    setLocalEquippedOverride(null);
+    setVfxOwnedIds([...DEFAULT_FREE_ITEM_IDS]);
+  }, [user?.id]);
 
   useEffect(() => {
     const onOpenAvatar = () => setIsAvatarPickerOpen(true);
+    const onOpenVfxStudio = () => setIsVfxStudioOpen(true);
+    const onProfileCosmeticsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.equipped && (!detail?.userId || !user?.id || detail.userId === user.id)) {
+        setLocalEquippedOverride(normalizeEquippedCosmetics(detail.equipped));
+      }
+    };
     window.addEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
-    return () => window.removeEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
-  }, []);
+    window.addEventListener(VFX_OPEN_STUDIO_EVENT, onOpenVfxStudio);
+    window.addEventListener('schooljudge:profile-cosmetics-updated', onProfileCosmeticsUpdated);
+    return () => {
+      window.removeEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
+      window.removeEventListener(VFX_OPEN_STUDIO_EVENT, onOpenVfxStudio);
+      window.removeEventListener('schooljudge:profile-cosmetics-updated', onProfileCosmeticsUpdated);
+    };
+  }, [user?.id]);
 
-  // Pure-DOM Rank/Palette-Colored Click Ripple (0 React re-renders, disabled in Exam Focus / 3D Off / Reduced Motion)
-  const equippedFramePalette = getCosmeticPalette((user as any)?.equippedCosmetics?.avatar_frame);
+  useEffect(() => {
+    if (!isVfxStudioOpen || !user?.id || !serverUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`${serverUrl}/api/cosmetics/me`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const merged = Array.from(
+          new Set([
+            ...DEFAULT_FREE_ITEM_IDS,
+            ...(Array.isArray(data?.ownedItemIds) ? data.ownedItemIds : []),
+          ])
+        );
+        setVfxOwnedIds(merged);
+        if (data?.equipped) {
+          setLocalEquippedOverride(normalizeEquippedCosmetics(data.equipped));
+        }
+      } catch {
+        // Fallback safely to DEFAULT_FREE_ITEM_IDS
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isVfxStudioOpen, user?.id, serverUrl]);
+
+  const handleEquipVfxCosmetic = async (category: VfxCosmeticCategory, itemId: string | null) => {
+    if (!user?.id || !serverUrl) return;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/cosmetics/equip`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category, itemId }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const nextEquipped = normalizeEquippedCosmetics(data?.equipped || { ...equipped, [category]: itemId });
+      setLocalEquippedOverride(nextEquipped);
+      window.dispatchEvent(
+        new CustomEvent('schooljudge:profile-cosmetics-updated', {
+          detail: { userId: user.id, avatarUrl: data?.avatarUrl ?? (user as any)?.avatarUrl, equipped: nextEquipped },
+        })
+      );
+    } catch {
+      // Non-fatal network error
+    }
+  };
+
+  // Pure-DOM Rank/Palette-Colored Click Ripple (0 React re-renders, disabled in Exam Focus / 3D Off / Reduced Motion / VFX Click Burst)
+  const equippedFramePalette = getCosmeticPalette(equipped.avatar_frame);
   useEffect(() => {
     const rippleColor = equippedFramePalette?.glow || equippedFramePalette?.primary || '';
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      if (loadVfxSettings().clickBurstEnabled) return;
       if (
         isReducedMotionActive() ||
         document.documentElement.getAttribute('data-ui-3d') === 'off' ||
@@ -120,6 +205,37 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     return saved !== null ? saved === 'true' : true;
   });
 
+  // Reactive Full-Viewport IDE Mode (synced with document.documentElement[data-ide-fullscreen="true"])
+  const [isIdeFullscreen, setIsIdeFullscreen] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.getAttribute('data-ide-fullscreen') === 'true';
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncIdeFullscreen = () => {
+      const next = document.documentElement.getAttribute('data-ide-fullscreen') === 'true';
+      setIsIdeFullscreen((prev) => {
+        if (prev !== next) {
+          window.requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('resize'));
+          });
+        }
+        return next;
+      });
+      if (document.documentElement.getAttribute('data-exam-focus') === 'true') {
+        setIsCmdOpen(false);
+      }
+    };
+    syncIdeFullscreen();
+    const observer = new MutationObserver(syncIdeFullscreen);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-ide-fullscreen', 'data-exam-focus']
+    });
+    return () => observer.disconnect();
+  }, []);
+
   // Command Palette (Ctrl+K) State
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
@@ -139,13 +255,14 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const studentNav: NavItem[] = [
     { id: 'contests', path: '/contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
     { id: 'problems', path: '/problems', label: 'Kho Bài Tập & Luyện Tập', icon: <Code2 size={18} />, shortcut: '2' },
-    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '3' },
-    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '4' },
-    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '5' },
-    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '6' },
-    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '7' },
-    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '8' },
-    { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} />, shortcut: '9' },
+    { id: 'workspace', path: '/workspace', label: 'ChauCao IDE', icon: <Terminal size={18} />, shortcut: '3', featured: true, badge: 'C++' },
+    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '4' },
+    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '5' },
+    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '6' },
+    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '7' },
+    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '8' },
+    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '9' },
+    { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
   ];
 
   // Teacher Navigation Tabs
@@ -354,7 +471,15 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   // Global Ctrl+K & Alt+1..9 shortcut listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isIdeFull =
+        typeof document !== 'undefined' &&
+        document.documentElement.getAttribute('data-ide-fullscreen') === 'true';
+      const isExamFocus =
+        typeof document !== 'undefined' &&
+        document.documentElement.getAttribute('data-exam-focus') === 'true';
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (isExamFocus) return;
         e.preventDefault();
         setIsCmdOpen(prev => !prev);
         setCmdQuery('');
@@ -362,6 +487,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       } else if (e.key === 'Escape' && isCmdOpen) {
         setIsCmdOpen(false);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        // Yield Alt+1..9 to the Full-Viewport IDE (Alt+1 Đọc Đề, Alt+2 Full IDE, Alt+3 Chia Đôi)
+        if (isIdeFull) return;
         const matched = currentNavItems.find(n => n.shortcut === e.key);
         if (matched) {
           e.preventDefault();
@@ -379,8 +506,25 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     }
   }, [isCmdOpen]);
 
+  // Only IDE routes are allowed to activate full-viewport IDE mode (prevents KeepAlive leaks!)
+  // Matches App.tsx isActiveContestExamRoute (/contests/:contestId and /contests/:contestId/problem/:problemId)
+  const isIdeCapableRoute =
+    currentPath === '/workspace' ||
+    currentPath === '/problem-detail' ||
+    /^\/contests\/[^/]+/.test(currentPath);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!isIdeCapableRoute && document.documentElement.getAttribute('data-ide-fullscreen') === 'true') {
+      document.documentElement.removeAttribute('data-ide-fullscreen');
+      setIsIdeFullscreen(false);
+    }
+  }, [isIdeCapableRoute]);
+
+  const effectiveIdeFullscreen = isIdeFullscreen && isIdeCapableRoute;
+
   return (
-    <div className="desktop-layout-root">
+    <div className={`desktop-layout-root ${effectiveIdeFullscreen ? 'ide-fullscreen-mode' : ''}`}>
       {/* LEFT COLLAPSIBLE ACTIVITY RAIL */}
       <aside className={`activity-rail ${isSidebarExpanded ? 'expanded' : ''}`} aria-label="Activity Rail">
         <div className="rail-top">
@@ -430,7 +574,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   key={item.id}
                   ref={(el) => { navItemRefs.current[item.id] = el; }}
                   type="button"
-                  className={`rail-item ccj-pressable ${isActive ? 'active' : ''}`}
+                  data-testid={item.featured ? 'nav-featured-workspace' : undefined}
+                  className={`rail-item ccj-pressable ${item.featured ? 'rail-item-featured-workspace' : ''} ${isActive ? 'active' : ''}`}
                   onMouseEnter={() => prefetchTab(item.id, role, serverUrl)}
                   onFocus={() => prefetchTab(item.id, role, serverUrl)}
                   onClick={() => handleNavClick(item)}
@@ -438,6 +583,9 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 >
                   <span style={{ display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
                   {isSidebarExpanded && <span className="rail-item-label">{item.label}</span>}
+                  {isSidebarExpanded && item.badge && (
+                    <span className="rail-workspace-badge">{item.badge}</span>
+                  )}
                 </button>
               );
             })}
@@ -446,25 +594,6 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
 
         {/* Bottom Controls & User Profile */}
         <div className="rail-bottom">
-          {/* 3-Way Theme Switcher */}
-          <ThemeSwitcher variant="sidebar" expanded={isSidebarExpanded} />
-
-          {/* Manual Reduced Motion Toggle */}
-          <button
-            type="button"
-            onClick={toggleReducedMotion}
-            className={`rail-item ${reducedMotion ? 'active' : ''}`}
-            aria-pressed={reducedMotion}
-            title={reducedMotion ? 'Đang bật Giảm hiệu ứng — Bấm để bật lại hiệu ứng mượt 60fps' : 'Bật chế độ Giảm hiệu ứng (Reduced Motion)'}
-          >
-            <ZapOff size={16} style={{ flexShrink: 0, color: reducedMotion ? 'var(--accent-amber)' : undefined }} />
-            {isSidebarExpanded && (
-              <span className="rail-item-label" style={{ fontSize: '0.78rem' }}>
-                {reducedMotion ? 'Giảm hiệu ứng: Bật' : 'Giảm hiệu ứng'}
-              </span>
-            )}
-          </button>
-
           {/* Collapse / Expand Sidebar Toggle */}
           <button
             type="button"
@@ -599,6 +728,27 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               <kbd>Ctrl</kbd>+<kbd>K</kbd>
             </button>
 
+            {/* Quick Personal VFX & Custom Studio Trigger */}
+            <button
+              type="button"
+              data-testid="btn-open-vfx-studio"
+              onClick={() => setIsVfxStudioOpen(true)}
+              className="btn btn-sm btn-ghost"
+              style={{
+                padding: '4px 9px',
+                minHeight: '26px',
+                fontSize: '0.72rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontWeight: 700,
+              }}
+              title="Mở VFX & Custom Studio (Hiệu ứng Phủ Kín Màn Hình, Viền 4 góc, Vệt chuột, Power Mode)"
+            >
+              <Sparkles size={13} style={{ color: 'var(--primary-light)' }} />
+              <span>VFX Studio</span>
+            </button>
+
             {/* Quick Manual Reduced Motion Toggle */}
             <button
               type="button"
@@ -700,6 +850,20 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
 
       {/* Global Pure-GPU 3D Celebration Overlay */}
       <Celebration3D />
+
+      {/* Personal VFX Studio: Viewport Frame + Unified Ambient/Trail/Burst + Fullscreen Takeover + Settings Modal */}
+      <ViewportVfxLayer
+        equippedBorderId={equipped.viewport_border}
+        equippedCursorTrailId={equipped.cursor_trail}
+      />
+      <FullscreenTakeoverCanvas equippedTakeoverId={equipped.screen_takeover} />
+      <VfxStudioModal
+        isOpen={isVfxStudioOpen}
+        onClose={() => setIsVfxStudioOpen(false)}
+        ownedItemIds={vfxOwnedIds}
+        equipped={equipped}
+        onEquipCosmetic={handleEquipVfxCosmetic}
+      />
 
       {/* Esports Global Spectacle Top-Center Banner (auto-suppressed in Exam Focus) */}
       <GlobalEventBanner3D />

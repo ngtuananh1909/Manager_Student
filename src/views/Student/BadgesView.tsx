@@ -15,16 +15,23 @@ import {
   CosmeticCategory,
   CosmeticItem,
   CosmeticsConfig,
+  DEFAULT_FREE_ITEM_IDS,
   EMPTY_EQUIPPED_COSMETICS,
   EquippedCosmetics,
   PITY_THRESHOLDS,
   RARITY_BY_ID,
   getCosmeticPalette,
+  isDefaultFreeItem,
   normalizeEquippedCosmetics
 } from '../../types/cosmetics';
 import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from '../../components/UserAvatar3D';
 import { GiftBox3DModal, GiftBox3DRewardInfo } from '../../components/GiftBox3DModal';
 import { GachaReveal3DModal, GachaRollResultItem, previewAcEffect3D } from '../../components/GachaReveal3DModal';
+import {
+  openVfxStudioModal,
+  triggerFullscreenTakeover,
+  type TakeoverEffectId,
+} from '../../components/VfxStudio/vfxConfig';
 import {
   Trophy,
   Gift,
@@ -113,6 +120,9 @@ const CATEGORY_TABS: Array<{ id: 'ALL' | CosmeticCategory; label: string }> = [
   { id: 'avatar_frame', label: 'Khung Avatar' },
   { id: 'nameplate', label: 'Tên Codeforces' },
   { id: 'profile_aura', label: 'Hào Quang' },
+  { id: 'screen_takeover', label: 'Phủ Kín Màn Hình' },
+  { id: 'viewport_border', label: 'Viền Màn Hình' },
+  { id: 'cursor_trail', label: 'Vệt Chuột & Click' },
 ];
 
 function formatPaletteStyleName(style?: string): string {
@@ -1231,6 +1241,16 @@ export const BadgesView: React.FC = () => {
                 >
                   🎬 Trình Diễn Combo 3D
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  data-testid="btn-badges-open-vfx-studio"
+                  onClick={() => openVfxStudioModal()}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '4px 10px', fontWeight: 800 }}
+                  title="Mở VFX & Custom Studio cá nhân (Phủ kín màn hình, Viền 4 góc, Vệt chuột, Power Mode)"
+                >
+                  <Sparkles size={13} /> ✨ Mở VFX Studio
+                </button>
               </div>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '4px 0 0 0' }}>
                 Sưu tập huy hiệu, quay Gacha Codeforces 8 bậc (Newbie → LGM) & trang bị hiệu ứng 3D nổi bật trên toàn hệ thống!
@@ -2318,7 +2338,8 @@ export const BadgesView: React.FC = () => {
                 const rMeta = RARITY_BY_ID[item.rarity] || RARITY_BY_ID.newbie;
                 const pal = item.palette || getCosmeticPalette(item.id);
                 const isLgm = item.rarity === 'legendary_grandmaster';
-                const isOwned = ownedSet.has(item.id);
+                const isFreeDefault = isDefaultFreeItem(item.id) || DEFAULT_FREE_ITEM_IDS.includes(item.id);
+                const isOwned = isFreeDefault || ownedSet.has(item.id);
                 const isEquipped = cosmetics.equipped[item.category] === item.id;
                 const isBusy = buyingItemId === item.id || equippingItemId === item.id;
                 const accentHex = pal?.primary || rMeta.color;
@@ -2385,14 +2406,34 @@ export const BadgesView: React.FC = () => {
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
-                        {isEquipped ? (
-                          <span style={{ fontSize: '0.69rem', fontWeight: 800, color: 'var(--status-ac-text)' }}>✓ Đang dùng</span>
-                        ) : isOwned ? (
-                          <span style={{ fontSize: '0.69rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Đã sở hữu</span>
-                        ) : (
-                          <span style={{ fontSize: '0.69rem', fontWeight: 600, color: 'var(--text-muted)' }}>Chưa sở hữu</span>
-                        )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '6px', minHeight: '20px' }}>
+                        <div>
+                          {isFreeDefault && (
+                            <span
+                              data-testid={`badge-free-starter-${item.id}`}
+                              style={{
+                                fontSize: '0.67rem',
+                                fontWeight: 800,
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(16, 185, 129, 0.16)',
+                                color: '#10b981',
+                                border: '1px solid rgba(16, 185, 129, 0.45)',
+                              }}
+                            >
+                              ✦ Miễn phí sẵn
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          {isEquipped ? (
+                            <span style={{ fontSize: '0.69rem', fontWeight: 800, color: 'var(--status-ac-text)' }}>✓ Đang dùng</span>
+                          ) : isOwned ? (
+                            <span style={{ fontSize: '0.69rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Đã sở hữu</span>
+                          ) : (
+                            <span style={{ fontSize: '0.69rem', fontWeight: 600, color: 'var(--text-muted)' }}>Chưa sở hữu</span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Live Visual Preview with Student's OWN Avatar & Name */}
@@ -2470,6 +2511,87 @@ export const BadgesView: React.FC = () => {
                             >
                               <Play size={12} /> Xem thử AC 3D
                             </button>
+                          </div>
+                        )}
+                        {item.category === 'screen_takeover' && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                            <div
+                              style={{
+                                width: '48px',
+                                height: '48px',
+                                borderRadius: '14px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: `linear-gradient(135deg, ${accentHex} 0%, ${secondaryHex} 55%, ${highlightHex} 100%)`,
+                                border: `2px solid ${accentHex}`,
+                                color: '#ffffff',
+                                boxShadow: `0 0 18px ${pal?.glow || accentHex}66`,
+                              }}
+                            >
+                              <Sparkles size={22} />
+                            </div>
+                            <button
+                              type="button"
+                              data-testid={`preview-takeover-${item.id}`}
+                              className="btn btn-secondary btn-sm badges-pressable"
+                              onClick={() =>
+                                triggerFullscreenTakeover({
+                                  effectId: item.id as TakeoverEffectId,
+                                  reason: 'preview',
+                                  title: item.name,
+                                  subtitle: 'Xem trước hiệu ứng Phủ Kín Màn Hình',
+                                })
+                              }
+                              style={{ fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                            >
+                              <Play size={12} /> Xem thử
+                            </button>
+                          </div>
+                        )}
+                        {item.category === 'viewport_border' && (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '58px',
+                              borderRadius: '10px',
+                              border: `2px solid ${accentHex}`,
+                              boxShadow: `inset 0 0 14px ${pal?.glow || accentHex}55, 0 0 10px ${secondaryHex}33`,
+                              background: `linear-gradient(135deg, ${accentHex}18 0%, var(--bg-surface) 50%, ${secondaryHex}18 100%)`,
+                              position: 'relative',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            <span style={{ position: 'absolute', top: '4px', left: '6px', width: '7px', height: '7px', borderRadius: '50%', background: accentHex }} />
+                            <span style={{ position: 'absolute', top: '4px', right: '6px', width: '7px', height: '7px', borderRadius: '50%', background: secondaryHex }} />
+                            <span style={{ position: 'absolute', bottom: '4px', left: '6px', width: '7px', height: '7px', borderRadius: '50%', background: highlightHex }} />
+                            <span style={{ position: 'absolute', bottom: '4px', right: '6px', width: '7px', height: '7px', borderRadius: '50%', background: accentHex }} />
+                            <span>Khung Viền 4 Cạnh</span>
+                          </div>
+                        )}
+                        {item.category === 'cursor_trail' && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            {[0.35, 0.55, 0.78, 1].map((op, i) => (
+                              <span
+                                key={i}
+                                style={{
+                                  width: `${8 + i * 4}px`,
+                                  height: `${8 + i * 4}px`,
+                                  borderRadius: '50%',
+                                  background: i % 2 === 0 ? accentHex : secondaryHex,
+                                  opacity: op,
+                                  boxShadow: `0 0 ${6 + i * 3}px ${pal?.glow || accentHex}`,
+                                }}
+                              />
+                            ))}
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginLeft: '4px' }}>
+                              Vệt Chuột & Click
+                            </span>
                           </div>
                         )}
                       </div>

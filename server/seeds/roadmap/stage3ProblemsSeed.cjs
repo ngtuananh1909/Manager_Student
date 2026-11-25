@@ -425,8 +425,8 @@ const STAGE3_NEW_PROBLEMS_SEED = [
     "samples": [
       {
         "input": "2 3 1 10 5\n",
-        "output": "8\n",
-        "explanation": "X0=2, X1=7, X2=2, X3=7, X4=2, X5=7... X5 = 7 (Wait: 2*3+1=7, 7*3+1=22=2, 2*3+1=7, 7*3+1=2, 2*3+1=7 -> X5=7)."
+        "output": "7\n",
+        "explanation": "X0=2, X1=7, X2=2, X3=7, X4=2, X5=7 (chu kỳ độ dài 2: 2 <-> 7)."
       },
       {
         "input": "0 2 3 7 10\n",
@@ -808,7 +808,7 @@ const STAGE3_NEW_PROBLEMS_SEED = [
     "role": "practice",
     "reviewStatus": "needs_admin_review",
     "description": "Kiến tạo một hoán vị của 1..N sao cho không có hai phần tử kề nhau nào có hiệu tuyệt đối bằng 1.",
-    "statement": "### Đề bài\nCho số nguyên dương $N$. Hãy tìm một hoán vị $P$ của tập các số nguyên $\\{1, 2, \\dots, N\\}$ sao cho **không có hai phần tử kề nhau nào có hiệu tuyệt đối bằng 1** (tức là $|P_i - P_{i+1}| \\ne 1$ với mọi $1 \\le i < N$).\n\nNếu không tồn tại hoán vị thỏa mãn, in ra `-1`. Nếu có nhiều hoán vị thỏa mãn, in ra bất kỳ hoán vị nào.\n\n### Dữ liệu vào (Input)\n- Một dòng duy nhất chứa số nguyên dương $N$ ($1 \\le N \\le 10^5$).\n\n### Kết quả ra (Output)\n- Nếu không có đáp án, in ra `-1`.\n- Nếu có, in ra $N$ số nguyên của hoán vị thỏa mãn, cách nhau bởi dấu cách.",
+    "statement": "### Đề bài\nCho số nguyên dương $N$. Hãy tìm một hoán vị $P$ của tập các số nguyên $\\{1, 2, \\dots, N\\}$ sao cho **không có hai phần tử kề nhau nào có hiệu tuyệt đối bằng 1** (tức là $|P_i - P_{i+1}| \\ne 1$ với mọi $1 \\le i < N$).\n\nNếu không tồn tại hoán vị thỏa mãn, in ra `-1`. Nếu tồn tại (với $N = 1$ in `1`, với $N \\ge 4$), hãy in theo quy tắc chuẩn: **liệt kê toàn bộ các số chẵn tăng dần trước (`2, 4, ...`), sau đó liệt kê toàn bộ các số lẻ tăng dần (`1, 3, ...`)**.\n\n### Dữ liệu vào (Input)\n- Một dòng duy nhất chứa số nguyên dương $N$ ($1 \\le N \\le 10^5$).\n\n### Kết quả ra (Output)\n- Nếu không có đáp án, in ra `-1`.\n- Nếu có, in ra $N$ số nguyên của hoán vị thỏa mãn theo quy tắc trên, cách nhau bởi dấu cách.",
     "inputDescription": "Số nguyên dương N (1 <= N <= 10^5).",
     "outputDescription": "Hoán vị thỏa mãn hoặc -1.",
     "constraints": "1 <= N <= 10^5",
@@ -2243,8 +2243,8 @@ const STAGE3_NEW_PROBLEMS_SEED = [
     "samples": [
       {
         "input": "4\n1 3 2 1\n",
-        "output": "2\n",
-        "explanation": "Bộ (1, 3, 2) và (1, 3, 1) có A[2] = 3 lớn hơn hai bên."
+        "output": "3\n",
+        "explanation": "Có 3 bộ ba thỏa mãn: (1, 3, 2), (1, 3, 1) với phần tử giữa A[2]=3, và (1, 2, 1) với phần tử giữa A[3]=2."
       },
       {
         "input": "3\n1 2 3\n",
@@ -2635,8 +2635,8 @@ const STAGE3_NEW_PROBLEMS_SEED = [
     "samples": [
       {
         "input": "3 4 5\n",
-        "output": "3 3\n",
-        "explanation": "(1,1)->(1,2)->(1,3)->(1,4)->(2,4)->(3,4)... K=5 là (3,4) hay (3,3)? Chu vi = 2*(3+4-2) = 10. (1,1)->(1,2)[1]->(1,3)[2]->(1,4)[3]->(2,4)[4]->(3,4)[5]. Tọa độ là (3, 4)."
+        "output": "3 4\n",
+        "explanation": "Chu vi = 2*(3+4)-4 = 10. Di chuyển 5 bước: (1,1) -> (1,2) -> (1,3) -> (1,4) -> (2,4) -> (3,4). Tọa độ là (3, 4)."
       },
       {
         "input": "2 2 4\n",

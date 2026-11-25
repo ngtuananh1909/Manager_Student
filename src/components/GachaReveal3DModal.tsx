@@ -28,6 +28,7 @@ import {
 } from '../types/cosmetics';
 import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from './UserAvatar3D';
 import { triggerCelebration3D } from './Celebration3D';
+import { triggerFullscreenTakeover, isValidTakeoverEffectId } from './VfxStudio/vfxConfig';
 
 gsap.registerPlugin(useGSAP);
 
@@ -77,6 +78,9 @@ const CATEGORY_LABELS: Record<CosmeticCategory, string> = {
   avatar_frame: 'Khung Avatar 3D',
   nameplate: 'Tên Codeforces',
   profile_aura: 'Hào Quang Hồ Sơ',
+  screen_takeover: 'Phủ Kín Màn Hình',
+  viewport_border: 'Viền Màn Hình',
+  cursor_trail: 'Vệt Chuột & Click',
 };
 
 function isHighRarity(r: CodeforcesRarity): boolean {
@@ -1350,6 +1354,41 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
     triggerRankBreakShatter,
   ]);
 
+  // Trigger Fullscreen Takeover VFX when revealing high-tier (CM+) or screen_takeover items
+  const takeoverTriggeredBatchRef = useRef<GachaRollResultItem[] | null>(null);
+  useEffect(() => {
+    if (!isOpen || cinemaStage !== 'reveal' || results.length === 0) {
+      if (!isOpen) takeoverTriggeredBatchRef.current = null;
+      return;
+    }
+    if (takeoverTriggeredBatchRef.current === results) return;
+    takeoverTriggeredBatchRef.current = results;
+
+    const takeoverItem = results.find(
+      (r) => r.category === 'screen_takeover' && isValidTakeoverEffectId(r.itemId)
+    );
+    const topItem = summary.rarest || results[0];
+    const target =
+      takeoverItem && (!topItem || RARITY_RANK_ORDER[takeoverItem.rarity] >= RARITY_RANK_ORDER[topItem.rarity] || !isHighRarity(topItem.rarity))
+        ? takeoverItem
+        : topItem && (isHighRarity(topItem.rarity) || topItem.category === 'screen_takeover')
+          ? topItem
+          : null;
+
+    if (target) {
+      const rarityLabel = (RARITY_BY_ID[target.rarity]?.label || target.rarity).toUpperCase();
+      triggerFullscreenTakeover({
+        reason: 'gacha',
+        effectId:
+          target.category === 'screen_takeover' && isValidTakeoverEffectId(target.itemId)
+            ? target.itemId
+            : undefined,
+        title: target.name,
+        subtitle: `${rarityLabel} GACHA DROP!`,
+      });
+    }
+  }, [isOpen, cinemaStage, results, summary.rarest]);
+
   // GSAP Reveal Choreography for Card Pop-In & Summary Bar (transform + autoAlpha only, guarded by 3D/reduced-motion)
   useGSAP(
     () => {
@@ -2301,6 +2340,23 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700 }}
                       >
                         <Play size={13} /> Xem thử AC 3D
+                      </button>
+                    )}
+                    {singleItem.category === 'screen_takeover' && isValidTakeoverEffectId(singleItem.itemId) && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() =>
+                          triggerFullscreenTakeover({
+                            effectId: singleItem.itemId as any,
+                            reason: 'preview',
+                            title: singleItem.name,
+                            subtitle: 'Xem trước hiệu ứng Phủ Kín Màn Hình',
+                          })
+                        }
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700 }}
+                      >
+                        <Play size={13} /> Xem thử Phủ Kín
                       </button>
                     )}
                     <button

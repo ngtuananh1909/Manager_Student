@@ -6,60 +6,66 @@ import { apiFetch } from '../../lib/api';
 gsap.registerPlugin(useGSAP);
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
+import '../../styles/ide-studio.css';
+import {
+  IdeSkinId,
+  IdeStudioSettings,
+  IdeWorkspaceViewMode,
+  IDE_SKIN_PRESET_MAP,
+  DEFAULT_IDE_STUDIO_SETTINGS,
+  DEFAULT_IDE_QUICK_ACTIONS,
+  loadIdeStudioSettings,
+  saveIdeStudioSettings,
+  applySkinPreset,
+  getIdeSurfaceThemeKey,
+  registerIdeMonacoThemes,
+  resolveIdeMonacoTheme,
+  formatContestFolderName,
+} from '../../components/IdeStudio/ideStudioConfig';
+import { IdeCustomizerModal } from '../../components/IdeStudio/IdeCustomizerModal';
+import { IdeUnifiedTopBar } from '../../components/IdeStudio/IdeUnifiedTopBar';
+import { QuickCreateFileModal } from '../../components/IdeStudio/QuickCreateFileModal';
+import { QuickOpenModal } from '../../components/IdeStudio/QuickOpenModal';
+import {
+  ContestWorkspaceSidebar,
+  type ContestProblemNode,
+} from '../../components/IdeStudio/ContestWorkspaceSidebar';
+import { StressTestGuideDrawer } from '../../components/IdeStudio/StressTestGuideDrawer';
+import {
+  ALLOWED_WORKSPACE_EXTENSIONS,
+  ProblemWorkspaceState,
+  WorkspaceFile,
+  getMonacoLanguageForFile,
+  loadProblemWorkspace,
+  saveProblemWorkspace,
+  addBlankWorkspaceFile,
+  renameWorkspaceFile,
+  deleteWorkspaceFile,
+  setMainSubmissionFile,
+} from '../../components/IdeStudio/workspaceFiles';
+import {
+  BuildMessagesPanel,
+  CbConsoleRunnerFooter,
+  CompilerDiagnostic,
+} from '../../components/IdeStudio/BuildMessagesPanel';
+import { ChauCaoComplexityPanel } from '../../components/IdeStudio/ChauCaoComplexityPanel';
+import {
+  ChauCaoSimulatorPanel,
+  type SimulationStepDto,
+} from '../../components/IdeStudio/ChauCaoSimulatorPanel';
 
-// Configure Monaco locally bundled without CDN
+// Configure Monaco locally bundled without CDN and register REA-extracted IDE skins
 loader.config({ monaco });
-
-// Register Cozy Pastel Bento warm cream theme for Monaco Editor
-let cozyMonacoThemeRegistered = false;
-function ensureCozyMonacoTheme() {
-  if (cozyMonacoThemeRegistered) return;
-  try {
-    monaco.editor.defineTheme('cozy-pastel', {
-      base: 'vs',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: '8C7E71', fontStyle: 'italic' },
-        { token: 'keyword', foreground: '7250A3', fontStyle: 'bold' },
-        { token: 'type', foreground: '1F6E50', fontStyle: 'bold' },
-        { token: 'string', foreground: 'A5304D' },
-        { token: 'number', foreground: '8A5A0C' },
-        { token: 'delimiter', foreground: '5A5149' },
-      ],
-      colors: {
-        'editor.background': '#FFFDF7',
-        'editor.foreground': '#38322C',
-        'editorLineNumber.foreground': '#9A8D80',
-        'editorLineNumber.activeForeground': '#7250A3',
-        'editor.lineHighlightBackground': '#FFF4D4',
-        'editor.selectionBackground': '#E6D6F8',
-        'editorCursor.foreground': '#7250A3',
-        'editorIndentGuide.background1': '#EFE6D8',
-        'editorGutter.background': '#FAF4E8',
-      },
-    });
-    cozyMonacoThemeRegistered = true;
-  } catch {
-    // Fallback cleanly to 'light' if Monaco theme registration is unavailable
-  }
-}
-
-function resolveMonacoTheme(appTheme?: string | null, customBase?: string | null): 'vs-dark' | 'light' | 'cozy-pastel' {
-  const effective = appTheme === 'custom'
-    ? (customBase || (typeof document !== 'undefined' ? document.documentElement.getAttribute('data-custom-base') : null) || 'dark')
-    : appTheme;
-  if (effective === 'cozy') {
-    ensureCozyMonacoTheme();
-    return cozyMonacoThemeRegistered ? 'cozy-pastel' : 'light';
-  }
-  if (effective === 'light') return 'light';
-  return 'vs-dark';
-}
+registerIdeMonacoThemes(monaco);
 
 import { triggerCelebration3D } from '../../components/Celebration3D';
+import { EditorPowerModeOverlay } from '../../components/VfxStudio/EditorPowerModeOverlay';
+import { openVfxStudioModal, triggerVfxCheer, updateVfxStreakCount } from '../../components/VfxStudio/vfxConfig';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { Problem, Submission, Verdict, Contest } from '../../types';
-import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
+import { registerCppSuggestions, setCppWorkspaceContextProvider } from '../../lib/monacoCppSuggestions';
+import { scanCppSymbols, scanWorkspaceCppSymbols, CppWorkspaceSymbolIndex } from '../../lib/cppWorkspaceSymbols';
+import { analyzeCppCpLint } from '../../lib/cppCpLint';
 import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
@@ -68,6 +74,8 @@ import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { DiffViewer } from '../../components/DiffViewer';
+import { LargeOutputViewer } from '../../components/LargeOutputViewer';
+import { ExternalIdeModal, ExternalIdeSyncSession } from '../../components/ExternalIdeModal';
 import { MathText, renderMathInHtml } from '../../components/MathText';
 import { 
   Play, 
@@ -107,7 +115,27 @@ import {
   History,
   BookOpen,
   Wand2,
-  HelpCircle
+  HelpCircle,
+  Plug,
+  FlaskConical,
+  Gauge,
+  SkipForward,
+  FolderUp,
+  Map as MapIcon,
+  Download,
+  Settings,
+  PanelLeft,
+  Dices,
+  FileInput,
+  FileOutput,
+  Star,
+  Pencil,
+  Trash2,
+  Plus,
+  Cog,
+  FolderTree,
+  Braces,
+  Search
 } from 'lucide-react';
 
 interface Props {
@@ -154,28 +182,168 @@ export const ProblemDetail: React.FC<Props> = ({
 
   // Storage key for auto-saving drafts per problem
   const storageKey = `schooljudge_draft_${contestId || 'free'}_${problem.id}`;
+  const defaultMainFileName = `${(problem.code || 'solution').toLowerCase()}.cpp`;
 
   const defaultTemplate = `#include <iostream>\nusing namespace std;\n\nint main() {\n    ios_base::sync_with_stdio(false);\n    cin.tie(NULL);\n    \n    // Viết code giải bài tập tại đây\n    \n    return 0;\n}\n`;
 
-  const [code, setCode] = useState<string>(() => {
+  // Free Multi-File Problem Workspace (ONLY 1 initial main .cpp file — ZERO pre-created gen/brute templates!)
+  const [workspace, setWorkspace] = useState<ProblemWorkspaceState>(() => {
     const saved = localStorage.getItem(storageKey);
-    return saved !== null ? saved : (problem.sampleCode || defaultTemplate);
+    const fallbackCode =
+      saved !== null
+        ? saved
+        : problem.loai_bai === 'tim_loi' && problem.code_loi
+          ? problem.code_loi
+          : problem.sampleCode || defaultTemplate;
+    return loadProblemWorkspace(user?.id, problem.id, defaultMainFileName, fallbackCode);
   });
 
-  const codeRef = useRef<string>(code);
-  useEffect(() => {
-    codeRef.current = code;
-  }, [code]);
+  // Live authoritative refs (updated synchronously in mutators — NEVER overwritten on render so debounced typing cannot lose keystrokes!)
+  const workspaceRef = useRef<ProblemWorkspaceState>(workspace);
 
-  const saveDraftTimerRef = useRef<any>(null);
+  const mainSubmissionFile: WorkspaceFile =
+    workspace.files.find((f) => f.id === workspace.mainSubmissionFileId) || workspace.files[0];
+  const activeWorkspaceFile: WorkspaceFile =
+    workspace.files.find((f) => f.id === workspace.activeFileId) || mainSubmissionFile;
+  const code = mainSubmissionFile?.content ?? '';
+
+  const codeRef = useRef<string>(code);
+
+  // Feed all workspace files to Code::Blocks-grade C++17 contextual IntelliSense provider
+  useEffect(() => {
+    setCppWorkspaceContextProvider(() =>
+      workspaceRef.current.files.map((f) => ({ name: f.name, content: f.content }))
+    );
+    return () => {
+      setCppWorkspaceContextProvider(null);
+    };
+  }, []);
+
+  const saveDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stateSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveStatusRef = useRef<string>('Đã lưu nháp');
   const [codeSaveStatus, setCodeSaveStatus] = useState<string>('Đã lưu nháp');
+  const setSaveStatusSafe = useCallback((next: string) => {
+    if (saveStatusRef.current === next) return;
+    saveStatusRef.current = next;
+    setCodeSaveStatus(next);
+  }, []);
   const [splitPercent, setSplitPercent] = useState<number | null>(null);
-  const [editorTheme, setEditorTheme] = useState<'vs-dark' | 'light' | 'cozy-pastel'>(() =>
-    resolveMonacoTheme(
-      document.documentElement.getAttribute('data-theme'),
-      document.documentElement.getAttribute('data-custom-base')
-    )
+
+  // In-App Pro IDE Studio Settings (Skins, Layouts, Color Schemes, Chrome Toggles)
+  const [ideSettings, setIdeSettings] = useState<IdeStudioSettings>(() => loadIdeStudioSettings());
+  const ideSkinRef = useRef<IdeSkinId>(ideSettings.skin);
+  ideSkinRef.current = ideSettings.skin;
+
+  const [isIdeCustomizerOpen, setIsIdeCustomizerOpen] = useState<boolean>(false);
+  const [isStressGuideOpen, setIsStressGuideOpen] = useState<boolean>(false);
+  const [isQuickCreateFileOpen, setIsQuickCreateFileOpen] = useState<boolean>(false);
+  const [quickCreateDefaultExt, setQuickCreateDefaultExt] = useState<string>('.cpp');
+  const [isQuickOpenModalOpen, setIsQuickOpenModalOpen] = useState<boolean>(false);
+  const [quickOpenInitialMode, setQuickOpenInitialMode] = useState<'files' | 'search'>('files');
+
+  // Real-IDE Workspace View Mode ('full-ide' | 'statement' | 'split') & 0ms Quick-Peek Drawer
+  const [viewMode, setViewMode] = useState<IdeWorkspaceViewMode>(
+    () => ideSettings.defaultViewMode || 'full-ide'
   );
+  const [isPeekStatementOpen, setIsPeekStatementOpen] = useState<boolean>(false);
+
+  // Full-Viewport IDE Shell Lifecycle (hides outer App Sidebar/Topbar/StatusBar while mounted)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-ide-fullscreen', 'true');
+    return () => {
+      document.documentElement.removeAttribute('data-ide-fullscreen');
+    };
+  }, []);
+
+  // Code::Blocks / Real-IDE Management Sidebar (Projects | Symbols) & Stress-Role Auto-Assign
+  const [sidebarTab, setSidebarTab] = useState<'projects' | 'symbols'>('projects');
+  const [symbolsViewMode, setSymbolsViewMode] = useState<'current' | 'workspace'>('current');
+  const [symbolsSearch, setSymbolsSearch] = useState<string>('');
+  const [pendingStressAssignRole, setPendingStressAssignRole] = useState<null | 'brute' | 'gen'>(null);
+
+  const updateIdeSettings = useCallback((next: IdeStudioSettings) => {
+    setIdeSettings(next);
+    saveIdeStudioSettings(next);
+    if (next.layout === 'focus-ide') {
+      setViewMode('full-ide');
+      setIsPeekStatementOpen(false);
+    }
+  }, []);
+
+  const handleChangeViewMode = useCallback(
+    (nextMode: IdeWorkspaceViewMode) => {
+      setViewMode(nextMode);
+      setIsPeekStatementOpen(false);
+      if (nextMode === 'split' && ideSettings.layout === 'focus-ide') {
+        const nextLayout = ideSettings.skin === 'sublime' ? 'sublime-3col' : 'split-bottom';
+        setIdeSettings((prev) => {
+          const updated = { ...prev, layout: nextLayout as IdeStudioSettings['layout'] };
+          saveIdeStudioSettings(updated);
+          return updated;
+        });
+      }
+    },
+    [ideSettings.layout, ideSettings.skin]
+  );
+
+  const handleTogglePeekStatement = useCallback(() => {
+    setLeftTab('statement');
+    setViewMode((prev) => {
+      if (prev === 'statement') {
+        setIsPeekStatementOpen(true);
+        return 'full-ide';
+      }
+      if (prev === 'split') {
+        setIsPeekStatementOpen(false);
+        return 'statement';
+      }
+      setIsPeekStatementOpen((open) => !open);
+      return prev;
+    });
+  }, []);
+
+  const handleSelectSkin = useCallback((skinId: IdeSkinId) => {
+    setIdeSettings(prev => {
+      const next = applySkinPreset(prev, skinId);
+      saveIdeStudioSettings(next);
+      return next;
+    });
+    if (skinId === 'sublime') {
+      setSplitPercent(30);
+    } else {
+      setSplitPercent(40);
+    }
+  }, []);
+
+  const handleResetIdeDefaults = useCallback(() => {
+    const defaults: IdeStudioSettings = {
+      ...DEFAULT_IDE_STUDIO_SETTINGS,
+      showQuickActions: { ...DEFAULT_IDE_QUICK_ACTIONS },
+    };
+    setIdeSettings(defaults);
+    saveIdeStudioSettings(defaults);
+  }, []);
+
+  const [appThemeState, setAppThemeState] = useState<{ theme: string | null; baseMode: string | null }>(() => ({
+    theme: typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : 'dark',
+    baseMode: typeof document !== 'undefined' ? document.documentElement.getAttribute('data-custom-base') : null,
+  }));
+
+  const editorTheme = useMemo(
+    () => resolveIdeMonacoTheme(ideSettings.colorScheme, appThemeState.theme, appThemeState.baseMode, monaco),
+    [ideSettings.colorScheme, appThemeState.theme, appThemeState.baseMode]
+  );
+
+  // Apply Monaco theme in-place without remounting Editor
+  useEffect(() => {
+    try {
+      registerIdeMonacoThemes(monaco);
+      monaco.editor.setTheme(editorTheme);
+    } catch {
+      // Editor will sync via theme prop
+    }
+  }, [editorTheme]);
 
   // IDE Preferences & States (Persisted in localStorage)
   const [editorFontSize, setEditorFontSize] = useState<number>(() => {
@@ -204,18 +372,13 @@ export const ProblemDetail: React.FC<Props> = ({
   });
   const [isDraggingConsole, setIsDraggingConsole] = useState<boolean>(false);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
+  const customInputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const onThemeChange = (e: any) => {
       const nextTheme = e?.detail?.theme || document.documentElement.getAttribute('data-theme');
       const nextBase = e?.detail?.baseMode || document.documentElement.getAttribute('data-custom-base');
-      const resolved = resolveMonacoTheme(nextTheme, nextBase);
-      setEditorTheme(resolved);
-      try {
-        monaco.editor.setTheme(resolved);
-      } catch {
-        // Editor will sync via theme prop
-      }
+      setAppThemeState({ theme: nextTheme, baseMode: nextBase });
     };
     window.addEventListener('schooljudge-theme-change', onThemeChange);
     return () => window.removeEventListener('schooljudge-theme-change', onThemeChange);
@@ -232,7 +395,18 @@ export const ProblemDetail: React.FC<Props> = ({
   const toggleWordWrap = () => {
     setWordWrap(prev => {
       const next = prev === 'on' ? 'off' : 'on';
-      try { localStorage.setItem('schooljudge_editor_wordwrap', next); } catch (e) {}
+      try { localStorage.setItem('schooljudge_editor_wordwrap', next); } catch {}
+      return next;
+    });
+  };
+
+  const [showMinimap, setShowMinimap] = useState<boolean>(() => {
+    try { return localStorage.getItem('schooljudge_editor_minimap') === 'true'; } catch { return false; }
+  });
+  const toggleMinimap = () => {
+    setShowMinimap(prev => {
+      const next = !prev;
+      try { localStorage.setItem('schooljudge_editor_minimap', String(next)); } catch {}
       return next;
     });
   };
@@ -328,27 +502,61 @@ export const ProblemDetail: React.FC<Props> = ({
   // Editor instance and container ref for smooth zero-recreate resizing
   const editorRef = useRef<any>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const monacoErrorDecorationsRef = useRef<string[]>([]);
   const runCustomShortcutRef = useRef<() => void>(() => {});
   const submitShortcutRef = useRef<() => void>(() => {});
+  const buildCheckShortcutRef = useRef<() => void>(() => {});
+  const prevErrorShortcutRef = useRef<() => void>(() => {});
+  const nextErrorShortcutRef = useRef<() => void>(() => {});
   const userEditedCustomInputRef = useRef<boolean>(false);
 
-  const handleEditorDidMount = (editor: any, monaco: any) => {
+  const handleEditorDidMount = (editor: any, monacoInstance: any) => {
     editorRef.current = editor;
-    if (monaco) {
-      registerCppSuggestions(monaco);
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+    if (monacoInstance) {
+      registerIdeMonacoThemes(monacoInstance);
+      registerCppSuggestions(monacoInstance);
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter, () => {
         runCustomShortcutRef.current();
       });
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyMod.Shift | monacoInstance.KeyCode.Enter, () => {
         submitShortcutRef.current();
+      });
+      // Sublime Text CP shortcuts: Ctrl+B (Run) & Ctrl+Shift+B (Submit)
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyB, () => {
+        runCustomShortcutRef.current();
+      });
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyMod.Shift | monacoInstance.KeyCode.KeyB, () => {
+        submitShortcutRef.current();
+      });
+      // Code::Blocks authentic compiler shortcuts: Ctrl+F9 (Build), Ctrl+F10 (Run), F9 (Build & Run), Alt+F1 / Alt+F2 (Prev/Next Error)
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.F9, () => {
+        buildCheckShortcutRef.current();
+      });
+      editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.F10, () => {
+        runCustomShortcutRef.current();
+      });
+      editor.addCommand(monacoInstance.KeyCode.F9, () => {
+        runCustomShortcutRef.current();
+      });
+      editor.addCommand(monacoInstance.KeyMod.Alt | monacoInstance.KeyCode.F1, () => {
+        prevErrorShortcutRef.current();
+      });
+      editor.addCommand(monacoInstance.KeyMod.Alt | monacoInstance.KeyCode.F2, () => {
+        nextErrorShortcutRef.current();
+      });
+      // Dev-C++ Compile & Run shortcut: F11 (only in Dev-C++ skin)
+      editor.addCommand(monacoInstance.KeyCode.F11, () => {
+        if (ideSkinRef.current === 'devcpp') {
+          runCustomShortcutRef.current();
+        }
       });
     }
     const model = editor.getModel();
     if (model) {
       model.updateOptions({
-        tabSize: 4,
+        tabSize: ideSettings.tabSize,
         insertSpaces: true,
-        indentSize: 4
+        indentSize: ideSettings.tabSize
       });
     }
     editor.onDidChangeCursorPosition((e: any) => {
@@ -367,12 +575,75 @@ export const ProblemDetail: React.FC<Props> = ({
     });
   };
 
-  // Immediate flush of draft code to localStorage (guarantees 0% draft loss on tab close, reload, or navigation)
+  // Sync tabSize cleanly onto the active Monaco ITextModel when switching files or settings (zero remount)
+  useEffect(() => {
+    const model = editorRef.current?.getModel?.();
+    if (model) {
+      model.updateOptions({
+        tabSize: ideSettings.tabSize,
+        insertSpaces: true,
+        indentSize: ideSettings.tabSize,
+      });
+    }
+  }, [workspace.activeFileId, ideSettings.tabSize]);
+
+  // Re-layout Monaco smoothly when viewMode, peek drawer, layout, or sidebar visibility toggles
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      editorRef.current?.layout?.();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [ideSettings.layout, ideSettings.showSidebar, ideSettings.skin, isConsoleCollapsed, viewMode, isPeekStatementOpen]);
+
+  // Sync a Monaco ITextModel ONLY for explicit programmatic changes (NEVER during user typing!)
+  const syncMonacoModelValue = useCallback((modelPath: string, nextContent: string) => {
+    try {
+      const targetUri = monaco.Uri.parse(modelPath);
+      const normalizedPath = modelPath.startsWith('/') ? modelPath : `/${modelPath}`;
+      const model =
+        monaco.editor.getModel(targetUri) ||
+        monaco.editor
+          .getModels()
+          .find(
+            (m) =>
+              m.uri.toString() === targetUri.toString() ||
+              m.uri.path === targetUri.path ||
+              m.uri.path === normalizedPath
+          );
+      if (model) {
+        if (model.getValue() !== nextContent) {
+          model.setValue(nextContent);
+        }
+        return;
+      }
+      const activeModel = editorRef.current?.getModel?.();
+      if (
+        activeModel &&
+        (activeModel.uri.toString() === targetUri.toString() ||
+          activeModel.uri.path === targetUri.path ||
+          activeModel.uri.path === normalizedPath) &&
+        activeModel.getValue() !== nextContent
+      ) {
+        activeModel.setValue(nextContent);
+      }
+    } catch {
+      // Model not created yet; defaultValue will initialize it when opened
+    }
+  }, []);
+
+  // Immediate flush of debounced typing state & localStorage draft (0% draft loss, zero stale reads)
   const flushCodeDraft = useCallback(() => {
+    if (stateSyncTimerRef.current) {
+      clearTimeout(stateSyncTimerRef.current);
+      stateSyncTimerRef.current = null;
+      setWorkspace(workspaceRef.current);
+    }
     if (saveDraftTimerRef.current) {
       clearTimeout(saveDraftTimerRef.current);
       saveDraftTimerRef.current = null;
     }
+    const ws = workspaceRef.current;
+    saveProblemWorkspace(user?.id, problem.id, ws);
     const val = codeRef.current;
     if (val !== undefined && val !== null) {
       try {
@@ -380,10 +651,10 @@ export const ProblemDetail: React.FC<Props> = ({
         localStorage.setItem(key, val);
         const now = new Date();
         const pad = (n: number) => n < 10 ? '0' + n : n;
-        setCodeSaveStatus(`Đã lưu ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+        setSaveStatusSafe(`Đã lưu ${pad(now.getHours())}:${pad(now.getMinutes())}`);
       } catch (e) {}
     }
-  }, [contestId, problem.id]);
+  }, [user?.id, contestId, problem.id, setSaveStatusSafe]);
 
   // Flush draft immediately on beforeunload, pagehide, and component unmount / problem switch
   useEffect(() => {
@@ -440,20 +711,57 @@ export const ProblemDetail: React.FC<Props> = ({
     fetchProblemHistory();
   }, [fetchProblemHistory]);
 
-  // When switching problem, load the appropriate draft
+  // When switching problem, load that problem's isolated Multi-File Workspace cleanly
   useEffect(() => {
     // Record problem open for Anti-Rote metric
     apiFetch(`${serverUrl}/api/anti-rote/problems/${problem.id}/open`, { method: 'POST' }).catch(() => {});
 
+    if (stateSyncTimerRef.current) {
+      clearTimeout(stateSyncTimerRef.current);
+      stateSyncTimerRef.current = null;
+    }
+    if (saveDraftTimerRef.current) {
+      clearTimeout(saveDraftTimerRef.current);
+      saveDraftTimerRef.current = null;
+    }
     const saved = localStorage.getItem(`schooljudge_draft_${contestId || 'free'}_${problem.id}`);
     const defaultCode = (problem.loai_bai === 'tim_loi' && problem.code_loi)
       ? problem.code_loi
       : (problem.sampleCode || defaultTemplate);
     const initialCode = saved !== null ? saved : defaultCode;
-    setCode(initialCode);
-    codeRef.current = initialCode;
-    // Reset custom run output
+    const nextMainName = `${(problem.code || 'solution').toLowerCase()}.cpp`;
+    const loadedWs = loadProblemWorkspace(user?.id, problem.id, nextMainName, initialCode);
+    workspaceRef.current = loadedWs;
+    setWorkspace(loadedWs);
+    const loadedMain = loadedWs.files.find((f) => f.id === loadedWs.mainSubmissionFileId) || loadedWs.files[0];
+    codeRef.current = loadedMain?.content ?? initialCode;
+    const loadedActive = loadedWs.files.find((f) => f.id === loadedWs.activeFileId) || loadedMain;
+    if (loadedActive) {
+      const targetPath = `${problem.id || 'prob'}/${loadedActive.id}/${loadedActive.name}`;
+      window.requestAnimationFrame(() => {
+        syncMonacoModelValue(targetPath, loadedActive.content);
+      });
+    }
+
+    // Reset build messages, stress selectors & custom run output
+    setBuildStatus('IDLE');
+    setBuildDiagnostics([]);
+    setBuildCompileTimeMs(null);
+    setBuildRawLog('');
+    setActiveDiagIndex(-1);
+    setBuiltFileName('');
+    setRunTargetFileId('__active__');
+    setWorkspaceInputFileId('');
+    setStressSolutionFileId('');
+    setStressBruteFileId('');
+    setStressGenFileId('');
+    setStressResult(null);
+    setStressError('');
+    setGenPreviewStatus(null);
     setCustomOutput('');
+    setCustomOutputTotalBytes(undefined);
+    setCustomOutputTruncated(false);
+    setCustomExitCode(null);
     setCustomStderr('');
     setCustomError('');
     setCustomTime(null);
@@ -466,40 +774,159 @@ export const ProblemDetail: React.FC<Props> = ({
       ? problem.samples[0].input
       : '';
     setCustomInput(firstSampleInput);
-  }, [problem.id, contestId]);
+  }, [problem.id, contestId, user?.id]);
 
-  // Auto-save code draft on change with 600ms debounce to eliminate typing lag
-  const handleCodeChange = (newCode: string | undefined) => {
-    const val = newCode || '';
-    setCode(val);
-    codeRef.current = val;
-    setCodeSaveStatus('Đang lưu...');
-    if (saveDraftTimerRef.current) {
-      clearTimeout(saveDraftTimerRef.current);
-    }
-    saveDraftTimerRef.current = setTimeout(() => {
-      try {
-        localStorage.setItem(storageKey, val);
-        const now = new Date();
-        const pad = (n: number) => n < 10 ? '0' + n : n;
-        setCodeSaveStatus(`Đã lưu ${pad(now.getHours())}:${pad(now.getMinutes())}`);
-      } catch (e) {
-        setCodeSaveStatus('Lỗi lưu nháp');
+  // Helper: persist workspace changes immediately (for structural actions: tab switch, create/rename/delete/setMain)
+  const commitWorkspaceImmediate = useCallback(
+    (nextWs: ProblemWorkspaceState) => {
+      if (stateSyncTimerRef.current) {
+        clearTimeout(stateSyncTimerRef.current);
+        stateSyncTimerRef.current = null;
       }
-    }, 600);
-  };
+      workspaceRef.current = nextWs;
+      const nextMain = nextWs.files.find((f) => f.id === nextWs.mainSubmissionFileId) || nextWs.files[0];
+      if (nextMain) codeRef.current = nextMain.content;
+      setWorkspace(nextWs);
+      saveProblemWorkspace(user?.id, problem.id, nextWs);
+      if (nextMain) {
+        try {
+          localStorage.setItem(storageKey, nextMain.content);
+        } catch {}
+      }
+    },
+    [user?.id, problem.id, storageKey]
+  );
 
-  const [activeConsoleTab, setActiveConsoleTab] = useState<'custom' | 'result'>('custom');
+  // Update a specific workspace file's content:
+  // - fromEditor=true (user typing): ZERO synchronous React re-render (220ms debounced state sync, 500ms storage save) -> ZERO cursor jump!
+  // - fromEditor=false (programmatic: Mẫu CP, + freopen, Reset, History, External IDE, Save Output): immediate state + explicit Monaco model.setValue sync!
+  const updateWorkspaceFileContent = useCallback(
+    (fileId: string, newContent: string, options?: { fromEditor?: boolean }) => {
+      const now = Date.now();
+      const prevWs = workspaceRef.current;
+      const targetFile = prevWs.files.find((f) => f.id === fileId);
+      const nextFiles = prevWs.files.map((f) =>
+        f.id === fileId ? { ...f, content: newContent, updatedAt: now } : f
+      );
+      const nextWs: ProblemWorkspaceState = { ...prevWs, files: nextFiles };
+      workspaceRef.current = nextWs;
+      if (fileId === nextWs.mainSubmissionFileId) {
+        codeRef.current = newContent;
+      }
+
+      if (options?.fromEditor) {
+        if (stateSyncTimerRef.current) {
+          clearTimeout(stateSyncTimerRef.current);
+        }
+        stateSyncTimerRef.current = setTimeout(() => {
+          stateSyncTimerRef.current = null;
+          setWorkspace(workspaceRef.current);
+        }, 220);
+      } else {
+        if (stateSyncTimerRef.current) {
+          clearTimeout(stateSyncTimerRef.current);
+          stateSyncTimerRef.current = null;
+        }
+        setWorkspace(nextWs);
+        if (targetFile) {
+          const probId = problem.id || 'prob';
+          const modelPath = `${probId}/${targetFile.id}/${targetFile.name}`;
+          syncMonacoModelValue(modelPath, newContent);
+          window.requestAnimationFrame(() => {
+            syncMonacoModelValue(modelPath, newContent);
+          });
+        }
+      }
+
+      setSaveStatusSafe('Đang lưu...');
+      if (saveDraftTimerRef.current) {
+        clearTimeout(saveDraftTimerRef.current);
+      }
+      saveDraftTimerRef.current = setTimeout(() => {
+        saveDraftTimerRef.current = null;
+        try {
+          saveProblemWorkspace(user?.id, problem.id, workspaceRef.current);
+          localStorage.setItem(storageKey, codeRef.current);
+          const d = new Date();
+          const pad = (n: number) => (n < 10 ? '0' + n : n);
+          setSaveStatusSafe(`Đã lưu ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+        } catch {
+          setSaveStatusSafe('Lỗi lưu nháp');
+        }
+      }, 500);
+    },
+    [user?.id, problem.id, storageKey, syncMonacoModelValue, setSaveStatusSafe]
+  );
+
+  // Update ★ Main Submission File content programmatically (Mẫu CP, + freopen, Reset, History Load, External IDE)
+  const handleCodeChange = useCallback(
+    (newCode: string | undefined) => {
+      const val = newCode ?? '';
+      const mainId = workspaceRef.current.mainSubmissionFileId;
+      updateWorkspaceFileContent(mainId, val, { fromEditor: false });
+    },
+    [updateWorkspaceFileContent]
+  );
+
+  // Active Monaco editor typing handler (uncontrolled model + debounced state -> ZERO cursor jump!)
+  const simDecorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const handleActiveEditorChange = useCallback(
+    (nextVal: string | undefined) => {
+      const val = nextVal ?? '';
+      simDecorationsRef.current?.clear();
+      updateWorkspaceFileContent(workspaceRef.current.activeFileId, val, { fromEditor: true });
+    },
+    [updateWorkspaceFileContent]
+  );
+
+  const [activeConsoleTab, setActiveConsoleTab] = useState<
+    'custom' | 'build' | 'result' | 'stress' | 'simulate' | 'complexity'
+  >('custom');
   const [customInput, setCustomInput] = useState<string>(() => {
     return (problem.samples && problem.samples.length > 0) ? problem.samples[0].input : '';
   });
+  const [customInputFileName, setCustomInputFileName] = useState<string | null>(null);
+  const [workspaceInputFileId, setWorkspaceInputFileId] = useState<string>('');
+  const [runTargetFileId, setRunTargetFileId] = useState<string>('__active__');
+  const [forceEditLargeInput, setForceEditLargeInput] = useState<boolean>(false);
+  const inpFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [customOutput, setCustomOutput] = useState<string>('');
+  const [customOutputTotalBytes, setCustomOutputTotalBytes] = useState<number | undefined>(undefined);
+  const [customOutputTruncated, setCustomOutputTruncated] = useState<boolean>(false);
+  const [customExitCode, setCustomExitCode] = useState<number | null>(null);
   const [customStderr, setCustomStderr] = useState<string>('');
   const [customTime, setCustomTime] = useState<number | null>(null);
   const [customMemory, setCustomMemory] = useState<number | null>(null);
   const [isRunningCustom, setIsRunningCustom] = useState<boolean>(false);
   const [customError, setCustomError] = useState<string>('');
-  const [copiedCustomOutput, setCopiedCustomOutput] = useState<boolean>(false);
+
+  // Authentic Code::Blocks Build Messages & Monaco Diagnostics State
+  const [buildStatus, setBuildStatus] = useState<'IDLE' | 'BUILDING' | 'OK' | 'CE' | 'ERROR'>('IDLE');
+  const [buildDiagnostics, setBuildDiagnostics] = useState<CompilerDiagnostic[]>([]);
+  const [buildCompileTimeMs, setBuildCompileTimeMs] = useState<number | null>(null);
+  const [buildRawLog, setBuildRawLog] = useState<string>('');
+  const [activeDiagIndex, setActiveDiagIndex] = useState<number>(-1);
+  const [builtFileName, setBuiltFileName] = useState<string>('');
+
+  // External IDE Bridge & Floating Companion HUD state
+  const [isExternalIdeOpen, setIsExternalIdeOpen] = useState<boolean>(false);
+  const [ideSyncSession, setIdeSyncSession] = useState<ExternalIdeSyncSession | null>(null);
+  const ideIncomingEchoRef = useRef<boolean>(false);
+  const ideSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Built-In Stress Test (100% Self-Written Workspace .cpp Pickers — ZERO Pre-Filled Templates!)
+  const [stressSolutionFileId, setStressSolutionFileId] = useState<string>('');
+  const [stressBruteFileId, setStressBruteFileId] = useState<string>('');
+  const [stressGenFileId, setStressGenFileId] = useState<string>('');
+  const [stressNumTests, setStressNumTests] = useState<number>(25);
+  const [stressStopOnFirst, setStressStopOnFirst] = useState<boolean>(true);
+  const [isRunningStress, setIsRunningStress] = useState<boolean>(false);
+  const [stressResult, setStressResult] = useState<any | null>(null);
+  const [stressError, setStressError] = useState<string>('');
+  const [isPreviewingGen, setIsPreviewingGen] = useState<boolean>(false);
+  const [genPreviewSeed, setGenPreviewSeed] = useState<number>(42);
+  const [genPreviewStatus, setGenPreviewStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [currentSubmission, setCurrentSubmission] = useState<Submission | null>(null);
@@ -568,6 +995,16 @@ export const ProblemDetail: React.FC<Props> = ({
   };
 
   const effectiveContestId = contestId || activeProblem.contestId;
+  const isOfficialExamMode = Boolean(effectiveContestId && !isVirtualSession);
+
+  // Enforce strict Exam Focus suppression (hides all VFX / Power Mode) ONLY during official contests
+  useEffect(() => {
+    if (!isOfficialExamMode) return;
+    document.documentElement.setAttribute('data-exam-focus', 'true');
+    return () => {
+      document.documentElement.removeAttribute('data-exam-focus');
+    };
+  }, [isOfficialExamMode]);
 
   // Auto-fetch contest information if associated with a contest
   useEffect(() => {
@@ -762,6 +1199,8 @@ export const ProblemDetail: React.FC<Props> = ({
               sessionStorage.setItem('schooljudge_ac_streak', JSON.stringify({ count: comboStreak, lastProblemId: problem.id }));
             } catch {}
           }
+          triggerVfxCheer('ac');
+          updateVfxStreakCount(comboStreak);
           triggerCelebration3D({
             title: activeProblem?.title || activeProblem?.code || problem.title,
             subtitle: effectiveContestTitle || 'Luyện tập thuật toán',
@@ -776,6 +1215,7 @@ export const ProblemDetail: React.FC<Props> = ({
           });
         }, 45);
       } else if (sub.status && sub.status !== 'QUEUED' && sub.status !== 'COMPILING' && sub.status !== 'JUDGING') {
+        updateVfxStreakCount(0);
         try {
           sessionStorage.setItem('schooljudge_ac_streak', JSON.stringify({ count: 0, lastProblemId: '' }));
         } catch {}
@@ -789,22 +1229,555 @@ export const ProblemDetail: React.FC<Props> = ({
     };
   }, [socket, currentSubmission?.id, fetchProblemHistory]);
 
-  // Handle Custom Input Run (Runs user code with custom input, NO comparison with secret test cases)
-  const handleRunCustom = useCallback(async (overrideInput?: string) => {
+  // Collect workspace .h/.hpp headers for compile-check & custom-run (#include "helper.h")
+  const getWorkspaceExtraHeaders = useCallback(() => {
+    return workspaceRef.current.files
+      .filter((f) => f.kind === 'header')
+      .map((f) => ({ name: f.name, content: f.content }));
+  }, []);
+
+  // Resolve target .cpp file for Build / Run (default: active .cpp tab, fallback ★ Main Submission File)
+  const resolveTargetCppFile = useCallback((): WorkspaceFile => {
+    const ws = workspaceRef.current;
+    const mainFile = ws.files.find((f) => f.id === ws.mainSubmissionFileId) || ws.files[0];
+    if (runTargetFileId && runTargetFileId !== '__active__') {
+      const explicit = ws.files.find((f) => f.id === runTargetFileId && f.kind === 'source');
+      if (explicit) return explicit;
+    }
+    const active = ws.files.find((f) => f.id === ws.activeFileId);
+    if (active && active.kind === 'source') return active;
+    return mainFile;
+  }, [runTargetFileId]);
+
+  // Helper: reveal a line/col inside Monaco, switching tabs smoothly if needed (ZERO remount!)
+  const focusWorkspaceFileLine = useCallback((fileId: string, lineNumber: number, column = 1) => {
+    const ws = workspaceRef.current;
+    const target = ws.files.find((f) => f.id === fileId);
+    if (!target) return;
+    const needSwitch = ws.activeFileId !== fileId || !ws.openTabIds.includes(fileId);
+    if (needSwitch) {
+      if (stateSyncTimerRef.current) {
+        clearTimeout(stateSyncTimerRef.current);
+        stateSyncTimerRef.current = null;
+      }
+      const nextTabs = ws.openTabIds.includes(fileId) ? ws.openTabIds : [...ws.openTabIds, fileId];
+      const nextWs: ProblemWorkspaceState = { ...ws, activeFileId: fileId, openTabIds: nextTabs };
+      workspaceRef.current = nextWs;
+      setWorkspace(nextWs);
+    }
+    const safeLine = Math.max(1, Math.trunc(lineNumber || 1));
+    const safeCol = Math.max(1, Math.trunc(column || 1));
+    window.setTimeout(() => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      try {
+        editor.revealLineInCenter(safeLine);
+        editor.setPosition({ lineNumber: safeLine, column: safeCol });
+        editor.focus();
+      } catch {}
+    }, needSwitch ? 40 : 0);
+  }, []);
+
+  // Authentic Code::Blocks Build (Compile-Only via POST /api/compile-check, Ctrl+F9)
+  const handleBuildCheck = useCallback(async () => {
+    if (isExamLocked || buildStatus === 'BUILDING' || isSubmitting) return;
     flushCodeDraft();
-    const inputToUse = typeof overrideInput === 'string' ? overrideInput : customInput;
+    const targetFile = resolveTargetCppFile();
+    if (!targetFile || !targetFile.content.trim()) {
+      setBuildStatus('ERROR');
+      setBuildRawLog('Tệp mã nguồn đang trống — vui lòng viết code C++ trước khi Build.');
+      setBuildDiagnostics([]);
+      setIsConsoleCollapsed(false);
+      setActiveConsoleTab('build');
+      return;
+    }
+    setIsConsoleCollapsed(false);
+    setActiveConsoleTab('build');
+    setBuildStatus('BUILDING');
+    triggerVfxCheer('run');
+    setBuildDiagnostics([]);
+    setActiveDiagIndex(-1);
+    setBuiltFileName(targetFile.name);
+    setBuildRawLog('');
+    try {
+      const res = await apiFetch(`${serverUrl}/api/compile-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: targetFile.content,
+          fileName: targetFile.name,
+          memoryLimit: activeProblem.memoryLimit || 256,
+          extraHeaders: getWorkspaceExtraHeaders(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBuildStatus('ERROR');
+        setBuildRawLog(data?.error || data?.message || `Lỗi máy chủ (${res.status})`);
+        setBuildDiagnostics([]);
+        return;
+      }
+      const diags: CompilerDiagnostic[] = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+      setBuildDiagnostics(diags);
+      setBuildCompileTimeMs(typeof data.compileTimeMs === 'number' ? data.compileTimeMs : null);
+      setBuildRawLog(String(data.rawLog || ''));
+      setBuildStatus(data.success ? 'OK' : 'CE');
+      setActiveDiagIndex(diags.length > 0 ? 0 : -1);
+    } catch (err: any) {
+      setBuildStatus('ERROR');
+      setBuildRawLog('Không thể kết nối máy chủ biên dịch: ' + (err?.message || String(err)));
+    }
+  }, [
+    isExamLocked,
+    buildStatus,
+    isSubmitting,
+    flushCodeDraft,
+    resolveTargetCppFile,
+    serverUrl,
+    activeProblem.memoryLimit,
+    getWorkspaceExtraHeaders,
+  ]);
+
+  const handleJumpToDiagnostic = useCallback(
+    (diag: CompilerDiagnostic, index: number) => {
+      setActiveDiagIndex(index);
+      const ws = workspaceRef.current;
+      const diagBase = (diag.file || '').split(/[\\/]/).pop()?.toLowerCase() || '';
+      const matchedFile =
+        ws.files.find((f) => f.name.toLowerCase() === diagBase) ||
+        ws.files.find((f) => f.name.toLowerCase() === builtFileName.toLowerCase()) ||
+        ws.files.find((f) => f.id === ws.mainSubmissionFileId) ||
+        ws.files[0];
+      if (matchedFile) {
+        focusWorkspaceFileLine(matchedFile.id, diag.line || 1, diag.column || 1);
+      }
+    },
+    [builtFileName, focusWorkspaceFileLine]
+  );
+
+  const handlePrevError = useCallback(() => {
+    if (buildDiagnostics.length === 0) return;
+    const nextIdx = activeDiagIndex <= 0 ? buildDiagnostics.length - 1 : activeDiagIndex - 1;
+    handleJumpToDiagnostic(buildDiagnostics[nextIdx], nextIdx);
+  }, [buildDiagnostics, activeDiagIndex, handleJumpToDiagnostic]);
+
+  const handleNextError = useCallback(() => {
+    if (buildDiagnostics.length === 0) return;
+    const nextIdx = activeDiagIndex < 0 || activeDiagIndex >= buildDiagnostics.length - 1 ? 0 : activeDiagIndex + 1;
+    handleJumpToDiagnostic(buildDiagnostics[nextIdx], nextIdx);
+  }, [buildDiagnostics, activeDiagIndex, handleJumpToDiagnostic]);
+
+  const handleClearBuildMessages = useCallback(() => {
+    setBuildStatus('IDLE');
+    setBuildDiagnostics([]);
+    setBuildCompileTimeMs(null);
+    setBuildRawLog('');
+    setActiveDiagIndex(-1);
+  }, []);
+
+  // Apply real Monaco squiggly markers + Code::Blocks #FF8000 error line highlight & red gutter dot
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel?.();
+    if (!editor || !model) return;
+    const activeNameLower = (activeWorkspaceFile?.name || '').toLowerCase();
+    const builtNameLower = (builtFileName || '').toLowerCase();
+    const matching = buildDiagnostics.filter((d) => {
+      const dBase = (d.file || '').split(/[\\/]/).pop()?.toLowerCase() || '';
+      if (!dBase) return activeNameLower === builtNameLower;
+      if (dBase === activeNameLower) return true;
+      if ((dBase === 'main.cpp' || dBase === 'solution.cpp') && activeNameLower === builtNameLower) return true;
+      return false;
+    });
+
+    const lineCount = Math.max(1, model.getLineCount());
+    const markers = matching.map((d) => {
+      const safeLine = Math.max(1, Math.min(lineCount, d.line || 1));
+      const maxCol = Math.max(1, model.getLineMaxColumn(safeLine));
+      const startCol = Math.max(1, Math.min(maxCol, d.column || 1));
+      return {
+        severity:
+          d.severity === 'error'
+            ? monaco.MarkerSeverity.Error
+            : d.severity === 'warning'
+              ? monaco.MarkerSeverity.Warning
+              : monaco.MarkerSeverity.Info,
+        message: d.message,
+        startLineNumber: safeLine,
+        startColumn: startCol,
+        endLineNumber: safeLine,
+        endColumn: maxCol,
+        source: 'g++ (C++17)',
+      };
+    });
+
+    try {
+      monaco.editor.setModelMarkers(model, 'ccj-gpp', markers);
+    } catch {}
+
+    const decos = matching.map((d) => {
+      const safeLine = Math.max(1, Math.min(lineCount, d.line || 1));
+      const isErr = d.severity === 'error';
+      return {
+        range: new monaco.Range(safeLine, 1, safeLine, 1),
+        options: {
+          isWholeLine: true,
+          className: isErr ? 'ide-cb-error-line' : 'ide-cb-warning-line',
+          glyphMarginClassName: isErr ? 'ide-cb-error-glyph' : 'ide-cb-warning-glyph',
+          glyphMarginHoverMessage: { value: `**${d.severity.toUpperCase()}**: ${d.message}` },
+        },
+      };
+    });
+    try {
+      monacoErrorDecorationsRef.current = editor.deltaDecorations(monacoErrorDecorationsRef.current, decos);
+    } catch {}
+  }, [buildDiagnostics, activeWorkspaceFile?.id, activeWorkspaceFile?.name, builtFileName]);
+
+  // Workspace File Operations (100% Blank New Files — ZERO templates!)
+  // Subtle CP Static Lint markers outside official contests (zero server calls, cleared automatically in official contests)
+  useEffect(() => {
+    const ed = editorRef.current;
+    const model = ed?.getModel?.();
+    if (!model) return;
+    if (isOfficialExamMode || (activeWorkspaceFile.kind !== 'source' && activeWorkspaceFile.kind !== 'header')) {
+      try {
+        monaco.editor.setModelMarkers(model, 'chaucao-cp-lint', []);
+      } catch {
+        // ignore disposed model
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        const curModel = editorRef.current?.getModel?.();
+        if (!curModel || curModel.isDisposed?.()) return;
+        const lintItems = analyzeCppCpLint(curModel.getValue());
+        const lineCount = curModel.getLineCount();
+        const markers: monaco.editor.IMarkerData[] = lintItems.map((item) => {
+          const line = Math.max(1, Math.min(lineCount, item.line));
+          const maxCol = curModel.getLineMaxColumn(line);
+          return {
+            severity:
+              item.severity === 'warning'
+                ? monaco.MarkerSeverity.Warning
+                : monaco.MarkerSeverity.Info,
+            message: `[ChauCao CP Lint] ${item.message}`,
+            startLineNumber: line,
+            startColumn: Math.max(1, Math.min(maxCol, item.startCol)),
+            endLineNumber: line,
+            endColumn: Math.max(2, Math.min(maxCol, item.endCol)),
+            source: 'ChauCao CP Lint',
+            code: item.code,
+          };
+        });
+        monaco.editor.setModelMarkers(curModel, 'chaucao-cp-lint', markers);
+      } catch {
+        // ignore disposed model
+      }
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [activeWorkspaceFile.id, activeWorkspaceFile.kind, activeWorkspaceFile.content, isOfficialExamMode]);
+
+  // Step Simulator Monaco Live Decorations (Practice Mode ONLY, ZERO Monaco remount!)
+  const handleSimActiveStepChange = useCallback(
+    (step: SimulationStepDto | null, meta?: { status: string; isErrorStep: boolean }) => {
+      const ed = editorRef.current;
+      if (isOfficialExamMode || !step || !ed) {
+        simDecorationsRef.current?.clear();
+        return;
+      }
+      const model = ed.getModel?.();
+      if (!model) {
+        simDecorationsRef.current?.clear();
+        return;
+      }
+      const col = simDecorationsRef.current || ed.createDecorationsCollection([]);
+      simDecorationsRef.current = col;
+      const maxLine = Math.max(1, model.getLineCount());
+      const safeLine = Math.max(1, Math.min(maxLine, Math.round(step.line || 1)));
+      const localsMap = step.locals || {};
+      const hintParts = (step.changedLocals || [])
+        .filter((k) => Object.prototype.hasOwnProperty.call(localsMap, k))
+        .slice(0, 4)
+        .map((k) => `${k}=${String(localsMap[k])}`);
+      const hintText = hintParts.length > 0 ? `  // ${hintParts.join(', ')}` : '';
+      col.set([
+        {
+          range: new monaco.Range(safeLine, 1, safeLine, model.getLineMaxColumn(safeLine)),
+          options: {
+            isWholeLine: true,
+            className: meta?.isErrorStep ? 'cc-sim-error-line' : 'cc-sim-active-line',
+            glyphMarginClassName: 'cc-sim-glyph',
+            after: hintText
+              ? { content: hintText, inlineClassName: 'cc-sim-inline-hint' }
+              : undefined,
+          },
+        },
+      ]);
+      ed.revealLineInCenterIfOutsideViewport?.(safeLine);
+    },
+    [isOfficialExamMode]
+  );
+
+  useEffect(() => {
+    if (isOfficialExamMode || activeConsoleTab !== 'simulate') {
+      simDecorationsRef.current?.clear();
+    }
+    if (isOfficialExamMode && (activeConsoleTab === 'simulate' || activeConsoleTab === 'complexity')) {
+      setActiveConsoleTab('custom');
+    }
+  }, [isOfficialExamMode, activeConsoleTab]);
+
+  useEffect(() => {
+    simDecorationsRef.current?.clear();
+  }, [activeWorkspaceFile.id, problem.id]);
+
+  useEffect(() => {
+    return () => {
+      simDecorationsRef.current?.clear();
+      simDecorationsRef.current = null;
+    };
+  }, []);
+
+  const practiceCppFiles = useMemo(
+    () =>
+      workspace.files
+        .filter((f) => f.kind === 'source' || f.name.toLowerCase().endsWith('.cpp'))
+        .map((f) => ({ id: f.id, name: f.name, content: f.content })),
+    [workspace.files]
+  );
+
+  const activePracticeCppFile = useMemo(() => {
+    if (activeWorkspaceFile.kind === 'source' || activeWorkspaceFile.name.toLowerCase().endsWith('.cpp')) {
+      return {
+        id: activeWorkspaceFile.id,
+        name: activeWorkspaceFile.name,
+        content: activeWorkspaceFile.content,
+      };
+    }
+    return practiceCppFiles[0] || null;
+  }, [activeWorkspaceFile, practiceCppFiles]);
+
+  const handlePracticeComplexityJumpToLine = useCallback(
+    (line: number) => {
+      const ed = editorRef.current;
+      if (!ed) return;
+      const safeLine = Math.max(1, Math.round(line || 1));
+      ed.revealLineInCenter?.(safeLine);
+      ed.setPosition?.({ lineNumber: safeLine, column: 1 });
+      ed.focus?.();
+    },
+    []
+  );
+
+  const handlePracticeSimDiagnostics = useCallback((diagnostics: any[], rawOutput: string) => {
+    const list = Array.isArray(diagnostics) ? (diagnostics as CompilerDiagnostic[]) : [];
+    setBuildDiagnostics(list);
+    setBuildRawLog(rawOutput || '');
+    setBuildStatus(list.length > 0 ? 'CE' : 'OK');
+    setActiveDiagIndex(list.length > 0 ? 0 : -1);
+  }, []);
+
+  const handleOpenWorkspaceFile = useCallback((fileId: string) => {
+    const ws = workspaceRef.current;
+    if (!ws.files.some((f) => f.id === fileId)) return;
+    const nextTabs = ws.openTabIds.includes(fileId) ? ws.openTabIds : [...ws.openTabIds, fileId];
+    commitWorkspaceImmediate({ ...ws, activeFileId: fileId, openTabIds: nextTabs });
+  }, [commitWorkspaceImmediate]);
+
+  const handleCloseWorkspaceTab = useCallback((fileId: string) => {
+    const ws = workspaceRef.current;
+    if (ws.openTabIds.length <= 1) return;
+    const nextTabs = ws.openTabIds.filter((id) => id !== fileId);
+    const nextActive = ws.activeFileId === fileId ? nextTabs[nextTabs.length - 1] : ws.activeFileId;
+    commitWorkspaceImmediate({ ...ws, openTabIds: nextTabs, activeFileId: nextActive });
+  }, [commitWorkspaceImmediate]);
+
+  const openInlineNewFileCreator = useCallback(
+    (suggestedExt = '.cpp', assignRole: null | 'brute' | 'gen' = null) => {
+      if (isExamLocked) return;
+      setPendingStressAssignRole(assignRole);
+      setQuickCreateDefaultExt(suggestedExt || '.cpp');
+      setIsQuickCreateFileOpen(true);
+    },
+    [isExamLocked]
+  );
+
+  const openQuickOpenModal = useCallback(
+    (mode: 'files' | 'search' = 'files') => {
+      if (isExamLocked) return;
+      setQuickOpenInitialMode(mode);
+      setIsQuickOpenModalOpen(true);
+    },
+    [isExamLocked]
+  );
+
+  const handleQuickOpenSelect = useCallback(
+    (fileId: string, line?: number) => {
+      handleOpenWorkspaceFile(fileId);
+      if (typeof line === 'number' && line >= 1) {
+        window.setTimeout(() => {
+          const ed = editorRef.current;
+          if (ed) {
+            ed.revealLineInCenter?.(line);
+            ed.setPosition?.({ lineNumber: line, column: 1 });
+            ed.focus?.();
+          }
+        }, 60);
+      } else {
+        requestAnimationFrame(() => editorRef.current?.focus?.());
+      }
+    },
+    [handleOpenWorkspaceFile]
+  );
+
+  const handleSidebarAddBlankFile = useCallback(
+    (name: string): { error?: string } | void => {
+      const res = addBlankWorkspaceFile(workspaceRef.current, name);
+      if ('error' in res) {
+        return { error: res.error };
+      }
+      commitWorkspaceImmediate(res.state);
+      if (pendingStressAssignRole === 'brute' && res.createdFile.kind === 'source') {
+        setStressBruteFileId(res.createdFile.id);
+      } else if (pendingStressAssignRole === 'gen' && res.createdFile.kind === 'source') {
+        setStressGenFileId(res.createdFile.id);
+      }
+      setPendingStressAssignRole(null);
+      requestAnimationFrame(() => editorRef.current?.focus?.());
+    },
+    [pendingStressAssignRole, commitWorkspaceImmediate]
+  );
+
+  const handleSidebarRenameFile = useCallback(
+    (fileId: string, newName: string): { error?: string } | void => {
+      const res = renameWorkspaceFile(workspaceRef.current, fileId, newName);
+      if ('error' in res) {
+        return { error: res.error };
+      }
+      commitWorkspaceImmediate(res.state);
+    },
+    [commitWorkspaceImmediate]
+  );
+
+  const handleSidebarTogglePanel = useCallback(
+    (panel: 'projects' | 'symbols') => {
+      if (ideSettings.showSidebar && sidebarTab === panel) {
+        updateIdeSettings({ ...ideSettings, showSidebar: false });
+      } else {
+        setSidebarTab(panel);
+        if (!ideSettings.showSidebar) {
+          updateIdeSettings({ ...ideSettings, showSidebar: true });
+        }
+      }
+    },
+    [ideSettings, sidebarTab, updateIdeSettings]
+  );
+
+  const handleDeleteWorkspaceFile = useCallback(
+    (fileId: string) => {
+      const res = deleteWorkspaceFile(workspaceRef.current, fileId);
+      if ('error' in res) {
+        return;
+      }
+      commitWorkspaceImmediate(res.state);
+      if (runTargetFileId === fileId) setRunTargetFileId('__active__');
+      if (workspaceInputFileId === fileId) setWorkspaceInputFileId('');
+      if (stressSolutionFileId === fileId) setStressSolutionFileId('');
+      if (stressBruteFileId === fileId) setStressBruteFileId('');
+      if (stressGenFileId === fileId) setStressGenFileId('');
+    },
+    [commitWorkspaceImmediate, runTargetFileId, workspaceInputFileId, stressSolutionFileId, stressBruteFileId, stressGenFileId]
+  );
+
+  const handleSetMainWorkspaceFile = useCallback(
+    (fileId: string) => {
+      const res = setMainSubmissionFile(workspaceRef.current, fileId);
+      if ('error' in res) {
+        return;
+      }
+      commitWorkspaceImmediate(res.state);
+    },
+    [commitWorkspaceImmediate]
+  );
+
+  const handleSaveOutputToWorkspace = useCallback(
+    (targetFileIdOrNew: string) => {
+      if (!customOutput) return;
+      const ws = workspaceRef.current;
+      if (targetFileIdOrNew === '__new_out__') {
+        const defaultOut = effOutputFile || 'output.out';
+        const existing = ws.files.find((f) => f.name.toLowerCase() === defaultOut.toLowerCase());
+        if (existing) {
+          updateWorkspaceFileContent(existing.id, customOutput);
+          return;
+        }
+        const created = addBlankWorkspaceFile(ws, defaultOut);
+        if ('error' in created) {
+          return;
+        }
+        const filled: ProblemWorkspaceState = {
+          ...created.state,
+          files: created.state.files.map((f) =>
+            f.id === created.createdFile.id ? { ...f, content: customOutput } : f
+          ),
+        };
+        commitWorkspaceImmediate(filled);
+        return;
+      }
+      const target = ws.files.find((f) => f.id === targetFileIdOrNew);
+      if (target) {
+        updateWorkspaceFileContent(target.id, customOutput);
+      }
+    },
+    [customOutput, effOutputFile, updateWorkspaceFileContent, commitWorkspaceImmediate]
+  );
+
+  const handleJumpToSymbol = useCallback(
+    (fileName: string | undefined, line: number) => {
+      const ws = workspaceRef.current;
+      const target = fileName
+        ? ws.files.find((f) => f.name.toLowerCase() === fileName.toLowerCase()) || activeWorkspaceFile
+        : activeWorkspaceFile;
+      if (target) {
+        focusWorkspaceFileLine(target.id, line, 1);
+      }
+    },
+    [activeWorkspaceFile, focusWorkspaceFileLine]
+  );
+
+  // Handle Custom Input Run (Runs target workspace .cpp file with custom/workspace input, NO comparison with secret test cases)
+  const handleRunCustom = useCallback(async (overrideInput?: string) => {
+    if (isExamLocked) return;
+    flushCodeDraft();
+    const targetFile = resolveTargetCppFile();
+    const selectedWsInputFile = workspaceInputFileId
+      ? workspaceRef.current.files.find((f) => f.id === workspaceInputFileId)
+      : null;
+    const inputToUse =
+      typeof overrideInput === 'string'
+        ? overrideInput
+        : selectedWsInputFile
+          ? selectedWsInputFile.content
+          : customInput;
     if (typeof overrideInput === 'string') {
       userEditedCustomInputRef.current = true;
+      setWorkspaceInputFileId('');
       setCustomInput(overrideInput);
     }
     setIsConsoleCollapsed(false);
     setIsRunningCustom(true);
     setActiveConsoleTab('custom');
+    triggerVfxCheer('run');
     setCustomOutput('');
+    setCustomOutputTotalBytes(undefined);
+    setCustomOutputTruncated(false);
+    setCustomExitCode(null);
     setCustomStderr('');
     setCustomError('');
     setCustomTime(null);
     setCustomMemory(null);
+    setBuiltFileName(targetFile.name);
 
     const effCode = activeProblem.code;
     const effTimeLimit = activeProblem.timeLimit || 1000;
@@ -817,7 +1790,9 @@ export const ProblemDetail: React.FC<Props> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code: codeRef.current,
+          code: targetFile.content,
+          fileName: targetFile.name,
+          extraHeaders: getWorkspaceExtraHeaders(),
           input: inputToUse,
           problemCode: effCode,
           inputFile: effInputFile,
@@ -852,30 +1827,78 @@ export const ProblemDetail: React.FC<Props> = ({
       if (typeof data.memory === 'number' && Number.isFinite(data.memory)) {
         setCustomMemory(data.memory);
       }
+      if (typeof data.stdoutTotalBytes === 'number' && Number.isFinite(data.stdoutTotalBytes)) {
+        setCustomOutputTotalBytes(data.stdoutTotalBytes);
+      }
+      setCustomOutputTruncated(Boolean(data.stdoutTruncated));
 
       if (data.status === 'CE') {
-        setCustomError(`COMPILATION ERROR (LỖI BIÊN DỊCH):\n${data.stderr || data.error || 'Lỗi cú pháp'}`);
+        const rawErr = data.stderr || data.error || 'Lỗi cú pháp';
+        setCustomError(`COMPILATION ERROR (LỖI BIÊN DỊCH):\n${rawErr}`);
+        setCustomExitCode(null);
+        const ceDiags: CompilerDiagnostic[] = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+        setBuildStatus('CE');
+        setBuildDiagnostics(ceDiags);
+        setBuildRawLog(String(rawErr));
+        setActiveDiagIndex(ceDiags.length > 0 ? 0 : -1);
       } else if (data.status === 'RE') {
         setCustomError(`RUNTIME ERROR (LỖI THỰC THI):\n${data.stderr || data.error || 'Chương trình dừng đột ngột (Segmentation fault / division by zero...)'}`);
+        setCustomExitCode(typeof data.exitCode === 'number' ? data.exitCode : 1);
+        setBuildStatus('OK');
+        setBuildDiagnostics([]);
         if (data.stdout) setCustomOutput(data.stdout);
       } else if (data.status === 'TLE') {
         setCustomError(`TIME LIMIT EXCEEDED (QUÁ THỜI GIAN):\nChương trình chạy vượt quá giới hạn thời gian (${effTimeLimit}ms).`);
+        setCustomExitCode(null);
         if (data.stdout) setCustomOutput(data.stdout);
       } else if (data.status === 'MLE') {
         setCustomError(`MEMORY LIMIT EXCEEDED (VƯỢT GIỚI HẠN BỘ NHỚ):\nChương trình sử dụng quá mức RAM (${effMemoryLimit}MB).`);
+        setCustomExitCode(null);
         if (data.stdout) setCustomOutput(data.stdout);
       } else if (data.status === 'INFRASTRUCTURE_ERROR') {
         setCustomError(`INFRASTRUCTURE ERROR (LỖI HỆ THỐNG CHẤM):\n${data.stderr || data.error || 'Không thể khởi chạy trình biên dịch trên máy chủ.'}`);
+        setCustomExitCode(null);
       } else if (data.status === 'WA') {
         setCustomError(`SAI ĐỊNH DẠNG / FILE I/O:\n${data.stderr || data.error || 'Chương trình chưa ghi đúng file output theo yêu cầu của đề bài.'}`);
+        setCustomExitCode(typeof data.exitCode === 'number' ? data.exitCode : 0);
         if (data.stdout) setCustomOutput(data.stdout);
       } else {
         setCustomOutput(data.stdout ? String(data.stdout) : '(Chương trình không in ra gì)');
+        setCustomExitCode(typeof data.exitCode === 'number' ? data.exitCode : 0);
+        setBuildStatus('OK');
+        setBuildDiagnostics([]);
         if (data.stderr && String(data.stderr).trim()) {
           setCustomStderr(String(data.stderr));
         }
         if (typeof data.time !== 'number' || !Number.isFinite(data.time)) {
           setCustomTime(0);
+        }
+        // Live freopen -> Workspace .out Auto-Writeback (syncs Monaco model if open!)
+        const freopenOutName =
+          typeof data.detectedFreopen?.outputFile === 'string'
+            ? data.detectedFreopen.outputFile.split(/[/\\]/).pop()?.trim() || ''
+            : '';
+        if (!isExamLocked && freopenOutName) {
+          const outText = typeof data.stdout === 'string' ? data.stdout : '';
+          const curWs = workspaceRef.current;
+          const existingOut = curWs.files.find(
+            (f) => f.name.toLowerCase() === freopenOutName.toLowerCase()
+          );
+          if (existingOut) {
+            updateWorkspaceFileContent(existingOut.id, outText, { fromEditor: false });
+          } else {
+            const added = addBlankWorkspaceFile(curWs, freopenOutName);
+            if ('state' in added && added.createdFile) {
+              const withContent: ProblemWorkspaceState = {
+                ...added.state,
+                activeFileId: curWs.activeFileId,
+                files: added.state.files.map((f) =>
+                  f.id === added.createdFile.id ? { ...f, content: outText } : f
+                ),
+              };
+              commitWorkspaceImmediate(withContent);
+            }
+          }
         }
       }
     } catch (e: any) {
@@ -884,6 +1907,9 @@ export const ProblemDetail: React.FC<Props> = ({
     }
   }, [
     flushCodeDraft,
+    resolveTargetCppFile,
+    getWorkspaceExtraHeaders,
+    workspaceInputFileId,
     customInput,
     serverUrl,
     activeProblem.code,
@@ -891,10 +1917,14 @@ export const ProblemDetail: React.FC<Props> = ({
     activeProblem.outputFile,
     activeProblem.timeLimit,
     activeProblem.memoryLimit,
+    isExamLocked,
+    updateWorkspaceFileContent,
+    commitWorkspaceImmediate,
   ]);
 
   // Handle Official Submission (Graded on server against secret test cases)
   const handleSubmitCode = useCallback(async () => {
+    if (isExamLocked) return;
     flushCodeDraft();
     if (!user) {
       alert('Vui lòng đăng nhập trước khi nộp bài');
@@ -904,6 +1934,7 @@ export const ProblemDetail: React.FC<Props> = ({
     setIsConsoleCollapsed(false);
     setIsSubmitting(true);
     setActiveConsoleTab('result');
+    triggerVfxCheer('submit');
     const totalExpectedTests = problem.testCount || 1;
     setJudgeProgress({ current: 0, total: totalExpectedTests, message: 'Đang gửi code lên máy chủ chấm...' });
 
@@ -944,7 +1975,7 @@ export const ProblemDetail: React.FC<Props> = ({
       setJudgeProgress(null);
       alert('Không thể kết nối máy chủ nộp bài: ' + e.message);
     }
-  }, [flushCodeDraft, user, problem.testCount, problem.id, serverUrl, contestId, virtualSessionId, fetchProblemHistory]);
+  }, [isExamLocked, flushCodeDraft, user, problem.testCount, problem.id, serverUrl, contestId, virtualSessionId, fetchProblemHistory]);
 
   const handleToggleTestDetail = async (idx: number, detail: any) => {
     if (expandedTestIdx === idx) {
@@ -1009,6 +2040,7 @@ export const ProblemDetail: React.FC<Props> = ({
     } else {
       updated = `// ${inpFile} -> ${outFile}\n` + freopenLines + current;
     }
+    handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
     handleCodeChange(updated);
   };
 
@@ -1037,6 +2069,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     if (codeRef.current && codeRef.current.trim() !== defaultTemplate.trim() && !window.confirm('Thay thế code hiện tại bằng khung chuẩn Competitive Programming (bits/stdc++.h)?')) {
       return;
     }
+    handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
     handleCodeChange(cpCode);
   };
 
@@ -1045,6 +2078,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
       const initial = (problem.loai_bai === 'tim_loi' && problem.code_loi)
         ? problem.code_loi
         : (problem.sampleCode || defaultTemplate);
+      handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
       handleCodeChange(initial);
     }
   };
@@ -1091,7 +2125,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
   };
 
   const handleCopyAllCode = () => {
-    navigator.clipboard.writeText(codeRef.current || '');
+    const active = workspaceRef.current.files.find((f) => f.id === workspaceRef.current.activeFileId);
+    navigator.clipboard.writeText(active?.content ?? codeRef.current ?? '');
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1800);
   };
@@ -1140,6 +2175,284 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     setCodeSaveStatus(`Đã lưu thành công ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
   }, [flushCodeDraft]);
 
+  // Load large .inp / .txt file (up to 5 MB) into Custom Input without freezing DOM
+  const handleLoadInpFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setCustomError('File input quá lớn (tối đa 5 MB).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const txt = String(reader.result ?? '');
+      userEditedCustomInputRef.current = true;
+      setCustomInput(txt);
+      setCustomInputFileName(file.name);
+      setForceEditLargeInput(false);
+      setCustomError('');
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  // Built-In Stress Test Engine (100% Self-Written Workspace .cpp Files — ZERO Pre-Filled Templates!)
+  const handleRunStressTest = useCallback(async () => {
+    if (isExamLocked) return;
+    flushCodeDraft();
+    const ws = workspaceRef.current;
+    const solFile =
+      ws.files.find((f) => f.id === (stressSolutionFileId || ws.mainSubmissionFileId)) ||
+      ws.files.find((f) => f.id === ws.mainSubmissionFileId);
+    const bruteFile = ws.files.find((f) => f.id === stressBruteFileId);
+    const genFile = ws.files.find((f) => f.id === stressGenFileId);
+
+    if (!solFile || !solFile.content.trim()) {
+      setStressError('File lời giải (Solution) đang trống — vui lòng viết code trước khi đối chứng.');
+      return;
+    }
+    if (!bruteFile || !bruteFile.content.trim()) {
+      setStressError('Vui lòng tự tạo & chọn File code trâu (.cpp) có nội dung trước khi đối chứng.');
+      return;
+    }
+    if (!genFile || !genFile.content.trim()) {
+      setStressError('Vui lòng tự tạo & chọn File sinh test (.cpp) có nội dung trước khi đối chứng.');
+      return;
+    }
+    setIsConsoleCollapsed(false);
+    setActiveConsoleTab('stress');
+    setIsRunningStress(true);
+    setStressError('');
+    setStressResult(null);
+
+    try {
+      const res = await apiFetch(`${serverUrl}/api/stress-test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          solutionCode: solFile.content,
+          bruteCode: bruteFile.content,
+          genCode: genFile.content,
+          numTests: stressNumTests,
+          stopOnFirstFail: stressStopOnFirst,
+          timeLimit: Math.min(2000, activeProblem.timeLimit || 1000),
+          memoryLimit: Math.min(256, activeProblem.memoryLimit || 256),
+          problemCode: activeProblem.code,
+          inputFile: activeProblem.inputFile,
+          outputFile: activeProblem.outputFile,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStressError(data?.error || data?.message || `Lỗi máy chủ (${res.status})`);
+      } else {
+        setStressResult(data);
+      }
+    } catch (err: any) {
+      setStressError(err?.message || 'Không thể kết nối máy chủ để chạy Sinh Test.');
+    } finally {
+      setIsRunningStress(false);
+    }
+  }, [
+    isExamLocked,
+    flushCodeDraft,
+    stressSolutionFileId,
+    stressBruteFileId,
+    stressGenFileId,
+    stressNumTests,
+    stressStopOnFirst,
+    serverUrl,
+    activeProblem.timeLimit,
+    activeProblem.memoryLimit,
+    activeProblem.code,
+    activeProblem.inputFile,
+    activeProblem.outputFile,
+  ]);
+
+  const handleLoadCounterexampleToCustomRun = (inputText: string) => {
+    userEditedCustomInputRef.current = true;
+    setWorkspaceInputFileId('');
+    setCustomInput(inputText);
+    setCustomInputFileName('counterexample.inp');
+    setForceEditLargeInput(false);
+    setActiveConsoleTab('custom');
+    setIsConsoleCollapsed(false);
+  };
+
+  // Single-Input Live Generator Preview (POST /api/stress-test/preview-gen using student's self-written Generator file)
+  const handlePreviewGenerator = useCallback(async () => {
+    if (isExamLocked) return;
+    flushCodeDraft();
+    const ws = workspaceRef.current;
+    const genFile = ws.files.find((f) => f.id === stressGenFileId);
+    if (!genFile || !genFile.content.trim()) {
+      const msg = 'Vui lòng tự tạo & chọn File sinh test (.cpp) có code trước khi sinh thử Input.';
+      setStressError(msg);
+      setGenPreviewStatus({ type: 'err', text: `✗ ${msg}` });
+      return;
+    }
+    setIsPreviewingGen(true);
+    setStressError('');
+    setGenPreviewStatus(null);
+    const seedToUse = Number.isFinite(genPreviewSeed) ? Math.trunc(genPreviewSeed) : 42;
+    try {
+      const res = await apiFetch(`${serverUrl}/api/stress-test/preview-gen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          genCode: genFile.content,
+          seed: seedToUse,
+          timeLimit: Math.min(2000, activeProblem.timeLimit || 1000),
+          memoryLimit: Math.min(256, activeProblem.memoryLimit || 256),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.error || data?.message || `Lỗi máy chủ (${res.status})`;
+        setStressError(errMsg);
+        setGenPreviewStatus({ type: 'err', text: `✗ ${errMsg}` });
+        return;
+      }
+      if (data?.status === 'OK') {
+        const resolvedSeed = typeof data.seed === 'number' ? data.seed : seedToUse;
+        userEditedCustomInputRef.current = true;
+        setWorkspaceInputFileId('');
+        setCustomInput(String(data.input ?? ''));
+        setCustomInputFileName(`gen_seed_${resolvedSeed}.inp`);
+        setForceEditLargeInput(false);
+        setIsConsoleCollapsed(false);
+        setActiveConsoleTab('custom');
+        setGenPreviewSeed(resolvedSeed + 1);
+        setGenPreviewStatus({
+          type: 'ok',
+          text: `✓ Đã sinh Input Seed #${resolvedSeed}${typeof data.timeMs === 'number' ? ` (${data.timeMs}ms)` : ''}`,
+        });
+      } else {
+        const errMsg = data?.error || data?.stderr || `Lỗi chạy ${genFile.name} (${data?.status || 'GEN_ERROR'})`;
+        setStressError(errMsg);
+        setGenPreviewStatus({ type: 'err', text: `✗ ${errMsg}` });
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Không thể kết nối máy chủ để sinh thử Input.';
+      setStressError(errMsg);
+      setGenPreviewStatus({ type: 'err', text: `✗ ${errMsg}` });
+    } finally {
+      setIsPreviewingGen(false);
+    }
+  }, [isExamLocked, stressGenFileId, genPreviewSeed, serverUrl, activeProblem.timeLimit, activeProblem.memoryLimit]);
+
+  // External IDE Policy Guard
+  const isExternalIdeBlockedByPolicy = Boolean(
+    isExamLocked || (effectiveContestId && !isVirtualSession && (contestInfo as any)?.allowExternalIde === false)
+  );
+
+  // Bidirectional Electron IDE Bridge: listen to Ctrl+S from Sublime / Code::Blocks / Dev-C++ / VS Code
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api?.onIdeFileChanged) return;
+    const unsub = api.onIdeFileChanged((ev: { fileKind: string; content: string; problemCode?: string }) => {
+      if (!ev || typeof ev.content !== 'string') return;
+      if (ev.fileKind === 'solution') {
+        ideIncomingEchoRef.current = true;
+        handleCodeChange(ev.content);
+        window.setTimeout(() => {
+          ideIncomingEchoRef.current = false;
+        }, 250);
+      } else if (ev.fileKind === 'gen' && stressGenFileId) {
+        updateWorkspaceFileContent(stressGenFileId, ev.content);
+      } else if (ev.fileKind === 'brute' && stressBruteFileId) {
+        updateWorkspaceFileContent(stressBruteFileId, ev.content);
+      }
+      setIdeSyncSession((prev) => (prev ? { ...prev, lastSyncedAt: new Date().toLocaleTimeString() } : prev));
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [handleCodeChange, updateWorkspaceFileContent, stressGenFileId, stressBruteFileId]);
+
+  // Bidirectional Electron IDE Bridge: listen to Floating Companion HUD buttons & Sublime Ctrl+B plugin!
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api?.onIdeCompanionAction) return;
+    const unsub = api.onIdeCompanionAction((ev: { action: string }) => {
+      if (!ev?.action || isExamLocked) return;
+      if (ev.action === 'submit') {
+        if (!isSubmitting && !isRunningCustom) {
+          void handleSubmitCode();
+        }
+      } else if (ev.action === 'run') {
+        if (!isSubmitting && !isRunningCustom) {
+          void handleRunCustom();
+        }
+      } else if (ev.action === 'stress') {
+        setActiveConsoleTab('stress');
+        setIsConsoleCollapsed(false);
+        if (!isRunningStress) {
+          void handleRunStressTest();
+        }
+      }
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [isExamLocked, isSubmitting, isRunningCustom, isRunningStress, handleSubmitCode, handleRunCustom, handleRunStressTest]);
+
+  // Sync Monaco edits back to external IDE workspace (debounced 400ms, echo-guarded)
+  useEffect(() => {
+    if (!ideSyncSession?.active || ideIncomingEchoRef.current) return;
+    const api = (window as any).electronAPI;
+    if (!api?.syncCodeToExternalIde) return;
+    if (ideSyncTimerRef.current) clearTimeout(ideSyncTimerRef.current);
+    ideSyncTimerRef.current = setTimeout(() => {
+      void api.syncCodeToExternalIde({ fileKind: 'solution', content: code }).catch(() => {});
+    }, 400);
+    return () => {
+      if (ideSyncTimerRef.current) clearTimeout(ideSyncTimerRef.current);
+    };
+  }, [code, ideSyncSession?.active]);
+
+  // Keep Always-On-Top Floating Companion HUD updated with live grading progress & verdict!
+  useEffect(() => {
+    if (!ideSyncSession?.active) return;
+    const api = (window as any).electronAPI;
+    if (!api?.updateIdeCompanionState) return;
+    let statusText = ideSyncSession.lastSyncedAt ? `Đã đồng bộ ${ideSyncSession.lastSyncedAt}` : 'Đang đồng bộ 2 chiều';
+    let tone: 'idle' | 'ac' | 'wa' | 'busy' = 'idle';
+    if (isSubmitting || judgeProgress) {
+      statusText = judgeProgress?.message || 'Đang chấm bài...';
+      tone = 'busy';
+    } else if (isRunningCustom) {
+      statusText = 'Đang chạy thử...';
+      tone = 'busy';
+    } else if (isRunningStress) {
+      statusText = 'Đang sinh test...';
+      tone = 'busy';
+    } else if (currentSubmission) {
+      if (currentSubmission.status === 'AC') {
+        statusText = `✓ AC ${currentSubmission.score}đ (${currentSubmission.executionTime}ms)`;
+        tone = 'ac';
+      } else if (['WA', 'TLE', 'MLE', 'RE', 'CE'].includes(currentSubmission.status)) {
+        statusText = `✗ ${currentSubmission.status} (${currentSubmission.score}đ)`;
+        tone = 'wa';
+      }
+    }
+    void api.updateIdeCompanionState({
+      problemCode: activeProblem.code || problem.code,
+      statusText,
+      tone,
+    });
+  }, [
+    ideSyncSession?.active,
+    ideSyncSession?.lastSyncedAt,
+    isSubmitting,
+    isRunningCustom,
+    isRunningStress,
+    judgeProgress,
+    currentSubmission,
+    activeProblem.code,
+    problem.code,
+  ]);
+
   // Keep Monaco command refs synced to latest handlers & busy/lock guards
   useEffect(() => {
     runCustomShortcutRef.current = () => {
@@ -1152,20 +2465,134 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
         void handleSubmitCode();
       }
     };
-  }, [handleRunCustom, handleSubmitCode, isRunningCustom, isSubmitting, isExamLocked]);
+    buildCheckShortcutRef.current = () => {
+      if (!isSubmitting && buildStatus !== 'BUILDING' && !isExamLocked) {
+        void handleBuildCheck();
+      }
+    };
+    prevErrorShortcutRef.current = () => {
+      if (!isExamLocked) handlePrevError();
+    };
+    nextErrorShortcutRef.current = () => {
+      if (!isExamLocked) handleNextError();
+    };
+  }, [
+    handleRunCustom,
+    handleSubmitCode,
+    handleBuildCheck,
+    handlePrevError,
+    handleNextError,
+    isRunningCustom,
+    isSubmitting,
+    buildStatus,
+    isExamLocked,
+  ]);
 
-  // Global keyboard shortcuts: Ctrl+S (Save draft), Ctrl+Enter (Run custom), Ctrl+Shift+Enter (Submit)
+  // Global Real-IDE shortcuts: Ctrl+S (Save), Ctrl+F9 (Build), Ctrl+F10 / Ctrl+Enter / Ctrl+B / F9 (Run),
+  // Ctrl+Shift+Enter / Ctrl+Shift+B (Submit), Alt+F1 / Alt+F2 (Prev/Next Error), F11 (Dev-C++ only),
+  // Alt+1/2/3 (Statement / Full IDE / Split), Alt+Q (Quick-Peek Statement), Ctrl+` (Console), Ctrl+Shift+E (Sidebar), Esc (Close Peek)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      // Skip IDE shortcuts while any modal/drawer overlay is open
+      if (
+        isIdeCustomizerOpen ||
+        isQuickCreateFileOpen ||
+        isQuickOpenModalOpen ||
+        isStressGuideOpen ||
+        isExternalIdeOpen ||
+        isFullExamOpen ||
+        showHintsModal
+      ) {
+        return;
+      }
+      const keyLower = e.key.toLowerCase();
+      if (e.key === 'Escape' && isPeekStatementOpen) {
+        e.preventDefault();
+        setIsPeekStatementOpen(false);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && keyLower === 's') {
         e.preventDefault();
         handleManualSave();
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'Enter') {
+        return;
+      }
+      // Skip non-Ctrl+S shortcuts when typing inside non-Monaco form controls
+      const targetEl = e.target instanceof HTMLElement ? e.target : null;
+      if (targetEl && !targetEl.closest('.monaco-editor')) {
+        const tag = targetEl.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl.isContentEditable) {
+          return;
+        }
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '1') {
+        e.preventDefault();
+        handleChangeViewMode('statement');
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '2') {
+        e.preventDefault();
+        handleChangeViewMode('full-ide');
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '3') {
+        e.preventDefault();
+        handleChangeViewMode('split');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && keyLower === 'p') {
+        e.preventDefault();
+        openQuickOpenModal('files');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && keyLower === 'f') {
+        e.preventDefault();
+        openQuickOpenModal('search');
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && keyLower === 'q') {
+        e.preventDefault();
+        handleTogglePeekStatement();
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && keyLower === 'n') {
+        e.preventDefault();
+        if (!isExamLocked) {
+          openInlineNewFileCreator('.cpp', null);
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backquote' || e.key === '`')) {
+        e.preventDefault();
+        setIsConsoleCollapsed((prev) => !prev);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && keyLower === 'e') {
+        e.preventDefault();
+        updateIdeSettings({ ...ideSettings, showSidebar: !ideSettings.showSidebar });
+        return;
+      }
+      if (e.altKey && e.key === 'F1') {
+        e.preventDefault();
+        if (!isExamLocked) handlePrevError();
+      } else if (e.altKey && e.key === 'F2') {
+        e.preventDefault();
+        if (!isExamLocked) handleNextError();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'F9') {
+        e.preventDefault();
+        if (!isSubmitting && buildStatus !== 'BUILDING' && !isExamLocked) {
+          void handleBuildCheck();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'F10') {
+        e.preventDefault();
+        if (!isRunningCustom && !isSubmitting && !isExamLocked) {
+          void handleRunCustom();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Enter' || keyLower === 'b')) {
         e.preventDefault();
         if (!isSubmitting && !isRunningCustom && !isExamLocked) {
           handleSubmitCode();
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      } else if (((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || keyLower === 'b')) || e.key === 'F9' || (ideSettings.skin === 'devcpp' && e.key === 'F11')) {
         e.preventDefault();
         if (!isRunningCustom && !isSubmitting && !isExamLocked) {
           handleRunCustom();
@@ -1174,7 +2601,32 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleManualSave, handleRunCustom, handleSubmitCode, isSubmitting, isRunningCustom, isExamLocked]);
+  }, [
+    handleManualSave,
+    handleBuildCheck,
+    handleRunCustom,
+    handleSubmitCode,
+    handlePrevError,
+    handleNextError,
+    handleChangeViewMode,
+    handleTogglePeekStatement,
+    updateIdeSettings,
+    ideSettings,
+    isPeekStatementOpen,
+    isSubmitting,
+    isRunningCustom,
+    buildStatus,
+    isExamLocked,
+    isIdeCustomizerOpen,
+    isQuickCreateFileOpen,
+    isQuickOpenModalOpen,
+    isStressGuideOpen,
+    isExternalIdeOpen,
+    isFullExamOpen,
+    showHintsModal,
+    openInlineNewFileCreator,
+    openQuickOpenModal,
+  ]);
 
   // Safe sample list (strictly from problem.samples, NEVER raw testcases)
   const samples = activeProblem.samples || problem.samples || [];
@@ -1202,6 +2654,135 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     if (problemSubmissions.length === 0) return null;
     return Math.max(...problemSubmissions.map(s => s.score || 0));
   }, [problemSubmissions]);
+
+  // Derived In-App Pro IDE Studio chrome tokens, layout flags & live C++17 Symbol Index
+  const activeSkinPreset = IDE_SKIN_PRESET_MAP[ideSettings.skin] || IDE_SKIN_PRESET_MAP.modern;
+  const ideSurfaceTheme = getIdeSurfaceThemeKey(ideSettings.skin, ideSettings.colorScheme);
+  const isLightSurface =
+    ideSurfaceTheme === 'codeblocks-classic' ||
+    ideSurfaceTheme === 'devcpp-classic' ||
+    ideSurfaceTheme === 'cozy-pastel' ||
+    ideSurfaceTheme === 'light';
+  const isLightChrome = ideSurfaceTheme === 'auto' ? activeSkinPreset.chrome.isLightChrome : isLightSurface;
+  const isSublime3Col = ideSettings.layout === 'sublime-3col';
+  const solutionFileName = mainSubmissionFile?.name || `${(activeProblem.code || problem.code || 'solution').toLowerCase()}.cpp`;
+  const activeFileName = activeWorkspaceFile?.name || solutionFileName;
+  const activeCppFileName = resolveTargetCppFile()?.name || solutionFileName;
+  const resolvedContestTitle = contestTitle || contestInfo?.title || currentSubmission?.contestTitle;
+  const contestFolderName = useMemo(
+    () => formatContestFolderName(resolvedContestTitle, activeProblem.code || problem.code),
+    [resolvedContestTitle, activeProblem.code, problem.code]
+  );
+  const contestProblemNodes: ContestProblemNode[] = useMemo(() => {
+    return contestProblems.map((cp) => {
+      const cpId = cp.id;
+      const isActive = cpId === (activeProblem?.id || problem.id);
+      const maxPts = typeof cp.points === 'number' ? cp.points : isActive ? effPoints : 100;
+      let best: number | null = typeof (cp as any).bestScore === 'number' ? (cp as any).bestScore : null;
+      let solved = Boolean((cp as any).isSolved || (cp as any).solved);
+      if (isActive && bestSubmissionScore !== null) {
+        best = best !== null ? Math.max(best, bestSubmissionScore) : bestSubmissionScore;
+      }
+      if (best !== null && maxPts > 0 && best >= maxPts) {
+        solved = true;
+      }
+      return {
+        id: cpId,
+        code: cp.code || cp.name || 'PROB',
+        title: cp.title || cp.name || cp.code || 'Bài tập',
+        points: maxPts,
+        bestScore: best,
+        isSolved: solved,
+      };
+    });
+  }, [contestProblems, activeProblem?.id, problem.id, effPoints, bestSubmissionScore]);
+
+  const splitViewClassName =
+    viewMode === 'full-ide'
+      ? isPeekStatementOpen
+        ? 'ide-view-full-ide ide-peek-open'
+        : 'ide-view-full-ide'
+      : viewMode === 'statement'
+        ? 'ide-view-statement'
+        : 'ide-view-split';
+
+  const workspaceCppFiles = useMemo(() => workspace.files.filter((f) => f.kind === 'source'), [workspace.files]);
+  const workspaceSourceAndHeaderFiles = useMemo(
+    () => workspace.files.filter((f) => f.kind === 'source' || f.kind === 'header'),
+    [workspace.files]
+  );
+  const workspaceDataFiles = useMemo(
+    () => workspace.files.filter((f) => f.kind === 'input' || f.kind === 'output' || f.kind === 'text'),
+    [workspace.files]
+  );
+  const openTabFiles = useMemo(
+    () =>
+      workspace.openTabIds
+        .map((id) => workspace.files.find((f) => f.id === id))
+        .filter((f): f is WorkspaceFile => Boolean(f)),
+    [workspace.openTabIds, workspace.files]
+  );
+  const symbolIndex: CppWorkspaceSymbolIndex = useMemo(() => {
+    if (symbolsViewMode === 'current') {
+      if (activeWorkspaceFile.kind !== 'source' && activeWorkspaceFile.kind !== 'header') {
+        return { structs: [], functions: [], globals: [], locals: [], macros: [], typeAliases: {} };
+      }
+      return scanCppSymbols(activeWorkspaceFile.content, activeWorkspaceFile.name);
+    }
+    return scanWorkspaceCppSymbols(
+      workspaceSourceAndHeaderFiles.map((f) => ({ name: f.name, content: f.content }))
+    );
+  }, [symbolsViewMode, activeWorkspaceFile, workspaceSourceAndHeaderFiles]);
+
+  const buildErrorCount = useMemo(
+    () => buildDiagnostics.filter((d) => d.severity === 'error').length,
+    [buildDiagnostics]
+  );
+  const buildWarningCount = useMemo(
+    () => buildDiagnostics.filter((d) => d.severity === 'warning').length,
+    [buildDiagnostics]
+  );
+
+  const hasPolarityOverride =
+    ideSurfaceTheme !== 'auto' && isLightSurface !== activeSkinPreset.chrome.isLightChrome;
+
+  const ideChromeStyle = useMemo(
+    () =>
+      (hasPolarityOverride
+        ? {
+            '--ide-bg': 'var(--bg-code)',
+            '--ide-toolbar-bg': 'var(--bg-surface-elevated)',
+            '--ide-sidebar-bg': 'var(--bg-surface)',
+            '--ide-sidebar-text': 'var(--text-main)',
+            '--ide-sidebar-active-bg': 'var(--primary-subtle)',
+            '--ide-sidebar-active-text': 'var(--primary)',
+            '--ide-tab-bg': 'var(--bg-surface-elevated)',
+            '--ide-tab-active-bg': 'var(--bg-code)',
+            '--ide-accent': 'var(--primary)',
+            '--ide-accent-secondary': 'var(--accent-cyan)',
+            '--ide-fg': 'var(--text-main)',
+            '--ide-border': 'var(--border-subtle)',
+            '--ide-statusbar-bg': 'var(--bg-surface-elevated)',
+            '--ide-statusbar-fg': 'var(--text-secondary)',
+          }
+        : {
+            '--ide-bg': activeSkinPreset.chrome.editorBg,
+            '--ide-toolbar-bg': activeSkinPreset.chrome.toolbarBg,
+            '--ide-sidebar-bg': activeSkinPreset.chrome.sidebarBg,
+            '--ide-sidebar-text': activeSkinPreset.chrome.sidebarText,
+            '--ide-sidebar-active-bg': activeSkinPreset.chrome.sidebarActiveBg,
+            '--ide-sidebar-active-text': activeSkinPreset.chrome.sidebarActiveText,
+            '--ide-tab-bg': activeSkinPreset.chrome.toolbarBg,
+            '--ide-tab-active-bg': activeSkinPreset.chrome.editorBg,
+            '--ide-accent': activeSkinPreset.chrome.accent,
+            '--ide-accent-secondary': activeSkinPreset.chrome.accentSecondary,
+            '--ide-fg': activeSkinPreset.chrome.toolbarText,
+            '--ide-border': activeSkinPreset.chrome.toolbarBorder,
+            '--ide-statusbar-bg': activeSkinPreset.chrome.statusBarBg,
+            '--ide-statusbar-fg': activeSkinPreset.chrome.statusBarText,
+          }) as React.CSSProperties,
+    [activeSkinPreset, hasPolarityOverride]
+  );
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-app)', position: 'relative' }}>
@@ -1241,299 +2822,72 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
         </div>
       )}
 
-      {/* 1. TOP HEADER & CONTEST NAVIGATION BAR (Sticky Top, 44px) */}
-      <div style={{ 
-        height: '44px',
-        minHeight: '44px',
-        flexShrink: 0,
-        background: 'var(--bg-surface)', 
-        borderBottom: '1px solid var(--border-subtle)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 14px',
-        gap: '8px',
-        zIndex: 20
-      }}>
-        {/* Left Section: Back button, Contest title badge, Scoring badges */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, minWidth: 0, maxWidth: contestProblems.length > 0 ? '28%' : '55%' }}>
-          <button 
-            type="button"
-            className="btn btn-outline btn-sm" 
-            onClick={onBack}
-            style={{ fontSize: '0.74rem', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 600, flexShrink: 0 }}
-            title={backLabel || (contestId ? 'Danh sách bài thi' : 'Danh sách bài')}
-          >
-            <ChevronLeft size={13} /> 
-            <span style={{ whiteSpace: 'nowrap' }}>{backLabel || (contestId ? 'Kỳ thi' : 'Danh sách')}</span>
-          </button>
+      {/* 1. UNIFIED 40px REAL-IDE COMMAND BAR */}
+      <IdeUnifiedTopBar
+        onBack={onBack}
+        backLabel={backLabel || (contestId ? 'Quay lại Kỳ thi' : 'Quay lại Danh sách')}
+        isOfficialContest={isOfficialExamMode}
+        isVirtualSession={Boolean(isVirtualSession)}
+        contestTitle={resolvedContestTitle}
+        contestFolderName={contestFolderName}
+        problemCode={activeProblem.code || problem.code || 'PROB'}
+        problemTitle={activeProblem.title || problem.title || ''}
+        remainingSeconds={remainingSeconds}
+        viewMode={viewMode}
+        onChangeViewMode={handleChangeViewMode}
+        isPeekStatementOpen={isPeekStatementOpen}
+        onTogglePeekStatement={handleTogglePeekStatement}
+        skin={ideSettings.skin}
+        onSelectSkin={handleSelectSkin}
+        mainSubmissionFileName={solutionFileName}
+        activeCppFileName={activeCppFileName}
+        isBuilding={buildStatus === 'BUILDING'}
+        isRunningCustom={isRunningCustom}
+        isSubmitting={isSubmitting}
+        isExamLocked={isExamLocked}
+        buildErrorCount={buildErrorCount}
+        onBuild={() => void handleBuildCheck()}
+        onRun={() => void handleRunCustom()}
+        onSubmit={() => void handleSubmitCode()}
+        onManualSave={handleManualSave}
+        onOpenHints={!isOfficialExamMode ? handleOpenHintModal : undefined}
+        onOpenCustomizer={() => setIsIdeCustomizerOpen(true)}
+        onOpenVfxStudio={!isOfficialExamMode ? openVfxStudioModal : undefined}
+        onFinishExam={onFinishExam}
+        onFinishVirtualSession={onFinishVirtualSession}
+      />
 
-          {(contestTitle || contestInfo?.title || currentSubmission?.contestTitle) && (
-            <span 
-              style={{ 
-                fontSize: '0.74rem', 
-                fontWeight: 700, 
-                color: 'var(--accent-cyan)', 
-                background: 'rgba(56, 189, 248, 0.1)', 
-                padding: '2px 7px', 
-                borderRadius: '6px',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                maxWidth: '120px',
-                flexShrink: 1
-              }}
-              title={contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
-            >
-              <Trophy size={11} style={{ flexShrink: 0 }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {contestTitle || contestInfo?.title || currentSubmission?.contestTitle}
-              </span>
-            </span>
-          )}
-
-          {activeScoringMode === 'OLYMPIC_LATEST' ? (
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 5px', 
-              borderRadius: '8px', 
-              background: 'rgba(168, 85, 247, 0.16)', 
-              color: '#c084fc', 
-              fontWeight: 700, 
-              border: '1px solid rgba(168, 85, 247, 0.35)', 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '2px',
-              flexShrink: 0,
-              whiteSpace: 'nowrap'
-            }} title="Olympic: Kết quả tính theo lần nộp gần nhất của bài">
-              🟣 OLYMPIC
-            </span>
-          ) : activeScoringMode === 'PRETEST' ? (
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 5px', 
-              borderRadius: '8px', 
-              background: 'rgba(234, 179, 8, 0.16)', 
-              color: 'var(--accent-amber)', 
-              fontWeight: 700, 
-              border: '1px solid rgba(234, 179, 8, 0.35)', 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '2px',
-              flexShrink: 0,
-              whiteSpace: 'nowrap'
-            }} title="Pretest: Bài kiểm tra thử, không tính điểm chính thức">
-              🟡 PRETEST
-            </span>
-          ) : (
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 5px', 
-              borderRadius: '8px', 
-              background: 'rgba(59, 130, 246, 0.15)', 
-              color: 'var(--primary-light)', 
-              fontWeight: 700, 
-              border: '1px solid rgba(59, 130, 246, 0.35)', 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '2px',
-              flexShrink: 0,
-              whiteSpace: 'nowrap'
-            }} title="Vừa chấm vừa nộp: Kết quả tính theo bài có điểm cao nhất">
-              🔵 ĐIỂM CAO
-            </span>
-          )}
-
-          {isVirtualSession && (
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 5px', 
-              borderRadius: '8px', 
-              background: 'rgba(99, 102, 241, 0.2)', 
-              color: 'var(--primary-light)', 
-              fontWeight: 700, 
-              border: '1px solid rgba(129, 140, 248, 0.35)', 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '2px',
-              flexShrink: 0,
-              whiteSpace: 'nowrap'
-            }}>
-              <Sparkles size={10} /> VIRTUAL
-            </span>
-          )}
-
-          {antiCheatWarning && (
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 5px', 
-              borderRadius: '4px', 
-              background: 'rgba(244,63,94,0.15)', 
-              color: 'var(--accent-rose)', 
-              fontWeight: 600,
-              border: '1px solid rgba(244,63,94,0.3)',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}>
-              {antiCheatWarning}
-            </span>
-          )}
-        </div>
-
-        {/* Center Section: Dedicated Problem Switcher Tabs with navigation arrows */}
-        {contestProblems.length > 0 ? (
-          <div style={{
-            flex: 1,
-            minWidth: 0,
+      {antiCheatWarning && (
+        <div
+          style={{
+            padding: '4px 14px',
+            background: 'rgba(244, 63, 94, 0.16)',
+            borderBottom: '1px solid rgba(244, 63, 94, 0.35)',
+            color: 'var(--accent-rose)',
+            fontSize: '0.73rem',
+            fontWeight: 700,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            padding: '0 4px',
-            overflow: 'hidden',
-            gap: '2px'
-          }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => scrollTabs('left')}
-              style={{ padding: '2px 4px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
-              title="Cuộn danh sách bài sang trái"
-            >
-              <ChevronLeft size={13} />
-            </button>
-            <div 
-              ref={tabsContainerRef}
-              className="linear-tabs" 
-              style={{ 
-                maxWidth: '100%', 
-                overflowX: 'auto', 
-                whiteSpace: 'nowrap',
-                display: 'inline-flex',
-                gap: '3px',
-                padding: '2px 3px',
-                scrollbarWidth: 'none'
-              }}
-            >
-              {contestProblems.map((cp, idx) => {
-                const isActive = cp.id === (activeProblem?.id || problem.id);
-                return (
-                  <button
-                    key={cp.id}
-                    ref={el => { tabButtonRefs.current[cp.id] = el; }}
-                    type="button"
-                    className={`linear-tab ${isActive ? 'active' : ''}`}
-                    onClick={() => onSelectProblem && onSelectProblem(cp)}
-                    style={{ 
-                      padding: '3px 7px', 
-                      fontSize: '0.73rem',
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontWeight: isActive ? 700 : 500
-                    }}
-                    title={`${cp.title || cp.name || cp.code} (${cp.points || 0}đ)`}
-                  >
-                    <span>Bài {idx + 1}</span>
-                    {cp.code && (
-                      <span style={{ 
-                        opacity: isActive ? 0.95 : 0.75, 
-                        fontSize: '0.67rem', 
-                        fontFamily: 'var(--font-mono)',
-                        fontWeight: 600
-                      }}>
-                        {cp.code}
-                      </span>
-                    )}
-                    <span style={{ 
-                      fontSize: '0.64rem', 
-                      opacity: isActive ? 0.95 : 0.7, 
-                      background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.06)',
-                      padding: '0 4px',
-                      borderRadius: '3px'
-                    }}>
-                      {cp.points || 0}đ
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => scrollTabs('right')}
-              style={{ padding: '2px 4px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
-              title="Cuộn danh sách bài sang phải"
-            >
-              <ChevronRight size={13} />
-            </button>
-          </div>
-        ) : (
-          <div style={{ flex: 1 }} />
-        )}
-
-        {/* Right: Presets, Timer & Finish Exam Button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-          {/* Quick Layout Presets */}
-          <div className="linear-tabs" title="Tỉ lệ chia màn hình Đề / Code (nhấp đúp thanh ngăn để về 50/50)">
-            <button type="button" className={`linear-tab ${splitPercent === 35 ? 'active' : ''}`} onClick={() => setSplitPercent(35)} style={{ padding: '2px 7px', fontSize: '0.7rem' }}>35/65</button>
-            <button type="button" className={`linear-tab ${splitPercent === 45 || splitPercent === null ? 'active' : ''}`} onClick={() => setSplitPercent(45)} style={{ padding: '2px 7px', fontSize: '0.7rem' }}>45/55</button>
-            <button type="button" className={`linear-tab ${splitPercent === 60 ? 'active' : ''}`} onClick={() => setSplitPercent(60)} style={{ padding: '2px 7px', fontSize: '0.7rem' }}>60/40</button>
-          </div>
-
-          {/* Contest Countdown Timer */}
-          {remainingSeconds !== undefined && remainingSeconds !== null && (
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '3px 9px',
-              borderRadius: '6px',
-              background: remainingSeconds < 300 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(56, 189, 248, 0.12)',
-              border: `1px solid ${remainingSeconds < 300 ? 'rgba(239, 68, 68, 0.4)' : 'rgba(56, 189, 248, 0.3)'}`,
-              color: remainingSeconds < 300 ? 'var(--accent-rose)' : 'var(--accent-cyan)',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 800,
-              fontSize: '0.84rem'
-            }}>
-              <Clock size={13} />
-              <span>{formatTime(remainingSeconds)}</span>
-            </div>
-          )}
-
-          {onFinishExam ? (
-            <button 
-              type="button"
-              className="btn btn-danger btn-sm"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700, background: '#e11d48', color: '#fff', border: 'none' }}
-              onClick={onFinishExam}
-              title="Nộp toàn bộ bài làm và kết thúc kỳ thi"
-            >
-              <LogOut size={12} /> NỘP BÀI & THOÁT
-            </button>
-          ) : isVirtualSession && onFinishVirtualSession ? (
-            <button 
-              type="button"
-              className="btn btn-danger btn-sm"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700 }}
-              onClick={onFinishVirtualSession}
-              title="Kết thúc Virtual Contest"
-            >
-              <LogOut size={12} /> KẾT THÚC THI
-            </button>
-          ) : null}
+            gap: '6px',
+            flexShrink: 0,
+          }}
+        >
+          <ShieldAlert size={13} />
+          <span>{antiCheatWarning}</span>
         </div>
-      </div>
+      )}
 
-      {/* 2. MAIN SPLIT BODY: RESIZABLE SPLIT PANE */}
+      {/* 2. MAIN SPLIT BODY: ZERO-REMOUNT 3-MODE SPLIT + 0ms QUICK-PEEK DRAWER */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+        {viewMode === 'full-ide' && isPeekStatementOpen && (
+          <div
+            className="ide-peek-backdrop"
+            data-testid="ide-peek-backdrop"
+            onClick={() => setIsPeekStatementOpen(false)}
+          />
+        )}
         <ResizableSplitPane
+          className={splitViewClassName}
           controlledPercent={splitPercent}
           onPercentChange={() => setSplitPercent(null)}
           storageKey="schooljudge_exam_split_ratio"
@@ -1700,6 +3054,32 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         A+
                       </button>
                     </div>
+                  )}
+
+                  {viewMode === 'statement' && (
+                    <button
+                      type="button"
+                      data-testid="btn-statement-start-coding"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleChangeViewMode('full-ide')}
+                      style={{ padding: '3px 10px', fontSize: '0.74rem', fontWeight: 800, height: '26px', whiteSpace: 'nowrap' }}
+                      title="Chuyển sang toàn màn hình Code IDE (Alt+2)"
+                    >
+                      💻 Bắt đầu Code →
+                    </button>
+                  )}
+
+                  {viewMode === 'full-ide' && isPeekStatementOpen && (
+                    <button
+                      type="button"
+                      data-testid="btn-close-peek-statement"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setIsPeekStatementOpen(false)}
+                      style={{ padding: '3px 9px', fontSize: '0.72rem', fontWeight: 700, height: '26px', whiteSpace: 'nowrap' }}
+                      title="Đóng bảng xem nhanh Đề bài (Esc / Alt+Q)"
+                    >
+                      ✕ Đóng (Esc)
+                    </button>
                   )}
                 </div>
               </div>
@@ -2406,112 +3786,187 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           }
           right={
             /* ======================================================== */
-            /* RIGHT PANE: IDE TOOLBAR + MONACO EDITOR + CONSOLE DRAWER */
+            /* RIGHT PANE: IN-APP PRO IDE STUDIO + MONACO + CONSOLE     */
             /* ======================================================== */
-            <div 
+            <div
               ref={rightPaneRef}
-              style={{ width: '100%', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}
+              className="ide-studio-shell"
+              data-ide-skin={ideSettings.skin}
+              data-ide-theme-surface={ideSurfaceTheme}
+              data-ide-light={isLightChrome ? 'true' : 'false'}
+              style={ideChromeStyle}
             >
               {/* Invisible overlay while dragging console height */}
               {isDraggingConsole && (
                 <div style={{ position: 'absolute', inset: 0, zIndex: 9999, cursor: 'row-resize', userSelect: 'none' }} />
               )}
 
-              {/* 2A. PRO IDE HEADER TOOLBAR (38px) */}
-              <div style={{
-                height: '38px',
-                minHeight: '38px',
-                flexShrink: 0,
-                background: 'var(--bg-surface-elevated)',
-                borderBottom: '1px solid var(--border-subtle)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0 12px',
-                gap: '8px'
-              }}>
-                {/* Left: File Tab + Compiler Badge + Cursor Line/Col */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
-                  <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '4px 10px',
-                    background: 'var(--bg-code)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: '5px',
-                    fontSize: '0.76rem',
-                    fontWeight: 700,
-                    color: 'var(--text-main)',
-                    fontFamily: 'var(--font-mono)'
-                  }}>
-                    <FileCode2 size={13} color="var(--accent-cyan)" />
-                    <span>{(problem.code || 'solution').toLowerCase()}.cpp</span>
+              {/* 2A. SINGLE COMPACT 32px EDITOR FILE TAB BAR (+ Quick Editor Tools) */}
+              <div
+                className="ide-studio-header"
+                data-testid="ide-editor-tab-bar"
+                style={{ minHeight: '32px', padding: '2px 8px', flexWrap: 'nowrap', gap: '6px' }}
+              >
+                {/* Left: Multi-File Tab Strip (free workspace tabs; swaps Monaco ITextModel in-place, ZERO remount!) */}
+                <div className="ide-studio-header-left" style={{ flex: 1, minWidth: 0, flexWrap: 'nowrap', overflow: 'hidden' }}>
+                  <div className="ide-file-tabs" role="tablist" aria-label="Tệp mã nguồn trong Workspace">
+                    {openTabFiles.map((wf) => {
+                      const isActive = wf.id === activeWorkspaceFile.id;
+                      const isMain = wf.id === workspace.mainSubmissionFileId;
+                      const dotColor =
+                        wf.kind === 'source'
+                          ? '#38bdf8'
+                          : wf.kind === 'header'
+                            ? '#c084fc'
+                            : wf.kind === 'input'
+                              ? '#f59e0b'
+                              : wf.kind === 'output'
+                                ? '#10b981'
+                                : '#94a3b8';
+                      return (
+                        <div
+                          key={wf.id}
+                          role="tab"
+                          aria-selected={isActive}
+                          data-testid={`ide-tab-${wf.name}`}
+                          className={`ide-file-tab ${isActive ? 'active' : ''}`}
+                          onClick={() => handleOpenWorkspaceFile(wf.id)}
+                          title={
+                            isMain
+                              ? `${wf.name} ★ File Nộp Bài chính`
+                              : `${wf.name} (${wf.kind})`
+                          }
+                        >
+                          <span className="ide-file-dot" style={{ background: dotColor }} />
+                          <span>{wf.name}</span>
+                          {isMain && (
+                            <Star
+                              size={11}
+                              fill="#f59e0b"
+                              color="#f59e0b"
+                              aria-label="File nộp bài chính"
+                              style={{ flexShrink: 0 }}
+                            />
+                          )}
+                          {openTabFiles.length > 1 && (
+                            <button
+                              type="button"
+                              className="ide-file-tab-close"
+                              aria-label={`Đóng tab ${wf.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCloseWorkspaceTab(wf.id);
+                              }}
+                            >
+                              <X size={10} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="btn-new-workspace-file-tab"
+                      className="ide-file-tab-add"
+                      onClick={() => openInlineNewFileCreator('.cpp', null)}
+                      title="Tạo tệp trắng mới trong Workspace (.cpp / .h / .inp / .out / .txt)"
+                    >
+                      <Plus size={12} />
+                    </button>
                   </div>
-
-                  <span style={{
-                    fontSize: '0.7rem',
-                    fontWeight: 600,
-                    color: 'var(--text-muted)',
-                    background: 'var(--bg-surface)',
-                    padding: '2px 7px',
-                    borderRadius: '4px',
-                    border: '1px solid var(--border-subtle)',
-                    whiteSpace: 'nowrap'
-                  }}>
-                    C++17 (g++ -O2)
-                  </span>
-
-                  <span style={{
-                    fontSize: '0.7rem',
-                    fontFamily: 'var(--font-mono)',
-                    color: 'var(--text-muted)',
-                    whiteSpace: 'nowrap'
-                  }}>
-                    Ln {cursorPos.line}, Col {cursorPos.col}
-                  </span>
                 </div>
 
-                {/* Right: Quick Snippets & Editor Appearance Controls */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={handleInsertCpTemplate}
-                    title="Khởi tạo nhanh khung chuẩn Competitive Programming (#include <bits/stdc++.h>, Fast I/O)"
-                    style={{ fontSize: '0.72rem', padding: '2px 7px', height: '24px', color: 'var(--accent-cyan)' }}
-                  >
-                    <Wand2 size={12} /> Mẫu CP
-                  </button>
+                {/* Right: Compact Quick Editor Tools (Snippets, Font Size, Wrap, Minimap, Copy, Reset, External IDE) */}
+                <div className="ide-studio-header-right" style={{ flexWrap: 'nowrap' }}>
+                  {ideSettings.showQuickActions.externalIde && (
+                    <button
+                      type="button"
+                      data-testid="btn-open-external-ide"
+                      className="ide-tool-btn ccj-pressable"
+                      disabled={isExternalIdeBlockedByPolicy}
+                      onClick={() => setIsExternalIdeOpen(true)}
+                      title={
+                        isExternalIdeBlockedByPolicy
+                          ? 'Kỳ thi hiện tại khóa tính năng mở IDE ngoài'
+                          : ideSyncSession?.active
+                            ? `Đang đồng bộ 2 chiều với ${ideSyncSession.ideName} — bấm để quản lý`
+                            : 'Mở bài làm bằng Sublime Text, Code::Blocks, Dev-C++, VS Code + Thanh Nổi Submit'
+                      }
+                      style={{
+                        color: ideSyncSession?.active ? 'var(--accent-emerald)' : undefined,
+                        borderColor: ideSyncSession?.active ? 'rgba(16, 185, 129, 0.5)' : undefined,
+                      }}
+                    >
+                      {ideSyncSession?.active ? (
+                        <>
+                          <span
+                            style={{
+                              width: '7px',
+                              height: '7px',
+                              borderRadius: '50%',
+                              background: '#10b981',
+                              boxShadow: '0 0 8px #10b981',
+                              display: 'inline-block',
+                            }}
+                          />
+                          Sync IDE
+                        </>
+                      ) : (
+                        <>
+                          <Plug size={12} /> IDE Ngoài
+                        </>
+                      )}
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={handleInsertFreopen}
-                    title={`Chèn nhanh freopen("${effInputFile}", ...)`}
-                    style={{ fontSize: '0.72rem', padding: '2px 7px', height: '24px', color: 'var(--accent-amber)' }}
-                  >
-                    + freopen
-                  </button>
+                  {ideSettings.showQuickActions.cpTemplate && (
+                    <button
+                      type="button"
+                      className="ide-tool-btn"
+                      onClick={handleInsertCpTemplate}
+                      title="Khởi tạo nhanh khung chuẩn Competitive Programming (#include <bits/stdc++.h>, Fast I/O)"
+                    >
+                      <Wand2 size={12} /> Mẫu CP
+                    </button>
+                  )}
 
-                  <div style={{ width: '1px', height: '14px', background: 'var(--border-subtle)', margin: '0 2px' }} />
+                  {ideSettings.showQuickActions.freopen && (
+                    <button
+                      type="button"
+                      className="ide-tool-btn"
+                      onClick={handleInsertFreopen}
+                      title={`Chèn nhanh freopen("${effInputFile}", ...)`}
+                    >
+                      + freopen
+                    </button>
+                  )}
 
                   {/* Font size controls */}
-                  <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: '4px', padding: '0 2px' }} title="Cỡ chữ trình soạn thảo Code">
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      border: '1px solid var(--ide-border, var(--border-subtle))',
+                      borderRadius: '5px',
+                      height: '24px',
+                      padding: '0 2px',
+                    }}
+                    title="Cỡ chữ trình soạn thảo Code"
+                  >
                     <button
                       type="button"
                       onClick={() => updateEditorFontSize(-1)}
-                      style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '1px 5px', fontSize: '0.72rem', fontWeight: 700 }}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 700 }}
                     >
                       −
                     </button>
-                    <span style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: 'var(--text-main)', minWidth: '28px', textAlign: 'center' }}>
+                    <span style={{ fontSize: '0.69rem', fontFamily: 'var(--font-mono)', minWidth: '28px', textAlign: 'center' }}>
                       {editorFontSize}px
                     </span>
                     <button
                       type="button"
                       onClick={() => updateEditorFontSize(1)}
-                      style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '1px 5px', fontSize: '0.72rem', fontWeight: 700 }}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 700 }}
                     >
                       +
                     </button>
@@ -2520,27 +3975,31 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   {/* Word Wrap toggle */}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    data-testid="btn-toggle-wordwrap"
+                    className={`ide-tool-btn ccj-pressable ${wordWrap === 'on' ? 'active-toggle' : ''}`}
                     onClick={toggleWordWrap}
-                    title={wordWrap === 'on' ? 'Đang bật tự xuống dòng (Word Wrap)' : 'Bật tự xuống dòng (Word Wrap)'}
-                    style={{
-                      fontSize: '0.71rem',
-                      padding: '2px 6px',
-                      height: '24px',
-                      color: wordWrap === 'on' ? 'var(--primary-light)' : 'var(--text-muted)',
-                      background: wordWrap === 'on' ? 'rgba(99, 102, 241, 0.12)' : 'transparent'
-                    }}
+                    title={wordWrap === 'on' ? 'Đang bật Ngắt dòng (Word Wrap)' : 'Bật Ngắt dòng (Word Wrap)'}
                   >
                     <WrapText size={12} />
+                  </button>
+
+                  {/* Minimap toggle */}
+                  <button
+                    type="button"
+                    data-testid="btn-toggle-minimap"
+                    className={`ide-tool-btn ccj-pressable ${showMinimap ? 'active-toggle' : ''}`}
+                    onClick={toggleMinimap}
+                    title={showMinimap ? 'Đang bật Minimap — bấm để ẩn' : 'Bật Minimap điều hướng nhanh file dài'}
+                  >
+                    <MapIcon size={12} />
                   </button>
 
                   {/* Copy Code */}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="ide-tool-btn"
                     onClick={handleCopyAllCode}
-                    title="Sao chép toàn bộ code"
-                    style={{ fontSize: '0.71rem', padding: '2px 6px', height: '24px' }}
+                    title={`Sao chép toàn bộ nội dung ${activeFileName}`}
                   >
                     {copiedCode ? <Check size={12} color="var(--accent-emerald)" /> : <Copy size={12} />}
                   </button>
@@ -2548,104 +4007,245 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   {/* Reset Code */}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="ide-tool-btn"
                     onClick={handleResetCode}
-                    title="Khôi phục code về mặc định ban đầu"
-                    style={{ fontSize: '0.71rem', padding: '2px 6px', height: '24px' }}
+                    title="Khôi phục code bài làm về mặc định ban đầu"
                   >
                     <RotateCcw size={12} />
                   </button>
                 </div>
               </div>
 
-              {/* 2B. MONACO EDITOR CONTAINER */}
-              <div 
-                ref={editorContainerRef}
-                style={{ flex: 1, minHeight: '140px', background: 'var(--bg-code)', position: 'relative', overflow: 'hidden' }}
-              >
-                <Editor
-                  height="100%"
-                  defaultLanguage="cpp"
-                  language="cpp"
-                  theme={editorTheme}
-                  value={code}
-                  onChange={handleCodeChange}
-                  onMount={handleEditorDidMount}
-                  options={{
-                    fontSize: editorFontSize,
-                    fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
-                    fontLigatures: true,
-                    wordWrap: wordWrap,
-                    minimap: { enabled: false },
-                    scrollBeyondLastLine: false,
-                    lineNumbers: 'on',
-                    roundedSelection: true,
-                    automaticLayout: true,
-                    padding: { top: 12, bottom: 12 },
-                    bracketPairColorization: { enabled: true },
-                    guides: { indentation: true, bracketPairs: true },
-                    smoothScrolling: true,
-                    cursorBlinking: 'smooth',
-                    cursorSmoothCaretAnimation: 'on',
-                    renderLineHighlight: 'all',
-                    tabSize: 4,
-                    insertSpaces: true,
-                    detectIndentation: false,
-                    autoIndent: 'full',
-                    formatOnType: true,
-                    formatOnPaste: true,
-                    quickSuggestions: { other: true, comments: false, strings: true },
-                    suggestOnTriggerCharacters: true,
-                    acceptSuggestionOnCommitCharacter: false,
-                    wordBasedSuggestions: 'allDocuments',
-                    tabCompletion: 'on',
-                    snippetSuggestions: 'top',
-                    acceptSuggestionOnEnter: 'smart',
-                    readOnly: isExamLocked
+              {/* 2B. IDE BODY: 38px ACTIVITY RAIL + CONTEST WORKSPACE SIDEBAR + WORKSPACE (EDITOR + CONSOLE DOCK) */}
+              <div key="ide-studio-body" className="ide-studio-body">
+                <ContestWorkspaceSidebar
+                  isOpen={ideSettings.showSidebar}
+                  activePanel={sidebarTab}
+                  onTogglePanel={handleSidebarTogglePanel}
+                  onOpenPeekStatement={() => {
+                    setLeftTab('statement');
+                    if (hasAnyOriginalDoc && !userPickedStatementModeRef.current) {
+                      setStatementViewMode('original');
+                    }
+                    handleTogglePeekStatement();
                   }}
+                  onOpenQuickOpen={openQuickOpenModal}
+                  isContestMode={Boolean(effectiveContestId && contestProblems.length > 0)}
+                  isOfficialContest={isOfficialExamMode}
+                  contestFolderName={contestFolderName}
+                  hasOriginalContestDoc={Boolean(hasAnyOriginalDoc)}
+                  contestProblems={contestProblemNodes}
+                  activeProblemId={activeProblem.id || problem.id}
+                  onSelectProblem={(pid) => {
+                    const found = contestProblems.find((cp) => cp.id === pid);
+                    if (found && onSelectProblem) onSelectProblem(found);
+                  }}
+                  workspace={workspace}
+                  isExamLocked={isExamLocked}
+                  onSelectFile={handleOpenWorkspaceFile}
+                  onAddBlankFile={handleSidebarAddBlankFile}
+                  onOpenQuickCreateFile={(ext) => openInlineNewFileCreator(ext || '.cpp', null)}
+                  onRenameFile={handleSidebarRenameFile}
+                  onDeleteFile={handleDeleteWorkspaceFile}
+                  onSetMainFile={handleSetMainWorkspaceFile}
+                  symbolViewScope={symbolsViewMode}
+                  onChangeSymbolViewScope={setSymbolsViewMode}
+                  symbolSearch={symbolsSearch}
+                  onChangeSymbolSearch={setSymbolsSearch}
+                  symbolIndex={symbolIndex}
+                  onJumpToSymbol={(line, fileName) => handleJumpToSymbol(fileName, line)}
                 />
-              </div>
 
-              {/* 2C. VERTICAL DRAG RESIZER FOR CONSOLE */}
-              <div
-                onPointerDown={handleConsoleDragStart}
-                onDoubleClick={() => setIsConsoleCollapsed(prev => !prev)}
-                title="Kéo lên/xuống để thay đổi chiều cao Console (Nhấp đúp để Thu gọn / Mở rộng)"
-                style={{
-                  height: '5px',
-                  cursor: 'row-resize',
-                  background: isDraggingConsole ? 'var(--primary)' : 'var(--border-medium)',
-                  flexShrink: 0,
-                  transition: isDraggingConsole ? 'none' : 'background 0.15s ease',
-                  zIndex: 25
-                }}
-              />
+                {/* WORKSPACE CONTAINER — permanent key guarantees ZERO Monaco remount across sidebar & layout switches */}
+                <div
+                  key="ide-studio-workspace"
+                  className={`ide-studio-workspace ${isSublime3Col ? 'layout-sublime-3col' : ''}`}
+                >
+                  {/* PERMANENT SINGLE MONACO EDITOR HOST */}
+                  <div key="ide-studio-editor-wrap" className="ide-studio-editor-wrap">
+                    {/* Subtle context bar when editing a non-main file (ALWAYS mounted via CSS visibility to preserve React child index!) */}
+                    <div
+                      key="editor-file-context-bar"
+                      className={`ide-editor-context-bar ${activeWorkspaceFile.id === workspace.mainSubmissionFileId ? 'is-hidden' : ''}`}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, color: 'var(--ide-accent, var(--primary))' }}>
+                          📄 Đang mở {activeWorkspaceFile.name}
+                        </span>
+                        <span style={{ opacity: 0.78 }}>
+                          (File nộp bài chính vẫn là <strong>★ {solutionFileName}</strong>)
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                        {activeWorkspaceFile.kind === 'source' && (
+                          <button
+                            type="button"
+                            className="ide-tool-btn"
+                            onClick={() => handleSetMainWorkspaceFile(activeWorkspaceFile.id)}
+                          >
+                            <Star size={11} /> Đặt làm file nộp ★
+                          </button>
+                        )}
+                        {(activeWorkspaceFile.kind === 'input' || activeWorkspaceFile.kind === 'text') && (
+                          <button
+                            type="button"
+                            className="ide-tool-btn accent-primary"
+                            onClick={() => {
+                              setWorkspaceInputFileId(activeWorkspaceFile.id);
+                              setActiveConsoleTab('custom');
+                              setIsConsoleCollapsed(false);
+                            }}
+                          >
+                            <FileInput size={11} /> Dùng làm Input chạy thử
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-              {/* 2D. BOTTOM CONSOLE PANEL (Chạy Thử & Kết Quả Chấm) */}
-              <div style={{ 
-                height: isConsoleCollapsed ? '38px' : `${consoleHeightPx}px`,
-                minHeight: isConsoleCollapsed ? '38px' : '150px',
-                maxHeight: isConsoleCollapsed ? '38px' : '72%',
-                flexShrink: 0,
-                overflow: 'hidden',
-                background: 'var(--bg-surface)', 
-                display: 'flex',
-                flexDirection: 'column',
-                transition: isDraggingConsole ? 'none' : 'height 0.16s ease'
-              }}>
+                    <div
+                      key="monaco-editor-host"
+                      data-testid="monaco-editor-host"
+                      data-editor-surface={
+                        editorTheme === 'codeblocks-classic' ||
+                        editorTheme === 'devcpp-classic' ||
+                        editorTheme === 'light' ||
+                        editorTheme === 'cozy-pastel'
+                          ? 'light'
+                          : 'dark'
+                      }
+                      ref={editorContainerRef}
+                      style={{ flex: 1, minHeight: 0, background: 'var(--ide-bg, var(--bg-code))', position: 'relative', overflow: 'hidden' }}
+                    >
+                      <Editor
+                        height="100%"
+                        path={`${activeProblem.id || problem.id || 'prob'}/${activeWorkspaceFile.id}/${activeWorkspaceFile.name}`}
+                        keepCurrentModel={true}
+                        defaultLanguage="cpp"
+                        language={getMonacoLanguageForFile(activeWorkspaceFile.name)}
+                        theme={editorTheme}
+                        defaultValue={activeWorkspaceFile.content}
+                        onChange={handleActiveEditorChange}
+                        onMount={handleEditorDidMount}
+                        options={{
+                          fontSize: editorFontSize,
+                          fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+                          fontLigatures: true,
+                          glyphMargin: true,
+                          wordWrap: wordWrap,
+                          minimap: { enabled: showMinimap },
+                          largeFileOptimizations: true,
+                          maxTokenizationLineLength: 20000,
+                          scrollBeyondLastLine: false,
+                          lineNumbers: 'on',
+                          roundedSelection: true,
+                          automaticLayout: true,
+                          padding: { top: 12, bottom: 12 },
+                          bracketPairColorization: { enabled: true },
+                          guides: { indentation: true, bracketPairs: true },
+                          smoothScrolling: true,
+                          cursorBlinking: 'smooth',
+                          cursorSmoothCaretAnimation: 'on',
+                          cursorWidth: 2,
+                          renderLineHighlight: 'all',
+                          tabSize: ideSettings.tabSize,
+                          insertSpaces: true,
+                          detectIndentation: false,
+                          autoIndent: 'brackets',
+                          formatOnType: false,
+                          formatOnPaste: true,
+                          quickSuggestions: { other: true, comments: false, strings: true },
+                          suggestOnTriggerCharacters: true,
+                          acceptSuggestionOnCommitCharacter: false,
+                          wordBasedSuggestions: 'allDocuments',
+                          tabCompletion: 'on',
+                          snippetSuggestions: 'top',
+                          acceptSuggestionOnEnter: 'smart',
+                          readOnly: isExamLocked
+                        }}
+                      />
+                      <EditorPowerModeOverlay editorRef={editorRef} containerRef={editorContainerRef} />
+                    </div>
+                  </div>
+
+                  {/* 2C. VERTICAL DRAG RESIZER FOR CONSOLE (bottom-drawer mode only) */}
+                  {!isSublime3Col && (
+                    <div
+                      onPointerDown={handleConsoleDragStart}
+                      onDoubleClick={() => setIsConsoleCollapsed(prev => !prev)}
+                      title="Kéo lên/xuống để thay đổi chiều cao Console (Nhấp đúp để Thu gọn / Mở rộng)"
+                      style={{
+                        height: '5px',
+                        cursor: 'row-resize',
+                        background: isDraggingConsole ? 'var(--primary)' : 'var(--border-medium)',
+                        flexShrink: 0,
+                        transition: isDraggingConsole ? 'none' : 'background 0.15s ease',
+                        zIndex: 25
+                      }}
+                    />
+                  )}
+
+                  {/* 2D. CONSOLE / I/O DOCK (Bottom Drawer OR Sublime 3-Col Right Dock) */}
+                  <div
+                    className={`ide-studio-console-dock ${isConsoleCollapsed ? 'is-collapsed' : ''}`}
+                    style={
+                      isSublime3Col
+                        ? undefined
+                        : {
+                            height: isConsoleCollapsed ? '38px' : `${consoleHeightPx}px`,
+                            minHeight: isConsoleCollapsed ? '38px' : '150px',
+                            maxHeight: isConsoleCollapsed ? '38px' : '72%',
+                            transition: isDraggingConsole ? 'none' : 'height 0.16s ease',
+                          }
+                    }
+                  >
                 {/* Console Header Tabs */}
+                {isSublime3Col && isConsoleCollapsed ? (
+                  <div
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      paddingTop: '10px',
+                      gap: '10px',
+                      background: 'var(--bg-surface-elevated)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setIsConsoleCollapsed(false)}
+                      style={{ padding: '4px', width: '28px', height: '28px' }}
+                      title="Mở lại cột I/O & Console"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span
+                      style={{
+                        writingMode: 'vertical-rl',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        color: 'var(--text-muted)',
+                        letterSpacing: '0.06em',
+                      }}
+                    >
+                      I/O · CONSOLE
+                    </span>
+                  </div>
+                ) : (
                 <div style={{ 
-                  height: '38px', 
                   minHeight: '38px',
                   background: 'var(--bg-surface-elevated)', 
                   display: 'flex', 
                   alignItems: 'center', 
                   justifyContent: 'space-between',
-                  padding: '0 12px',
+                  flexWrap: 'wrap',
+                  padding: '4px 10px',
+                  gap: '6px',
                   borderBottom: isConsoleCollapsed ? 'none' : '1px solid var(--border-subtle)',
                   flexShrink: 0
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                     <div className="linear-tabs">
                       <button 
                         type="button"
@@ -2654,9 +4254,51 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           setActiveConsoleTab('custom');
                           if (isConsoleCollapsed) setIsConsoleCollapsed(false);
                         }}
-                        style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                        style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
                       >
-                        <Terminal size={12} /> Chạy Thử (Custom Test)
+                        <Terminal size={12} /> {isSublime3Col ? 'I/O' : 'Chạy Thử'}
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="tab-build-messages"
+                        className={`linear-tab ${activeConsoleTab === 'build' ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveConsoleTab('build');
+                          if (isConsoleCollapsed) setIsConsoleCollapsed(false);
+                        }}
+                        style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
+                      >
+                        <Cog size={12} /> {isSublime3Col ? 'Build' : 'Build messages'}
+                        {buildErrorCount > 0 ? (
+                          <span
+                            style={{
+                              marginLeft: '3px',
+                              padding: '0 5px',
+                              borderRadius: '999px',
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              background: 'rgba(239, 68, 68, 0.22)',
+                              color: '#f87171',
+                            }}
+                          >
+                            {buildErrorCount} lỗi
+                          </span>
+                        ) : buildStatus === 'OK' ? (
+                          <span
+                            style={{
+                              marginLeft: '3px',
+                              padding: '0 5px',
+                              borderRadius: '999px',
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              background: 'rgba(16, 185, 129, 0.2)',
+                              color: '#10b981',
+                            }}
+                          >
+                            {buildWarningCount > 0 ? `${buildWarningCount}w` : '0'}
+                          </span>
+                        ) : null}
                       </button>
 
                       <button 
@@ -2666,47 +4308,93 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           setActiveConsoleTab('result');
                           if (isConsoleCollapsed) setIsConsoleCollapsed(false);
                         }}
-                        style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                        style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
                       >
-                        <Sparkles size={12} /> Kết Quả Chấm Bài
+                        <Sparkles size={12} /> {isSublime3Col ? 'Chấm' : 'Kết Quả'}
                         {currentSubmission && (
                           <VerdictBadge status={currentSubmission.status} size="sm" showLabel={false} />
                         )}
                       </button>
+
+                      <button
+                        type="button"
+                        data-testid="tab-stress-test"
+                        className={`linear-tab ${activeConsoleTab === 'stress' ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveConsoleTab('stress');
+                          if (isConsoleCollapsed) setIsConsoleCollapsed(false);
+                        }}
+                        style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
+                      >
+                        <FlaskConical size={12} /> Sinh Test
+                      </button>
+
+                      {!isOfficialExamMode && (
+                        <>
+                          <button
+                            type="button"
+                            data-testid="problem-tab-simulate"
+                            title="Mô phỏng từng bước (Step Simulator — trực quan biến, mảng 1D/2D & call stack)"
+                            className={`linear-tab ${activeConsoleTab === 'simulate' ? 'active' : ''}`}
+                            onClick={() => {
+                              setActiveConsoleTab('simulate');
+                              if (isConsoleCollapsed) setIsConsoleCollapsed(false);
+                            }}
+                            style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
+                          >
+                            <SkipForward size={12} /> {isSublime3Col ? 'Step' : 'Mô phỏng'}
+                          </button>
+
+                          <button
+                            type="button"
+                            data-testid="problem-tab-complexity"
+                            title="Đo Big-O — Phân tích độ phức tạp, biểu đồ mở rộng N & dự đoán Subtask HSG"
+                            className={`linear-tab ${activeConsoleTab === 'complexity' ? 'active' : ''}`}
+                            onClick={() => {
+                              setActiveConsoleTab('complexity');
+                              if (isConsoleCollapsed) setIsConsoleCollapsed(false);
+                            }}
+                            style={{ fontSize: '0.72rem', padding: isSublime3Col ? '3px 6px' : '3px 8px', whiteSpace: 'nowrap' }}
+                          >
+                            <Gauge size={12} /> {isSublime3Col ? 'Big-O' : 'Đo Big-O'}
+                          </button>
+                        </>
+                      )}
                     </div>
 
                     {/* Quick Sample Input Selector Pills inside Console Header */}
                     {activeConsoleTab === 'custom' && !isConsoleCollapsed && samples.length > 0 && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '4px' }}>
-                        {samples.slice(0, 4).map((s, idx) => (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                        {samples.slice(0, isSublime3Col ? 2 : 4).map((s, idx) => (
                           <button
                             key={s.id || idx}
                             type="button"
                             onClick={() => loadSampleToCustomRun(s.input)}
                             style={{
-                              fontSize: '0.68rem',
+                              fontSize: '0.67rem',
                               fontWeight: 600,
-                              padding: '2px 7px',
+                              padding: '2px 6px',
                               borderRadius: '4px',
                               border: '1px solid var(--border-subtle)',
                               background: customInput === s.input ? 'rgba(56, 189, 248, 0.14)' : 'var(--bg-surface)',
                               color: customInput === s.input ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-                              cursor: 'pointer'
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
                             }}
                             title={`Nạp Input của Ví dụ ${idx + 1}`}
                           >
-                            Ví dụ {idx + 1}
+                            VD {idx + 1}
                           </button>
                         ))}
                       </div>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     {activeConsoleTab === 'custom' && (customTime !== null || customMemory !== null) && !isConsoleCollapsed && (
                       <div
                         data-testid="custom-run-metrics"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '0.74rem', color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}
                       >
                         {customTime !== null && <span>⏱ <strong>{customTime}ms</strong></span>}
                         {customMemory !== null && (
@@ -2719,10 +4407,12 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => setIsConsoleCollapsed(prev => !prev)}
-                      style={{ padding: '2px 7px', fontSize: '0.72rem', height: '24px' }}
+                      style={{ padding: '2px 7px', fontSize: '0.71rem', height: '24px', whiteSpace: 'nowrap' }}
                       title={isConsoleCollapsed ? 'Mở rộng khung Console' : 'Thu gọn khung Console để mở rộng vùng viết Code'}
                     >
-                      {isConsoleCollapsed ? (
+                      {isSublime3Col ? (
+                        <><ChevronRight size={13} /></>
+                      ) : isConsoleCollapsed ? (
                         <><ChevronUp size={13} /> Mở Console</>
                       ) : (
                         <><ChevronDown size={13} /> Thu gọn</>
@@ -2730,57 +4420,442 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     </button>
                   </div>
                 </div>
+                )}
+
+                {/* TAB 2: CODE::BLOCKS BUILD MESSAGES & RAW G++ LOG */}
+                {!isConsoleCollapsed && activeConsoleTab === 'build' && (
+                  <div style={{ flex: 1, minHeight: 0, padding: '8px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <BuildMessagesPanel
+                      diagnostics={buildDiagnostics}
+                      status={buildStatus}
+                      compileTimeMs={buildCompileTimeMs}
+                      rawLog={buildRawLog}
+                      activeIndex={activeDiagIndex}
+                      onJumpToDiagnostic={handleJumpToDiagnostic}
+                      onPrevError={handlePrevError}
+                      onNextError={handleNextError}
+                      onClear={handleClearBuildMessages}
+                    />
+                  </div>
+                )}
+
+                {/* PRACTICE-ONLY TAB: ZERO-GDB STEP-BY-STEP SIMULATOR */}
+                {!isConsoleCollapsed && !isOfficialExamMode && activeConsoleTab === 'simulate' && (
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <ChauCaoSimulatorPanel
+                      serverUrl={serverUrl || ''}
+                      activeCppFile={activePracticeCppFile}
+                      extraHeaders={getWorkspaceExtraHeaders()}
+                      defaultInput={customInput}
+                      onActiveStepChange={handleSimActiveStepChange}
+                      onDiagnostics={handlePracticeSimDiagnostics}
+                    />
+                  </div>
+                )}
+
+                {/* PRACTICE-ONLY TAB: HYBRID BIG-O COMPLEXITY PROFILER */}
+                {!isConsoleCollapsed && !isOfficialExamMode && activeConsoleTab === 'complexity' && (
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <ChauCaoComplexityPanel
+                      serverUrl={serverUrl || ''}
+                      activeCppFile={activePracticeCppFile}
+                      cppFiles={practiceCppFiles}
+                      extraHeaders={getWorkspaceExtraHeaders()}
+                      defaultTimeLimitMs={effTimeLimit}
+                      onJumpToLine={handlePracticeComplexityJumpToLine}
+                      onDiagnostics={handlePracticeSimDiagnostics}
+                    />
+                  </div>
+                )}
 
                 {/* TAB 1: CHẠY THỬ (CUSTOM RUN) */}
                 {!isConsoleCollapsed && activeConsoleTab === 'custom' && (
-                  <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', padding: '10px 12px', overflow: 'hidden' }}>
-                    {/* Left: Input Textarea */}
+                  <div className="ide-custom-io-grid">
+                    {/* Left (or Top in Sublime 3-Col): Input Textarea / Workspace .inp Selector / Large Input Banner */}
                     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
-                        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>
-                          📥 INPUT TÙY Ý (STDIN)
-                        </label>
-                        {customInput && (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px', gap: '5px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
+                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                            📥 {isSublime3Col ? 'input.inp' : 'INPUT'}
+                          </label>
+                          {/* Run Target .cpp Selector */}
+                          {workspaceCppFiles.length > 1 && (
+                            <select
+                              data-testid="custom-run-target-select"
+                              value={runTargetFileId}
+                              onChange={(e) => setRunTargetFileId(e.target.value)}
+                              title="Chọn tệp .cpp cần chạy thử (Nộp bài vẫn luôn nộp ★ File chính)"
+                              style={{
+                                height: '21px',
+                                fontSize: '0.67rem',
+                                fontFamily: 'var(--font-mono)',
+                                fontWeight: 700,
+                                padding: '0 4px',
+                                borderRadius: '4px',
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-surface-elevated)',
+                                color: 'var(--text-main)',
+                                maxWidth: '126px',
+                              }}
+                            >
+                              <option value="__active__">Chạy: tab đang mở</option>
+                              {workspaceCppFiles.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  Chạy: {f.name}{f.id === workspace.mainSubmissionFileId ? ' ★' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {/* Workspace Data File Input Picker */}
+                          {workspaceDataFiles.length > 0 && (
+                            <select
+                              data-testid="custom-input-source-select"
+                              value={workspaceInputFileId}
+                              onChange={(e) => {
+                                setWorkspaceInputFileId(e.target.value);
+                                setForceEditLargeInput(false);
+                              }}
+                              title="Chọn nguồn dữ liệu đầu vào: nhập tay hoặc lấy trực tiếp từ file trong Workspace"
+                              style={{
+                                height: '21px',
+                                fontSize: '0.67rem',
+                                fontFamily: 'var(--font-mono)',
+                                fontWeight: 700,
+                                padding: '0 4px',
+                                borderRadius: '4px',
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-surface-elevated)',
+                                color: workspaceInputFileId ? 'var(--accent-amber)' : 'var(--text-secondary)',
+                                maxWidth: '126px',
+                              }}
+                            >
+                              <option value="">Nguồn: Nhập tay</option>
+                              {workspaceDataFiles.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  File: {f.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {genPreviewStatus && genPreviewStatus.type === 'ok' && (
+                            <span
+                              data-testid="gen-preview-status-badge"
+                              title={genPreviewStatus.text}
+                              style={{
+                                fontSize: '0.67rem',
+                                fontWeight: 700,
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(16, 185, 129, 0.15)',
+                                color: 'var(--accent-emerald)',
+                                border: '1px solid rgba(16, 185, 129, 0.35)',
+                                whiteSpace: 'nowrap',
+                                maxWidth: '100%',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {genPreviewStatus.text}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <input
+                            ref={inpFileInputRef}
+                            type="file"
+                            accept=".inp,.in,.txt,.dat"
+                            onChange={handleLoadInpFile}
+                            style={{ display: 'none' }}
+                          />
                           <button
                             type="button"
-                            onClick={() => {
-                              userEditedCustomInputRef.current = true;
-                              setCustomInput('');
+                            data-testid="btn-load-inp-file"
+                            onClick={() => inpFileInputRef.current?.click()}
+                            className="ccj-pressable"
+                            style={{
+                              background: 'rgba(56, 189, 248, 0.12)',
+                              border: '1px solid rgba(56, 189, 248, 0.35)',
+                              color: 'var(--accent-cyan)',
+                              fontSize: '0.69rem',
+                              fontWeight: 700,
+                              borderRadius: '5px',
+                              padding: '1px 7px',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
                             }}
-                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
+                            title="Nạp tệp dữ liệu thử (.inp / .txt tối đa 5 MB)"
                           >
-                            Xóa trắng
+                            <FolderUp size={11} /> Nạp file .inp / .txt
                           </button>
-                        )}
+                          {customInput && !workspaceInputFileId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                userEditedCustomInputRef.current = true;
+                                setCustomInput('');
+                                setCustomInputFileName(null);
+                                setForceEditLargeInput(false);
+                              }}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
+                            >
+                              Xóa trắng
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <textarea
-                        className="input-field"
-                        style={{ 
-                          flex: 1, 
-                          minHeight: 0,
-                          fontFamily: 'var(--font-mono)', 
-                          fontSize: '0.84rem', 
-                          resize: 'none',
-                          background: 'var(--bg-code)',
-                          borderColor: 'var(--border-subtle)',
-                          lineHeight: 1.5,
-                          padding: '8px 10px'
-                        }}
-                        value={customInput}
-                        onChange={(e) => {
-                          userEditedCustomInputRef.current = true;
-                          setCustomInput(e.target.value);
-                        }}
-                        placeholder="Nhập dữ liệu đầu vào để kiểm tra chương trình (hoặc chọn Ví dụ ở thanh trên)..."
-                      />
+
+                      {workspaceInputFileId && (() => {
+                        const wsFile = workspace.files.find((f) => f.id === workspaceInputFileId);
+                        if (!wsFile) return null;
+                        const isLargeWsInput = wsFile.content.length > 200_000 && !forceEditLargeInput;
+                        const kb = (new Blob([wsFile.content]).size / 1024).toFixed(1);
+                        return (
+                          <div
+                            style={{
+                              flex: 1,
+                              minHeight: 0,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              background: 'var(--bg-code)',
+                              border: '1px solid rgba(245, 158, 11, 0.45)',
+                              borderRadius: 'var(--radius-sm)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: '4px 8px',
+                                background: 'rgba(245, 158, 11, 0.12)',
+                                borderBottom: '1px solid rgba(245, 158, 11, 0.3)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '6px',
+                                fontSize: '0.69rem',
+                                fontWeight: 700,
+                                color: 'var(--accent-amber)',
+                              }}
+                            >
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                📄 Chỉnh trực tiếp: {wsFile.name}
+                              </span>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                {!isExamLocked && wsFile.content.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateWorkspaceFileContent(wsFile.id, '', { fromEditor: false })}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      color: 'var(--text-muted)',
+                                      fontSize: '0.66rem',
+                                      cursor: 'pointer',
+                                      padding: '1px 4px',
+                                    }}
+                                    title={`Xóa trắng nội dung ${wsFile.name}`}
+                                  >
+                                    Xóa trắng
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenWorkspaceFile(wsFile.id)}
+                                  style={{
+                                    background: 'var(--bg-surface)',
+                                    border: '1px solid var(--border-subtle)',
+                                    color: 'var(--text-main)',
+                                    fontSize: '0.66rem',
+                                    borderRadius: '4px',
+                                    padding: '1px 6px',
+                                    cursor: 'pointer',
+                                  }}
+                                  title={`Mở ${wsFile.name} trên trình soạn thảo chính`}
+                                >
+                                  Mở tab
+                                </button>
+                              </div>
+                            </div>
+                            {isLargeWsInput ? (
+                              <div
+                                style={{
+                                  flex: 1,
+                                  minHeight: 0,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  padding: '8px 10px',
+                                  gap: '6px',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                                  <span>Tệp lớn ({kb} KB) — hiển thị 50 dòng đầu để giữ mượt</span>
+                                  <button
+                                    type="button"
+                                    disabled={isExamLocked}
+                                    onClick={() => setForceEditLargeInput(true)}
+                                    style={{
+                                      background: 'var(--bg-surface)',
+                                      border: '1px solid var(--border-subtle)',
+                                      color: 'var(--text-main)',
+                                      fontSize: '0.67rem',
+                                      borderRadius: '4px',
+                                      padding: '2px 7px',
+                                      cursor: isExamLocked ? 'not-allowed' : 'pointer',
+                                    }}
+                                  >
+                                    Mở sửa trực tiếp
+                                  </button>
+                                </div>
+                                <pre
+                                  style={{
+                                    flex: 1,
+                                    minHeight: 0,
+                                    margin: 0,
+                                    overflowY: 'auto',
+                                    fontFamily: 'var(--font-mono)',
+                                    fontSize: '0.78rem',
+                                    color: 'var(--text-main)',
+                                    whiteSpace: 'pre-wrap',
+                                  }}
+                                >
+                                  {wsFile.content.split(/\r?\n/).slice(0, 50).join('\n')}
+                                </pre>
+                              </div>
+                            ) : (
+                              <textarea
+                                data-testid="workspace-input-file-textarea"
+                                value={wsFile.content}
+                                readOnly={isExamLocked}
+                                disabled={isExamLocked}
+                                onChange={(e) => updateWorkspaceFileContent(wsFile.id, e.target.value, { fromEditor: false })}
+                                placeholder={`Nhập hoặc chỉnh sửa trực tiếp dữ liệu cho ${wsFile.name}...`}
+                                spellCheck={false}
+                                style={{
+                                  flex: 1,
+                                  minHeight: 0,
+                                  width: '100%',
+                                  resize: 'none',
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'var(--text-main)',
+                                  fontFamily: 'var(--font-mono)',
+                                  fontSize: '0.79rem',
+                                  lineHeight: 1.45,
+                                  padding: '8px 10px',
+                                  outline: 'none',
+                                }}
+                              />
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {!workspaceInputFileId && (customInput.length > 50_000 && !forceEditLargeInput ? (() => {
+                        const kb = (new Blob([customInput]).size / 1024).toFixed(1);
+                        const allLines = customInput.split(/\r?\n/);
+                        const preview50 = allLines.slice(0, 50).join('\n');
+                        return (
+                          <div
+                            data-testid="large-input-banner"
+                            style={{
+                              flex: 1,
+                              minHeight: 0,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              background: 'var(--bg-code)',
+                              border: '1px solid rgba(56, 189, 248, 0.4)',
+                              borderRadius: 'var(--radius-sm)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: '6px 10px',
+                                background: 'rgba(56, 189, 248, 0.12)',
+                                borderBottom: '1px solid rgba(56, 189, 248, 0.3)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                                fontSize: '0.71rem',
+                                fontWeight: 700,
+                                color: 'var(--accent-cyan)',
+                              }}
+                            >
+                              <span>
+                                📄 Đã nạp file input lớn ({customInputFileName ? `${customInputFileName} · ` : ''}{kb} KB, {allLines.length.toLocaleString('vi-VN')} dòng) — hiển thị 50 dòng đầu
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setForceEditLargeInput(true)}
+                                style={{
+                                  background: 'var(--bg-surface)',
+                                  border: '1px solid var(--border-subtle)',
+                                  color: 'var(--text-secondary)',
+                                  fontSize: '0.67rem',
+                                  borderRadius: '4px',
+                                  padding: '1px 6px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Sửa trực tiếp
+                              </button>
+                            </div>
+                            <pre
+                              style={{
+                                flex: 1,
+                                minHeight: 0,
+                                margin: 0,
+                                padding: '8px 10px',
+                                overflowY: 'auto',
+                                overscrollBehavior: 'contain',
+                                fontFamily: 'var(--font-mono)',
+                                fontSize: '0.78rem',
+                                color: 'var(--text-main)',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-all',
+                              }}
+                            >
+                              {preview50}
+                              {allLines.length > 50 ? `\n... (còn ${(allLines.length - 50).toLocaleString('vi-VN')} dòng ẩn để giữ 60fps — sẽ gửi đầy đủ khi chạy)` : ''}
+                            </pre>
+                          </div>
+                        );
+                      })() : (
+                        <textarea
+                          ref={customInputTextareaRef}
+                          data-testid="custom-input-textarea"
+                          className="input-field"
+                          style={{ 
+                            flex: 1, 
+                            minHeight: 0,
+                            fontFamily: 'var(--font-mono)', 
+                            fontSize: '0.84rem', 
+                            resize: 'none',
+                            background: 'var(--bg-code)',
+                            color: 'var(--text-main)',
+                            borderColor: 'var(--border-subtle)',
+                            lineHeight: 1.5,
+                            padding: '8px 10px'
+                          }}
+                          value={customInput}
+                          onChange={(e) => {
+                            userEditedCustomInputRef.current = true;
+                            setCustomInput(e.target.value);
+                          }}
+                          placeholder="Nhập dữ liệu đầu vào để kiểm tra chương trình (hoặc chọn Ví dụ / Nạp file .inp ở thanh trên)..."
+                        />
+                      ))}
                     </div>
 
-                    {/* Right: Actual Output Display */}
-                    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px', gap: '6px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>
-                            📤 OUTPUT THỰC TẾ (STDOUT)
+                    {/* Right: Actual Output Display (Zero-Lag LargeOutputViewer + cb_console_runner Footer + Save to Workspace) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '5px', gap: '4px 6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                            📤 {isSublime3Col ? 'output.out (STDOUT)' : 'OUTPUT (STDOUT)'}
                           </label>
                           {matchedSampleCheck && (
                             <span style={{
@@ -2797,31 +4872,78 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           )}
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0, maxWidth: '100%', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            data-testid="btn-toggle-cb-console-footer"
+                            onClick={() =>
+                              updateIdeSettings({
+                                ...ideSettings,
+                                showConsoleRunnerFooter: ideSettings.showConsoleRunnerFooter === false,
+                              })
+                            }
+                            title="Bật / Tắt chân trang cb_console_runner (Process returned 0 ...)"
+                            style={{
+                              fontSize: '0.62rem',
+                              fontFamily: 'var(--font-mono)',
+                              fontWeight: 700,
+                              padding: '1px 4px',
+                              borderRadius: '4px',
+                              border: '1px solid var(--border-subtle)',
+                              background:
+                                ideSettings.showConsoleRunnerFooter !== false
+                                  ? 'rgba(16, 185, 129, 0.14)'
+                                  : 'transparent',
+                              color:
+                                ideSettings.showConsoleRunnerFooter !== false
+                                  ? 'var(--accent-emerald)'
+                                  : 'var(--text-muted)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            [cb_console]
+                          </button>
                           {customOutput && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(customOutput);
-                                setCopiedCustomOutput(true);
-                                setTimeout(() => setCopiedCustomOutput(false), 1500);
+                            <select
+                              data-testid="select-save-stdout-workspace"
+                              value=""
+                              onChange={(e) => {
+                                if (e.target.value) handleSaveOutputToWorkspace(e.target.value);
                               }}
-                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.7rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px', padding: 0 }}
+                              title="Lưu trực tiếp Output ra tệp trong Workspace"
+                              style={{
+                                height: '21px',
+                                maxWidth: '84px',
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                padding: '0 3px',
+                                borderRadius: '4px',
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-surface-elevated)',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                              }}
                             >
-                              {copiedCustomOutput ? <Check size={11} color="var(--accent-emerald)" /> : <Copy size={11} />}
-                              {copiedCustomOutput ? 'Đã chép' : 'Chép'}
-                            </button>
+                              <option value="">💾 Lưu...</option>
+                              <option value="__new_out__">+ Lưu vào {effOutputFile || 'output.out'}</option>
+                              {workspaceDataFiles.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  Ghi đè {f.name}
+                                </option>
+                              ))}
+                            </select>
                           )}
                           <button 
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="btn btn-secondary btn-sm ccj-pressable"
                             onClick={() => handleRunCustom()}
-                            disabled={isRunningCustom || isSubmitting}
-                            style={{ fontSize: '0.71rem', padding: '2px 8px', height: '22px' }}
+                            disabled={isRunningCustom || isSubmitting || isExamLocked}
+                            title="Biên dịch & chạy thử (F9 / Ctrl+Enter)"
+                            style={{ fontSize: '0.68rem', padding: '1px 6px', height: '21px', whiteSpace: 'nowrap' }}
                           >
                             {isRunningCustom ? 'Đang chạy...' : (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                <Play size={10} fill="currentColor" /> Chạy (Ctrl+Enter)
+                                <Play size={9} fill="currentColor" /> Chạy
                               </span>
                             )}
                           </button>
@@ -2830,79 +4952,494 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       <div style={{ 
                         flex: 1, 
                         minHeight: 0,
-                        background: 'var(--bg-code)', 
-                        border: '1px solid var(--border-subtle)', 
-                        borderRadius: 'var(--radius-sm)',
-                        padding: '8px 10px',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.84rem',
-                        overflowY: 'auto'
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        overflow: 'hidden',
                       }}>
                         {isRunningCustom ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-cyan)', padding: '10px 0' }}>
+                          <div style={{ flex: 1, background: 'var(--bg-code)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '12px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-cyan)' }}>
                             <RefreshCw size={15} className="animate-spin" />
-                            <span>Đang biên dịch C++ và chạy thử...</span>
+                            <span>Đang biên dịch C++ và chạy thử (hỗ trợ output lớn đến 512 KB)...</span>
                           </div>
                         ) : customError ? (
-                          <div>
-                            <pre style={{ color: 'var(--accent-rose)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', background: 'var(--bg-code)', border: '1px solid rgba(244, 63, 94, 0.35)', borderRadius: 'var(--radius-sm)', padding: '8px 10px' }}>
+                            <pre style={{ color: 'var(--accent-rose)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5, fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
                               {customError}
                             </pre>
                             {customOutput && (
                               <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed var(--border-medium)' }}>
-                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '3px' }}>
-                                  STDOUT trước khi dừng:
-                                </div>
-                                <pre style={{ color: 'var(--text-main)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem' }}>
-                                  {customOutput}
-                                </pre>
+                                <LargeOutputViewer
+                                  text={customOutput}
+                                  title="STDOUT trước khi dừng"
+                                  maxInlineHeight="150px"
+                                  totalBytes={customOutputTotalBytes}
+                                  truncated={customOutputTruncated}
+                                  fileName={`${(activeProblem.code || 'solution').toLowerCase()}.out`}
+                                  testId="custom-error-stdout-viewer"
+                                />
                               </div>
                             )}
                           </div>
-                        ) : (customOutput || customStderr) ? (
-                          <div>
-                            {customOutput && (
-                              <pre style={{ color: 'var(--text-main)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-                                {customOutput}
-                              </pre>
-                            )}
+                        ) : (
+                          <>
+                            <div style={{ flex: 1, minHeight: '62px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                              <LargeOutputViewer
+                                text={customOutput}
+                                maxInlineHeight="100%"
+                                totalBytes={customOutputTotalBytes}
+                                truncated={customOutputTruncated}
+                                fileName={`${(activeProblem.code || 'solution').toLowerCase()}.out`}
+                                emptyPlaceholder="Chưa có kết quả. Nhập dữ liệu ở cột trái hoặc nhấn F9 / Ctrl+Enter để chạy thử."
+                                compact={isSublime3Col || consoleHeightPx < 340}
+                                testId="custom-output-viewer"
+                              />
+                            </div>
                             {customStderr && (
                               <div
                                 data-testid="custom-run-stderr"
                                 style={{
-                                  marginTop: customOutput ? '8px' : 0,
+                                  maxHeight: '34%',
+                                  overflowY: 'auto',
+                                  overscrollBehavior: 'contain',
                                   padding: '6px 8px',
                                   borderRadius: '6px',
                                   background: 'rgba(245, 158, 11, 0.12)',
                                   border: '1px solid rgba(245, 158, 11, 0.35)',
+                                  flexShrink: 0,
                                 }}
                               >
                                 <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--accent-amber)', marginBottom: '3px', letterSpacing: '0.02em' }}>
-                                  STDERR / DEBUG (cerr):
+                                  Debug (cerr)
                                 </div>
-                                <pre style={{ color: 'var(--accent-amber)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem' }}>
+                                <pre style={{ color: 'var(--accent-amber)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
                                   {customStderr}
                                 </pre>
                               </div>
                             )}
                             {matchedSampleCheck && !matchedSampleCheck.isMatch && (
-                              <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed var(--border-medium)' }}>
+                              <div style={{ maxHeight: '28%', overflowY: 'auto', padding: '6px 8px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.08)', border: '1px dashed rgba(16, 185, 129, 0.4)', flexShrink: 0 }}>
                                 <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '3px' }}>
                                   Output mẫu của Ví dụ {matchedSampleCheck.sampleIndex}:
                                 </div>
-                                <pre style={{ color: 'var(--accent-emerald)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.4, fontSize: '0.8rem' }}>
+                                <pre style={{ color: 'var(--accent-emerald)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.4, fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
                                   {matchedSampleCheck.expectedOutput}
                                 </pre>
                               </div>
                             )}
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                            Chưa có kết quả. Nhập dữ liệu ở cột trái hoặc nhấn <strong>Ctrl + Enter</strong> để chạy thử code.
-                          </span>
+                            <div style={{ flexShrink: 0 }}>
+                              <CbConsoleRunnerFooter
+                                exitCode={customExitCode}
+                                timeMs={customTime}
+                                visible={ideSettings.showConsoleRunnerFooter !== false}
+                              />
+                            </div>
+                          </>
                         )}
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* TAB 4: SINH TEST & ĐỐI CHỨNG (100% SELF-WRITTEN WORKSPACE FILES — ZERO PRE-FILLED TEMPLATES!) */}
+                {!isConsoleCollapsed && activeConsoleTab === 'stress' && (
+                  <div
+                    data-testid="stress-test-panel"
+                    style={{
+                      flex: 1,
+                      minHeight: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      padding: '6px 10px',
+                      overflowY: 'auto',
+                      overscrollBehavior: 'contain',
+                    }}
+                  >
+                    {/* 3 Self-Written Workspace .cpp File Pickers (ZERO pre-filled templates!) */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: isSublime3Col ? '1fr' : 'repeat(3, minmax(0, 1fr))',
+                        gap: '6px',
+                        padding: '6px 8px',
+                        borderRadius: '8px',
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {/* Picker 1: Solution */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#38bdf8' }}>
+                          1. Lời giải (Solution ★)
+                        </label>
+                        <select
+                          data-testid="stress-select-solution"
+                          className="input-field"
+                          value={stressSolutionFileId || workspace.mainSubmissionFileId}
+                          onChange={(e) => setStressSolutionFileId(e.target.value)}
+                          style={{ height: '25px', padding: '1px 6px', fontSize: '0.71rem', fontFamily: 'var(--font-mono)' }}
+                        >
+                          {workspaceCppFiles.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}{f.id === workspace.mainSubmissionFileId ? ' ★' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Picker 2: Brute Force */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#10b981' }}>
+                            2. Code trâu (Brute)
+                          </label>
+                          <button
+                            type="button"
+                            data-testid="btn-create-blank-brute"
+                            className="btn btn-outline btn-xs"
+                            onClick={() => openInlineNewFileCreator('.cpp', 'brute')}
+                            title="Tạo 1 tệp .cpp TRẮNG mới để tự viết Code Trâu (không chèn sẵn code mẫu)"
+                            style={{ whiteSpace: 'nowrap', fontSize: '0.62rem', padding: '0 4px', height: '18px' }}
+                          >
+                            + .cpp trắng
+                          </button>
+                        </div>
+                        <select
+                          data-testid="stress-select-brute"
+                          className="input-field"
+                          value={stressBruteFileId}
+                          onChange={(e) => setStressBruteFileId(e.target.value)}
+                          style={{ width: '100%', height: '25px', padding: '1px 6px', fontSize: '0.71rem', fontFamily: 'var(--font-mono)' }}
+                        >
+                          <option value="">-- Chọn file tự viết --</option>
+                          {workspaceCppFiles.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Picker 3: Generator */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#f59e0b' }}>
+                            3. Sinh test (Gen)
+                          </label>
+                          <button
+                            type="button"
+                            data-testid="btn-create-blank-gen"
+                            className="btn btn-outline btn-xs"
+                            onClick={() => openInlineNewFileCreator('.cpp', 'gen')}
+                            title="Tạo 1 tệp .cpp TRẮNG mới để tự viết Trình Sinh Test (không chèn sẵn code mẫu)"
+                            style={{ whiteSpace: 'nowrap', fontSize: '0.62rem', padding: '0 4px', height: '18px' }}
+                          >
+                            + .cpp trắng
+                          </button>
+                        </div>
+                        <select
+                          data-testid="stress-select-gen"
+                          className="input-field"
+                          value={stressGenFileId}
+                          onChange={(e) => setStressGenFileId(e.target.value)}
+                          style={{ width: '100%', height: '25px', padding: '1px 6px', fontSize: '0.71rem', fontFamily: 'var(--font-mono)' }}
+                        >
+                          <option value="">-- Chọn file tự viết --</option>
+                          {workspaceCppFiles.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Stress Test Control Bar — single compact wrapping row so ▶ Chạy Đối Chứng is 100% visible above fold */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '5px 8px',
+                        padding: '6px 9px',
+                        borderRadius: '8px',
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <select
+                          data-testid="stress-num-tests"
+                          className="input-field"
+                          value={stressNumTests}
+                          onChange={(e) => setStressNumTests(Number(e.target.value))}
+                          title="Số test ngẫu nhiên"
+                          style={{ width: 'auto', padding: '1px 6px', height: '24px', fontSize: '0.71rem', fontWeight: 700 }}
+                        >
+                          <option value={10}>10 test</option>
+                          <option value={25}>25 test</option>
+                          <option value={50}>50 test</option>
+                          <option value={100}>100 test</option>
+                        </select>
+
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                          <input
+                            type="checkbox"
+                            checked={stressStopOnFirst}
+                            onChange={(e) => setStressStopOnFirst(e.target.checked)}
+                          />
+                          Dừng khi sai
+                        </label>
+
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.69rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                          <span>Seed:</span>
+                          <input
+                            type="number"
+                            value={genPreviewSeed}
+                            onChange={(e) => setGenPreviewSeed(Number(e.target.value) || 1)}
+                            style={{
+                              width: '48px',
+                              height: '23px',
+                              padding: '0 4px',
+                              borderRadius: '4px',
+                              border: '1px solid var(--border-subtle)',
+                              background: 'var(--bg-surface)',
+                              color: 'var(--text-main)',
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '0.7rem',
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          data-testid="btn-preview-gen-input"
+                          className="btn btn-secondary btn-xs ccj-pressable"
+                          disabled={isPreviewingGen || isRunningStress || isExamLocked || !stressGenFileId}
+                          onClick={() => void handlePreviewGenerator()}
+                          title="Chạy file Generator bạn tự viết 1 lần với Seed này để nạp vào Input chạy thử"
+                          style={{
+                            fontSize: '0.69rem',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            height: '24px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                            borderColor: 'rgba(56, 189, 248, 0.45)',
+                            color: 'var(--accent-cyan)',
+                          }}
+                        >
+                          {isPreviewingGen ? <RefreshCw size={11} className="animate-spin" /> : <Dices size={11} />}
+                          {isPreviewingGen ? 'Đang sinh...' : '🎲 Sinh thử'}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="btn-stress-tab-guide"
+                          className="btn btn-outline btn-xs ccj-pressable"
+                          onClick={() => setIsStressGuideOpen(true)}
+                          title="Mở Cẩm Nang Tư Duy Tự Viết Stress-Test"
+                          style={{ fontSize: '0.69rem', padding: '2px 7px', height: '24px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                        >
+                          <BookOpen size={11} /> 📖 HD
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="btn-run-stress-test"
+                          className="btn btn-primary btn-xs ccj-pressable"
+                          disabled={isRunningStress || isSubmitting || isRunningCustom || isExamLocked || !stressBruteFileId || !stressGenFileId}
+                          onClick={() => void handleRunStressTest()}
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            padding: '2px 10px',
+                            height: '24px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          {isRunningStress ? (
+                            <>
+                              <RefreshCw size={11} className="animate-spin" /> Đang đối chứng...
+                            </>
+                          ) : (
+                            <>
+                              <Play size={10} fill="currentColor" /> Chạy Đối Chứng
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {(!stressBruteFileId || !stressGenFileId) && (
+                      <div
+                        data-testid="stress-self-written-notice"
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: '9px',
+                          background: 'rgba(56, 189, 248, 0.08)',
+                          border: '1px dashed rgba(56, 189, 248, 0.4)',
+                          fontSize: '0.76rem',
+                          color: 'var(--text-secondary)',
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        💡 <strong>Tự rèn luyện kỹ năng Sinh Test:</strong> Hãy tự tạo tệp <code style={{ fontFamily: 'var(--font-mono)' }}>.cpp</code> trắng trong Workspace (bấm <strong>+ Tạo .cpp trắng</strong> hoặc <strong>+ File mới</strong> ở thanh Projects), tự viết code trâu và trình sinh test nhận <code style={{ fontFamily: 'var(--font-mono)' }}>seed</code> từ <code style={{ fontFamily: 'var(--font-mono)' }}>cin</code>, rồi chọn 3 tệp ở trên để đối chứng!
+                      </div>
+                    )}
+
+                    {genPreviewStatus && (
+                      <div
+                        data-testid="stress-gen-preview-feedback"
+                        style={{
+                          padding: '7px 11px',
+                          borderRadius: '8px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          background: genPreviewStatus.type === 'ok' ? 'rgba(16, 185, 129, 0.13)' : 'rgba(244, 63, 94, 0.12)',
+                          border: `1px solid ${genPreviewStatus.type === 'ok' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)'}`,
+                          color: genPreviewStatus.type === 'ok' ? 'var(--accent-emerald)' : 'var(--accent-rose)',
+                        }}
+                      >
+                        {genPreviewStatus.text}
+                      </div>
+                    )}
+
+                    {/* Stress Result Banner / Side-by-Side Counterexample Inspector */}
+                    {stressError && (
+                      <div
+                        data-testid="stress-test-result"
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          background: 'rgba(244, 63, 94, 0.12)',
+                          border: '1px solid rgba(244, 63, 94, 0.4)',
+                          color: 'var(--accent-rose)',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        ✗ {stressError}
+                      </div>
+                    )}
+
+                    {stressResult && (
+                      <div data-testid="stress-test-result">
+                        {stressResult.status === 'ALL_PASSED' ? (
+                          <div
+                            style={{
+                              padding: '11px 14px',
+                              borderRadius: '11px',
+                              background: 'rgba(16, 185, 129, 0.14)',
+                              border: '1.5px solid rgba(16, 185, 129, 0.45)',
+                              color: 'var(--accent-emerald)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: '8px',
+                              fontSize: '0.84rem',
+                              fontWeight: 800,
+                            }}
+                          >
+                            <span>
+                              ✓ Vượt qua {stressResult.passedCount}/{stressResult.totalRun} test ngẫu nhiên (Max: {stressResult.maxSolTimeMs ?? 0} ms)
+                            </span>
+                            <span style={{ fontSize: '0.73rem', fontFamily: 'var(--font-mono)', opacity: 0.9 }}>
+                              Tổng thời gian: {stressResult.totalTimeMs ?? 0} ms
+                              {stressResult.budgetExceeded ? ' (Chạm trần 15s)' : ''}
+                            </span>
+                          </div>
+                        ) : stressResult.status === 'COUNTEREXAMPLE_FOUND' && stressResult.firstFailure ? (
+                          <div
+                            style={{
+                              padding: '11px 14px',
+                              borderRadius: '12px',
+                              background: 'rgba(244, 63, 94, 0.1)',
+                              border: '1.5px solid rgba(244, 63, 94, 0.45)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '10px',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                              <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--accent-rose)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span>
+                                  ✗ Tìm thấy Test Sai tại Test #{stressResult.firstFailure.testIndex} (Seed {stressResult.firstFailure.seed} · {stressResult.firstFailure.status})
+                                </span>
+                                <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+                                  Pass {stressResult.passedCount}/{stressResult.totalRun}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                data-testid="btn-load-counterexample"
+                                className="btn btn-secondary btn-xs ccj-pressable"
+                                onClick={() => handleLoadCounterexampleToCustomRun(stressResult.firstFailure.input || '')}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 800, fontSize: '0.74rem', padding: '4px 10px' }}
+                              >
+                                <Download size={12} /> Nạp Test Sai vào Chạy Thử
+                              </button>
+                            </div>
+
+                            <div className="ide-stress-counter-grid">
+                              <LargeOutputViewer
+                                text={stressResult.firstFailure.input || ''}
+                                title="Input sinh ra (gen.cpp)"
+                                maxInlineHeight="185px"
+                                fileName={`counterexample_test${stressResult.firstFailure.testIndex}.inp`}
+                                accentColor="#38bdf8"
+                                compact={true}
+                                testId="stress-counter-input"
+                              />
+                              <LargeOutputViewer
+                                text={stressResult.firstFailure.expectedOutput || ''}
+                                title="Code Trâu (Đúng)"
+                                maxInlineHeight="185px"
+                                fileName="brute_expected.out"
+                                accentColor="#10b981"
+                                compact={true}
+                                testId="stress-counter-expected"
+                              />
+                              <LargeOutputViewer
+                                text={stressResult.firstFailure.actualOutput || stressResult.firstFailure.stderr || '(Trống)'}
+                                title={`Code Bạn (${stressResult.firstFailure.status})`}
+                                maxInlineHeight="185px"
+                                fileName="solution_actual.out"
+                                accentColor="#f43f5e"
+                                compact={true}
+                                testId="stress-counter-actual"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              padding: '10px 12px',
+                              borderRadius: '10px',
+                              background: 'rgba(244, 63, 94, 0.12)',
+                              border: '1px solid rgba(244, 63, 94, 0.42)',
+                              color: 'var(--accent-rose)',
+                            }}
+                          >
+                            <div style={{ fontSize: '0.8rem', fontWeight: 800, marginBottom: '4px' }}>
+                              ✗ Lỗi Sinh Test ({stressResult.status})
+                              {stressResult.failedTest ? ` — tại Test #${stressResult.failedTest}` : ''}
+                            </div>
+                            <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', whiteSpace: 'pre-wrap', lineHeight: 1.45 }}>
+                              {stressResult.error || 'Không thể hoàn tất quá trình sinh test.'}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3413,136 +5950,59 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     )}
                   </div>
                 )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 2E. ALWAYS-ON COMPACT 24px REAL-IDE STATUS BAR (Save Dot + Cursor + Shortcuts) */}
+              <div className="ide-studio-statusbar" data-testid="ide-status-bar">
+                <div className="ide-statusbar-left">
+                  <span
+                    data-testid="ide-save-status"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      color: isConnected ? 'inherit' : 'var(--accent-amber)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '6px',
+                        height: '6px',
+                        borderRadius: '50%',
+                        background: isConnected ? '#10b981' : '#f59e0b',
+                        boxShadow: isConnected ? '0 0 6px rgba(16, 185, 129, 0.5)' : 'none',
+                        display: 'inline-block',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{isConnected ? codeSaveStatus : 'Offline (Đã lưu nháp)'}</span>
+                  </span>
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span style={{ fontWeight: 800 }}>{activeSkinPreset.shortName}</span>
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span>{activeFileName}</span>
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span>Ln {cursorPos.line}, Col {cursorPos.col}</span>
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span>Spaces: {ideSettings.tabSize}</span>
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span>C++17 (g++ -O2)</span>
+                </div>
+                <div className="ide-statusbar-right" style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ opacity: 0.78, fontSize: '0.67rem', whiteSpace: 'nowrap' }}>
+                    Ctrl+S · Ctrl+F9 Build · F9 Run · Alt+Q Đề · Ctrl+` Console
+                  </span>
+                  <span className="ide-statusbar-shield">
+                    🛡️ IDE Nội Bộ
+                  </span>
+                </div>
               </div>
             </div>
           }
         />
-      </div>
-
-      {/* 3. STICKY BOTTOM ACTION BAR (48px) */}
-      <div style={{
-        height: '48px',
-        minHeight: '48px',
-        flexShrink: 0,
-        background: 'var(--bg-surface-elevated)',
-        borderTop: '1px solid var(--border-medium)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 16px',
-        zIndex: 20
-      }}>
-        {/* Left: Save status & keyboard shortcuts */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '0.76rem',
-            color: isConnected ? 'var(--text-secondary)' : 'var(--accent-amber)',
-            background: 'var(--bg-surface)',
-            padding: '4px 10px',
-            borderRadius: '6px',
-            border: '1px solid var(--border-subtle)',
-            whiteSpace: 'nowrap'
-          }}>
-            <span style={{
-              width: '6px',
-              height: '6px',
-              borderRadius: '50%',
-              background: isConnected ? 'var(--accent-emerald)' : 'var(--accent-amber)',
-              boxShadow: isConnected ? '0 0 6px rgba(16, 185, 129, 0.4)' : 'none'
-            }} />
-            <span>{isConnected ? codeSaveStatus : 'Offline (Đã lưu nháp)'}</span>
-          </div>
-
-          <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
-            <kbd style={{ padding: '1px 5px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px', fontSize: '0.68rem', fontFamily: 'var(--font-mono)' }}>Ctrl+S</kbd> Lưu
-            <span style={{ opacity: 0.35 }}>•</span>
-            <kbd style={{ padding: '1px 5px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px', fontSize: '0.68rem', fontFamily: 'var(--font-mono)' }}>Ctrl+Enter</kbd> Chạy thử
-            <span style={{ opacity: 0.35 }}>•</span>
-            <kbd style={{ padding: '1px 5px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: '3px', fontSize: '0.68rem', fontFamily: 'var(--font-mono)' }}>Ctrl+Shift+Enter</kbd> Nộp bài
-          </span>
-        </div>
-
-        {/* Right: Primary Coding Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={handleManualSave}
-            title="Lưu lại bản nháp hiện tại của bài này (Ctrl+S)"
-            style={{
-              padding: '6px 12px',
-              fontWeight: 600,
-              fontSize: '0.78rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <Save size={13} /> Lưu Nháp
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleOpenHintModal}
-            title="Xem các gợi ý giải pháp (mỗi mức trừ điểm tự lực tương ứng)"
-            style={{
-              padding: '6px 14px',
-              fontWeight: 600,
-              fontSize: '0.78rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              color: 'var(--medal-gold-text)',
-              borderColor: 'rgba(245, 158, 11, 0.4)'
-            }}
-          >
-            <HelpCircle size={13} /> Gợi Ý Giải Pháp
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleRunCustom()}
-            disabled={isRunningCustom || isSubmitting || isExamLocked}
-            title="Biên dịch và chạy thử với Input tùy ý (Ctrl + Enter)"
-            style={{
-              padding: '6px 14px',
-              fontWeight: 600,
-              fontSize: '0.78rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            {isRunningCustom ? <RefreshCw size={13} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
-            {isRunningCustom ? 'Đang chạy...' : 'Chạy Thử'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleSubmitCode}
-            disabled={isSubmitting || isRunningCustom || isExamLocked}
-            title="Nộp bài chấm điểm chính thức trên máy chủ (Ctrl + Shift + Enter)"
-            style={{
-              padding: '6px 16px',
-              fontWeight: 700,
-              fontSize: '0.8rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'linear-gradient(135deg, var(--primary) 0%, #4338ca 100%)',
-              boxShadow: '0 2px 8px rgba(99, 102, 241, 0.35)'
-            }}
-          >
-            {isSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <Send size={14} />}
-            {isSubmitting ? 'Đang Chấm...' : 'Nộp Bài Chấm Điểm'}
-          </button>
-        </div>
       </div>
 
       {/* ======================================================== */}
@@ -3774,6 +6234,77 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           </div>
         </div>
       )}
+
+      {/* External IDE Plugin & Bridge Studio Modal */}
+      <ExternalIdeModal
+        isOpen={isExternalIdeOpen}
+        onClose={() => setIsExternalIdeOpen(false)}
+        problemCode={activeProblem.code || problem.code || 'SOLUTION'}
+        problemTitle={activeProblem.title || problem.title || ''}
+        code={code}
+        sampleInput={customInput || samples[0]?.input || ''}
+        inputFileName={effInputFile}
+        genCode={workspace.files.find((f) => f.id === stressGenFileId)?.content || ''}
+        bruteCode={workspace.files.find((f) => f.id === stressBruteFileId)?.content || ''}
+        syncSession={ideSyncSession}
+        onSyncSessionChange={setIdeSyncSession}
+        onImportLocalCode={(newCode) => {
+          handleCodeChange(newCode);
+        }}
+      />
+
+      {/* In-App Pro IDE Studio Customizer Modal */}
+      <IdeCustomizerModal
+        isOpen={isIdeCustomizerOpen}
+        onClose={() => setIsIdeCustomizerOpen(false)}
+        settings={ideSettings}
+        onChange={updateIdeSettings}
+        onSelectSkin={handleSelectSkin}
+        onResetDefaults={handleResetIdeDefaults}
+        editorFontSize={editorFontSize}
+        onChangeFontSize={updateEditorFontSize}
+        wordWrap={wordWrap}
+        onToggleWordWrap={toggleWordWrap}
+        showMinimap={showMinimap}
+        onToggleMinimap={toggleMinimap}
+      />
+
+      {/* Interactive Vietnamese Stress-Test Handbook (Concept-Only — ZERO pre-filled templates!) */}
+      <StressTestGuideDrawer
+        isOpen={isStressGuideOpen}
+        onClose={() => setIsStressGuideOpen(false)}
+        problemCode={activeProblem.code || problem.code || 'SOLUTION'}
+        inputFile={effInputFile}
+        outputFile={effOutputFile}
+      />
+
+      {/* Quick Create Blank File Modal (Extension Chips + Live Preview, ZERO templates) */}
+      <QuickCreateFileModal
+        isOpen={isQuickCreateFileOpen}
+        onClose={() => {
+          setIsQuickCreateFileOpen(false);
+          setPendingStressAssignRole(null);
+        }}
+        existingFileNames={workspace.files.map((f) => f.name)}
+        allowedExtensions={ALLOWED_WORKSPACE_EXTENSIONS}
+        defaultExtension={quickCreateDefaultExt}
+        projectLabel={activeProblem.code || problem.code || 'Workspace'}
+        onCreateFile={handleSidebarAddBlankFile}
+      />
+
+      {/* Quick Open (Ctrl+P) & Project Text Search (Ctrl+Shift+F) */}
+      <QuickOpenModal
+        isOpen={isQuickOpenModalOpen}
+        initialMode={quickOpenInitialMode}
+        files={workspace.files.map((f) => ({
+          id: f.id,
+          name: f.name,
+          content: f.content,
+        }))}
+        activeFileId={activeWorkspaceFile.id}
+        onClose={() => setIsQuickOpenModalOpen(false)}
+        onSelectFile={(fileId, line) => handleQuickOpenSelect(fileId, line)}
+      />
     </div>
   );
 };

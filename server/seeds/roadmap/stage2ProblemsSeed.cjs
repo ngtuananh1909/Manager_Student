@@ -1654,10 +1654,10 @@ const STAGE2_NEW_PROBLEMS_SEED = [
     "role": "combined",
     "reviewStatus": "needs_admin_review",
     "description": "Tính tổ hợp C(N, K) mod (10^9+7) với mảng tiền xử lý giai thừa từ Stage 1.",
-    "statement": "### Đề bài\nCho $T$ bộ dữ liệu, mỗi bộ gồm hai số nguyên không âm $N$ và $K$. Hãy tính số tổ hợp chập $K$ của $N$:\n$$C(N, K) = \\frac{N!}{K!(N - K)!} \\pmod{10^9 + 7}$$\n\nNếu $K > N$, quy ước $C(N, K) = 0$.\n\n### Dữ liệu vào (Input)\n- Dòng đầu chứa số nguyên dương $T$ ($1 \\le T \\le 10^5$).\n- $T$ dòng tiếp theo, mỗi dòng chứa hai số nguyên $N$ và $K$ ($0 \\le K \\le N \\le 10^6$).\n\n### Kết quả ra (Output)\n- Với mỗi bộ dữ liệu, in ra một số nguyên là kết quả $C(N, K) \\pmod{10^9 + 7}$.",
-    "inputDescription": "Dòng 1: T (1 <= T <= 10^5). T dòng sau: N và K (0 <= K <= N <= 10^6).",
+    "statement": "### Đề bài\nCho $T$ bộ dữ liệu, mỗi bộ gồm hai số nguyên không âm $N$ và $K$. Hãy tính số tổ hợp chập $K$ của $N$:\n$$C(N, K) = \\frac{N!}{K!(N - K)!} \\pmod{10^9 + 7}$$\n\nNếu $K > N$, quy ước $C(N, K) = 0$.\n\n### Dữ liệu vào (Input)\n- Dòng đầu chứa số nguyên dương $T$ ($1 \\le T \\le 10^5$).\n- $T$ dòng tiếp theo, mỗi dòng chứa hai số nguyên $N$ và $K$ ($0 \\le N, K \\le 10^6$).\n\n### Kết quả ra (Output)\n- Với mỗi bộ dữ liệu, in ra một số nguyên là kết quả $C(N, K) \\pmod{10^9 + 7}$.",
+    "inputDescription": "Dòng 1: T (1 <= T <= 10^5). T dòng sau: N và K (0 <= N, K <= 10^6).",
     "outputDescription": "T số nguyên, mỗi số trên một dòng.",
-    "constraints": "1 <= T <= 10^5, 0 <= K <= N <= 10^6",
+    "constraints": "1 <= T <= 10^5, 0 <= N, K <= 10^6",
     "samples": [
       {
         "input": "3\n5 2\n4 0\n3 5\n",
@@ -2655,7 +2655,7 @@ const STAGE2_NEW_PROBLEMS_SEED = [
     "role": "practice",
     "reviewStatus": "needs_admin_review",
     "description": "Tìm một cặp nghiệm nguyên (x, y) thỏa mãn đẳng thức Bézout a*x + b*y = gcd(a, b).",
-    "statement": "### Đề bài\nCho hai số nguyên dương $A$ và $B$. Theo **Định lý Bézout**, luôn tồn tại ít nhất một cặp số nguyên $(x, y)$ thỏa mãn:\n$$A \\times x + B \\times y = \\gcd(A, B)$$\n\nHãy sử dụng **Thuật toán Euclid mở rộng (Extended Euclidean Algorithm)** để tìm một cặp nghiệm nguyên $(x, y)$ thỏa mãn đẳng thức trên, sao cho $|x| + |y|$ là nhỏ nhất có thể.\n\n### Dữ liệu vào (Input)\n- Một dòng duy nhất chứa hai số nguyên dương $A$ và $B$ ($1 \\le A, B \\le 10^9$).\n\n### Kết quả ra (Output)\n- In ra 3 số nguyên cách nhau bởi dấu cách: $g, x, y$ trong đó $g = \\gcd(A, B)$ và $A \\times x + B \\times y = g$.",
+    "statement": "### Đề bài\nCho hai số nguyên dương $A$ và $B$. Theo **Định lý Bézout**, luôn tồn tại ít nhất một cặp số nguyên $(x, y)$ thỏa mãn:\n$$A \\times x + B \\times y = \\gcd(A, B)$$\n\nHãy sử dụng **Thuật toán Euclid mở rộng chuẩn (Extended Euclidean Algorithm)** (với trường hợp cơ sở $b = 0 \\Rightarrow x = 1, y = 0$ và công thức đệ quy $x = y_1, y = x_1 - \\lfloor a/b \\rfloor \\cdot y_1$) để tìm cặp nghiệm nguyên $(x, y)$ thỏa mãn đẳng thức trên.\n\n### Dữ liệu vào (Input)\n- Một dòng duy nhất chứa hai số nguyên dương $A$ và $B$ ($1 \\le A, B \\le 10^9$).\n\n### Kết quả ra (Output)\n- In ra 3 số nguyên cách nhau bởi dấu cách: $g, x, y$ trong đó $g = \\gcd(A, B)$ và $A \\times x + B \\times y = g$.",
     "inputDescription": "Hai số nguyên dương A và B (1 <= A, B <= 10^9).",
     "outputDescription": "Ba số nguyên: g, x, y.",
     "constraints": "1 <= A, B <= 10^9",
@@ -2915,8 +2915,8 @@ const STAGE2_NEW_PROBLEMS_SEED = [
     "samples": [
       {
         "input": "3\n6 8 10\n",
-        "output": "48\n",
-        "explanation": "Ước của 6: 1+2+3+6 = 12. Của 8: 1+2+4+8 = 15. Của 10: 1+2+5+10 = 18. Tổng = 12 + 15 + 18 = 45... wait 12+15+18 = 45."
+        "output": "45\n",
+        "explanation": "Ước của 6: 1+2+3+6 = 12. Của 8: 1+2+4+8 = 15. Của 10: 1+2+5+10 = 18. Tổng = 12 + 15 + 18 = 45."
       },
       {
         "input": "2\n1 4\n",

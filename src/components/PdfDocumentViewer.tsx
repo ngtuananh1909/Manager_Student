@@ -82,7 +82,8 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
 
     let docSource: any = {
       cMapUrl: './cmaps/',
-      cMapPacked: true
+      cMapPacked: true,
+      standardFontDataUrl: './standard_fonts/'
     };
 
     if (url.startsWith('data:')) {

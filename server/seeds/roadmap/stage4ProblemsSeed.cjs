@@ -1267,8 +1267,8 @@ const STAGE4_NEW_PROBLEMS_SEED = [
       {
         "id": "tc-7",
         "name": "Test 07",
-        "input": "5\n1 1\n1 2\n1 3\n2 1\n2 3\n",
-        "expectedOutput": "",
+        "input": "6\n1 1\n1 2\n1 3\n2 1\n2 3\n4\n",
+        "expectedOutput": "1\r\n",
         "score": 10,
         "isSample": false
       },

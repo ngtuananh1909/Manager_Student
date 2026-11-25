@@ -8,7 +8,14 @@ export type CodeforcesRarity =
   | 'grandmaster'
   | 'legendary_grandmaster';
 
-export type CosmeticCategory = 'ac_effect' | 'avatar_frame' | 'nameplate' | 'profile_aura';
+export type CosmeticCategory =
+  | 'ac_effect'
+  | 'avatar_frame'
+  | 'nameplate'
+  | 'profile_aura'
+  | 'screen_takeover'
+  | 'viewport_border'
+  | 'cursor_trail';
 
 export type CosmeticPaletteStyle =
   | 'silver_spark'
@@ -64,6 +71,7 @@ export interface CosmeticItem {
   description: string;
   shardPrice: number;
   pointsPrice: number | null;
+  isDefaultFree?: boolean;
   previewMode?: string;
   palette: CosmeticPalette;
 }
@@ -73,6 +81,9 @@ export interface EquippedCosmetics {
   avatar_frame: string | null;
   nameplate: string | null;
   profile_aura: string | null;
+  screen_takeover?: string | null;
+  viewport_border?: string | null;
+  cursor_trail?: string | null;
 }
 
 export interface CosmeticsConfig {
@@ -111,6 +122,9 @@ export const EMPTY_EQUIPPED_COSMETICS: EquippedCosmetics = {
   avatar_frame: null,
   nameplate: null,
   profile_aura: null,
+  screen_takeover: null,
+  viewport_border: null,
+  cursor_trail: null,
 };
 
 export const PITY_THRESHOLDS = {
@@ -424,7 +438,45 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'aura_lgm', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Event Horizon', description: 'Vòng chân trời sự kiện Đen–Đỏ độc tôn LGM.', shardPrice: 2400, pointsPrice: null, palette: P.lgm_singularity },
   { id: 'aura_lgm_celestial_prism', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Celestial Prism', description: 'Vầng hào quang cầu vồng kim cương đa chiều độc tôn bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.celestial_prism },
   { id: 'aura_lgm_sakura_dragon', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Sakura Dragon', description: 'Lôi quang anh đào vàng hồng–đỏ thẫm uy quyền bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.sakura_dragon },
+
+  // ── 5. Fullscreen Takeover VFX (9 items: 3 free starters + 6 Gacha/Shop) ───
+  { id: 'tk_kawaii_rain', category: 'screen_takeover', rarity: 'newbie', isDefaultFree: true, name: 'Kawaii Sticker Rain', description: 'Mưa sticker mèo, sao cười và tim dễ thương rơi nảy phủ kín màn hình khi đạt AC.', shardPrice: 0, pointsPrice: 0, previewMode: 'takeover2d', palette: P.pastel_cloud },
+  { id: 'tk_sakura_rainbow', category: 'screen_takeover', rarity: 'pupil', isDefaultFree: true, name: 'Sakura & Rainbow Cloud', description: 'Cánh hoa anh đào xoáy nhẹ cùng cầu vồng pastel và mây kawaii bồng bềnh.', shardPrice: 0, pointsPrice: 0, previewMode: 'takeover2d', palette: P.sakura_mint },
+  { id: 'tk_meteor_nebula', category: 'screen_takeover', rarity: 'specialist', isDefaultFree: true, name: 'Meteor Shower & Nebula', description: 'Mưa sao băng đa sắc lướt qua nền tinh vân vũ trụ rực rỡ.', shardPrice: 0, pointsPrice: 0, previewMode: 'takeover2d', palette: P.cyan_crystal },
+  { id: 'tk_pixel_parade', category: 'screen_takeover', rarity: 'specialist', name: 'Pixel Parade', description: 'Đoàn nhân vật pixel diễu hành cuối màn hình tung pháo tim và confetti.', shardPrice: 180, pointsPrice: 260, previewMode: 'takeover2d', palette: P.lavender_mist },
+  { id: 'tk_constellation_laser', category: 'screen_takeover', rarity: 'expert', name: 'Constellation Laser', description: 'Chùm tia laser kết nối chòm sao bầu trời tạo chữ ACCEPTED rực sáng.', shardPrice: 300, pointsPrice: 420, previewMode: 'takeover2d', palette: P.sapphire_shield },
+  { id: 'tk_golden_code_rain', category: 'screen_takeover', rarity: 'candidate_master', name: 'Golden Code Rain', description: 'Mưa ký tự mã nguồn hoàng kim AC · 100% · O(1) phủ kín không gian.', shardPrice: 520, pointsPrice: 700, previewMode: 'takeover2d', palette: P.coral_sunset },
+  { id: 'tk_prism_shatter', category: 'screen_takeover', rarity: 'master', name: 'Prism Shatter', description: 'Sóng xung kích lăng kính pha lê ngũ sắc vỡ tung lấp lánh toàn màn hình.', shardPrice: 900, pointsPrice: 1200, previewMode: 'takeover2d', palette: P.neon_synthwave },
+  { id: 'tk_arcane_lightning', category: 'screen_takeover', rarity: 'grandmaster', name: 'Arcane Lightning', description: 'Tia sét ma thuật chạy dọc 4 viền hội tụ thành huy hiệu phát sáng.', shardPrice: 1500, pointsPrice: 2000, previewMode: 'takeover2d', palette: P.crimson_warp },
+  { id: 'tk_black_hole', category: 'screen_takeover', rarity: 'legendary_grandmaster', name: 'Black Hole Singularity', description: 'Hố đen xoáy hút sao băng rồi bùng nổ siêu tân tinh huyền thoại bậc LGM.', shardPrice: 2400, pointsPrice: null, previewMode: 'takeover2d', palette: P.lgm_singularity },
+
+  // ── 6. Viewport Borders (6 items: 2 free starters + 4 Gacha/Shop) ──────────
+  { id: 'vb_cute_corners', category: 'viewport_border', rarity: 'newbie', isDefaultFree: true, name: 'Cute Corner Stickers', description: '4 góc sticker dễ thương nhảy cổ vũ mỗi khi chạy thử và nộp bài.', shardPrice: 0, pointsPrice: 0, palette: P.pastel_cloud },
+  { id: 'vb_sakura_petals', category: 'viewport_border', rarity: 'pupil', isDefaultFree: true, name: 'Sakura Petals Edge', description: 'Viền hồng pastel mềm mại điểm cánh hoa anh đào ở 4 góc màn hình.', shardPrice: 0, pointsPrice: 0, palette: P.sakura_mint },
+  { id: 'vb_frost_ice', category: 'viewport_border', rarity: 'specialist', name: 'Frost Ice Frame', description: 'Khung băng tinh pha lê ánh lam lấp lánh dọc 4 cạnh.', shardPrice: 180, pointsPrice: 260, palette: P.cyan_crystal },
+  { id: 'vb_streak_aura', category: 'viewport_border', rarity: 'expert', name: 'Streak Combo Aura', description: 'Hào quang viền tự đổi sắc theo chuỗi AC liên tiếp x3 · x5 · x10+.', shardPrice: 300, pointsPrice: 420, palette: P.amber_forge },
+  { id: 'vb_cyber_circuit', category: 'viewport_border', rarity: 'master', name: 'Cyber Neon Circuit', description: 'Mạch điện tử neon sắc nét nhịp xung quanh 4 cạnh phòng code.', shardPrice: 900, pointsPrice: 1200, palette: P.neon_synthwave },
+  { id: 'vb_galaxy_nebula', category: 'viewport_border', rarity: 'grandmaster', name: 'Galaxy Nebula Edge', description: 'Dải cực quang tinh vân vũ trụ lướt nhẹ quanh khung màn hình.', shardPrice: 1500, pointsPrice: 2000, palette: P.abyssal_frost },
+
+  // ── 7. Cursor Trails & Click Bursts (6 items: 2 free starters + 4 Gacha/Shop)
+  { id: 'ct_stardust', category: 'cursor_trail', rarity: 'newbie', isDefaultFree: true, name: 'Stardust Trail', description: 'Vệt bụi sao lấp lánh nhẹ nhàng bám theo con trỏ chuột.', shardPrice: 0, pointsPrice: 0, palette: P.silver_spark },
+  { id: 'ct_cat_paws', category: 'cursor_trail', rarity: 'pupil', isDefaultFree: true, name: 'Cat Paw Prints', description: 'Dấu chân mèo pastel dễ thương thoáng hiện theo từng cú rê chuột.', shardPrice: 0, pointsPrice: 0, palette: P.sakura_mint },
+  { id: 'ct_pastel_rainbow', category: 'cursor_trail', rarity: 'specialist', name: 'Pastel Rainbow Ribbon', description: 'Dải lụa cầu vồng pastel mượt mà lướt theo con trỏ.', shardPrice: 180, pointsPrice: 260, palette: P.lavender_mist },
+  { id: 'ct_sakura_blossom', category: 'cursor_trail', rarity: 'expert', name: 'Sakura Blossom Trail', description: 'Cánh hoa anh đào hồng nhẹ bay theo chuyển động chuột.', shardPrice: 300, pointsPrice: 420, palette: P.sapphire_shield },
+  { id: 'ct_cyber_plasma', category: 'cursor_trail', rarity: 'master', name: 'Plasma Arc Trail', description: 'Tia plasma hồng–cyan rực sáng chuẩn Cyber Esports.', shardPrice: 900, pointsPrice: 1200, palette: P.neon_synthwave },
+  { id: 'ct_celestial_comet', category: 'cursor_trail', rarity: 'grandmaster', name: 'Celestial Comet', description: 'Đuôi sao chổi hoàng kim tỏa bụi tinh tú đẳng cấp GM.', shardPrice: 1500, pointsPrice: 2000, palette: P.solaris_gold },
 ];
+
+export const DEFAULT_FREE_ITEM_IDS: ReadonlyArray<string> = COSMETIC_ITEMS
+  .filter((item) => item.isDefaultFree)
+  .map((item) => item.id);
+
+const DEFAULT_FREE_ITEM_SET = new Set<string>(DEFAULT_FREE_ITEM_IDS);
+
+export function isDefaultFreeItem(itemId?: string | null): boolean {
+  if (!itemId) return false;
+  return DEFAULT_FREE_ITEM_SET.has(itemId);
+}
 
 export const COSMETIC_ITEM_BY_ID: Record<string, CosmeticItem> = COSMETIC_ITEMS.reduce(
   (acc, item) => {
@@ -477,5 +529,8 @@ export function normalizeEquippedCosmetics(raw: unknown): EquippedCosmetics {
     avatar_frame: typeof obj.avatar_frame === 'string' ? obj.avatar_frame : null,
     nameplate: typeof obj.nameplate === 'string' ? obj.nameplate : null,
     profile_aura: typeof obj.profile_aura === 'string' ? obj.profile_aura : null,
+    screen_takeover: typeof obj.screen_takeover === 'string' ? obj.screen_takeover : null,
+    viewport_border: typeof obj.viewport_border === 'string' ? obj.viewport_border : null,
+    cursor_trail: typeof obj.cursor_trail === 'string' ? obj.cursor_trail : null,
   };
 }

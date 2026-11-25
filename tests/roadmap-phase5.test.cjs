@@ -14,7 +14,7 @@ const {
   STAGE2_NEW_PROBLEMS_SEED
 } = require('../server/seeds/roadmap/stage2ProblemsSeed.cjs');
 const {
-  EXISTING_RM_PROBLEMS_SEED,
+  ALL_ROADMAP_PROBLEMS_SEED,
   validateRoadmapSeed
 } = require('../server/seeds/roadmap/index.cjs');
 
@@ -27,7 +27,7 @@ test('Phase 5: Stage 2 curriculum validation, spiral learning, and pattern group
   assert.equal(s2Lessons.length, 24, 'Stage 2 must have 24 lessons (L2_01..L2_24)');
 
   const allProblemsByCode = new Map();
-  for (const p of [...EXISTING_RM_PROBLEMS_SEED, ...STAGE2_NEW_PROBLEMS_SEED]) {
+  for (const p of ALL_ROADMAP_PROBLEMS_SEED) {
     allProblemsByCode.set(p.code, p);
   }
 

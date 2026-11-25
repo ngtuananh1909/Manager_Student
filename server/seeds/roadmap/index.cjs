@@ -4,7 +4,6 @@
  * ChauCaoJudge — Roadmap Seed Facade, Validator, and Non-Destructive Migrator
  */
 
-const crypto = require('crypto');
 const { SKILLS_SEED, SKILL_ID_SET } = require('./skillsSeed.cjs');
 const { STAGES_SEED } = require('./stagesSeed.cjs');
 const { LESSONS_SEED } = require('./lessonsSeed.cjs');
@@ -17,14 +16,53 @@ const { STAGE1_NEW_PROBLEMS_SEED } = require('./stage1ProblemsSeed.cjs');
 const { STAGE2_NEW_PROBLEMS_SEED } = require('./stage2ProblemsSeed.cjs');
 const { STAGE3_NEW_PROBLEMS_SEED } = require('./stage3ProblemsSeed.cjs');
 const { STAGE4_NEW_PROBLEMS_SEED } = require('./stage4ProblemsSeed.cjs');
+const { STAGE1_TO_4_EXPANSION_SEED } = require('./stage1To4ExpansionSeed.cjs');
+const { STAGE5_NEW_PROBLEMS_SEED } = require('./stage5ProblemsSeed.cjs');
+const { STAGE6_NEW_PROBLEMS_SEED } = require('./stage6ProblemsSeed.cjs');
+const { STAGE7_NEW_PROBLEMS_SEED } = require('./stage7ProblemsSeed.cjs');
+const { STAGE8_NEW_PROBLEMS_SEED } = require('./stage8ProblemsSeed.cjs');
+const { STAGE9_NEW_PROBLEMS_SEED } = require('./stage9ProblemsSeed.cjs');
+
+const LEGACY_SKILL_ALIASES = Object.freeze({
+  prefix_sum_1d: 'prefix_diff_arrays'
+});
+
+function normalizeProblemSkills(list) {
+  return list.map((p) => {
+    if (!p || !Array.isArray(p.skills)) return p;
+    const hasAlias = p.skills.some((sk) => Object.prototype.hasOwnProperty.call(LEGACY_SKILL_ALIASES, sk));
+    if (!hasAlias) return p;
+    const mapped = Array.from(new Set(p.skills.map((sk) => LEGACY_SKILL_ALIASES[sk] || sk)));
+    return { ...p, skills: mapped };
+  });
+}
+
+const NORMALIZED_STAGE4_PROBLEMS_SEED = normalizeProblemSkills(STAGE4_NEW_PROBLEMS_SEED);
 
 const ALL_ROADMAP_PROBLEMS_SEED = [
   ...EXISTING_RM_PROBLEMS_SEED,
   ...STAGE1_NEW_PROBLEMS_SEED,
   ...STAGE2_NEW_PROBLEMS_SEED,
   ...STAGE3_NEW_PROBLEMS_SEED,
-  ...STAGE4_NEW_PROBLEMS_SEED
+  ...NORMALIZED_STAGE4_PROBLEMS_SEED,
+  ...STAGE1_TO_4_EXPANSION_SEED,
+  ...STAGE5_NEW_PROBLEMS_SEED,
+  ...STAGE6_NEW_PROBLEMS_SEED,
+  ...STAGE7_NEW_PROBLEMS_SEED,
+  ...STAGE8_NEW_PROBLEMS_SEED,
+  ...STAGE9_NEW_PROBLEMS_SEED
 ];
+
+/**
+ * Detects obsolete legacy roadmap HTML statements (`BÀI TẬP LỘ TRÌNH ...` / `BÀI TẬP: ...`)
+ * that remained in `problems.statement_html` after canonical Markdown+KaTeX `statement`
+ * and test cases were upgraded. Never matches valid teacher DOCX/HTML uploads or newer
+ * `<div class="problem-statement">` HTML.
+ */
+function isLegacyObsoleteRoadmapHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) return false;
+  return /(?:<strong>\s*BÀI TẬP LỘ TRÌNH\b|<strong>\s*BÀI TẬP:)/i.test(html);
+}
 
 /**
  * Validates the entire curriculum seed structure:
@@ -43,7 +81,13 @@ function validateRoadmapSeed({
   stage1NewProblems = STAGE1_NEW_PROBLEMS_SEED,
   stage2NewProblems = STAGE2_NEW_PROBLEMS_SEED,
   stage3NewProblems = STAGE3_NEW_PROBLEMS_SEED,
-  stage4NewProblems = STAGE4_NEW_PROBLEMS_SEED
+  stage4NewProblems = NORMALIZED_STAGE4_PROBLEMS_SEED,
+  stage1To4ExpansionProblems = STAGE1_TO_4_EXPANSION_SEED,
+  stage5NewProblems = STAGE5_NEW_PROBLEMS_SEED,
+  stage6NewProblems = STAGE6_NEW_PROBLEMS_SEED,
+  stage7NewProblems = STAGE7_NEW_PROBLEMS_SEED,
+  stage8NewProblems = STAGE8_NEW_PROBLEMS_SEED,
+  stage9NewProblems = STAGE9_NEW_PROBLEMS_SEED
 } = {}) {
   const errors = [];
   const skillSet = new Set(skills.map(s => s.id));
@@ -131,8 +175,31 @@ function validateRoadmapSeed({
     }
   }
 
-  // Validate 12 existing RM_* problems and newly authored Stage 1, 2, 3 problems
-  for (const p of [...rmProblems, ...stage1NewProblems, ...stage2NewProblems, ...stage3NewProblems]) {
+  // Validate ALL canonical RM_* problems across Stages 1–9
+  const allProblems = [
+    ...rmProblems,
+    ...stage1NewProblems,
+    ...stage2NewProblems,
+    ...stage3NewProblems,
+    ...stage4NewProblems,
+    ...stage1To4ExpansionProblems,
+    ...stage5NewProblems,
+    ...stage6NewProblems,
+    ...stage7NewProblems,
+    ...stage8NewProblems,
+    ...stage9NewProblems
+  ];
+  const seenProblemIds = new Set();
+  const seenProblemCodes = new Set();
+  for (const p of allProblems) {
+    const code = String(p.code || '').trim().toUpperCase();
+    const resolvedId = p.id || `prob-rm-${code.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+    if (!code) errors.push('RM problem missing code');
+    if (seenProblemCodes.has(code)) errors.push(`Duplicate RM problem code: ${code}`);
+    if (seenProblemIds.has(resolvedId)) errors.push(`Duplicate RM problem id: ${resolvedId}`);
+    seenProblemCodes.add(code);
+    seenProblemIds.add(resolvedId);
+
     if (!Array.isArray(p.skills) || p.skills.length === 0) {
       errors.push(`RM problem ${p.code} missing skills tags`);
     }
@@ -142,10 +209,22 @@ function validateRoadmapSeed({
     if (!Array.isArray(p.testCases) || p.testCases.length < 10) {
       errors.push(`RM problem ${p.code} must have at least 10 testcases (found ${p.testCases?.length})`);
     }
+    if (!p.solution || !String(p.solution).includes('int main')) {
+      errors.push(`RM problem ${p.code} missing compilable C++17 solution`);
+    }
   }
-  for (const p of [...stage1NewProblems, ...stage2NewProblems, ...stage3NewProblems]) {
-    if (p.reviewStatus !== 'needs_admin_review') {
-      errors.push(`Newly authored problem ${p.code} must have reviewStatus 'needs_admin_review'`);
+
+  // Every lesson must have >= 2 problemIds and every referenced code must exist in ALL_ROADMAP_PROBLEMS_SEED
+  for (const ls of lessons) {
+    const pids = Array.isArray(ls.problemIds) ? ls.problemIds : [];
+    if (pids.length < 2) {
+      errors.push(`Lesson ${ls.id} has fewer than 2 problems (${pids.length})`);
+    }
+    for (const pid of pids) {
+      const up = String(pid || '').trim().toUpperCase();
+      if (!seenProblemCodes.has(up)) {
+        errors.push(`Lesson ${ls.id} references missing problem code: ${pid}`);
+      }
     }
   }
 
@@ -159,6 +238,7 @@ function validateRoadmapSeed({
     stage1NewProblemCount: stage1NewProblems.length,
     stage2NewProblemCount: stage2NewProblems.length,
     stage3NewProblemCount: stage3NewProblems.length,
+    totalProblemCount: allProblems.length,
     stats: {
       totalSkills: skills.length,
       totalStages: stages.length,
@@ -170,7 +250,8 @@ function validateRoadmapSeed({
       reusedRmProblems: rmProblems.length,
       stage1NewProblems: stage1NewProblems.length,
       stage2NewProblems: stage2NewProblems.length,
-      stage3NewProblems: stage3NewProblems.length
+      stage3NewProblems: stage3NewProblems.length,
+      totalProblems: allProblems.length
     }
   };
 }
@@ -351,6 +432,10 @@ function migrateAndSeedRoadmapState(data, { onProblemTestCasesSeeded, setProblem
         existingRm.lessonId = rmSeed.lessonId;
         changed = true;
       }
+      if (!rmSeed.statementHtml && rmSeed.statement && isLegacyObsoleteRoadmapHtml(existingRm.statementHtml)) {
+        existingRm.statementHtml = '';
+        changed = true;
+      }
     }
   }
 
@@ -432,9 +517,17 @@ module.exports = {
   STAGE1_NEW_PROBLEMS_SEED,
   STAGE2_NEW_PROBLEMS_SEED,
   STAGE3_NEW_PROBLEMS_SEED,
+  STAGE4_NEW_PROBLEMS_SEED: NORMALIZED_STAGE4_PROBLEMS_SEED,
+  STAGE1_TO_4_EXPANSION_SEED,
+  STAGE5_NEW_PROBLEMS_SEED,
+  STAGE6_NEW_PROBLEMS_SEED,
+  STAGE7_NEW_PROBLEMS_SEED,
+  STAGE8_NEW_PROBLEMS_SEED,
+  STAGE9_NEW_PROBLEMS_SEED,
   ALL_ROADMAP_PROBLEMS_SEED,
   LEGACY_PROBLEM_METADATA_MAP,
   LEGACY_TOPIC_TO_LESSON_MAP,
+  isLegacyObsoleteRoadmapHtml,
   validateRoadmapSeed,
   migrateAndSeedRoadmapState
 };

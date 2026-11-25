@@ -40,11 +40,16 @@ import {
   Pin,
   AlertCircle,
   Sparkles,
-  Loader2
+  Loader2,
+  Film
 } from 'lucide-react';
 import { MathText } from '../../components/MathText';
 import { CheckpointTrophy3D } from '../../components/CheckpointTrophy3D';
 import { triggerCelebration3D } from '../../components/Celebration3D';
+import {
+  RoadmapOverviewVideoModal,
+  RoadmapVideoItem
+} from '../../components/RoadmapOverviewVideoModal';
 
 gsap.registerPlugin(useGSAP);
 
@@ -143,6 +148,139 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
   // Legacy topics expansion state
   const [expandedLegacyTopicId, setExpandedLegacyTopicId] = useState<string | null>(null);
+
+  // Roadmap Videos & Cinema modal + first-visit banner state
+  const [roadmapVideos, setRoadmapVideos] = useState<RoadmapVideoItem[]>([]);
+  const [fallbackOverviewAvailable, setFallbackOverviewAvailable] = useState<boolean>(false);
+  const [activeVideoModal, setActiveVideoModal] = useState<{
+    streamUrl: string;
+    title: string;
+    subtitle?: string;
+    badgeText?: string;
+  } | null>(null);
+  const [hasSeenOverviewVideo, setHasSeenOverviewVideo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ccj_roadmap_overview_video_seen') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!serverUrl) return;
+    let cancelled = false;
+
+    Promise.all([
+      apiFetch(`${serverUrl}/api/roadmap/videos`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch(`${serverUrl}/api/roadmap/overview-video/info`)
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null)
+    ]).then(([videosData, overviewInfo]) => {
+      if (cancelled) return;
+      if (videosData && Array.isArray(videosData.videos)) {
+        setRoadmapVideos(videosData.videos);
+      }
+      if (overviewInfo && typeof overviewInfo.available === 'boolean') {
+        setFallbackOverviewAvailable(overviewInfo.available);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [serverUrl]);
+
+  const activeOverviewVideo = useMemo(() => {
+    const overviews = roadmapVideos.filter((v) => v.scopeType === 'overview' && v.fileExists !== false);
+    if (overviews.length === 0) return null;
+    const sorted = [...overviews].sort((a, b) => {
+      if (Boolean(a.isBuiltin) !== Boolean(b.isBuiltin)) return a.isBuiltin ? 1 : -1;
+      return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
+    });
+    return sorted[0];
+  }, [roadmapVideos]);
+
+  const hasOverviewVideo = Boolean(activeOverviewVideo || fallbackOverviewAvailable);
+
+  const stageVideosByStageId = useMemo(() => {
+    const map = new Map<string, RoadmapVideoItem[]>();
+    for (const v of roadmapVideos) {
+      if (v.scopeType === 'stage' && v.stageId && v.fileExists !== false) {
+        const list = map.get(v.stageId) || [];
+        list.push(v);
+        map.set(v.stageId, list);
+      }
+    }
+    return map;
+  }, [roadmapVideos]);
+
+  const weekVideosByWeek = useMemo(() => {
+    const map = new Map<number, RoadmapVideoItem[]>();
+    for (const v of roadmapVideos) {
+      if (v.scopeType === 'week' && typeof v.week === 'number' && v.fileExists !== false) {
+        const list = map.get(v.week) || [];
+        list.push(v);
+        map.set(v.week, list);
+      }
+    }
+    return map;
+  }, [roadmapVideos]);
+
+  const lessonVideosByLessonId = useMemo(() => {
+    const map = new Map<string, RoadmapVideoItem[]>();
+    for (const v of roadmapVideos) {
+      if (v.scopeType === 'lesson' && v.lessonId && v.fileExists !== false) {
+        const list = map.get(v.lessonId) || [];
+        list.push(v);
+        map.set(v.lessonId, list);
+      }
+    }
+    return map;
+  }, [roadmapVideos]);
+
+  const handleOpenVideoItem = useCallback((video: RoadmapVideoItem, badgeText?: string) => {
+    setActiveVideoModal({
+      streamUrl: video.streamUrl,
+      title: video.title,
+      subtitle: video.description || '',
+      badgeText
+    });
+  }, []);
+
+  const handleOpenOverviewVideo = useCallback(() => {
+    if (activeOverviewVideo) {
+      setActiveVideoModal({
+        streamUrl: activeOverviewVideo.streamUrl,
+        title: activeOverviewVideo.title,
+        subtitle: activeOverviewVideo.description || '',
+        badgeText: 'Tổng quan Lộ trình'
+      });
+    } else {
+      setActiveVideoModal({
+        streamUrl: '/api/roadmap/overview-video',
+        title: 'Video Tổng Quan Lộ Trình Thuật Toán C++17',
+        subtitle: 'Nắm nhanh cấu trúc 9 Giai đoạn · 168 Bài học · 342 Bài tập liên kết & cách học đạt AC hiệu quả trên ChauCaoJudge',
+        badgeText: 'Tổng quan Lộ trình'
+      });
+    }
+    setHasSeenOverviewVideo(true);
+    try {
+      localStorage.setItem('ccj_roadmap_overview_video_seen', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeOverviewVideo]);
+
+  const handleDismissOverviewBanner = useCallback(() => {
+    setHasSeenOverviewVideo(true);
+    try {
+      localStorage.setItem('ccj_roadmap_overview_video_seen', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Refs for one-time initial auto-scroll & Checkpoint unlock celebration tracking
   const hasAutoScrolledRef = useRef<boolean>(false);
@@ -388,8 +526,13 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
   }, [stageLessons, filterWeek, filterPriority, filterStatus, searchQuery]);
 
   // Auto-scroll smoothly ONCE on initial load to the currently active / nextUp lesson
+  // (Skip auto-scrolling on very first visit when the Overview Video welcome banner is showing at top)
   useEffect(() => {
     if (hasAutoScrolledRef.current || loading || viewMode !== 'curriculum') return;
+    if (hasOverviewVideo && !hasSeenOverviewVideo) {
+      hasAutoScrolledRef.current = true;
+      return;
+    }
     const nextUpId = progressData?.recommendations?.nextUp?.lessonId;
     if (!nextUpId) return;
     const targetEl = lessonRefs.current[nextUpId];
@@ -404,7 +547,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
         });
       });
     }
-  }, [loading, viewMode, progressData, filteredLessons]);
+  }, [loading, viewMode, progressData, filteredLessons, hasOverviewVideo, hasSeenOverviewVideo]);
 
   // Handle starting a practice exercise
   const handleStartExercise = async (exercise: { code: string; title?: string }) => {
@@ -875,42 +1018,161 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
           </p>
         </div>
 
-        {/* View Switcher: 9 Stages vs Legacy Topics */}
-        <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-          <button
-            onClick={() => setViewMode('curriculum')}
-            style={{
-              padding: '6px 14px',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              borderRadius: '6px',
-              border: 'none',
-              cursor: 'pointer',
-              background: viewMode === 'curriculum' ? 'var(--primary)' : 'transparent',
-              color: viewMode === 'curriculum' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            Lộ Trình 9 Giai Đoạn
-          </button>
-          <button
-            onClick={() => setViewMode('topics')}
-            style={{
-              padding: '6px 14px',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              borderRadius: '6px',
-              border: 'none',
-              cursor: 'pointer',
-              background: viewMode === 'topics' ? 'var(--primary)' : 'transparent',
-              color: viewMode === 'topics' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            Chủ Đề Tự Do
-          </button>
+        {/* Right Actions: Overview Video Trigger + View Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {hasOverviewVideo && (
+            <button
+              type="button"
+              data-testid="btn-roadmap-overview-video"
+              onClick={handleOpenOverviewVideo}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '7px 14px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--primary)',
+                background: 'var(--primary-subtle)',
+                color: 'var(--primary)',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                transition: 'transform 0.15s ease, filter 0.15s ease',
+              }}
+              title="Xem video giới thiệu tổng quan toàn bộ Lộ trình Thuật toán C++17"
+            >
+              <Play size={14} fill="currentColor" />
+              <span>Video Tổng Quan</span>
+              {!hasSeenOverviewVideo && (
+                <span
+                  style={{
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    background: 'var(--primary)',
+                    color: '#fff',
+                  }}
+                >
+                  Mới
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* View Switcher: 9 Stages vs Legacy Topics */}
+          <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+            <button
+              onClick={() => setViewMode('curriculum')}
+              style={{
+                padding: '6px 14px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                background: viewMode === 'curriculum' ? 'var(--primary)' : 'transparent',
+                color: viewMode === 'curriculum' ? '#fff' : 'var(--text-secondary)',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              Lộ Trình 9 Giai Đoạn
+            </button>
+            <button
+              onClick={() => setViewMode('topics')}
+              style={{
+                padding: '6px 14px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                background: viewMode === 'topics' ? 'var(--primary)' : 'transparent',
+                color: viewMode === 'topics' ? '#fff' : 'var(--text-secondary)',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              Chủ Đề Tự Do
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* ── First-Visit Overview Video Callout Banner ── */}
+      {hasOverviewVideo && !hasSeenOverviewVideo && (
+        <div
+          data-testid="roadmap-overview-video-banner"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '12px 16px',
+            marginBottom: '16px',
+            borderRadius: 'var(--radius-lg)',
+            background: 'var(--primary-subtle)',
+            border: '1.5px solid var(--primary)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 360px' }}>
+            <div
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: 'var(--primary)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Play size={16} fill="#fff" />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                Mới bắt đầu Lộ trình C++17? Hãy xem Video Tổng Quan trước!
+              </div>
+              <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                Hiểu rõ bản đồ 9 Giai đoạn, cách liên kết giữa các dạng bài & cách luyện hiệu quả để đạt AC nhanh trên ChauCaoJudge.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleOpenOverviewVideo}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+            >
+              <Play size={13} fill="currentColor" /> Xem Video Ngay
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissOverviewBanner}
+              aria-label="Ẩn thông báo video tổng quan"
+              title="Ẩn gợi ý này (vẫn có thể xem lại ở nút Video Tổng Quan phía trên)"
+              style={{
+                width: '28px',
+                height: '28px',
+                borderRadius: '6px',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── HERO CARD: NHIỆM VỤ HÔM NAY (Next Up + Anti-Rote Due Reviews + Class Pacing + KPI) ── */}
       <div
@@ -1349,6 +1611,100 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   </div>
                 </div>
               </div>
+
+              {/* Stage & Week Instructional Videos Strip */}
+              {(() => {
+                const stgVideos = stageVideosByStageId.get(activeStage.id) || [];
+                const weeksToShow = filterWeek === 'all' ? stageWeeks : [filterWeek];
+                const wkVideos: { week: number; video: RoadmapVideoItem }[] = [];
+                for (const w of weeksToShow) {
+                  const list = weekVideosByWeek.get(w) || [];
+                  for (const v of list) {
+                    wkVideos.push({ week: w, video: v });
+                  }
+                }
+                if (stgVideos.length === 0 && wkVideos.length === 0) return null;
+                return (
+                  <div
+                    data-testid="student-stage-videos-strip"
+                    style={{
+                      marginTop: '14px',
+                      paddingTop: '12px',
+                      borderTop: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        color: 'var(--text-secondary)',
+                        marginRight: '2px'
+                      }}
+                    >
+                      <Film size={14} color="var(--primary)" />
+                      Video hướng dẫn:
+                    </span>
+                    {stgVideos.map((vid) => (
+                      <button
+                        key={vid.id}
+                        type="button"
+                        data-testid={`btn-student-video-${vid.id}`}
+                        onClick={() => handleOpenVideoItem(vid, `Giai đoạn ${activeStage.order}`)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 11px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          background: 'rgba(16, 185, 129, 0.1)',
+                          color: 'var(--accent-emerald)',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                        title={vid.description || vid.title}
+                      >
+                        <Play size={12} fill="currentColor" />
+                        <span>{vid.title}</span>
+                      </button>
+                    ))}
+                    {wkVideos.map(({ week, video }) => (
+                      <button
+                        key={video.id}
+                        type="button"
+                        data-testid={`btn-student-video-${video.id}`}
+                        onClick={() => handleOpenVideoItem(video, `Tuần ${week}`)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 11px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--primary)',
+                          background: 'var(--primary-subtle)',
+                          color: 'var(--primary)',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                        title={video.description || video.title}
+                      >
+                        <Play size={12} fill="currentColor" />
+                        <span style={{ opacity: 0.85 }}>Tuần {week}:</span>
+                        <span>{video.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1445,24 +1801,37 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 </button>
                 {stageWeeks.map(w => {
                   const isTargetWeek = studentClassPacing?.targetWeek === w;
+                  const hasWeekVideo = (weekVideosByWeek.get(w)?.length || 0) > 0;
                   return (
                     <button
                       key={w}
                       type="button"
                       onClick={() => setFilterWeek(w)}
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
                         background: filterWeek === w ? 'var(--primary)' : isTargetWeek ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
                         color: filterWeek === w ? '#fff' : isTargetWeek ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-                        border: `1px solid ${isTargetWeek ? 'var(--accent-cyan)' : 'var(--border-subtle)'}`,
+                        border: `1px solid ${isTargetWeek ? 'var(--accent-cyan)' : hasWeekVideo && filterWeek !== w ? 'var(--primary)' : 'var(--border-subtle)'}`,
                         borderRadius: '6px',
                         padding: '3px 10px',
                         fontSize: '0.74rem',
                         fontWeight: 700,
                         cursor: 'pointer'
                       }}
-                      title={isTargetWeek ? 'Tuần mục tiêu của lớp' : undefined}
+                      title={
+                        isTargetWeek && hasWeekVideo
+                          ? 'Tuần mục tiêu của lớp · Có video hướng dẫn'
+                          : isTargetWeek
+                            ? 'Tuần mục tiêu của lớp'
+                            : hasWeekVideo
+                              ? `Tuần ${w} có video hướng dẫn`
+                              : undefined
+                      }
                     >
-                      Tuần {w}{isTargetWeek ? ' ★' : ''}
+                      <span>Tuần {w}{isTargetWeek ? ' ★' : ''}</span>
+                      {hasWeekVideo && <Play size={9} fill="currentColor" />}
                     </button>
                   );
                 })}
@@ -1646,7 +2015,32 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                       </div>
 
                       {/* Right: action buttons */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {(lessonVideosByLessonId.get(lesson.id) || []).map((lVid, vIdx) => (
+                          <button
+                            key={lVid.id}
+                            type="button"
+                            data-testid={`btn-lesson-video-${lesson.id}${vIdx > 0 ? `-${vIdx}` : ''}`}
+                            onClick={() => handleOpenVideoItem(lVid, `Bài ${lesson.id}`)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              fontSize: '0.76rem',
+                              fontWeight: 800,
+                              padding: '6px 11px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--primary)',
+                              background: 'var(--primary-subtle)',
+                              color: 'var(--primary)',
+                              cursor: 'pointer'
+                            }}
+                            title={lVid.title}
+                          >
+                            <Play size={12} fill="currentColor" />
+                            <span>{vIdx === 0 ? 'Video Bài Giảng' : `Video #${vIdx + 1}`}</span>
+                          </button>
+                        ))}
                         <button
                           className="btn btn-secondary btn-sm"
                           style={{
@@ -2059,6 +2453,78 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
             {/* Modal Body */}
             <div style={{ padding: '20px 24px', overflowY: 'auto', overscrollBehavior: 'contain', flex: 1 }}>
+              {/* Related Lesson / Week Videos inside Theory Modal */}
+              {(() => {
+                const directVids = lessonVideosByLessonId.get(activeModalLesson.id) || [];
+                const weekVids = typeof activeModalLesson.week === 'number'
+                  ? (weekVideosByWeek.get(activeModalLesson.week) || [])
+                  : [];
+                if (directVids.length === 0 && weekVids.length === 0) return null;
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      marginBottom: '16px',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--primary-subtle)',
+                      border: '1px solid var(--border-medium)'
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary)' }}>
+                      <Film size={14} /> Video đi kèm:
+                    </span>
+                    {directVids.map((vid) => (
+                      <button
+                        key={vid.id}
+                        type="button"
+                        onClick={() => handleOpenVideoItem(vid, `Bài ${activeModalLesson.id}`)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '5px 10px',
+                          borderRadius: '7px',
+                          border: '1px solid var(--primary)',
+                          background: 'var(--primary)',
+                          color: '#fff',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Play size={11} fill="currentColor" /> {vid.title}
+                      </button>
+                    ))}
+                    {weekVids.map((vid) => (
+                      <button
+                        key={vid.id}
+                        type="button"
+                        onClick={() => handleOpenVideoItem(vid, `Tuần ${activeModalLesson.week}`)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '5px 10px',
+                          borderRadius: '7px',
+                          border: '1px solid var(--primary)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--primary)',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Play size={11} fill="currentColor" /> Tuần {activeModalLesson.week}: {vid.title}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {/* Prerequisite strip inside modal */}
               {activeModalLesson.prerequisiteIds && activeModalLesson.prerequisiteIds.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
@@ -2451,6 +2917,16 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
           </div>
         </div>
       )}
+
+      <RoadmapOverviewVideoModal
+        isOpen={Boolean(activeVideoModal)}
+        serverUrl={serverUrl}
+        streamUrl={activeVideoModal?.streamUrl}
+        title={activeVideoModal?.title}
+        subtitle={activeVideoModal?.subtitle}
+        badgeText={activeVideoModal?.badgeText}
+        onClose={() => setActiveVideoModal(null)}
+      />
     </div>
   );
 };

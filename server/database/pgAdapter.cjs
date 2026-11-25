@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('./pool.cjs');
@@ -374,6 +375,36 @@ class PgAdapter {
       // Đảm bảo schema PostgreSQL/SQLite luôn tương thích và cập nhật
       await this.ensurePostgresSchema();
 
+      // Tự động đồng bộ Lộ trình chuẩn v2.0 (an toàn, không phá dữ liệu người dùng, idempotent <2ms)
+      try {
+        const activeDbPath = pool.dbPath ? path.resolve(pool.dbPath) : '';
+        const tmpRoot = path.resolve(os.tmpdir()).toLowerCase();
+        const inTmp = activeDbPath && (
+          activeDbPath.toLowerCase() === tmpRoot ||
+          activeDbPath.toLowerCase().startsWith(tmpRoot + path.sep)
+        );
+        if (
+          pool.dbInstance &&
+          pool.dbInstance.open &&
+          !inTmp &&
+          process.env.SCHOOLJUDGE_SKIP_ROADMAP_AUTOSYNC !== '1' &&
+          process.env.NODE_ENV !== 'test'
+        ) {
+          const { syncRoadmapCurriculumToSqlite } = require('../roadmapCurriculumSync.cjs');
+          const syncRes = syncRoadmapCurriculumToSqlite(pool.dbInstance, {
+            dbPath: pool.dbPath,
+            storageDir: this.STORAGE_DIR,
+            backup: true,
+            force: false
+          });
+          if (syncRes && !syncRes.skipped) {
+            console.log(`🌱 [RoadmapSync v${syncRes.version}] Đã nâng cấp Lộ trình chuẩn (${syncRes.stagesSynced} giai đoạn, ${syncRes.lessonsSynced} bài học, ${syncRes.problemsSynced} bài RM_*, ${syncRes.testcasesWritten} testcase).`);
+          }
+        }
+      } catch (syncErr) {
+        console.warn('⚠️ [PgAdapter] Lỗi tự động đồng bộ Lộ trình chuẩn:', syncErr && syncErr.message);
+      }
+
       // Nạp dữ liệu song song từ SQLite vào cache
       const [
         settings, classes, users, problems, contests, submissions, achievements, rewards,
@@ -439,6 +470,7 @@ class PgAdapter {
       this.cache.roadmap_stages = dbStages.length > 0 ? dbStages : JSON.parse(JSON.stringify(getRoadmapData().STAGES_SEED));
       this.cache.roadmap_lessons = dbLessons.length > 0 ? dbLessons : JSON.parse(JSON.stringify(getRoadmapData().LESSONS_SEED));
       this.cache.roadmap_class_pacing = dbClassPacing || {};
+      await this._reconcileLegacyRoadmapStatementHtml();
       this.ensureRoadmapInitialized();
       cosmeticsStore.reloadPublicCache();
       this._rebuildIndexes();
@@ -448,6 +480,58 @@ class PgAdapter {
       console.log('⚡ [PgAdapter] Đã đồng bộ cache từ SQLite vào bộ nhớ thành công.');
     } catch (err) {
       console.error('[PgAdapter] Lỗi khởi tạo cache từ SQLite:', err);
+    }
+  }
+
+  /**
+   * Idempotently clears obsolete legacy `statement_html` (`BÀI TẬP LỘ TRÌNH ...` / `BÀI TẬP: ...`)
+   * left behind on canonical `RM_*` problems whose Markdown+KaTeX `statement` and test cases
+   * have already been upgraded. Never alters custom teacher HTML/DOCX statements.
+   */
+  async _reconcileLegacyRoadmapStatementHtml() {
+    try {
+      const roadmapData = getRoadmapData();
+      if (
+        !roadmapData ||
+        typeof roadmapData.isLegacyObsoleteRoadmapHtml !== 'function' ||
+        !Array.isArray(roadmapData.ALL_ROADMAP_PROBLEMS_SEED)
+      ) {
+        return 0;
+      }
+
+      const canonicalNoHtmlCodes = new Set(
+        roadmapData.ALL_ROADMAP_PROBLEMS_SEED
+          .filter((seed) => seed && seed.code && seed.statement && !seed.statementHtml)
+          .map((seed) => String(seed.code).trim().toUpperCase())
+      );
+
+      const staleIds = [];
+      for (const prob of this.cache.problems || []) {
+        if (!prob || !prob.id || !prob.code) continue;
+        const codeUpper = String(prob.code).trim().toUpperCase();
+        if (
+          canonicalNoHtmlCodes.has(codeUpper) &&
+          typeof prob.statement === 'string' &&
+          prob.statement.trim() &&
+          roadmapData.isLegacyObsoleteRoadmapHtml(prob.statementHtml)
+        ) {
+          prob.statementHtml = '';
+          staleIds.push(prob.id);
+        }
+      }
+
+      if (staleIds.length > 0) {
+        await pool.transaction(async (client) => {
+          for (const pid of staleIds) {
+            await client.query("UPDATE problems SET statement_html = $1 WHERE id = $2", ['', pid]);
+          }
+        });
+        console.log(`🧹 [PgAdapter] Đã đồng bộ làm sạch statement_html cũ lệch đề cho ${staleIds.length} bài lộ trình RM_*.`);
+      }
+      return staleIds.length;
+    } catch (err) {
+      console.warn('[PgAdapter] Bỏ qua đồng bộ legacy roadmap statement_html:', err?.message || err);
+      return 0;
     }
   }
 

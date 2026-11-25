@@ -159,16 +159,19 @@ after(async () => {
 });
 
 describe('Round 13: 80-Item Multi-Palette Cosmetics, Theme Sharing Hub & Strictly-Private Personal Contest Studio (WU-1M)', () => {
-  it('1. 80-item catalog preserves all 32 legacy IDs, enforces 20/cat & weights=1000, carries bespoke palettes, and supports buy/equip/roll', () => {
-    assert.equal(catalog.COSMETIC_ITEMS.length, 80);
+  it('1. 101-item catalog preserves all 32 legacy IDs, enforces 20/cat on 4 core + 9/6/6 on 3 VFX slots & weights=1000, carries bespoke palettes, and supports buy/equip/roll', () => {
+    assert.equal(catalog.COSMETIC_ITEMS.length, 101);
     assert.equal(catalog.TOTAL_GACHA_WEIGHT, 1000);
     assert.equal(catalog.RARITY_TIERS.length, 8);
 
-    // 20 items per category
+    // 20 items per core category + 9/6/6 across Round 17 VFX categories
     for (const cat of ['ac_effect', 'avatar_frame', 'nameplate', 'profile_aura']) {
       const catItems = catalog.COSMETIC_ITEMS.filter((it) => it.category === cat);
       assert.equal(catItems.length, 20, `Category ${cat} must have 20 items`);
     }
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'screen_takeover').length, 9);
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'viewport_border').length, 6);
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'cursor_trail').length, 6);
 
     // All 32 legacy IDs intact
     const legacyIds = [

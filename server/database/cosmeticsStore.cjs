@@ -10,9 +10,11 @@ const {
   RARITY_BY_ID,
   TOTAL_GACHA_WEIGHT,
   ITEMS_BY_RARITY,
+  DEFAULT_FREE_ITEM_IDS,
   PITY_THRESHOLDS,
   DEFAULT_COSMETICS_CONFIG,
   getItem,
+  isDefaultFreeItem,
   isValidAvatarPreset,
   getCatalogPayload
 } = require('../cosmeticsCatalog.cjs');
@@ -44,8 +46,15 @@ function emptyEquipped() {
     ac_effect: null,
     avatar_frame: null,
     nameplate: null,
-    profile_aura: null
+    profile_aura: null,
+    screen_takeover: null,
+    viewport_border: null,
+    cursor_trail: null
   };
+}
+
+function mergeOwnedWithFreeDefaults(dbOwnedIds) {
+  return Array.from(new Set([...(dbOwnedIds || []), ...DEFAULT_FREE_ITEM_IDS]));
 }
 
 function getAvatarsDir() {
@@ -73,6 +82,9 @@ function ensureCosmeticsTables(db) {
       equipped_frame TEXT DEFAULT NULL,
       equipped_nameplate TEXT DEFAULT NULL,
       equipped_aura TEXT DEFAULT NULL,
+      equipped_takeover TEXT DEFAULT NULL,
+      equipped_viewport_border TEXT DEFAULT NULL,
+      equipped_cursor_trail TEXT DEFAULT NULL,
       pity_cm INTEGER DEFAULT 0,
       pity_master INTEGER DEFAULT 0,
       pity_gm INTEGER DEFAULT 0,
@@ -109,13 +121,29 @@ function ensureCosmeticsTables(db) {
       PRIMARY KEY (user_id, achievement_id)
     );
   `);
+
+  // Idempotent column auto-upgrade for existing DBs & restored older backups (zero migrations modified)
+  const existingCols = new Set(
+    db.prepare('PRAGMA table_info(user_cosmetics_profile)').all().map(c => String(c.name))
+  );
+  const vfxColumns = [
+    'equipped_takeover',
+    'equipped_viewport_border',
+    'equipped_cursor_trail'
+  ];
+  for (const col of vfxColumns) {
+    if (!existingCols.has(col)) {
+      db.exec(`ALTER TABLE user_cosmetics_profile ADD COLUMN ${col} TEXT DEFAULT NULL`);
+    }
+  }
 }
 
 function loadPublicCacheRows(db) {
   _publicCache.clear();
   try {
     const rows = db.prepare(`
-      SELECT user_id, avatar_url, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura
+      SELECT user_id, avatar_url, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura,
+             equipped_takeover, equipped_viewport_border, equipped_cursor_trail
       FROM user_cosmetics_profile
     `).all();
     for (const r of rows) {
@@ -151,7 +179,10 @@ function rowToPublicEntry(row) {
       ac_effect: row.equipped_ac || null,
       avatar_frame: row.equipped_frame || null,
       nameplate: row.equipped_nameplate || null,
-      profile_aura: row.equipped_aura || null
+      profile_aura: row.equipped_aura || null,
+      screen_takeover: row.equipped_takeover || null,
+      viewport_border: row.equipped_viewport_border || null,
+      cursor_trail: row.equipped_cursor_trail || null
     }
   };
 }
@@ -172,7 +203,8 @@ function reloadPublicCache() {
 function refreshUserPublicCache(db, userId) {
   const uid = String(userId);
   const row = db.prepare(`
-    SELECT user_id, avatar_url, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura
+    SELECT user_id, avatar_url, equipped_ac, equipped_frame, equipped_nameplate, equipped_aura,
+           equipped_takeover, equipped_viewport_border, equipped_cursor_trail
     FROM user_cosmetics_profile
     WHERE user_id = ?
   `).get(uid);
@@ -334,7 +366,7 @@ function getUserCosmeticsState(userId) {
   const profile = ensureProfileRow(db, uid);
   const points = readUserPoints(db, uid);
   const ownedRows = db.prepare('SELECT item_id FROM user_owned_cosmetics WHERE user_id = ? ORDER BY obtained_at DESC').all(uid);
-  const ownedItemIds = ownedRows.map(r => r.item_id);
+  const ownedItemIds = mergeOwnedWithFreeDefaults(ownedRows.map(r => r.item_id));
   const unclaimedBadgeIds = getUnclaimedBadgeIds(db, uid);
   const historyRows = db.prepare(`
     SELECT id, item_id AS itemId, rarity, is_duplicate AS isDuplicate,
@@ -370,7 +402,10 @@ function getUserCosmeticsState(userId) {
       ac_effect: profile.equipped_ac || null,
       avatar_frame: profile.equipped_frame || null,
       nameplate: profile.equipped_nameplate || null,
-      profile_aura: profile.equipped_aura || null
+      profile_aura: profile.equipped_aura || null,
+      screen_takeover: profile.equipped_takeover || null,
+      viewport_border: profile.equipped_viewport_border || null,
+      cursor_trail: profile.equipped_cursor_trail || null
     },
     avatarUrl: profile.avatar_url || null,
     pity: {
@@ -530,7 +565,7 @@ function rollGacha(userId, options = {}) {
         lgm: pityLgm
       },
       totalPulls,
-      ownedItemIds: Array.from(ownedSet)
+      ownedItemIds: mergeOwnedWithFreeDefaults(Array.from(ownedSet))
     };
   });
 
@@ -593,6 +628,9 @@ function buyCosmeticItem(userId, options = {}) {
   if (!item) {
     throw makeHttpError(404, 'Vật phẩm hiệu ứng không tồn tại');
   }
+  if (item.isDefaultFree || isDefaultFreeItem(item.id)) {
+    throw makeHttpError(400, 'Vật phẩm này đã được mở khóa miễn phí sẵn cho mọi học sinh!');
+  }
   const currency = options.currency === 'shards' ? 'shards' : (options.currency === 'points' ? 'points' : '');
   if (!currency) {
     throw makeHttpError(400, 'Loại tiền tệ mua không hợp lệ (chỉ hỗ trợ shards hoặc points)');
@@ -633,7 +671,8 @@ function buyCosmeticItem(userId, options = {}) {
       VALUES (?, ?, ?, ?)
     `).run(uid, item.id, currency === 'shards' ? 'shop_shards' : 'shop_points', nowIso);
 
-    const ownedItemIds = db.prepare('SELECT item_id FROM user_owned_cosmetics WHERE user_id = ?').all(uid).map(r => r.item_id);
+    const dbOwnedIds = db.prepare('SELECT item_id FROM user_owned_cosmetics WHERE user_id = ?').all(uid).map(r => r.item_id);
+    const ownedItemIds = mergeOwnedWithFreeDefaults(dbOwnedIds);
 
     return {
       item,
@@ -648,7 +687,7 @@ function buyCosmeticItem(userId, options = {}) {
 }
 
 /**
- * Equip or unequip an owned cosmetic item (strict 403 if unowned!)
+ * Equip or unequip an owned cosmetic item (strict 403 if unowned and not default-free!)
  */
 function equipCosmetic(userId, options = {}) {
   const category = String(options.category || '');
@@ -671,9 +710,11 @@ function equipCosmetic(userId, options = {}) {
     if (item.category !== category) {
       throw makeHttpError(400, 'Vật phẩm không thuộc danh mục này');
     }
-    const owned = db.prepare('SELECT 1 FROM user_owned_cosmetics WHERE user_id = ? AND item_id = ?').get(uid, rawItemId);
-    if (!owned) {
-      throw makeHttpError(403, 'Bạn chưa sở hữu vật phẩm hiệu ứng này', 'COSMETIC_NOT_OWNED');
+    if (!item.isDefaultFree && !isDefaultFreeItem(rawItemId)) {
+      const owned = db.prepare('SELECT 1 FROM user_owned_cosmetics WHERE user_id = ? AND item_id = ?').get(uid, rawItemId);
+      if (!owned) {
+        throw makeHttpError(403, 'Bạn chưa sở hữu vật phẩm hiệu ứng này', 'COSMETIC_NOT_OWNED');
+      }
     }
   }
 

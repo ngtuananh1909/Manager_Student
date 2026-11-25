@@ -89,9 +89,12 @@ test('createSqliteBackup checkpoints WAL and migrateFromSqlDumpFile migrates see
     assert.equal(result.success, true);
     assert.equal(fs.existsSync(result.backupPath), true);
     assert.equal(result.fkViolations, 0, 'Migrated DB must have 0 foreign key violations');
-    assert.ok(result.totalRecords >= 11000, `Expected >= 11000 records, got ${result.totalRecords}`);
-    assert.ok(result.tableCounts.users >= 30);
-    assert.ok(result.tableCounts.problems >= 200);
+    assert.ok(result.totalRecords >= 4000, `Expected >= 4000 clean v2.0 seed records, got ${result.totalRecords}`);
+    assert.equal(result.tableCounts.users, 1, 'Clean v2.0 seed must contain only 1 host admin account');
+    assert.equal(result.tableCounts.contests || 0, 0, 'Clean v2.0 seed must contain 0 sample contests');
+    assert.equal(result.tableCounts.submissions || 0, 0, 'Clean v2.0 seed must contain 0 sample submissions');
+    assert.ok(result.tableCounts.problems >= 340, `Expected >= 340 roadmap problems, got ${result.tableCounts.problems}`);
+    assert.ok(result.tableCounts.test_cases >= 3400, `Expected >= 3400 roadmap test_cases, got ${result.tableCounts.test_cases}`);
 
     // Verify warm startup fast-path triggers on the migrated DB
     assert.equal(pool.isSchemaUpToDateFast(sqlite), true, 'Migrated DB must satisfy warm fast-path immediately');

@@ -339,3 +339,13 @@
   src: url(./quicksand-latin-500.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/* Dedicated Offline Math & Greek Operator Fallback (≤ ≥ ≠ × ∈ ∉ ∑ ∏ √ ∞ ± → ⇔ α β Δ Σ Ω) */
+@font-face {
+  font-family: 'StatementMathFallback';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: local('Cambria Math'), local('Segoe UI Symbol'), local('DejaVu Sans'), local('Arial Unicode MS');
+  unicode-range: U+00B1, U+00D7, U+00F7, U+0391-03C9, U+2022, U+2026, U+2190-21FF, U+2200-22FF;
+}

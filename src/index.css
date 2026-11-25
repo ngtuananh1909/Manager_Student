@@ -75,7 +75,7 @@
   --border-color: rgba(148, 163, 184, 0.14);
 
   /* Typography Fonts */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: 'Inter', 'StatementMathFallback', 'Segoe UI', 'Cambria Math', 'DejaVu Sans', 'Arial Unicode MS', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
 
   /* Elevations & Shadows */
@@ -1775,4 +1775,138 @@ button.status-bar-item:hover {
 
 .status-dot.dot-red {
   background: var(--accent-rose);
+}
+
+/* ==========================================================================
+   PROBLEM STATEMENT & MATHTEXT TYPOGRAPHY (VIETNAMESE NFC + MATH + SAFE HTML)
+   ========================================================================== */
+.math-text-root,
+.problem-statement-html {
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  color: var(--text-main);
+}
+
+.math-text-root p,
+.problem-statement-html p {
+  margin: 0.5em 0;
+  line-height: 1.75;
+}
+
+.math-text-root p:first-child,
+.problem-statement-html p:first-child {
+  margin-top: 0;
+}
+
+.math-text-root b,
+.math-text-root strong,
+.problem-statement-html b,
+.problem-statement-html strong {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.math-text-root i,
+.math-text-root em,
+.problem-statement-html i,
+.problem-statement-html em {
+  font-style: italic;
+}
+
+.math-text-root ul,
+.math-text-root ol,
+.problem-statement-html ul,
+.problem-statement-html ol {
+  margin: 0.55em 0;
+  padding-left: 1.45em;
+}
+
+.math-text-root li,
+.problem-statement-html li {
+  margin: 0.25em 0;
+  line-height: 1.65;
+}
+
+.math-text-root table,
+.problem-statement-html table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 0.9em;
+  border: 1px solid var(--border-medium);
+}
+
+.math-text-root th,
+.math-text-root td,
+.problem-statement-html th,
+.problem-statement-html td {
+  border: 1px solid var(--border-subtle);
+  padding: 7px 11px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.math-text-root th,
+.problem-statement-html th {
+  background: var(--bg-surface-elevated);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.math-text-root sup,
+.math-text-root sub,
+.problem-statement-html sup,
+.problem-statement-html sub {
+  font-size: 0.76em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.math-text-root sup,
+.problem-statement-html sup {
+  top: -0.45em;
+}
+
+.math-text-root sub,
+.problem-statement-html sub {
+  bottom: -0.22em;
+}
+
+.math-text-root code,
+.problem-statement-html code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-cyan);
+}
+
+.math-text-root pre,
+.problem-statement-html pre {
+  background: var(--bg-code);
+  padding: 10px 14px;
+  border-radius: 6px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  margin: 10px 0;
+}
+
+.math-text-root pre code,
+.problem-statement-html pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text-main);
+}
+
+.math-text-root .katex,
+.problem-statement-html .katex {
+  font-size: 1.04em;
 }

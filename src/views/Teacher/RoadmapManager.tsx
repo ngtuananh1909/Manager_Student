@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { apiFetch } from '../../lib/api';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { apiFetch, getAccessToken } from '../../lib/api';
 import { useCacheRevalidate } from '../../lib/apiCache';
 import {
   RoadmapStage,
@@ -14,7 +14,13 @@ import {
 import { useNetwork } from '../../context/NetworkContext';
 import { MathText } from '../../components/MathText';
 import {
+  RoadmapOverviewVideoModal,
+  RoadmapVideoItem,
+  RoadmapVideoScopeType
+} from '../../components/RoadmapOverviewVideoModal';
+import {
   Compass,
+  Play,
   Plus,
   Trash2,
   Edit3,
@@ -36,7 +42,11 @@ import {
   RefreshCw,
   CheckCircle2,
   Layers,
-  GitBranch
+  GitBranch,
+  Film,
+  Upload,
+  FolderOpen,
+  HardDrive
 } from 'lucide-react';
 
 interface ClassPacingEntry {
@@ -56,6 +66,21 @@ interface AntiRoteFlagItem {
   taoLuc?: string;
   fullName?: string;
   username?: string;
+}
+
+interface UnregisteredVideoFile {
+  fileName: string;
+  sizeBytes: number;
+  mimeType: string;
+  modifiedAt: string;
+}
+
+function formatVideoSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
 }
 
 const MAX_ROADMAP_WEEK = 26;
@@ -89,7 +114,7 @@ export const RoadmapManager: React.FC = () => {
   const { serverUrl } = useNetwork();
 
   // Tab mode
-  const [activeTab, setActiveTab] = useState<'curriculum' | 'matrix' | 'topics'>('curriculum');
+  const [activeTab, setActiveTab] = useState<'curriculum' | 'matrix' | 'topics' | 'videos'>('curriculum');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -127,6 +152,411 @@ export const RoadmapManager: React.FC = () => {
 
   // Student Preview modal
   const [previewLesson, setPreviewLesson] = useState<Partial<RoadmapLesson> | null>(null);
+
+  // Roadmap Video Library & Player modal state
+  const [roadmapVideos, setRoadmapVideos] = useState<RoadmapVideoItem[]>([]);
+  const [unregisteredVideoFiles, setUnregisteredVideoFiles] = useState<UnregisteredVideoFile[]>([]);
+  const [videoDirPath, setVideoDirPath] = useState<string>('');
+  const [videosLoading, setVideosLoading] = useState<boolean>(false);
+  const [videoScopeFilter, setVideoScopeFilter] = useState<'all' | RoadmapVideoScopeType>('all');
+  const [videoSearch, setVideoSearch] = useState<string>('');
+  const [previewVideo, setPreviewVideo] = useState<RoadmapVideoItem | null>(null);
+
+  // Add / Edit Video modal state
+  const [isVideoModalOpen, setIsVideoModalOpen] = useState<boolean>(false);
+  const [videoModalMode, setVideoModalMode] = useState<'upload' | 'local' | 'edit'>('upload');
+  const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
+  const [videoTitleInput, setVideoTitleInput] = useState<string>('');
+  const [videoDescInput, setVideoDescInput] = useState<string>('');
+  const [videoScopeInput, setVideoScopeInput] = useState<RoadmapVideoScopeType>('week');
+  const [videoStageInput, setVideoStageInput] = useState<string>('stage-1');
+  const [videoWeekInput, setVideoWeekInput] = useState<number>(1);
+  const [videoLessonInput, setVideoLessonInput] = useState<string>('');
+  const [videoSelectedFile, setVideoSelectedFile] = useState<File | null>(null);
+  const [videoLocalFileName, setVideoLocalFileName] = useState<string>('');
+  const [videoDragActive, setVideoDragActive] = useState<boolean>(false);
+  const [videoSaving, setVideoSaving] = useState<boolean>(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState<{ loaded: number; total: number; percent: number } | null>(null);
+  const videoUploadXhrRef = useRef<XMLHttpRequest | null>(null);
+  const videoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Delete Video confirmation modal
+  const [deleteVideoTarget, setDeleteVideoTarget] = useState<RoadmapVideoItem | null>(null);
+  const [deletePhysicalFile, setDeletePhysicalFile] = useState<boolean>(false);
+  const [deletingVideo, setDeletingVideo] = useState<boolean>(false);
+
+  const fetchRoadmapVideos = useCallback(async (showSpinner = false) => {
+    if (!serverUrl) return;
+    if (showSpinner) setVideosLoading(true);
+    try {
+      const [listRes, unregRes] = await Promise.all([
+        apiFetch(`${serverUrl}/api/roadmap/videos?includeMissing=1`, { cache: 'no-store' }),
+        apiFetch(`${serverUrl}/api/roadmap/videos/unregistered`, { cache: 'no-store' })
+      ]);
+      if (listRes.ok) {
+        const data = await listRes.json();
+        setRoadmapVideos(Array.isArray(data?.videos) ? data.videos : []);
+      }
+      if (unregRes.ok) {
+        const data = await unregRes.json();
+        setUnregisteredVideoFiles(Array.isArray(data?.files) ? data.files : []);
+        if (typeof data?.videoDir === 'string') setVideoDirPath(data.videoDir);
+      }
+    } catch {
+      // keep previous video list on transient network errors
+    } finally {
+      if (showSpinner) setVideosLoading(false);
+    }
+  }, [serverUrl]);
+
+  useEffect(() => {
+    void fetchRoadmapVideos(false);
+  }, [fetchRoadmapVideos]);
+
+  useEffect(() => {
+    return () => {
+      if (videoUploadXhrRef.current) {
+        try {
+          videoUploadXhrRef.current.abort();
+        } catch {}
+        videoUploadXhrRef.current = null;
+      }
+    };
+  }, []);
+
+  const activeOverviewVideo = useMemo(() => {
+    const overviews = roadmapVideos.filter((v) => v.scopeType === 'overview' && v.fileExists !== false);
+    if (overviews.length === 0) return null;
+    const sorted = [...overviews].sort((a, b) => {
+      if (Boolean(a.isBuiltin) !== Boolean(b.isBuiltin)) return a.isBuiltin ? 1 : -1;
+      return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
+    });
+    return sorted[0];
+  }, [roadmapVideos]);
+
+  const maxVideoWeek = useMemo(() => {
+    return Math.max(42, ...lessons.map((l) => Number(l.week) || 1));
+  }, [lessons]);
+
+  const lessonsInSelectedVideoWeek = useMemo(() => {
+    return lessons.filter((l) => Number(l.week) === videoWeekInput);
+  }, [lessons, videoWeekInput]);
+
+  const filteredRoadmapVideos = useMemo(() => {
+    const q = videoSearch.trim().toLowerCase();
+    return roadmapVideos.filter((v) => {
+      if (videoScopeFilter !== 'all' && v.scopeType !== videoScopeFilter) return false;
+      if (!q) return true;
+      const haystack = `${v.title} ${v.description} ${v.fileName} ${v.originalFileName} ${v.stageId || ''} ${v.lessonId || ''} ${v.week ? `tuan ${v.week} tuần ${v.week}` : ''}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [roadmapVideos, videoScopeFilter, videoSearch]);
+
+  const getVideoScopeBadge = useCallback(
+    (v: RoadmapVideoItem): { label: string; bg: string; color: string; border: string } => {
+      if (v.scopeType === 'overview') {
+        return {
+          label: 'Tổng quan Lộ trình',
+          bg: 'var(--primary-subtle)',
+          color: 'var(--primary)',
+          border: 'var(--primary)'
+        };
+      }
+      if (v.scopeType === 'week') {
+        return {
+          label: `Tuần ${v.week || 1}`,
+          bg: 'rgba(6, 182, 212, 0.12)',
+          color: 'var(--accent-cyan)',
+          border: 'rgba(6, 182, 212, 0.4)'
+        };
+      }
+      if (v.scopeType === 'stage') {
+        const stg = stages.find((s) => s.id === v.stageId);
+        return {
+          label: stg ? `Giai đoạn ${stg.order}: ${stg.title}` : `Giai đoạn ${v.stageId || ''}`,
+          bg: 'rgba(16, 185, 129, 0.12)',
+          color: 'var(--accent-emerald)',
+          border: 'rgba(16, 185, 129, 0.4)'
+        };
+      }
+      const les = lessons.find((l) => l.id === v.lessonId);
+      return {
+        label: les ? `Bài ${les.id}: ${les.title}` : `Bài ${v.lessonId || ''}`,
+        bg: 'rgba(245, 158, 11, 0.12)',
+        color: 'var(--accent-amber)',
+        border: 'rgba(245, 158, 11, 0.4)'
+      };
+    },
+    [stages, lessons]
+  );
+
+  const openAddVideoModal = useCallback(
+    (mode: 'upload' | 'local' = 'upload', preselectedFileName?: string) => {
+      setVideoModalMode(mode);
+      setEditingVideoId(null);
+      const defaultTitle = preselectedFileName
+        ? preselectedFileName.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim()
+        : '';
+      setVideoTitleInput(defaultTitle);
+      setVideoDescInput('');
+      setVideoScopeInput('week');
+      setVideoStageInput(stages[0]?.id || 'stage-1');
+      setVideoWeekInput(1);
+      setVideoLessonInput(lessons[0]?.id || '');
+      setVideoSelectedFile(null);
+      setVideoLocalFileName(preselectedFileName || unregisteredVideoFiles[0]?.fileName || '');
+      setVideoUploadProgress(null);
+      setIsVideoModalOpen(true);
+    },
+    [stages, lessons, unregisteredVideoFiles]
+  );
+
+  const openEditVideoModal = useCallback(
+    (v: RoadmapVideoItem) => {
+      setVideoModalMode('edit');
+      setEditingVideoId(v.id);
+      setVideoTitleInput(v.title);
+      setVideoDescInput(v.description || '');
+      setVideoScopeInput(v.scopeType);
+      setVideoStageInput(v.stageId || stages[0]?.id || 'stage-1');
+      setVideoWeekInput(v.week || 1);
+      setVideoLessonInput(v.lessonId || lessons[0]?.id || '');
+      setVideoSelectedFile(null);
+      setVideoLocalFileName(v.fileName);
+      setVideoUploadProgress(null);
+      setIsVideoModalOpen(true);
+    },
+    [stages, lessons]
+  );
+
+  const handleCloseVideoModal = useCallback(() => {
+    if (videoSaving) return;
+    setIsVideoModalOpen(false);
+    setVideoSelectedFile(null);
+    setVideoUploadProgress(null);
+  }, [videoSaving]);
+
+  const handlePickVideoFile = useCallback((file: File | null) => {
+    if (!file) return;
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!['.mp4', '.webm', '.m4v', '.mov'].includes(ext)) {
+      showToast('error', 'Chỉ hỗ trợ video định dạng .mp4, .webm, .m4v hoặc .mov.');
+      return;
+    }
+    setVideoSelectedFile(file);
+    setVideoTitleInput((prev) => {
+      if (prev.trim()) return prev;
+      return file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    });
+  }, [showToast]);
+
+  const handleAbortVideoUpload = useCallback(() => {
+    if (videoUploadXhrRef.current) {
+      try {
+        videoUploadXhrRef.current.abort();
+      } catch {}
+      videoUploadXhrRef.current = null;
+    }
+    setVideoSaving(false);
+    setVideoUploadProgress(null);
+    showToast('error', 'Đã hủy tải video lên.');
+  }, [showToast]);
+
+  const handleSubmitVideoModal = useCallback(async () => {
+    const trimmedTitle = videoTitleInput.trim();
+    if (!trimmedTitle) {
+      showToast('error', 'Vui lòng nhập tiêu đề cho video.');
+      return;
+    }
+    if (videoScopeInput === 'stage' && !videoStageInput) {
+      showToast('error', 'Vui lòng chọn Giai đoạn gắn video.');
+      return;
+    }
+    if (videoScopeInput === 'lesson' && !videoLessonInput) {
+      showToast('error', 'Vui lòng chọn Bài học gắn video.');
+      return;
+    }
+
+    const metaPayload = {
+      title: trimmedTitle,
+      description: videoDescInput.trim(),
+      scopeType: videoScopeInput,
+      stageId: videoScopeInput === 'stage' ? videoStageInput : null,
+      week: videoScopeInput === 'week' ? videoWeekInput : null,
+      lessonId: videoScopeInput === 'lesson' ? videoLessonInput : null
+    };
+
+    if (videoModalMode === 'edit' && editingVideoId) {
+      setVideoSaving(true);
+      try {
+        const res = await apiFetch(`${serverUrl}/api/roadmap/videos/${encodeURIComponent(editingVideoId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(metaPayload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('error', data?.error || 'Không thể cập nhật thông tin video.');
+          return;
+        }
+        showToast('success', 'Đã cập nhật thông tin video.');
+        setIsVideoModalOpen(false);
+        await fetchRoadmapVideos(false);
+      } catch (err: any) {
+        showToast('error', err?.message || 'Lỗi kết nối khi cập nhật video.');
+      } finally {
+        setVideoSaving(false);
+      }
+      return;
+    }
+
+    if (videoModalMode === 'local') {
+      if (!videoLocalFileName) {
+        showToast('error', 'Vui lòng chọn file video có sẵn trong thư mục video/.');
+        return;
+      }
+      setVideoSaving(true);
+      try {
+        const res = await apiFetch(`${serverUrl}/api/roadmap/videos/register-local`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...metaPayload,
+            fileName: videoLocalFileName
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast('error', data?.error || 'Không thể gắn file video có sẵn.');
+          return;
+        }
+        showToast('success', 'Đã thêm video vào thư viện lộ trình!');
+        setIsVideoModalOpen(false);
+        await fetchRoadmapVideos(false);
+      } catch (err: any) {
+        showToast('error', err?.message || 'Lỗi kết nối khi gắn video.');
+      } finally {
+        setVideoSaving(false);
+      }
+      return;
+    }
+
+    // Upload mode (raw binary streaming via XHR for real progress + zero RAM bloat)
+    if (!videoSelectedFile) {
+      showToast('error', 'Vui lòng chọn file video (.mp4 / .webm / .m4v / .mov) để tải lên.');
+      return;
+    }
+
+    setVideoSaving(true);
+    setVideoUploadProgress({ loaded: 0, total: videoSelectedFile.size, percent: 0 });
+
+    const params = new URLSearchParams();
+    params.set('fileName', videoSelectedFile.name);
+    params.set('title', metaPayload.title);
+    params.set('description', metaPayload.description);
+    params.set('scopeType', metaPayload.scopeType);
+    if (metaPayload.stageId) params.set('stageId', metaPayload.stageId);
+    if (metaPayload.week !== null) params.set('week', String(metaPayload.week));
+    if (metaPayload.lessonId) params.set('lessonId', metaPayload.lessonId);
+
+    const uploadUrl = `${serverUrl}/api/roadmap/videos/upload?${params.toString()}`;
+
+    await new Promise<void>((resolve) => {
+      const xhr = new XMLHttpRequest();
+      videoUploadXhrRef.current = xhr;
+      xhr.open('POST', uploadUrl, true);
+      const token = getAccessToken();
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('X-Access-Token', token);
+      }
+      xhr.setRequestHeader('Content-Type', videoSelectedFile.type || 'application/octet-stream');
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+          setVideoUploadProgress({ loaded: ev.loaded, total: ev.total, percent: pct });
+        }
+      };
+
+      xhr.onload = async () => {
+        videoUploadXhrRef.current = null;
+        let data: any = {};
+        try {
+          data = JSON.parse(xhr.responseText || '{}');
+        } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) {
+          showToast('success', 'Đã tải video lên máy chủ và xuất bản cho học sinh!');
+          setIsVideoModalOpen(false);
+          setVideoSelectedFile(null);
+          setVideoUploadProgress(null);
+          setVideoSaving(false);
+          await fetchRoadmapVideos(false);
+        } else {
+          showToast('error', data?.error || `Tải video thất bại (HTTP ${xhr.status}).`);
+          setVideoSaving(false);
+          setVideoUploadProgress(null);
+        }
+        resolve();
+      };
+
+      xhr.onerror = () => {
+        videoUploadXhrRef.current = null;
+        showToast('error', 'Mất kết nối tới máy chủ trong khi tải video lên.');
+        setVideoSaving(false);
+        setVideoUploadProgress(null);
+        resolve();
+      };
+
+      xhr.onabort = () => {
+        videoUploadXhrRef.current = null;
+        resolve();
+      };
+
+      xhr.send(videoSelectedFile);
+    });
+  }, [
+    videoTitleInput,
+    videoDescInput,
+    videoScopeInput,
+    videoStageInput,
+    videoWeekInput,
+    videoLessonInput,
+    videoModalMode,
+    editingVideoId,
+    videoLocalFileName,
+    videoSelectedFile,
+    serverUrl,
+    showToast,
+    fetchRoadmapVideos
+  ]);
+
+  const handleConfirmDeleteVideo = useCallback(async () => {
+    if (!deleteVideoTarget) return;
+    setDeletingVideo(true);
+    try {
+      const qs = deletePhysicalFile ? '?deleteFile=1' : '';
+      const res = await apiFetch(
+        `${serverUrl}/api/roadmap/videos/${encodeURIComponent(deleteVideoTarget.id)}${qs}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('error', data?.error || 'Không thể xóa video.');
+        return;
+      }
+      showToast(
+        'success',
+        data?.deletedFile ? 'Đã xóa video khỏi danh sách và ổ cứng máy chủ.' : 'Đã gỡ video khỏi danh sách hiển thị.'
+      );
+      setDeleteVideoTarget(null);
+      await fetchRoadmapVideos(false);
+    } catch (err: any) {
+      showToast('error', err?.message || 'Lỗi kết nối khi xóa video.');
+    } finally {
+      setDeletingVideo(false);
+    }
+  }, [deleteVideoTarget, deletePhysicalFile, serverUrl, showToast, fetchRoadmapVideos]);
 
   // Problem assign modal (for lesson or topic or checkpoint)
   const [assignTarget, setAssignTarget] = useState<{ type: 'lesson' | 'topic' | 'checkpoint'; id: string; title: string } | null>(null);
@@ -1028,8 +1458,35 @@ export const RoadmapManager: React.FC = () => {
           </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+        {/* Right Actions: Overview Video + Tab Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {activeOverviewVideo && (
+            <button
+              type="button"
+              data-testid="btn-teacher-roadmap-overview-video"
+              onClick={() => setPreviewVideo(activeOverviewVideo)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '7px 14px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--primary)',
+                background: 'var(--primary-subtle)',
+                color: 'var(--primary)',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+              title="Xem hoặc trình chiếu video tổng quan Lộ trình Thuật toán C++17"
+            >
+              <Play size={14} fill="currentColor" />
+              <span>Video Tổng Quan</span>
+            </button>
+          )}
+
+          {/* Tab Switcher */}
+          <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
           <button
             onClick={() => setActiveTab('curriculum')}
             style={{
@@ -1080,6 +1537,39 @@ export const RoadmapManager: React.FC = () => {
             )}
           </button>
           <button
+            data-testid="tab-teacher-roadmap-videos"
+            onClick={() => {
+              setActiveTab('videos');
+              void fetchRoadmapVideos(true);
+            }}
+            style={{
+              padding: '6px 14px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              borderRadius: '6px',
+              border: 'none',
+              cursor: 'pointer',
+              background: activeTab === 'videos' ? 'var(--primary)' : 'transparent',
+              color: activeTab === 'videos' ? '#fff' : 'var(--text-secondary)',
+              transition: 'all 0.15s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <Film size={14} />
+            Thư Viện Video
+            <span style={{
+              fontSize: '0.68rem',
+              padding: '1px 6px',
+              borderRadius: '999px',
+              background: activeTab === 'videos' ? 'rgba(255,255,255,0.22)' : 'var(--primary-subtle)',
+              color: activeTab === 'videos' ? '#fff' : 'var(--primary-light, var(--primary))'
+            }}>
+              {roadmapVideos.length}
+            </span>
+          </button>
+          <button
             onClick={() => setActiveTab('topics')}
             style={{
               padding: '6px 14px',
@@ -1095,6 +1585,7 @@ export const RoadmapManager: React.FC = () => {
           >
             Chủ Đề Tự Do
           </button>
+          </div>
         </div>
       </div>
 
@@ -2101,6 +2592,328 @@ export const RoadmapManager: React.FC = () => {
         </div>
       )}
 
+      {/* ── TAB 4: ROADMAP VIDEO LIBRARY ── */}
+      {activeTab === 'videos' && (
+        <div data-testid="teacher-roadmap-videos-panel">
+          {/* Header Row */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+            <div>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                Thư Viện Video Hướng Dẫn Lộ Trình
+              </h3>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '3px 0 0 0' }}>
+                Tải lên hoặc gắn video theo Tổng quan, Tuần học (Tuần 1 → {maxVideoWeek}), Giai đoạn hoặc Bài học. Video được stream trực tiếp qua LAN, học sinh thấy ngay tại vị trí tương ứng.
+              </p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void fetchRoadmapVideos(true)}
+                disabled={videosLoading}
+                title="Quét lại danh sách video & thư mục video/ trên máy chủ"
+              >
+                <RefreshCw size={14} /> Quét Lại
+              </button>
+              <button
+                type="button"
+                data-testid="btn-add-roadmap-video"
+                className="btn btn-primary btn-sm"
+                onClick={() => openAddVideoModal('upload')}
+                style={{ fontWeight: 700 }}
+              >
+                <Upload size={14} /> Thêm Video Mới
+              </button>
+            </div>
+          </div>
+
+          {/* Server Video Folder Hint + Quick-Attach Unregistered Files */}
+          <div
+            className="glass-panel"
+            style={{
+              padding: '12px 16px',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-surface)',
+              marginBottom: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)', minWidth: 0 }}>
+                <HardDrive size={15} color="var(--accent-cyan)" style={{ flexShrink: 0 }} />
+                <span>Thư mục lưu video máy chủ:</span>
+                <code
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.76rem',
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-main)',
+                    wordBreak: 'break-all'
+                  }}
+                >
+                  {videoDirPath || 'video/'}
+                </code>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Hỗ trợ .mp4, .webm, .m4v, .mov · Tối đa 1.5 GB/video
+              </span>
+            </div>
+
+            {unregisteredVideoFiles.length > 0 && (
+              <div
+                data-testid="unregistered-video-files-bar"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--primary-subtle)',
+                  border: '1px dashed var(--primary)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary)' }}>
+                  <FolderOpen size={15} />
+                  <span>
+                    Phát hiện {unregisteredVideoFiles.length} file video sẵn có trong thư mục máy chủ chưa được gắn vào lộ trình:
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {unregisteredVideoFiles.map((uf) => (
+                    <button
+                      key={uf.fileName}
+                      type="button"
+                      data-testid={`btn-quick-attach-${uf.fileName}`}
+                      onClick={() => openAddVideoModal('local', uf.fileName)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        borderRadius: '7px',
+                        border: '1px solid var(--border-medium)',
+                        background: 'var(--bg-surface)',
+                        color: 'var(--text-main)',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                      title="Bấm để gắn file này vào Tổng quan, Tuần, Giai đoạn hoặc Bài học mà không cần tải lại"
+                    >
+                      <Plus size={13} color="var(--primary)" />
+                      <span>{uf.fileName}</span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        ({formatVideoSize(uf.sizeBytes)})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Filter & Search Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {(
+                [
+                  { id: 'all', label: `Tất cả (${roadmapVideos.length})` },
+                  { id: 'overview', label: `Tổng quan (${roadmapVideos.filter((v) => v.scopeType === 'overview').length})` },
+                  { id: 'week', label: `Theo Tuần (${roadmapVideos.filter((v) => v.scopeType === 'week').length})` },
+                  { id: 'stage', label: `Theo Giai đoạn (${roadmapVideos.filter((v) => v.scopeType === 'stage').length})` },
+                  { id: 'lesson', label: `Theo Bài học (${roadmapVideos.filter((v) => v.scopeType === 'lesson').length})` }
+                ] as const
+              ).map((chip) => {
+                const active = videoScopeFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setVideoScopeFilter(chip.id)}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: '999px',
+                      border: `1px solid ${active ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                      background: active ? 'var(--primary)' : 'var(--bg-surface)',
+                      color: active ? '#fff' : 'var(--text-secondary)',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ position: 'relative', minWidth: '240px', flex: '0 1 300px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Tìm theo tên video, tuần, file..."
+                value={videoSearch}
+                onChange={(e) => setVideoSearch(e.target.value)}
+                style={{ width: '100%', padding: '6px 12px 6px 34px', fontSize: '0.82rem', height: '36px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+              />
+            </div>
+          </div>
+
+          {/* Videos List */}
+          {videosLoading ? (
+            <div className="glass-panel" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)', borderRadius: 'var(--radius-lg)' }}>
+              Đang tải danh sách video lộ trình...
+            </div>
+          ) : filteredRoadmapVideos.length === 0 ? (
+            <div
+              className="glass-panel"
+              style={{
+                padding: '44px 24px',
+                textAlign: 'center',
+                borderRadius: 'var(--radius-lg)',
+                border: '1px dashed var(--border-medium)',
+                background: 'var(--bg-surface)'
+              }}
+            >
+              <Film size={32} color="var(--text-muted)" style={{ marginBottom: '10px' }} />
+              <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>
+                {roadmapVideos.length === 0 ? 'Chưa có video nào trong thư viện lộ trình' : 'Không tìm thấy video phù hợp với bộ lọc'}
+              </div>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>
+                Bấm “Thêm Video Mới” để tải file .mp4 / .webm từ máy tính hoặc gắn file có sẵn trong thư mục video/.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => openAddVideoModal('upload')}
+              >
+                <Upload size={14} /> Thêm Video Đầu Tiên
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '14px' }}>
+              {filteredRoadmapVideos.map((vid) => {
+                const badge = getVideoScopeBadge(vid);
+                const isMissing = vid.fileExists === false;
+                return (
+                  <div
+                    key={vid.id}
+                    data-testid={`teacher-video-card-${vid.id}`}
+                    className="glass-panel"
+                    style={{
+                      padding: '16px',
+                      borderRadius: 'var(--radius-lg)',
+                      border: `1px solid ${isMissing ? 'var(--status-wa-border, #f59e0b)' : 'var(--border-subtle)'}`,
+                      background: 'var(--bg-surface)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '12px'
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            background: badge.bg,
+                            color: badge.color,
+                            border: `1px solid ${badge.border}`
+                          }}
+                        >
+                          {badge.label}
+                        </span>
+                        <span style={{ fontSize: '0.73rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          {formatVideoSize(vid.sizeBytes)}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.35, marginBottom: '4px' }}>
+                        {vid.title}
+                      </div>
+
+                      {vid.description && (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45, marginBottom: '8px' }}>
+                          {vid.description}
+                        </div>
+                      )}
+
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
+                        {vid.fileName}
+                      </div>
+
+                      {isMissing && (
+                        <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--status-wa-text, #f59e0b)' }}>
+                          <AlertTriangle size={13} /> Không tìm thấy file gốc trên ổ cứng máy chủ
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+                      <button
+                        type="button"
+                        data-testid={`btn-preview-video-${vid.id}`}
+                        disabled={isMissing}
+                        onClick={() => setPreviewVideo(vid)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--primary)',
+                          background: isMissing ? 'var(--bg-surface-elevated)' : 'var(--primary-subtle)',
+                          color: isMissing ? 'var(--text-muted)' : 'var(--primary)',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          cursor: isMissing ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <Play size={13} fill="currentColor" /> Xem Thử
+                      </button>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          data-testid={`btn-edit-video-${vid.id}`}
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                          onClick={() => openEditVideoModal(vid)}
+                        >
+                          <Edit3 size={13} /> Sửa
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`btn-delete-video-${vid.id}`}
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: '5px 10px', fontSize: '0.76rem', color: 'var(--status-wa-text, #ef4444)' }}
+                          onClick={() => {
+                            setDeleteVideoTarget(vid);
+                            setDeletePhysicalFile(!vid.isBuiltin);
+                          }}
+                        >
+                          <Trash2 size={13} /> Xóa
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── MODAL: STUDENT PREVIEW (XEM TRƯỚC NHƯ HỌC SINH) ── */}
       {previewLesson && (
         <div
@@ -2986,6 +3799,495 @@ export const RoadmapManager: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ── MODAL: ADD / EDIT ROADMAP VIDEO ── */}
+      {isVideoModalOpen && (
+        <div
+          data-testid="roadmap-video-editor-modal"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
+            backdropFilter: 'blur(5px)',
+            zIndex: 1300,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+          onClick={handleCloseVideoModal}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '620px',
+              maxWidth: '95vw',
+              maxHeight: '90vh',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-surface-elevated)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: 'var(--shadow-lg)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '9px', background: 'var(--primary-subtle)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Film size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    {videoModalMode === 'edit' ? 'Chỉnh Sửa Thông Tin Video' : 'Thêm Video Vào Lộ Trình'}
+                  </h3>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                    Học sinh trong mạng LAN sẽ xem trực tiếp từ máy chủ mà không cần tải lại app
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseVideoModal}
+                disabled={videoSaving}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: videoSaving ? 'not-allowed' : 'pointer', padding: '4px' }}
+                aria-label="Đóng"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Source mode switcher when adding */}
+              {videoModalMode !== 'edit' && (
+                <div style={{ display: 'flex', gap: '8px', background: 'var(--bg-surface)', padding: '4px', borderRadius: '9px', border: '1px solid var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    disabled={videoSaving}
+                    onClick={() => setVideoModalMode('upload')}
+                    style={{
+                      flex: 1,
+                      padding: '7px 12px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      background: videoModalMode === 'upload' ? 'var(--primary)' : 'transparent',
+                      color: videoModalMode === 'upload' ? '#fff' : 'var(--text-secondary)'
+                    }}
+                  >
+                    <Upload size={14} /> Tải File Từ Máy Tính
+                  </button>
+                  <button
+                    type="button"
+                    disabled={videoSaving}
+                    onClick={() => setVideoModalMode('local')}
+                    style={{
+                      flex: 1,
+                      padding: '7px 12px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      background: videoModalMode === 'local' ? 'var(--primary)' : 'transparent',
+                      color: videoModalMode === 'local' ? '#fff' : 'var(--text-secondary)'
+                    }}
+                  >
+                    <FolderOpen size={14} /> Chọn File Sẵn Trong Thư Mục video/ ({unregisteredVideoFiles.length})
+                  </button>
+                </div>
+              )}
+
+              {/* Upload Dropzone */}
+              {videoModalMode === 'upload' && (
+                <div>
+                  <input
+                    ref={videoFileInputRef}
+                    data-testid="input-roadmap-video-file"
+                    type="file"
+                    accept=".mp4,.webm,.m4v,.mov,video/mp4,video/webm,video/quicktime"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handlePickVideoFile(e.target.files?.[0] || null)}
+                  />
+                  <div
+                    onClick={() => !videoSaving && videoFileInputRef.current?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (!videoSaving) setVideoDragActive(true);
+                    }}
+                    onDragLeave={() => setVideoDragActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setVideoDragActive(false);
+                      if (!videoSaving) handlePickVideoFile(e.dataTransfer.files?.[0] || null);
+                    }}
+                    style={{
+                      padding: '22px 16px',
+                      borderRadius: '10px',
+                      border: `2px dashed ${videoDragActive || videoSelectedFile ? 'var(--primary)' : 'var(--border-medium)'}`,
+                      background: videoDragActive ? 'var(--primary-subtle)' : 'var(--bg-surface)',
+                      textAlign: 'center',
+                      cursor: videoSaving ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {videoSelectedFile ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                        <CheckCircle2 size={24} color="var(--accent-emerald)" />
+                        <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-main)', wordBreak: 'break-all' }}>
+                          {videoSelectedFile.name}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                          Dung lượng: <strong>{formatVideoSize(videoSelectedFile.size)}</strong> · Bấm để chọn file khác
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+                        <Upload size={24} color="var(--primary)" />
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                          Kéo thả file video vào đây hoặc bấm để chọn từ máy tính
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          Định dạng hỗ trợ: MP4, WebM, M4V, MOV (stream thẳng xuống đĩa, tối đa 1.5 GB)
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Local File Picker */}
+              {videoModalMode === 'local' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    Chọn file có sẵn trong thư mục video/ của máy chủ
+                  </label>
+                  {unregisteredVideoFiles.length === 0 ? (
+                    <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Hiện không có file video mới nào chưa gắn trong <code>{videoDirPath || 'video/'}</code>. Hãy chép file `.mp4` vào thư mục đó rồi bấm “Quét Lại”, hoặc dùng tab “Tải File Từ Máy Tính”.
+                    </div>
+                  ) : (
+                    <select
+                      data-testid="select-local-roadmap-video"
+                      className="form-input"
+                      value={videoLocalFileName}
+                      onChange={(e) => {
+                        const fn = e.target.value;
+                        setVideoLocalFileName(fn);
+                        if (!videoTitleInput.trim() && fn) {
+                          setVideoTitleInput(fn.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim());
+                        }
+                      }}
+                      style={{ width: '100%', fontSize: '0.84rem', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                    >
+                      {unregisteredVideoFiles.map((f) => (
+                        <option key={f.fileName} value={f.fileName}>
+                          {f.fileName} ({formatVideoSize(f.sizeBytes)})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* Title */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  Tiêu đề hiển thị *
+                </label>
+                <input
+                  data-testid="input-roadmap-video-title"
+                  type="text"
+                  className="form-input"
+                  value={videoTitleInput}
+                  disabled={videoSaving}
+                  onChange={(e) => setVideoTitleInput(e.target.value)}
+                  placeholder="VD: Tổng quan Tuần 1 — Làm quen C++17, Biến & Nhập Xuất"
+                  style={{ width: '100%', fontSize: '0.86rem', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                />
+              </div>
+
+              {/* Description */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  Mô tả ngắn (tùy chọn)
+                </label>
+                <textarea
+                  data-testid="input-roadmap-video-desc"
+                  className="form-input"
+                  rows={2}
+                  value={videoDescInput}
+                  disabled={videoSaving}
+                  onChange={(e) => setVideoDescInput(e.target.value)}
+                  placeholder="Tóm tắt nội dung chính học sinh sẽ nắm được sau khi xem video này..."
+                  style={{ width: '100%', fontSize: '0.83rem', resize: 'vertical', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', lineHeight: 1.45 }}
+                />
+              </div>
+
+              {/* Scope Selector */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                  Vị trí hiển thị trong Lộ trình *
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                  {(
+                    [
+                      { id: 'overview', label: 'Tổng quan' },
+                      { id: 'week', label: 'Theo Tuần' },
+                      { id: 'stage', label: 'Giai đoạn' },
+                      { id: 'lesson', label: 'Bài học' }
+                    ] as const
+                  ).map((opt) => {
+                    const active = videoScopeInput === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`btn-video-scope-${opt.id}`}
+                        disabled={videoSaving}
+                        onClick={() => setVideoScopeInput(opt.id)}
+                        style={{
+                          padding: '8px 6px',
+                          borderRadius: '8px',
+                          border: `1.5px solid ${active ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                          background: active ? 'var(--primary-subtle)' : 'var(--bg-surface)',
+                          color: active ? 'var(--primary)' : 'var(--text-secondary)',
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Dynamic Scope Target */}
+              {videoScopeInput === 'week' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                    Chọn Tuần học (1 → {maxVideoWeek})
+                  </label>
+                  <select
+                    data-testid="select-roadmap-video-week"
+                    className="form-input"
+                    value={videoWeekInput}
+                    disabled={videoSaving}
+                    onChange={(e) => setVideoWeekInput(Number(e.target.value))}
+                    style={{ width: '100%', fontSize: '0.84rem', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                  >
+                    {Array.from({ length: maxVideoWeek }, (_, i) => i + 1).map((w) => (
+                      <option key={w} value={w}>
+                        Tuần {w}
+                      </option>
+                    ))}
+                  </select>
+                  {lessonsInSelectedVideoWeek.length > 0 && (
+                    <div style={{ marginTop: '6px', fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                      Các bài trong Tuần {videoWeekInput}:{' '}
+                      {lessonsInSelectedVideoWeek.map((l) => `${l.id} (${l.title})`).join(' · ')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {videoScopeInput === 'stage' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                    Chọn Giai đoạn
+                  </label>
+                  <select
+                    data-testid="select-roadmap-video-stage"
+                    className="form-input"
+                    value={videoStageInput}
+                    disabled={videoSaving}
+                    onChange={(e) => setVideoStageInput(e.target.value)}
+                    style={{ width: '100%', fontSize: '0.84rem', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                  >
+                    {stages.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        Giai đoạn {st.order}: {st.title} ({st.weekRange})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {videoScopeInput === 'lesson' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                    Chọn Bài học cụ thể
+                  </label>
+                  <select
+                    data-testid="select-roadmap-video-lesson"
+                    className="form-input"
+                    value={videoLessonInput}
+                    disabled={videoSaving}
+                    onChange={(e) => setVideoLessonInput(e.target.value)}
+                    style={{ width: '100%', fontSize: '0.84rem', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
+                  >
+                    {lessons.map((les) => (
+                      <option key={les.id} value={les.id}>
+                        [Tuần {les.week}] {les.id} — {les.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Upload Progress Bar */}
+              {videoUploadProgress && (
+                <div style={{ padding: '12px 14px', borderRadius: '9px', background: 'var(--bg-surface)', border: '1px solid var(--primary)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+                    <span style={{ color: 'var(--primary)' }}>
+                      Đang tải video lên máy chủ... {videoUploadProgress.percent}%
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      {formatVideoSize(videoUploadProgress.loaded)} / {formatVideoSize(videoUploadProgress.total)}
+                    </span>
+                  </div>
+                  <div style={{ width: '100%', height: '8px', borderRadius: '999px', background: 'var(--bg-surface-elevated)', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        width: `${videoUploadProgress.percent}%`,
+                        height: '100%',
+                        background: 'var(--primary)',
+                        transition: 'width 0.15s ease'
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: 'var(--bg-surface)' }}>
+              {videoSaving && videoModalMode === 'upload' ? (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleAbortVideoUpload}>
+                  Hủy Tải Lên
+                </button>
+              ) : (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleCloseVideoModal} disabled={videoSaving}>
+                  Đóng
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="btn-submit-roadmap-video"
+                className="btn btn-primary btn-sm"
+                disabled={videoSaving}
+                onClick={() => void handleSubmitVideoModal()}
+                style={{ fontWeight: 700 }}
+              >
+                {videoSaving
+                  ? 'Đang xử lý...'
+                  : videoModalMode === 'edit'
+                    ? 'Lưu Thay Đổi'
+                    : videoModalMode === 'local'
+                      ? 'Gắn Vào Lộ Trình'
+                      : 'Tải Lên & Xuất Bản'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: CONFIRM DELETE ROADMAP VIDEO ── */}
+      {deleteVideoTarget && (
+        <div
+          data-testid="roadmap-video-delete-modal"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1350,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+          onClick={() => !deletingVideo && setDeleteVideoTarget(null)}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '460px',
+              maxWidth: '94vw',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border-medium)',
+              background: 'var(--bg-surface-elevated)',
+              padding: '20px',
+              boxShadow: 'var(--shadow-lg)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+              <AlertTriangle size={20} color="#ef4444" />
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                Gỡ Video Khỏi Lộ Trình?
+              </h3>
+            </div>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '0 0 12px 0', lineHeight: 1.5 }}>
+              Video <strong>{deleteVideoTarget.title}</strong> sẽ không còn hiển thị trên trang Lộ trình của học sinh.
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-main)', cursor: 'pointer', marginBottom: '16px', padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+              <input
+                type="checkbox"
+                checked={deletePhysicalFile}
+                disabled={deletingVideo}
+                onChange={(e) => setDeletePhysicalFile(e.target.checked)}
+              />
+              <span>Xóa luôn tệp <code>{deleteVideoTarget.fileName}</code> khỏi ổ cứng máy chủ</span>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={deletingVideo}
+                onClick={() => setDeleteVideoTarget(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                data-testid="btn-confirm-delete-roadmap-video"
+                className="btn btn-sm"
+                disabled={deletingVideo}
+                onClick={() => void handleConfirmDeleteVideo()}
+                style={{ background: '#ef4444', color: '#fff', border: 'none', fontWeight: 700 }}
+              >
+                {deletingVideo ? 'Đang xóa...' : 'Xác Nhận Xóa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <RoadmapOverviewVideoModal
+        isOpen={Boolean(previewVideo)}
+        serverUrl={serverUrl}
+        streamUrl={previewVideo?.streamUrl}
+        title={previewVideo?.title}
+        subtitle={previewVideo?.description || ''}
+        badgeText={previewVideo ? getVideoScopeBadge(previewVideo).label : undefined}
+        onClose={() => setPreviewVideo(null)}
+      />
     </div>
   );
 };

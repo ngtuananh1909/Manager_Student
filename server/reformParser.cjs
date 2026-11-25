@@ -4,8 +4,19 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const util = require('util');
+const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const execFileAsync = util.promisify(execFile);
+const {
+  isSymbolFont,
+  isTcvn3Font,
+  isVniFont,
+  decodeWordSymbolChar,
+  decodeSymbolFontRun,
+  tcvn3ToUnicode,
+  vniToUnicode,
+  normalizeExamText
+} = require('./textNormalizer.cjs');
 
 let JSZip = null;
 try {
@@ -362,11 +373,6 @@ function attachScriptToken(bufferText, kind, scriptVal) {
   return `${bufferText}$${op}{${cleanScript}}$`;
 }
 
-function stripNullAndSoftHyphen(str) {
-  if (!str) return '';
-  return str.replace(/\u00AD/g, '').split('\0').join('');
-}
-
 function extractDocxParagraph(pNode) {
   const pPr = findChild(pNode, 'w:pPr');
   const pStyleNode = pPr ? findChild(pPr, 'w:pStyle') : null;
@@ -408,12 +414,37 @@ function extractDocxParagraph(pNode) {
         const vertAlign = (vertAlignNode && vertAlignNode.attrs['w:val']) || 'baseline';
         const boldNode = rPr ? findChild(rPr, 'w:b') : null;
         const isRunBold = Boolean(boldNode && boldNode.attrs['w:val'] !== '0' && boldNode.attrs['w:val'] !== 'false');
+        const rFontsNode = rPr ? findChild(rPr, 'w:rFonts') : null;
+        const runFont = (rFontsNode && (
+          rFontsNode.attrs['w:ascii'] ||
+          rFontsNode.attrs['w:hAnsi'] ||
+          rFontsNode.attrs['w:cs'] ||
+          rFontsNode.attrs['w:eastAsia']
+        )) || '';
 
         let runText = '';
         for (const rChild of child.children) {
-          if (rChild.tag === 'w:t') runText += collectText(rChild);
-          else if (rChild.tag === 'w:tab') runText += '\t';
-          else if (rChild.tag === 'w:br' || rChild.tag === 'w:cr') runText += '\n';
+          if (rChild.tag === 'w:t') {
+            let chunk = collectText(rChild);
+            if (chunk && runFont) {
+              if (isSymbolFont(runFont)) {
+                chunk = decodeSymbolFontRun(chunk, runFont);
+              } else if (isTcvn3Font(runFont)) {
+                chunk = tcvn3ToUnicode(chunk, runFont);
+              } else if (isVniFont(runFont)) {
+                chunk = vniToUnicode(chunk);
+              }
+            }
+            runText += chunk;
+          } else if (rChild.tag === 'w:sym') {
+            const symFont = rChild.attrs['w:font'] || runFont || 'Symbol';
+            const symChar = rChild.attrs['w:char'] || '';
+            runText += decodeWordSymbolChar(symChar, symFont);
+          } else if (rChild.tag === 'w:tab') {
+            runText += '\t';
+          } else if (rChild.tag === 'w:br' || rChild.tag === 'w:cr') {
+            runText += '\n';
+          }
         }
         if (runText.length > 0) {
           if (runText.trim()) {
@@ -455,7 +486,7 @@ function extractDocxParagraph(pNode) {
 
   return {
     type: 'paragraph',
-    text: stripNullAndSoftHyphen(out.normalize('NFC')),
+    text: normalizeExamText(out),
     isHeading,
     isBold: nonEmptyRuns > 0 && boldRuns === nonEmptyRuns
   };
@@ -523,19 +554,49 @@ async function extractDocxBlocks(fileBuf) {
 // PDF COORDINATE (x, y) EXTRACTOR USING pdfjs-dist (ZERO EXTERNAL BINARIES)
 // ============================================================================
 
+let _cachedPdfAssetUrls = null;
+function resolvePdfJsAssetUrls() {
+  if (_cachedPdfAssetUrls) return _cachedPdfAssetUrls;
+  const urls = { cMapUrl: undefined, standardFontDataUrl: undefined };
+  try {
+    const pkgDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+    const cmapsDir = path.join(pkgDir, 'cmaps');
+    const fontsDir = path.join(pkgDir, 'standard_fonts');
+    if (fs.existsSync(cmapsDir)) {
+      urls.cMapUrl = pathToFileURL(cmapsDir + path.sep).href;
+    }
+    if (fs.existsSync(fontsDir)) {
+      urls.standardFontDataUrl = pathToFileURL(fontsDir + path.sep).href;
+    }
+  } catch {
+    // Fallback gracefully if pdfjs-dist is unavailable in minimal environments
+  }
+  _cachedPdfAssetUrls = urls;
+  return urls;
+}
+
 async function extractPdfWithPdfjs(fileBuf) {
   const pdfjs = await loadPdfJs();
   if (!pdfjs || typeof pdfjs.getDocument !== 'function') return null;
 
   let pdfDoc = null;
   try {
-    const loadingTask = pdfjs.getDocument({
+    const { cMapUrl, standardFontDataUrl } = resolvePdfJsAssetUrls();
+    const docOpts = {
       data: new Uint8Array(fileBuf),
       verbosity: 0,
       disableFontFace: true,
       useSystemFonts: false,
       isEvalSupported: false
-    });
+    };
+    if (cMapUrl) {
+      docOpts.cMapUrl = cMapUrl;
+      docOpts.cMapPacked = true;
+    }
+    if (standardFontDataUrl) {
+      docOpts.standardFontDataUrl = standardFontDataUrl;
+    }
+    const loadingTask = pdfjs.getDocument(docOpts);
     pdfDoc = await loadingTask.promise;
 
     const allLines = [];
@@ -654,8 +715,8 @@ async function extractPdfWithPdfjs(fileBuf) {
       }
     }
 
-    const layoutText = allLines.join('\n');
-    const plainText = plainLines.join('\n');
+    const layoutText = normalizeExamText(allLines.join('\n'));
+    const plainText = normalizeExamText(plainLines.join('\n'));
     if (layoutText.trim().length < 50) return null;
     return { layoutText, plainText };
   } catch {
@@ -671,12 +732,9 @@ async function extractPdfWithPdfjs(fileBuf) {
 // MATH NORMALIZATION & FORMATTING
 // ============================================================================
 
-/**
- * Standardize mathematical and Vietnamese typography to KaTeX / Markdown
- */
-function normalizeMath(text) {
-  if (!text) return '';
-  let res = text;
+function normalizeMathSegment(segment) {
+  if (!segment) return '';
+  let res = segment;
 
   // Remove page markers and watermarks
   res = res.replace(/--\s*\d+\s*of\s*\d+\s*--/gi, '');
@@ -687,31 +745,47 @@ function normalizeMath(text) {
   res = res.replace(/<sup>(\d+)<\/sup>/gi, '^{$1}');
   res = res.replace(/<sub>([^<]+)<\/sub>/gi, '_{$1}');
 
-  // Mathematical comparison and arithmetic operators
-  res = res.replace(/≤/g, ' \\le ');
-  res = res.replace(/<=/g, ' \\le ');
-  res = res.replace(/≥/g, ' \\ge ');
-  res = res.replace(/>=/g, ' \\ge ');
-  res = res.replace(/≠/g, ' \\ne ');
-  res = res.replace(/!=/g, ' \\ne ');
-  res = res.replace(/×/g, ' \\times ');
-  res = res.replace(/·/g, ' \\cdot ');
+  // Mathematical comparison & multiplication operators ONLY between genuine math operands
+  // (preserves clean Unicode symbols in Vietnamese prose like "ký hiệu ≤ là" and bullets like "· Chuỗi")
+  const leftMathToken = '(?<![A-Za-zÀ-ỹ])([A-Za-z0-9_|}\\])^]+)';
+  const rightMathToken = '([A-Za-z0-9(|{\\[+-][A-Za-z0-9_|\\])^\\{\\}]*)(?![À-ỹ])';
+  const isMathOperandPair = (lhs, rhs) => {
+    if (/[À-ỹ]/.test(lhs) || /[À-ỹ]/.test(rhs)) return false;
+    // Reject obvious multi-letter prose words on both sides when neither has digits/math punctuation
+    if (/^[A-Za-z]{4,}$/.test(lhs) && /^[A-Za-z]{4,}$/.test(rhs)) return false;
+    return true;
+  };
+  const replaceMathOp = (str, opPattern, latexOp) =>
+    str.replace(new RegExp(`${leftMathToken}\\s*(?:${opPattern})\\s*${rightMathToken}`, 'g'), (m, lhs, rhs) => {
+      if (!isMathOperandPair(lhs, rhs)) return m;
+      return `${lhs} ${latexOp} ${rhs}`;
+    });
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    res = replaceMathOp(res, '≤|<=', '\\le');
+    res = replaceMathOp(res, '≥|>=', '\\ge');
+    res = replaceMathOp(res, '≠|!=', '\\ne');
+    res = replaceMathOp(res, '×', '\\times');
+    res = replaceMathOp(res, '·', '\\cdot');
+  }
 
   // Superscripts
   res = res.replace(/10¹⁸/g, '10^{18}');
   res = res.replace(/10¹⁴/g, '10^{14}');
   res = res.replace(/10¹²/g, '10^{12}');
   res = res.replace(/10¹⁰/g, '10^{10}');
-  res = res.replace(/10⁹/g, '10^9');
-  res = res.replace(/10⁶/g, '10^6');
-  res = res.replace(/10⁵/g, '10^5');
-  res = res.replace(/10⁴/g, '10^4');
-  res = res.replace(/10³/g, '10^3');
-  res = res.replace(/10²/g, '10^2');
+  res = res.replace(/10⁹/g, '10^{9}');
+  res = res.replace(/10⁶/g, '10^{6}');
+  res = res.replace(/10⁵/g, '10^{5}');
+  res = res.replace(/10⁴/g, '10^{4}');
+  res = res.replace(/10³/g, '10^{3}');
+  res = res.replace(/10²/g, '10^{2}');
   res = res.replace(/a²/g, 'a^2');
   res = res.replace(/b²/g, 'b^2');
   res = res.replace(/c²/g, 'c^2');
   res = res.replace(/n²/g, 'n^2');
+  res = res.replace(/x²/g, 'x^2');
+  res = res.replace(/y²/g, 'y^2');
 
   // Subscripts
   res = res.replace(/aᵢ₋₁/g, 'a_{i-1}');
@@ -734,15 +808,40 @@ function normalizeMath(text) {
   res = res.replace(/b₂/g, 'b_2');
 
   // Fix common cases in raw text where powers lost superscript only when following math operators or constraint phrases
-  const constraintPrefixRegex = /((\\le|\\ge|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)10([4-9])\b/gi;
+  const constraintPrefixRegex = /((\\le|\\ge|≤|≥|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)10([4-9])\b/gi;
   res = res.replace(constraintPrefixRegex, '$110^{$3}');
 
-  const constraint1018Regex = /((\\le|\\ge|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)1018\b/gi;
+  const constraint1018Regex = /((\\le|\\ge|≤|≥|<|>|=|không\s*vượt\s*quá|tối\s*đa|nhỏ\s*hơn|lớn\s*hơn|giới\s*hạn|phạm\s*vi)\s*)1018\b/gi;
   res = res.replace(constraint1018Regex, '$110^{18}');
 
   res = res.replace(/10\^(\d+)/g, '10^{$1}');
 
+  // Delimit standalone powers like "giới hạn 10^{9}" as "$10^{9}$" when not part of an operator expression
+  res = res.replace(
+    /(^|[\s(,;:])(10\^\{\d+\})(?=[\s).,;:]|$)/g,
+    (match, lead, pow, offset, fullStr) => {
+      const before = fullStr.slice(Math.max(0, offset - 12), offset + lead.length);
+      const after = fullStr.slice(offset + match.length, offset + match.length + 12);
+      if (/(?:\\le|\\ge|\\ne|\\neq|\\times|\\cdot|[<>=+\-*/])\s*$/.test(before)) return match;
+      if (/^\s*(?:\\le|\\ge|\\ne|\\neq|\\times|\\cdot|[<>=+\-*/])/.test(after)) return match;
+      return `${lead}$${pow}$`;
+    }
+  );
+
   return res;
+}
+
+/**
+ * Standardize mathematical and Vietnamese typography to KaTeX / Markdown
+ * while preserving existing `$...$` / `$$...$$` segments untouched.
+ */
+function normalizeMath(text) {
+  if (!text) return '';
+  const cleaned = normalizeExamText(String(text));
+  const parts = cleaned.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
+  return parts
+    .map((part, idx) => (idx % 2 === 1 ? part : normalizeMathSegment(part)))
+    .join('');
 }
 
 /**
@@ -754,8 +853,8 @@ function formatMathInText(text) {
   if (!text) return '';
   // Split around existing $...$ or $$...$$ math blocks so we never double-wrap existing KaTeX
   const parts = String(text).split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
-  const mathOperatorRe = /(?:\\le|\\ge|\\ne|\\neq|\\lt|\\gt|<|>|=)/;
-  const exprRe = /(?:^|(?<=\s))([a-zA-Z0-9_|[\],^\\{}]+(?:\s*(?:\\le|\\ge|\\ne|\\neq|<|>|=|\+|-|\*|\/)\s*[a-zA-Z0-9_|[\],^\\{}]+)+)(?=\s|[.,;:]|$)/g;
+  const mathOperatorRe = /(?:\\le|\\ge|\\ne|\\neq|\\times|\\cdot|\\lt|\\gt|<|>|=)/;
+  const exprRe = /(?:^|(?<=\s))([a-zA-Z0-9_|[\],^\\{}]+(?:\s*(?:\\le|\\ge|\\ne|\\neq|\\times|\\cdot|<|>|=|\+|-|\*|\/)\s*[a-zA-Z0-9_|[\],^\\{}]+)+)(?=\s|[.,;:]|$)/g;
 
   return parts
     .map((part, idx) => {
@@ -921,7 +1020,7 @@ async function extractRawData(options = {}) {
   const { filePath, buffer, rawText, fileName = '' } = options;
 
   if (rawText && typeof rawText === 'string') {
-    let text = stripNullAndSoftHyphen(rawText.normalize('NFC'));
+    let text = normalizeExamText(rawText);
     text = text.replace(/([a-zA-ZÀ-ỹ0-9]+)-\r?\n\s*([a-zA-ZÀ-ỹ0-9]+)/g, '$1$2');
     return { text, html: '', tables: [], blocks: null, source: 'text', spaceMap: null };
   }
@@ -974,7 +1073,7 @@ async function extractRawData(options = {}) {
         mammoth.extractRawText({ buffer: fileBuf })
       ]);
       const html = htmlRes?.value || '';
-      const text = stripNullAndSoftHyphen((rawRes?.value || '').normalize('NFC'));
+      const text = normalizeExamText(rawRes?.value || '');
       const tables = parseHtmlTables(html);
       return { text, html, tables, blocks: null, source: 'docx', spaceMap: null };
     } catch (e) {
@@ -1065,7 +1164,7 @@ async function extractRawData(options = {}) {
       throw err;
     }
 
-    let cleanText = stripNullAndSoftHyphen(rawPdfText.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\f/g, '\n'));
+    let cleanText = normalizeExamText(rawPdfText.replace(/\f/g, '\n'));
     cleanText = cleanText.replace(/([a-zA-ZÀ-ỹ0-9]+)-\n\s*([a-zA-ZÀ-ỹ0-9]+)/g, '$1$2');
     cleanText = cleanText.replace(/^[ \t]{30,}\d{1,3}[ \t]*$/gm, '');
     cleanText = cleanText.replace(/^\s*--\s*\d+\s*of\s*\d+\s*--\s*$/gim, '');
@@ -1074,7 +1173,7 @@ async function extractRawData(options = {}) {
   }
 
   // 3. Plain text / Markdown
-  const text = stripNullAndSoftHyphen(fileBuf.toString('utf8').normalize('NFC'));
+  const text = normalizeExamText(fileBuf.toString('utf8'));
   return { text, html: '', tables: [], blocks: null, source: 'text', spaceMap: null };
 }
 

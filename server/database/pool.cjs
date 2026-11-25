@@ -121,16 +121,23 @@ const dbPath = getDatabasePath();
 
 // Khởi tạo kết nối SQLite với better-sqlite3
 const db = new Database(dbPath, {
-  timeout: 5000,
+  timeout: 10000,
   verbose: process.env.DEBUG_SQL ? (sql) => console.log('[SQLite SQL]:', sql) : null
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
 // CẤU HÌNH HIỆU NĂNG CAO BẮT BUỘC CHO SQLITE (CHỊU TẢI 100-200 MÁY LAN)
 // ══════════════════════════════════════════════════════════════════════════════
-db.pragma('journal_mode = WAL');          // Write-Ahead Logging: Đọc & Ghi song song cực nhanh
+db.pragma('busy_timeout = 10000');        // Đặt busy_timeout TRƯỚC journal_mode để chờ khóa tạm thời thay vì crash
+try {
+  const currentJournalMode = String(db.pragma('journal_mode', { simple: true }) || '').toLowerCase();
+  if (currentJournalMode !== 'wal') {
+    db.pragma('journal_mode = WAL');      // Write-Ahead Logging: Đọc & Ghi song song cực nhanh
+  }
+} catch (walErr) {
+  console.warn(`⚠️ [SQLite Engine]: Không thể chuyển journal_mode sang WAL lúc khởi động (${walErr.message}); tiếp tục với chế độ hiện tại.`);
+}
 db.pragma('synchronous = NORMAL');        // Tối ưu tốc độ ghi ổ đĩa vẫn đảm bảo toàn vẹn
-db.pragma('busy_timeout = 5000');         // Xếp hàng đợi tối đa 5000ms khi nhiều máy nộp bài
 db.pragma('foreign_keys = ON');           // Ràng buộc toàn vẹn khóa ngoại
 db.pragma('temp_store = MEMORY');         // Bảng tạm & sắp xếp trên RAM
 db.pragma('cache_size = -64000');         // Cấp ~64MB RAM cache cho SQLite

@@ -50,3 +50,7 @@ export interface PreflightTestResult {
 }
 
 export type WizardStepIndex = 1 | 2 | 3 | 4;
+
+export interface ContestWizardFormState extends Partial<Contest> {
+  allowExternalIde?: boolean;
+}

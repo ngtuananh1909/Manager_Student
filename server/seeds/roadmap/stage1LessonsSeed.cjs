@@ -19,7 +19,7 @@ const STAGE1_LESSONS_SEED = [
     prerequisiteIds: [],
     newSkills: ['cpp_io'],
     reviewSkills: [],
-    problemIds: ['RM_FASTIO'],
+    problemIds: ['RM_FASTIO', 'RM_S1_FASTIO_SUMPROD'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Cấu trúc chương trình C++17 & Tối ưu nhập xuất (Fast I/O)
@@ -83,7 +83,7 @@ int main() {
     prerequisiteIds: ['L1_01'],
     newSkills: ['int_types_overflow'],
     reviewSkills: ['cpp_io'],
-    problemIds: ['RM_RECTAREA'],
+    problemIds: ['RM_RECTAREA', 'RM_S1_BOX_VOLUME'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Giới hạn kiểu dữ liệu & Tràn số (Integer Overflow)
@@ -144,7 +144,7 @@ int main() {
     prerequisiteIds: ['L1_02'],
     newSkills: ['arithmetic_mod_cast'],
     reviewSkills: ['cpp_io', 'int_types_overflow'],
-    problemIds: ['RM_CANDYDIV'],
+    problemIds: ['RM_CANDYDIV', 'RM_S1_TIME_CONVERT'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Chia nguyên, Chia dư & Công thức làm tròn lên (Ceiling Division)
@@ -208,7 +208,7 @@ int main() {
     prerequisiteIds: ['L1_03'],
     newSkills: ['branch_logic'],
     reviewSkills: ['cpp_io', 'int_types_overflow'],
-    problemIds: ['RM_COMPARE'],
+    problemIds: ['RM_COMPARE', 'RM_S1_TRIANGLE_TYPE'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Câu lệnh rẽ nhánh \`if / else\`
@@ -272,7 +272,7 @@ int main() {
     prerequisiteIds: ['L1_04'],
     newSkills: ['branch_logic'],
     reviewSkills: ['branch_logic', 'arithmetic_mod_cast'],
-    problemIds: ['RM_LOGIC'],
+    problemIds: ['RM_LOGIC', 'RM_S1_LEAP_DAYS'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Toán tử Logic gộp điều kiện
@@ -338,7 +338,7 @@ int main() {
     prerequisiteIds: ['L1_05'],
     newSkills: ['branch_logic'],
     reviewSkills: ['branch_logic', 'arithmetic_mod_cast'],
-    problemIds: ['RM_TICKET'],
+    problemIds: ['RM_TICKET', 'RM_S1_WATER_BILL'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Rẽ nhánh theo khoảng & Tính giá bậc thang
@@ -405,7 +405,7 @@ int main() {
     prerequisiteIds: ['L1_06'],
     newSkills: ['loops_basic'],
     reviewSkills: ['int_types_overflow', 'branch_logic'],
-    problemIds: ['RM_LOOPSUM'],
+    problemIds: ['RM_LOOPSUM', 'RM_S1_EVEN_ODD_SUM'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Vòng lặp \`for\` và Biến tích lũy
@@ -473,7 +473,7 @@ int main() {
     prerequisiteIds: ['L1_07'],
     newSkills: ['loops_basic'],
     reviewSkills: ['arithmetic_mod_cast', 'loops_basic'],
-    problemIds: ['RM_DIGITSUM'],
+    problemIds: ['RM_DIGITSUM', 'RM_S1_DIGIT_REV_MAX'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Vòng lặp \`while\` & Kỹ thuật tách từng chữ số
@@ -545,7 +545,7 @@ int main() {
     prerequisiteIds: ['L1_08'],
     newSkills: ['loop_nested'],
     reviewSkills: ['loops_basic', 'branch_logic'],
-    problemIds: ['RM_PRINTPATTERN'],
+    problemIds: ['RM_PRINTPATTERN', 'RM_S1_HOLLOW_RECT'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Vòng lặp lồng nhau (Nested Loops)
@@ -616,7 +616,7 @@ int main() {
     prerequisiteIds: ['L1_09'],
     newSkills: ['loops_basic'],
     reviewSkills: ['loops_basic', 'branch_logic'],
-    problemIds: ['RM_FIRSTEVEN'],
+    problemIds: ['RM_FIRSTEVEN', 'RM_S1_FIRST_GT_TARGET'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Lệnh \`break\`, \`continue\` và Biến cờ hiệu (\`flag\`)
@@ -695,7 +695,7 @@ int main() {
     prerequisiteIds: ['L1_10'],
     newSkills: ['array_1d'],
     reviewSkills: ['loops_basic', 'cpp_io'],
-    problemIds: ['RM_ARRAYQUERY'],
+    problemIds: ['RM_ARRAYQUERY', 'RM_S1_PAIR_INDEX_QUERY'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Mảng 1 chiều (1D Array)
@@ -762,7 +762,7 @@ int main() {
     prerequisiteIds: ['L1_11'],
     newSkills: ['array_1d'],
     reviewSkills: ['array_1d', 'branch_logic'],
-    problemIds: ['RM_MINMAXPOS'],
+    problemIds: ['RM_MINMAXPOS', 'RM_S1_SECOND_MAX'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Tìm Giá trị Lớn nhất / Nhỏ nhất & Quy tắc Phá hòa (Tie-breaking)
@@ -840,7 +840,7 @@ int main() {
     prerequisiteIds: ['L1_12'],
     newSkills: ['array_1d'],
     reviewSkills: ['array_1d', 'loops_basic'],
-    problemIds: ['RM_REVERSEARR'],
+    problemIds: ['RM_REVERSEARR', 'RM_S1_ROTATE_LEFT'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Đảo ngược đoạn con trên mảng tại chỗ (In-place Reversal)
@@ -916,7 +916,7 @@ int main() {
     prerequisiteIds: ['L1_13'],
     newSkills: ['freq_array'],
     reviewSkills: ['array_1d', 'branch_logic'],
-    problemIds: ['RM_GRADEFREQ'],
+    problemIds: ['RM_GRADEFREQ', 'RM_S1_MODE_VALUE'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Mảng Đếm Tần Suất (Frequency Array)
@@ -992,7 +992,7 @@ int main() {
     prerequisiteIds: ['L1_14'],
     newSkills: ['string_char'],
     reviewSkills: ['arithmetic_mod_cast', 'branch_logic'],
-    problemIds: ['RM_CHARSHIFT'],
+    problemIds: ['RM_CHARSHIFT', 'RM_S1_CAESAR_MIXED'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Kiểu \`char\` & Bảng mã ASCII
@@ -1060,7 +1060,7 @@ int main() {
     prerequisiteIds: ['L1_15'],
     newSkills: ['string_char'],
     reviewSkills: ['string_char', 'loops_basic'],
-    problemIds: ['RM_PALINDROME'],
+    problemIds: ['RM_PALINDROME', 'RM_S1_ALNUM_PALINDROME'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Xâu ký tự \`std::string\` & Kiểm tra Đối xứng (Palindrome)
@@ -1139,7 +1139,7 @@ int main() {
     prerequisiteIds: ['L1_16'],
     newSkills: ['string_char'],
     reviewSkills: ['string_char', 'loops_basic'],
-    problemIds: ['RM_COUNTVOWELS'],
+    problemIds: ['RM_COUNTVOWELS', 'RM_S1_WORD_STATS'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Đọc cả dòng (\`getline\`) & Phân loại ký tự trong xâu
@@ -1217,7 +1217,7 @@ int main() {
     prerequisiteIds: ['L1_17'],
     newSkills: ['functions_ref'],
     reviewSkills: ['int_types_overflow', 'loops_basic'],
-    problemIds: ['RM_SQUARECHECK'],
+    problemIds: ['RM_SQUARECHECK', 'RM_S1_PRIME_SUM_FN'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Tách hàm con & Kiểm tra số chính phương an toàn với \`long long\`
@@ -1301,7 +1301,7 @@ int main() {
     prerequisiteIds: ['L1_18'],
     newSkills: ['functions_ref'],
     reviewSkills: ['functions_ref', 'loops_basic'],
-    problemIds: ['RM_REDUCERATE'],
+    problemIds: ['RM_REDUCERATE', 'RM_S1_SWAP_NORMALIZE'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Truyền Giá Trị vs. Truyền Tham Chiếu (\`int &a\`)
@@ -1388,7 +1388,7 @@ int main() {
     prerequisiteIds: ['L1_19'],
     newSkills: ['functions_ref'],
     reviewSkills: ['functions_ref', 'array_1d'],
-    problemIds: [],
+    problemIds: ['RM_S1_GLOBAL_HIST', 'RM_S1_GLOBAL_PREFIX'],
     completionType: 'read',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Biến Cục Bộ (Local) vs. Biến Toàn Cục (Global) & Tránh lỗi Tràn Stack
@@ -1457,7 +1457,7 @@ int main() {
     prerequisiteIds: ['L1_20'],
     newSkills: ['array_2d'],
     reviewSkills: ['loop_nested', 'array_1d'],
-    problemIds: ['RM_DIAGONAL'],
+    problemIds: ['RM_DIAGONAL', 'RM_S1_MATRIX_BORDER_MAX'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Mảng 2 chiều (Ma trận) & Hai đường chéo của ma trận vuông
@@ -1542,7 +1542,7 @@ int main() {
     prerequisiteIds: ['L1_21'],
     newSkills: ['struct_records'],
     reviewSkills: ['array_1d', 'string_char'],
-    problemIds: ['RM_STUDENTRANK'],
+    problemIds: ['RM_STUDENTRANK', 'RM_S1_BOOK_FILTER'],
     completionType: 'solve',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Kiểu cấu trúc \`struct\` & Tìm kiếm bản ghi tốt nhất
@@ -1640,7 +1640,7 @@ int main() {
     prerequisiteIds: ['L1_22'],
     newSkills: ['cpp_io'],
     reviewSkills: ['cpp_io', 'loop_nested'],
-    problemIds: [],
+    problemIds: ['RM_S1_FAST_PAIR_COUNT', 'RM_S1_COMPLEXITY_MAXDIFF'],
     completionType: 'read',
     reviewStatus: 'needs_admin_review',
     theoryNote: `### Đọc/ghi File với \`freopen\` & Ước lượng Độ phức tạp $O(N)$

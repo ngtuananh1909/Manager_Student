@@ -101,7 +101,7 @@ const STAGES_SEED = [
     niceToHaveHours: 6.5,
     skillGained: 'Nhận diện từ giới hạn đề bài và áp dụng đúng mảng cộng dồn 1D/2D, mảng hiệu, hai con trỏ, cửa sổ trượt, ngăn xếp đơn điệu, tham lam, quay lui và chặt nhị phân trên kết quả.',
     passScore: 70,
-    checkpointProblemIds: ['RM_TWOPOINTERS', 'RM_GREEDY'],
+    checkpointProblemIds: ['RM_S5_CP_KTH_SUM', 'RM_S5_CP_WATER_FLOW', 'RM_S5_CP_MAX_RECT_K'],
     type: 'practice',
     allowTestOut: false
   },
@@ -121,7 +121,7 @@ const STAGES_SEED = [
     niceToHaveHours: 10.0,
     skillGained: 'Giải quyết thành thạo QHĐ 1 chiều, Cái túi 0/1 & vô hạn, Đổi tiền, Đếm số cách mod p, LIS O(N log N) có truy vết, LCS/Edit Distance và QHĐ trên bảng lưới.',
     passScore: 70,
-    checkpointProblemIds: ['RM_FROGJUMP', 'RM_MAXSUBARRAY'],
+    checkpointProblemIds: ['RM_S6_CP1', 'RM_S6_CP2', 'RM_S6_CP3'],
     type: 'practice',
     allowTestOut: false
   },
@@ -141,7 +141,7 @@ const STAGES_SEED = [
     niceToHaveHours: 8.5,
     skillGained: 'Cài đặt thành thạo DFS, BFS, loang trên lưới, kiểm tra hai phía/chu trình, Topo Sort + DAG DP, Dijkstra, Floyd-Warshall, DSU, Kruskal MST và QHĐ trên Cây.',
     passScore: 70,
-    checkpointProblemIds: ['RM_DIJKSTRA'],
+    checkpointProblemIds: ['RM_S7_CP1', 'RM_S7_CP2', 'RM_S7_CP3'],
     type: 'practice',
     allowTestOut: false
   },
@@ -161,7 +161,7 @@ const STAGES_SEED = [
     niceToHaveHours: 11.5,
     skillGained: 'Xây dựng được Fenwick Tree (BIT), Segment Tree, Sparse Table, Binary Lifting LCA, String Hashing và cây tiền tố Trie.',
     passScore: 70,
-    checkpointProblemIds: [],
+    checkpointProblemIds: ['RM_S8_CP1', 'RM_S8_CP2', 'RM_S8_CP3'],
     type: 'practice',
     allowTestOut: false
   },
@@ -181,7 +181,7 @@ const STAGES_SEED = [
     niceToHaveHours: 3.5,
     skillGained: 'Phân loại bài tập, tối ưu từng subtask để tối đa hóa điểm, tự sinh test đối chứng (stress testing) tìm lỗi sai và hoàn thành các bộ đề thi thử hỗn hợp.',
     passScore: 70,
-    checkpointProblemIds: [],
+    checkpointProblemIds: ['RM_S9_CP1', 'RM_S9_CP2', 'RM_S9_CP3'],
     type: 'practice',
     allowTestOut: false
   }

@@ -218,3 +218,40 @@ test('Phase 2 worked examples C++17 compilation & execution verification with g+
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('migrateAndSeedRoadmapState clears obsolete legacy roadmap statementHtml while preserving custom HTML', () => {
+  const {
+    isLegacyObsoleteRoadmapHtml,
+    migrateAndSeedRoadmapState
+  } = require('../server/seeds/roadmap/index.cjs');
+
+  assert.equal(isLegacyObsoleteRoadmapHtml('<p><strong>BÀI TẬP LỘ TRÌNH 4: PHÂN LOẠI</strong></p>'), true);
+  assert.equal(isLegacyObsoleteRoadmapHtml('\n<p><strong>BÀI TẬP: CHIA KẸO</strong></p>'), true);
+  assert.equal(isLegacyObsoleteRoadmapHtml('<div class="problem-statement"><h3>Đề chuẩn</h3></div>'), false);
+  assert.equal(isLegacyObsoleteRoadmapHtml('<p><strong>Đề giáo viên tự soạn</strong></p>'), false);
+
+  const state = {
+    problems: [
+      {
+        id: 'prob-rm-ticket',
+        code: 'RM_TICKET',
+        statement: '### Đề bài\nBảo tàng Khoa học...',
+        statementHtml: '<p><strong>BÀI TẬP LỘ TRÌNH 4: PHÂN LOẠI KHOẢNG GIÁ TRỊ</strong></p><p>Rạp chiếu phim...</p>'
+      },
+      {
+        id: 'prob-rm-fastio',
+        code: 'RM_FASTIO',
+        statement: '### Đề bài\nChia phần thưởng...',
+        statementHtml: '<div class="custom-teacher-html"><p>Đề giáo viên tùy chỉnh</p></div>'
+      }
+    ]
+  };
+
+  const res = migrateAndSeedRoadmapState(state);
+  assert.equal(res.changed, true);
+
+  const ticket = state.problems.find(p => p.code === 'RM_TICKET');
+  const fastio = state.problems.find(p => p.code === 'RM_FASTIO');
+  assert.equal(ticket.statementHtml, '');
+  assert.equal(fastio.statementHtml, '<div class="custom-teacher-html"><p>Đề giáo viên tùy chỉnh</p></div>');
+});

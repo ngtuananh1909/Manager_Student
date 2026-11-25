@@ -8,15 +8,16 @@ import {
   XCircle,
   Play,
   Terminal,
-  Cpu
+  Cpu,
+  Plug
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { Contest } from '../../types';
-import { PreflightTestResult, WizardImportedProblem } from './types';
+import { ContestWizardFormState, PreflightTestResult, WizardImportedProblem } from './types';
 
 interface WizardStepPolicyProps {
   serverUrl: string;
-  formContest: Partial<Contest>;
+  formContest: ContestWizardFormState;
   setFormContest: React.Dispatch<React.SetStateAction<Partial<Contest>>>;
   importedFolderProblems: WizardImportedProblem[];
   eligibleStudentCount: number;
@@ -327,6 +328,34 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
               onChange={e => setFormContest(prev => ({ ...prev, antiCheat: { ...antiCheat, matchDevice: e.target.checked } }))}
             />
             Đối chiếu vân tay thiết bị LAN (chống thi hộ)
+          </label>
+
+          <label
+            data-testid="toggle-allow-external-ide"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '0.8rem',
+              color: 'var(--text-primary)',
+              cursor: 'pointer',
+              paddingTop: '6px',
+              marginTop: '2px',
+              borderTop: '1px dashed var(--border-subtle)',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={(formContest as ContestWizardFormState).allowExternalIde !== false}
+              onChange={e =>
+                setFormContest(prev => ({
+                  ...prev,
+                  allowExternalIde: e.target.checked,
+                } as ContestWizardFormState))
+              }
+            />
+            <Plug size={13} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+            <span>Cho phép mở IDE ngoài (Sublime / Code::Blocks / Dev-C++)</span>
           </label>
         </div>
       </div>

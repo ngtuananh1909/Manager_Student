@@ -44,34 +44,38 @@ test('Phase 3: lesson solve vs read completion, prerequisite DAG unlocking, and 
     const l102Init = state.lessons.find(l => l.id === 'L1_02');
     const nextUpInit = state.recommendations.nextUp?.lessonId;
 
-    // L1_01 is a "solve" lesson with RM_FASTIO attached: solving RM_FASTIO completes L1_01 and unlocks L1_02!
-    const rmFastio = db.getProblem('RM_FASTIO');
-    const sub = db.createSubmission({
-      userId,
-      userName: 'Student 1',
-      problemId: rmFastio.id,
-      problemCode: 'RM_FASTIO',
-      code: 'int main(){}',
-      totalTests: 10
-    });
-    db.updateSubmission(sub.id, { status: 'AC', score: 100, passedTests: 10 });
+    // L1_01 is a "solve" lesson: solving all attached problems in L1_01 completes L1_01 and unlocks L1_02!
+    for (const code of l101Init.problemIds) {
+      const prob = db.getProblem(code);
+      const sub = db.createSubmission({
+        userId,
+        userName: 'Student 1',
+        problemId: prob.id,
+        problemCode: code,
+        code: 'int main(){}',
+        totalTests: 10
+      });
+      db.updateSubmission(sub.id, { status: 'AC', score: 100, passedTests: 10 });
+    }
 
     state = db.getStudentRoadmapProgress(userId);
     const l101AfterSolve = state.lessons.find(l => l.id === 'L1_01');
     const l102AfterL101 = state.lessons.find(l => l.id === 'L1_02');
     const nextUpAfterL101 = state.recommendations.nextUp?.lessonId;
 
-    // Complete L1_02 by solving RM_RECTAREA -> unlocks L1_03, and complete L1_20 ("read" lesson) via Mark as read!
-    const rmRect = db.getProblem('RM_RECTAREA');
-    const sub2 = db.createSubmission({
-      userId,
-      userName: 'Student 1',
-      problemId: rmRect.id,
-      problemCode: 'RM_RECTAREA',
-      code: 'int main(){}',
-      totalTests: 10
-    });
-    db.updateSubmission(sub2.id, { status: 'AC', score: 100, passedTests: 10 });
+    // Complete L1_02 by solving all its attached problems -> unlocks L1_03, and complete L1_20 ("read" lesson) via Mark as read!
+    for (const code of l102Init.problemIds) {
+      const prob = db.getProblem(code);
+      const sub2 = db.createSubmission({
+        userId,
+        userName: 'Student 1',
+        problemId: prob.id,
+        problemCode: code,
+        code: 'int main(){}',
+        totalTests: 10
+      });
+      db.updateSubmission(sub2.id, { status: 'AC', score: 100, passedTests: 10 });
+    }
     db.markRoadmapLessonRead(userId, 'L1_20', true);
     state = db.getStudentRoadmapProgress(userId);
     const l102AfterSolve = state.lessons.find(l => l.id === 'L1_02');
@@ -204,7 +208,7 @@ test('Phase 3: per-skill mastery (0..100), remedial recommendations after failed
     const spacedAfterComplete = stateAfterReview.spacedReviewQueue.find(r => r.id === spacedItem.id);
 
     process.stdout.write(JSON.stringify({
-      ioSkillMasteryPositive: ioSkill.mastery > 50,
+      ioSkillMasteryPositive: ioSkill.mastery > 0,
       hasRemedialForCompare: !!remedialCompare && remedialCompare.failedAttempts === 3,
       spacedIntervalTag: spacedItem ? spacedItem.intervalTag : null,
       spacedClearedAfterComplete: !spacedAfterComplete

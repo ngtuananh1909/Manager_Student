@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import './styles/cozy-pastel-bento.css';
 import './styles/motion.css';
@@ -27,6 +27,7 @@ const CustomContestSandbox = createPreloadableView('CustomContestSandbox', 'Cust
 const ArenaTournamentView = createPreloadableView('ArenaTournamentView', 'ArenaTournamentView');
 const ProblemsView = createPreloadableView('ProblemsView', 'ProblemsView');
 const StudentTranscriptView = createPreloadableView('StudentTranscriptView', 'StudentTranscriptView');
+const WorkspaceView = lazy(() => import('./views/Student/WorkspaceView'));
 
 const ProblemManager = createPreloadableView('ProblemManager', 'ProblemManager');
 const ContestManager = createPreloadableView('ContestManager', 'ContestManager');
@@ -112,10 +113,10 @@ const MainApp: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [user?.id, role, serverUrl]);
 
-  // Calm Exam Focus Mode: dims & pauses ambient clouds/stars while coding on exam/problem screens
+  // Calm Exam Focus Mode: suppresses ambient/VFX strictly on official exam routes (NOT self-practice /problem-detail)
   useEffect(() => {
     const p = location.pathname;
-    const isExamFocus = p === '/problem-detail' || /^\/contests\/[^/]+\/problem\/[^/]+/.test(p);
+    const isExamFocus = /^\/contests\/[^/]+\/problem\/[^/]+/.test(p);
     if (isExamFocus) {
       document.documentElement.setAttribute('data-exam-focus', 'true');
     } else {
@@ -179,6 +180,16 @@ const MainApp: React.FC = () => {
       render: () => (
         <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Kho Bài Tập">
           <ProblemsView onSelectProblem={handleSelectProblem} />
+        </ErrorBoundary>
+      ),
+    },
+    {
+      key: '/workspace',
+      render: () => (
+        <ErrorBoundary fallbackTitle="Đã xảy ra sự cố trong Workspace C++">
+          <Suspense fallback={<ViewLoadingFallback />}>
+            <WorkspaceView />
+          </Suspense>
         </ErrorBoundary>
       ),
     },

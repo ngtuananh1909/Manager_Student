@@ -1348,11 +1348,11 @@ pub fn run_testcase_sync(options: RunOptions, core_id: usize, pin_affinity: bool
         pin_affinity,
     );
 
-    let mut preview_buf = vec![0u8; 64 * 1024];
+    let max_preview_bytes: u64 = 512 * 1024 + 1;
     let output_preview = if exec.actual_out_path.exists() {
-        if let Ok(mut f) = File::open(&exec.actual_out_path) {
-            let n = f.read(&mut preview_buf).unwrap_or(0);
-            preview_buf.truncate(n);
+        if let Ok(f) = File::open(&exec.actual_out_path) {
+            let mut preview_buf = Vec::new();
+            let _ = f.take(max_preview_bytes).read_to_end(&mut preview_buf);
             Some(String::from_utf8_lossy(&preview_buf).to_string())
         } else {
             None

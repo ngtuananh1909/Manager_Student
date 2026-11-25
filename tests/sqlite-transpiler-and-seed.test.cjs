@@ -53,15 +53,19 @@ test('in-process seedSqliteFromSqlFile loads data/seed.sql into fresh temp DB wi
   try {
     assert.equal(typeof stats, 'object');
     const userCount = freshDb.prepare('SELECT count(*) AS c FROM users').get().c;
+    const classCount = freshDb.prepare('SELECT count(*) AS c FROM classes').get().c;
     const probCount = freshDb.prepare('SELECT count(*) AS c FROM problems').get().c;
     const contestCount = freshDb.prepare('SELECT count(*) AS c FROM contests').get().c;
+    const submissionCount = freshDb.prepare('SELECT count(*) AS c FROM submissions').get().c;
     const tcCount = freshDb.prepare('SELECT count(*) AS c FROM test_cases').get().c;
     const fkErrors = freshDb.prepare('PRAGMA foreign_key_check').all();
 
-    assert.ok(userCount >= 30, `Expected seeded users >= 30, got ${userCount}`);
-    assert.ok(probCount >= 200, `Expected seeded problems >= 200, got ${probCount}`);
-    assert.ok(contestCount >= 15, `Expected seeded contests >= 15, got ${contestCount}`);
-    assert.ok(tcCount >= 3000, `Expected seeded test_cases >= 3000, got ${tcCount}`);
+    assert.equal(userCount, 1, `Expected clean seed users === 1 (host admin only), got ${userCount}`);
+    assert.equal(classCount, 0, `Expected clean seed classes === 0, got ${classCount}`);
+    assert.equal(contestCount, 0, `Expected clean seed contests === 0, got ${contestCount}`);
+    assert.equal(submissionCount, 0, `Expected clean seed submissions === 0, got ${submissionCount}`);
+    assert.ok(probCount >= 340, `Expected canonical roadmap problems >= 340, got ${probCount}`);
+    assert.ok(tcCount >= 3400, `Expected canonical test_cases >= 3400, got ${tcCount}`);
     assert.equal(fkErrors.length, 0, 'Seeded SQLite DB must have 0 foreign key violations');
   } finally {
     freshDb.close();

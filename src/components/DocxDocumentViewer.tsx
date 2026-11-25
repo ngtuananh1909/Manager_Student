@@ -347,6 +347,22 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
         /* Giữ nguyên 100% màu chữ, font, căn lề, bảng biểu gốc do docx-preview kết xuất */
         .docx-viewer-host {
           color: #0f172a;
+          font-family: 'Times New Roman', 'Inter', 'StatementMathFallback', 'Segoe UI', 'Cambria Math', serif;
+          text-rendering: optimizeLegibility;
+          font-kerning: normal;
+        }
+
+        /* Fallback nhẹ nhàng cho các font Word bị thiếu trên máy trạm mà KHÔNG đè lên font monospace/code hay Symbol */
+        .docx-viewer-host .docx-preview-root {
+          font-family: 'Times New Roman', 'Inter', 'StatementMathFallback', 'Segoe UI', 'Cambria Math', serif;
+          text-rendering: optimizeLegibility;
+          font-kerning: normal;
+        }
+
+        .docx-viewer-host .docx-preview-root [style*="Courier"],
+        .docx-viewer-host .docx-preview-root [style*="Consolas"],
+        .docx-viewer-host .docx-preview-root [style*="monospace"] {
+          font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
         }
 
         .docx-viewer-host .docx-preview-root-wrapper {
@@ -413,7 +429,9 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           margin: 18px auto 28px;
           box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14);
           border: 1px solid #cbd5e1;
-          font-family: 'Calibri', 'Times New Roman', sans-serif;
+          font-family: 'Times New Roman', 'Inter', 'StatementMathFallback', 'Segoe UI', 'Cambria Math', serif;
+          text-rendering: optimizeLegibility;
+          font-kerning: normal;
           font-size: 1rem;
           line-height: 1.65;
           box-sizing: border-box;

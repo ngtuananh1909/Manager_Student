@@ -29,6 +29,8 @@ const { AuthError, createAuthService, hashPassword, safeUser } = require('./auth
 const { ContestPolicyError, assertIdentityEligible, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime, pinsMatch } = require('./contestPolicy.cjs');
 const { compareVersions, hashFileSha256, verifyUpdateArtifact } = require('./updateSecurity.cjs');
 const { createResponseCache } = require('./responseCache.cjs');
+const webProblemImporter = require('./webProblemImporter.cjs');
+const roadmapVideos = require('./roadmapVideos.cjs');
 const {
   canStudentViewSubmissionDetails,
   sanitizeContestForHost,
@@ -45,6 +47,17 @@ const arena = require('./arena.cjs');
 const antiRoteRepo = require('./database/repos/antiRote.cjs');
 const antiRoteEngine = require('./antiRoteEngine.cjs');
 const { generateExamPassword } = require('./examCardHelper.cjs');
+const workspaceStore = require('./workspaceStore.cjs');
+
+function getSafeGlobalSettings(rawSettings = null) {
+  const source = rawSettings && typeof rawSettings === 'object' ? rawSettings : (db.getSettings() || {});
+  const filtered = {};
+  for (const [k, v] of Object.entries(source)) {
+    if (k.startsWith(workspaceStore.KEY_PREFIX)) continue;
+    filtered[k] = v;
+  }
+  return filtered;
+}
 
 // Lazy-load auditLogger so legacy ./db.cjs (schooljudge_data.json + roadmapData) is not pulled in at startup
 let _auditLogger = null;
@@ -187,13 +200,14 @@ app.use(compression({
       req.path === '/api/update/download' ||
       (req.originalUrl && req.originalUrl.startsWith('/api/update/download')) ||
       (req.path && req.path.startsWith('/api/avatars/')) ||
+      (req.path && (req.path === '/api/roadmap/overview-video' || /^\/api\/roadmap\/videos\/[^/]+\/stream$/.test(req.path))) ||
       (req.path && req.path.startsWith('/api/system/backups/') && req.path.endsWith('/download')) ||
       (req.path && /^\/api\/(problems|contests)\/[^/]+\/(pdf|statement-pdf)$/.test(req.path))
     ) {
       return false;
     }
     const contentType = String(res.getHeader('Content-Type') || '').toLowerCase();
-    if (contentType.includes('application/octet-stream')) {
+    if (contentType.includes('application/octet-stream') || contentType.startsWith('video/')) {
       return false;
     }
     return compression.filter(req, res);
@@ -1191,6 +1205,11 @@ app.use('/api', (req, res, next) => {
   const isPublic = (
     (req.method === 'GET' && (req.path === '/update/check' || req.path === '/update/download')) ||
     (req.method === 'GET' && req.path.startsWith('/avatars/')) ||
+    ((req.method === 'GET' || req.method === 'HEAD') && (
+      req.path === '/roadmap/overview-video' ||
+      req.path === '/roadmap/overview-video/info' ||
+      /^\/roadmap\/videos\/[a-zA-Z0-9_-]+\/stream$/.test(req.path)
+    )) ||
     req.path === '/ai/test-connection'
   );
   if (isPublic) return next();
@@ -1248,7 +1267,7 @@ app.get('/api/diagnostics', requireHost, (req, res) => {
       activeWorkers: queue.activeWorkers,
       concurrency: queue.concurrency
     },
-    settings: db.getSettings()
+    settings: getSafeGlobalSettings()
   });
 });
 
@@ -1259,24 +1278,27 @@ app.get('/api/settings', requireHost, (req, res) => {
     domains: ['settings'],
     sharedForRole: true,
     query: '',
-    compute: () => db.getSettings()
+    compute: () => getSafeGlobalSettings()
   });
 });
 
 app.put('/api/settings', requireHost, (req, res) => {
-  const updated = db.updateSettings(req.body);
+  const sanitizedPatch = getSafeGlobalSettings(
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
+  );
+  const updated = db.updateSettings(sanitizedPatch);
   if (
-    req.body &&
-    ('cpuVendorMode' in req.body ||
-      'cpuPerformanceMode' in req.body ||
-      'cpuCustomJudgeWorkers' in req.body ||
-      'cpuCustomCompileLimit' in req.body ||
-      'cpuCustomQueueConcurrency' in req.body)
+    'cpuVendorMode' in sanitizedPatch ||
+    'cpuPerformanceMode' in sanitizedPatch ||
+    'cpuCustomJudgeWorkers' in sanitizedPatch ||
+    'cpuCustomCompileLimit' in sanitizedPatch ||
+    'cpuCustomQueueConcurrency' in sanitizedPatch
   ) {
     try { applyCpuProfileFromSettings(updated); } catch {}
   }
-  io.emit('settings:update', updated);
-  res.json(updated);
+  const safeUpdated = getSafeGlobalSettings(updated);
+  io.emit('settings:update', safeUpdated);
+  res.json(safeUpdated);
 });
 
 // CUSTOM THEME STUDIO APIS (USER PERSONAL THEME + ADMIN SCHOOL POLICY)
@@ -1374,7 +1396,7 @@ app.put('/api/theme/school', requireHost, (req, res) => {
     }
     responseCache.bumpLocalVersion('settings');
     io.emit('theme:school_updated', result.schoolTheme);
-    io.emit('settings:update', db.getSettings());
+    io.emit('settings:update', getSafeGlobalSettings());
     return res.json({
       success: true,
       schoolTheme: result.schoolTheme,
@@ -1975,6 +1997,52 @@ function resolveEntityStatementPdfUrl(entity, kind) {
   return '';
 }
 
+const _contestExternalIdeCache = new Map();
+let _contestExternalIdeLoadedDb = null;
+
+function ensureContestExternalIdeMapLoaded() {
+  const sqliteDb = pool.dbInstance;
+  if (!sqliteDb || !sqliteDb.open) return;
+  if (_contestExternalIdeLoadedDb === sqliteDb) return;
+  _contestExternalIdeCache.clear();
+  _contestExternalIdeLoadedDb = sqliteDb;
+  try {
+    const row = sqliteDb.prepare("SELECT value FROM settings WHERE key = 'contest_external_ide_policy'").get();
+    if (row && row.value) {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === 'object') {
+        for (const [k, v] of Object.entries(parsed)) {
+          _contestExternalIdeCache.set(String(k), Boolean(v));
+        }
+      }
+    }
+  } catch {}
+}
+
+function readContestAllowExternalIde(contestId, explicitVal) {
+  if (explicitVal !== undefined) return Boolean(explicitVal);
+  if (!contestId) return true;
+  ensureContestExternalIdeMapLoaded();
+  const key = String(contestId);
+  return _contestExternalIdeCache.has(key) ? _contestExternalIdeCache.get(key) : true;
+}
+
+function persistContestAllowExternalIde(contestId, allowed) {
+  if (!contestId) return;
+  ensureContestExternalIdeMapLoaded();
+  _contestExternalIdeCache.set(String(contestId), Boolean(allowed));
+  const sqliteDb = pool.dbInstance;
+  if (!sqliteDb || !sqliteDb.open) return;
+  try {
+    const obj = Object.fromEntries(_contestExternalIdeCache.entries());
+    sqliteDb.prepare(`
+      INSERT INTO settings (key, value, updated_at)
+      VALUES ('contest_external_ide_policy', ?, ?)
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `).run(JSON.stringify(obj), new Date().toISOString());
+  } catch {}
+}
+
 function toContestSummaryDto(c) {
   return {
     id: c.id,
@@ -1982,7 +2050,8 @@ function toContestSummaryDto(c) {
     pdfUrl: c.pdfUrl || (c._pdfDiskPath ? `/api/contests/${c.id}/pdf` : ''),
     pdfFileName: c.pdfFileName || '',
     statementHtml: c.statementHtml || '',
-    statementPdf: resolveEntityStatementPdfUrl(c, 'contests')
+    statementPdf: resolveEntityStatementPdfUrl(c, 'contests'),
+    allowExternalIde: readContestAllowExternalIde(c.id, c.allowExternalIde)
   };
 }
 
@@ -3867,18 +3936,67 @@ app.post('/api/submissions/toggle-close', requireHost, (req, res) => {
   const current = db.getSettings();
   const isClosed = current.submissionsClosed === true || current.submissionsClosed === 'true';
   const updated = db.updateSettings({ submissionsClosed: !isClosed });
-  io.emit('settings:update', updated);
+  io.emit('settings:update', getSafeGlobalSettings(updated));
   res.json({ submissionsClosed: updated.submissionsClosed });
 });
 
-// CUSTOM INPUT RUN (Instant test run without scoring — hardened + per-user in-flight guard)
+// CUSTOM INPUT RUN (Instant test run without scoring — hardened + 5 MB input / 512 KB Large-IO + per-user in-flight guard)
 const CUSTOM_RUN_MAX_CODE_BYTES = 128 * 1024;
-const CUSTOM_RUN_MAX_INPUT_BYTES = 1024 * 1024;
+const CUSTOM_RUN_MAX_INPUT_BYTES = 5 * 1024 * 1024;
 const CUSTOM_RUN_MIN_TIME_MS = 100;
 const CUSTOM_RUN_MAX_TIME_MS = 5000;
 const CUSTOM_RUN_MIN_MEM_MB = 32;
 const CUSTOM_RUN_MAX_MEM_MB = 512;
 const customRunInFlight = new Set();
+
+// FAST PCH-ACCELERATED COMPILE-ONLY CHECK (Code::Blocks Build Ctrl+F9 + Structured g++ Diagnostics)
+app.post('/api/compile-check', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để biên dịch kiểm tra mã nguồn.' });
+  }
+
+  const {
+    code,
+    fileName = 'main.cpp',
+    memoryLimit = 256,
+    extraHeaders
+  } = req.body || {};
+
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return res.status(400).json({ error: 'Vui lòng nhập mã nguồn để biên dịch.' });
+  }
+  if (Buffer.byteLength(code, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || code.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+    return res.status(413).json({ error: 'Mã nguồn vượt quá giới hạn 128KB.' });
+  }
+
+  const rawMem = Number(memoryLimit);
+  const clampedMemoryLimit = Math.min(
+    CUSTOM_RUN_MAX_MEM_MB,
+    Math.max(CUSTOM_RUN_MIN_MEM_MB, Number.isFinite(rawMem) ? Math.round(rawMem) : 256)
+  );
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt biên dịch hoặc chạy thử đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.compileCheckOnly({
+      code,
+      fileName: typeof fileName === 'string' ? fileName : 'main.cpp',
+      memoryLimit: clampedMemoryLimit,
+      extraHeaders
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
 
 app.post('/api/custom-run', async (req, res) => {
   const {
@@ -3888,7 +4006,10 @@ app.post('/api/custom-run', async (req, res) => {
     inputFile = '',
     outputFile = '',
     timeLimit = 1500,
-    memoryLimit = 256
+    memoryLimit = 256,
+    maxOutputBytes,
+    extraHeaders,
+    fileName
   } = req.body || {};
 
   if (typeof code !== 'string' || code.trim().length === 0) {
@@ -3903,7 +4024,7 @@ app.post('/api/custom-run', async (req, res) => {
     return res.status(400).json({ error: 'Dữ liệu đầu vào (input) phải là chuỗi văn bản.' });
   }
   if (Buffer.byteLength(safeInput, 'utf8') > CUSTOM_RUN_MAX_INPUT_BYTES || safeInput.length > CUSTOM_RUN_MAX_INPUT_BYTES) {
-    return res.status(413).json({ error: 'Dữ liệu đầu vào vượt quá giới hạn 1MB.' });
+    return res.status(413).json({ error: 'Dữ liệu đầu vào vượt quá giới hạn 5MB.' });
   }
 
   const rawTime = Number(timeLimit);
@@ -3926,6 +4047,10 @@ app.post('/api/custom-run', async (req, res) => {
 
   customRunInFlight.add(lockKey);
   try {
+    const runOptions = {};
+    if (maxOutputBytes !== undefined) runOptions.maxOutputBytes = maxOutputBytes;
+    if (extraHeaders !== undefined) runOptions.extraHeaders = extraHeaders;
+    if (typeof fileName === 'string' && fileName.trim()) runOptions.fileName = fileName.trim();
     const result = await judge.runCustomInput(
       code,
       safeInput,
@@ -3933,13 +4058,455 @@ app.post('/api/custom-run', async (req, res) => {
       clampedMemoryLimit,
       typeof problemCode === 'string' ? problemCode : '',
       typeof inputFile === 'string' ? inputFile : '',
-      typeof outputFile === 'string' ? outputFile : ''
+      typeof outputFile === 'string' ? outputFile : '',
+      Object.keys(runOptions).length > 0 ? runOptions : undefined
     );
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   } finally {
     customRunInFlight.delete(lockKey);
+  }
+});
+
+// BUILT-IN STRESS-TEST ENGINE (Generator + Brute-Force vs Solution Counterexample Finder)
+app.post('/api/stress-test', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để sử dụng công cụ Sinh Test (Stress Test).' });
+  }
+
+  const {
+    solutionCode,
+    bruteCode,
+    genCode,
+    numTests = 25,
+    baseSeed,
+    timeLimit = 1000,
+    memoryLimit = 256,
+    stopOnFirstFail = true,
+    problemCode = '',
+    inputFile = '',
+    outputFile = ''
+  } = req.body || {};
+
+  const codeEntries = [
+    ['solutionCode', solutionCode, 'Mã lời giải (solution.cpp)'],
+    ['bruteCode', bruteCode, 'Mã trâu chuẩn (brute.cpp)'],
+    ['genCode', genCode, 'Mã sinh test (gen.cpp)']
+  ];
+
+  for (const [, val, label] of codeEntries) {
+    if (typeof val !== 'string' || val.trim().length === 0) {
+      return res.status(400).json({ error: `${label} không được để trống.` });
+    }
+    if (Buffer.byteLength(val, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || val.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+      return res.status(413).json({ error: `${label} vượt quá giới hạn 128KB.` });
+    }
+  }
+
+  const clampedTests = Math.min(100, Math.max(1, Number.isFinite(Number(numTests)) ? Math.round(Number(numTests)) : 25));
+  const clampedTime = Math.min(2000, Math.max(100, Number.isFinite(Number(timeLimit)) ? Math.round(Number(timeLimit)) : 1000));
+  const clampedMem = Math.min(256, Math.max(32, Number.isFinite(Number(memoryLimit)) ? Math.round(Number(memoryLimit)) : 256));
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt chạy thử hoặc sinh test đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.runStressTest({
+      solutionCode,
+      bruteCode,
+      genCode,
+      numTests: clampedTests,
+      baseSeed,
+      timeLimit: clampedTime,
+      memoryLimit: clampedMem,
+      stopOnFirstFail: stopOnFirstFail !== false,
+      problemCode: typeof problemCode === 'string' ? problemCode : '',
+      inputFile: typeof inputFile === 'string' ? inputFile : '',
+      outputFile: typeof outputFile === 'string' ? outputFile : ''
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
+
+// SINGLE-INPUT GENERATOR PREVIEW (Run gen.cpp once with chosen seed for In-App IDE Studio)
+app.post('/api/stress-test/preview-gen', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để chạy xem trước trình sinh test.' });
+  }
+
+  const {
+    genCode,
+    seed,
+    timeLimit = 1000,
+    memoryLimit = 256
+  } = req.body || {};
+
+  if (typeof genCode !== 'string' || genCode.trim().length === 0) {
+    return res.status(400).json({ error: 'Mã sinh test (gen.cpp) không được để trống.' });
+  }
+  if (Buffer.byteLength(genCode, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || genCode.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+    return res.status(413).json({ error: 'Mã sinh test (gen.cpp) vượt quá giới hạn 128KB.' });
+  }
+
+  const clampedTime = Math.min(2000, Math.max(100, Number.isFinite(Number(timeLimit)) ? Math.round(Number(timeLimit)) : 1000));
+  const clampedMem = Math.min(256, Math.max(32, Number.isFinite(Number(memoryLimit)) ? Math.round(Number(memoryLimit)) : 256));
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt chạy thử hoặc sinh test đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.previewStressGenerator({
+      genCode,
+      seed,
+      timeLimit: clampedTime,
+      memoryLimit: clampedMem
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
+
+// PERSONAL WORKSPACE LAN CLOUD SYNC (Disk-Backed Atomic Files — Zero DB Migrations, Zero IDOR)
+app.get('/api/workspace/personal', (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để đồng bộ Workspace cá nhân.' });
+  }
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Vary', 'Authorization, X-Access-Token');
+  try {
+    const { workspace, syncedAt, storage, migratedFromSqlite } = workspaceStore.getPersonalWorkspace(req.user.id);
+    return res.json({
+      ok: true,
+      workspace,
+      syncedAt,
+      storage: storage || 'disk',
+      ...(migratedFromSqlite ? { migratedFromSqlite: true } : {})
+    });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.put('/api/workspace/personal', (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để lưu Workspace cá nhân.' });
+  }
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!req.body || typeof req.body !== 'object' || !req.body.workspace || typeof req.body.workspace !== 'object') {
+    return res.status(400).json({ error: 'Thiếu đối tượng workspace hợp lệ trong yêu cầu.' });
+  }
+  try {
+    const saved = workspaceStore.savePersonalWorkspace(req.user.id, req.body.workspace);
+    return res.json({
+      ok: true,
+      syncedAt: saved.syncedAt,
+      projectCount: saved.projectCount,
+      fileCount: saved.fileCount,
+      sizeBytes: saved.sizeBytes,
+      storage: saved.storage || 'disk'
+    });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// SINGLE-COMPILE BATCH TEST RUNNER (Compile once, run up to 25 custom tests with exact line diff)
+const BATCH_RUN_MAX_TESTS = 25;
+const BATCH_RUN_MAX_TOTAL_INPUT_BYTES = 2 * 1024 * 1024; // 2 MB total input across batch
+
+app.post('/api/workspace/batch-run', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để chạy kiểm thử hàng loạt (Batch Run).' });
+  }
+
+  const {
+    code,
+    fileName = 'main.cpp',
+    extraHeaders,
+    timeLimit = 1500,
+    memoryLimit = 256,
+    tests,
+    problemCode = '',
+    inputFile = '',
+    outputFile = ''
+  } = req.body || {};
+
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return res.status(400).json({ error: 'Vui lòng nhập mã nguồn C++.' });
+  }
+  if (Buffer.byteLength(code, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || code.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+    return res.status(413).json({ error: 'Mã nguồn vượt quá giới hạn 128KB.' });
+  }
+
+  if (!Array.isArray(tests) || tests.length === 0) {
+    return res.status(400).json({ error: 'Danh sách test (tests) phải là mảng không rỗng.' });
+  }
+  if (tests.length > BATCH_RUN_MAX_TESTS) {
+    return res.status(400).json({ error: `Tối đa ${BATCH_RUN_MAX_TESTS} test trong một lần chạy Batch Run.` });
+  }
+
+  let totalInputBytes = 0;
+  const sanitizedTests = [];
+  for (let i = 0; i < tests.length; i += 1) {
+    const t = tests[i];
+    if (!t || typeof t !== 'object') {
+      return res.status(400).json({ error: `Test tại vị trí ${i + 1} không hợp lệ.` });
+    }
+    const rawInp = t.input === null || t.input === undefined ? '' : t.input;
+    if (typeof rawInp !== 'string') {
+      return res.status(400).json({ error: `Dữ liệu input của test #${i + 1} phải là chuỗi văn bản.` });
+    }
+    totalInputBytes += Buffer.byteLength(rawInp, 'utf8');
+    if (totalInputBytes > BATCH_RUN_MAX_TOTAL_INPUT_BYTES) {
+      return res.status(413).json({ error: 'Tổng dữ liệu đầu vào của các test vượt quá giới hạn 2MB.' });
+    }
+
+    const rawExp = t.expectedOutput === undefined || t.expectedOutput === null ? '' : t.expectedOutput;
+    if (typeof rawExp !== 'string') {
+      return res.status(400).json({ error: `Dữ liệu expectedOutput của test #${i + 1} phải là chuỗi văn bản.` });
+    }
+    sanitizedTests.push({
+      id: t.id !== undefined && t.id !== null ? String(t.id) : `t_${i + 1}`,
+      name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 80) : `Test #${i + 1}`,
+      input: rawInp,
+      expectedOutput: rawExp
+    });
+  }
+
+  const rawTime = Number(timeLimit);
+  const clampedTime = Math.min(5000, Math.max(100, Number.isFinite(rawTime) ? Math.round(rawTime) : 1500));
+  const rawMem = Number(memoryLimit);
+  const clampedMem = Math.min(512, Math.max(32, Number.isFinite(rawMem) ? Math.round(rawMem) : 256));
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt chạy thử hoặc kiểm thử khác đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.runBatchCustomInputs({
+      code,
+      fileName: typeof fileName === 'string' ? fileName : 'main.cpp',
+      extraHeaders,
+      timeLimit: clampedTime,
+      memoryLimit: clampedMem,
+      tests: sanitizedTests,
+      problemCode: typeof problemCode === 'string' ? problemCode : '',
+      inputFile: typeof inputFile === 'string' ? inputFile : '',
+      outputFile: typeof outputFile === 'string' ? outputFile : ''
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
+
+// STEP-BY-STEP C++17 EXECUTION SIMULATOR (Zero-gdb, Rust Win32 Sandbox)
+const IDE_SIMULATE_MAX_INPUT_BYTES = 1024 * 1024; // 1 MB
+
+app.post('/api/ide/simulate', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để sử dụng Mô phỏng từng bước (Step Simulator).' });
+  }
+
+  const {
+    code,
+    input = '',
+    extraHeaders,
+    fileName = 'main.cpp',
+    watchExpressions = [],
+    timeLimit = 1500,
+    memoryLimit = 256,
+    problemCode = '',
+    inputFile = '',
+    outputFile = ''
+  } = req.body || {};
+
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return res.status(400).json({ error: 'Mã nguồn C++ không được để trống.' });
+  }
+  if (Buffer.byteLength(code, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || code.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+    return res.status(400).json({ error: 'Mã nguồn vượt quá giới hạn 128KB.' });
+  }
+
+  const safeInput = input === null || input === undefined ? '' : input;
+  if (typeof safeInput !== 'string') {
+    return res.status(400).json({ error: 'Dữ liệu đầu vào (input) phải là chuỗi văn bản.' });
+  }
+  if (Buffer.byteLength(safeInput, 'utf8') > IDE_SIMULATE_MAX_INPUT_BYTES || safeInput.length > IDE_SIMULATE_MAX_INPUT_BYTES) {
+    return res.status(400).json({ error: 'Dữ liệu đầu vào mô phỏng vượt quá giới hạn 1MB.' });
+  }
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt chạy thử hoặc mô phỏng khác đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.simulateCppExecution({
+      code,
+      input: safeInput,
+      extraHeaders,
+      fileName: typeof fileName === 'string' ? fileName : 'main.cpp',
+      watchExpressions: Array.isArray(watchExpressions) ? watchExpressions : [],
+      timeLimit,
+      memoryLimit,
+      problemCode: typeof problemCode === 'string' ? problemCode : '',
+      inputFile: typeof inputFile === 'string' ? inputFile : '',
+      outputFile: typeof outputFile === 'string' ? outputFile : ''
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
+
+// HYBRID STATIC + EMPIRICAL BIG-O COMPLEXITY PROFILER
+app.post('/api/ide/complexity', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để sử dụng công cụ Đo độ phức tạp (Big-O Profiler).' });
+  }
+
+  const {
+    code,
+    extraHeaders,
+    fileName = 'main.cpp',
+    inputMode = 'auto',
+    schemaType = '',
+    genCode = '',
+    customNs = null,
+    timeLimitMs = 1000,
+    memoryLimitMb = 256
+  } = req.body || {};
+
+  if (typeof code !== 'string' || code.trim().length === 0) {
+    return res.status(400).json({ error: 'Mã nguồn C++ không được để trống.' });
+  }
+  if (Buffer.byteLength(code, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || code.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+    return res.status(400).json({ error: 'Mã nguồn vượt quá giới hạn 128KB.' });
+  }
+  const normalizedMode = inputMode === 'generator' ? 'generator' : (inputMode === 'schema' ? 'schema' : 'auto');
+  if (normalizedMode === 'generator') {
+    if (typeof genCode !== 'string' || genCode.trim().length === 0) {
+      return res.status(400).json({ error: 'Mã sinh test (gen.cpp) không được để trống khi chọn chế độ Generator.' });
+    }
+    if (Buffer.byteLength(genCode, 'utf8') > CUSTOM_RUN_MAX_CODE_BYTES || genCode.length > CUSTOM_RUN_MAX_CODE_BYTES) {
+      return res.status(400).json({ error: 'Mã sinh test (gen.cpp) vượt quá giới hạn 128KB.' });
+    }
+  }
+
+  const lockKey = String(req.user.id || req.ip || req.socket?.remoteAddress || 'anonymous');
+  if (customRunInFlight.has(lockKey)) {
+    return res.status(429).json({
+      error: 'Đang có một lượt chạy thử hoặc đo Big-O khác đang thực thi, vui lòng đợi hoàn tất...'
+    });
+  }
+
+  customRunInFlight.add(lockKey);
+  try {
+    const result = await judge.profileCodeComplexity({
+      code,
+      extraHeaders,
+      fileName: typeof fileName === 'string' ? fileName : 'main.cpp',
+      inputMode: normalizedMode,
+      schemaType: typeof schemaType === 'string' ? schemaType : '',
+      genCode: typeof genCode === 'string' ? genCode : '',
+      customNs: Array.isArray(customNs) ? customNs : null,
+      timeLimitMs,
+      memoryLimitMb
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  } finally {
+    customRunInFlight.delete(lockKey);
+  }
+});
+
+// EXTERNAL WEB OJ PROBLEM IMPORTER (SSRF-SAFE ALLOWLIST + COMPETITIVE COMPANION JSON)
+app.post('/api/ide/import-web-problem', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để nhập đề bài từ Web OJ.' });
+  }
+
+  const { url, companionJson } = req.body || {};
+
+  try {
+    if (companionJson !== undefined && companionJson !== null && companionJson !== '') {
+      const normalized = webProblemImporter.normalizeCompanionPayload(companionJson);
+      if (!normalized.ok) {
+        return res.status(normalized.status || 400).json({ ok: false, error: normalized.error });
+      }
+      return res.json({ ok: true, problem: normalized.problem });
+    }
+
+    if (typeof url !== 'string' || !url.trim()) {
+      return res.status(400).json({ ok: false, error: 'Vui lòng cung cấp đường dẫn bài tập (url) hoặc JSON Competitive Companion.' });
+    }
+
+    const result = await webProblemImporter.importWebProblem(url);
+    if (result.blockedByAntiBot) {
+      return res.status(200).json(result);
+    }
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ ok: false, error: result.error });
+    }
+    return res.json({ ok: true, problem: result.problem });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err && err.message ? err.message : 'Lỗi máy chủ khi nhập đề Web OJ.' });
+  }
+});
+
+// CODEFORCES LIVE VERDICT TRACKER (PUBLIC API + 5s CACHE)
+app.get('/api/ide/cf-status', async (req, res) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để kiểm tra kết quả nộp bài Codeforces.' });
+  }
+
+  const handle = typeof req.query.handle === 'string' ? req.query.handle : '';
+  const contestId = typeof req.query.contestId === 'string' ? req.query.contestId : '';
+  const index = typeof req.query.index === 'string' ? req.query.index : '';
+
+  try {
+    const result = await webProblemImporter.fetchCodeforcesLatestVerdict({ handle, contestId, index });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({
+        ok: false,
+        error: result.error,
+        ...(result.blockedByAntiBot ? { blockedByAntiBot: true } : {})
+      });
+    }
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err && err.message ? err.message : 'Lỗi khi tra cứu Codeforces API.' });
   }
 });
 
@@ -4498,6 +5065,61 @@ app.get('/api/system/migration/detect-postgres', requireHost, async (req, res) =
   }
 });
 
+function shouldAutoSyncRoadmap(req) {
+  const raw = req.body && req.body.autoSyncRoadmap !== undefined
+    ? req.body.autoSyncRoadmap
+    : req.query && req.query.autoSyncRoadmap !== undefined
+      ? req.query.autoSyncRoadmap
+      : true;
+  if (raw === false || raw === 0) return false;
+  const s = String(raw).trim().toLowerCase();
+  if (s === 'false' || s === '0' || s === 'no') return false;
+  return true;
+}
+
+function resolveRoadmapStorageDir(dbPath) {
+  if (db && db.STORAGE_DIR) return db.STORAGE_DIR;
+  if (process.env.SCHOOLJUDGE_DATA_DIR) {
+    return path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), 'storage');
+  }
+  if (dbPath) return path.join(path.dirname(path.resolve(dbPath)), 'storage');
+  return path.join(process.cwd(), 'storage');
+}
+
+app.post('/api/system/roadmap/sync-curriculum', requireHost, async (req, res) => {
+  try {
+    const { syncRoadmapCurriculumToSqlite } = require('./roadmapCurriculumSync.cjs');
+    const { sqliteDb, dbPath } = resolveActiveSqliteTarget();
+    const storageDir = resolveRoadmapStorageDir(dbPath);
+    const result = syncRoadmapCurriculumToSqlite(sqliteDb, {
+      dbPath,
+      storageDir,
+      backup: req.body?.backup !== false,
+      force: req.body?.force !== false
+    });
+    if (typeof db.reloadCache === 'function') {
+      await db.reloadCache();
+    } else if (typeof db.initCache === 'function') {
+      await db.initCache();
+    }
+    if (typeof db.bumpCacheVersion === 'function') {
+      db.bumpCacheVersion();
+    }
+    io.emit('problems:update');
+    return res.json({
+      ok: true,
+      ...result,
+      fkViolations: Array.isArray(result.fkViolations) ? result.fkViolations.length : Number(result.fkViolations || 0)
+    });
+  } catch (err) {
+    console.error('[Roadmap Curriculum Sync Error]:', err);
+    return res.status(500).json({
+      ok: false,
+      error: err.message || 'Lỗi khi ghi đè đồng bộ Lộ trình chuẩn v2.0.'
+    });
+  }
+});
+
 app.post('/api/system/migration/from-postgres', requireHost, async (req, res) => {
   try {
     const migrator = getPostgresMigrator();
@@ -4510,11 +5132,22 @@ app.post('/api/system/migration/from-postgres', requireHost, async (req, res) =>
     }
     const result = await migrator.migrateFromPostgres(sqliteDb, dbPath, cfg, options);
     restoreHostAdminIfMissing(sqliteDb, callerAdminRow);
+    let roadmapSync = null;
+    if (shouldAutoSyncRoadmap(req)) {
+      const { syncRoadmapCurriculumToSqlite } = require('./roadmapCurriculumSync.cjs');
+      roadmapSync = syncRoadmapCurriculumToSqlite(sqliteDb, {
+        dbPath,
+        storageDir: resolveRoadmapStorageDir(dbPath),
+        backup: false,
+        force: true
+      });
+    }
     if (typeof db.reloadCache === 'function') {
       await db.reloadCache();
     }
-    io.emit('settings:update', db.getSettings());
-    res.json({ success: true, ...result });
+    io.emit('settings:update', getSafeGlobalSettings());
+    io.emit('problems:update');
+    res.json({ success: true, ...result, ...(roadmapSync ? { roadmapSync } : {}) });
   } catch (err) {
     console.error('[PG -> SQLite Migration Error]:', err);
     res.status(500).json({
@@ -4569,11 +5202,22 @@ app.post('/api/system/migration/from-sql', requireHost, async (req, res) => {
     }
 
     restoreHostAdminIfMissing(sqliteDb, callerAdminRow);
+    let roadmapSync = null;
+    if (shouldAutoSyncRoadmap(req)) {
+      const { syncRoadmapCurriculumToSqlite } = require('./roadmapCurriculumSync.cjs');
+      roadmapSync = syncRoadmapCurriculumToSqlite(sqliteDb, {
+        dbPath,
+        storageDir: resolveRoadmapStorageDir(dbPath),
+        backup: false,
+        force: true
+      });
+    }
     if (typeof db.reloadCache === 'function') {
       await db.reloadCache();
     }
-    io.emit('settings:update', db.getSettings());
-    res.json({ success: true, ...result });
+    io.emit('settings:update', getSafeGlobalSettings());
+    io.emit('problems:update');
+    res.json({ success: true, ...result, ...(roadmapSync ? { roadmapSync } : {}) });
   } catch (err) {
     console.error('[SQL Dump -> SQLite Migration Error]:', err);
     res.status(500).json({
@@ -4815,7 +5459,7 @@ app.put('/api/system/cpu-profile', requireHost, async (req, res) => {
 
     const appliedState = applyCpuProfileFromSettings(updatedSettings);
     responseCache.bumpLocalVersion('settings');
-    io.emit('settings:update', updatedSettings);
+    io.emit('settings:update', getSafeGlobalSettings(updatedSettings));
 
     return res.json({
       success: true,
@@ -4824,6 +5468,117 @@ app.put('/api/system/cpu-profile', requireHost, async (req, res) => {
   } catch (err) {
     console.error('[PUT /api/system/cpu-profile Error]:', err);
     return res.status(500).json({ error: err.message || 'Lỗi khi áp dụng nóng cấu hình CPU.' });
+  }
+});
+
+function computeDirectorySizeBytes(targetDir, maxDepth = 6) {
+  if (!targetDir || !fs.existsSync(targetDir)) return 0;
+  let total = 0;
+  const walk = (dir, depth) => {
+    if (depth > maxDepth) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath, depth + 1);
+      } else if (entry.isFile()) {
+        try {
+          total += Number(fs.statSync(fullPath).size) || 0;
+        } catch {}
+      }
+    }
+  };
+  walk(targetDir, 0);
+  return total;
+}
+
+app.get('/api/system/storage-info', requireHost, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const dataDir = workspaceStore.getDataDir();
+    const dbPath = (pool && pool.dbPath) ? path.resolve(pool.dbPath) : path.join(dataDir, 'schooljudge.db');
+    const wsStats = workspaceStore.getWorkspacesStorageStats();
+    const workspacesDir = wsStats.workspacesDir;
+    const testcasesDir = path.join(dataDir, 'testcases');
+    const uploadsDirRoot = path.join(dataDir, 'uploads');
+
+    let backupsDir = path.join(dataDir, 'backups');
+    try {
+      const backupStatus = getBackupManager().getBackupStatus({ pool });
+      if (backupStatus && backupStatus.backupDir) {
+        backupsDir = path.resolve(backupStatus.backupDir);
+      }
+    } catch {}
+
+    const updatesDir = getUpdatesDir();
+
+    let dbBytes = 0;
+    for (const p of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+      try {
+        if (fs.existsSync(p)) dbBytes += Number(fs.statSync(p).size) || 0;
+      } catch {}
+    }
+
+    const workspacesBytes = wsStats.totalBytes;
+    const workspacesStudentCount = wsStats.studentCount;
+    const testcasesBytes = computeDirectorySizeBytes(testcasesDir);
+    const uploadsBytes = computeDirectorySizeBytes(uploadsDirRoot);
+    const backupsBytes = computeDirectorySizeBytes(backupsDir);
+    const updatesBytes = computeDirectorySizeBytes(updatesDir);
+    const totalBytes = dbBytes + workspacesBytes + testcasesBytes + uploadsBytes + backupsBytes + updatesBytes;
+
+    let freeBytes = null;
+    let totalDiskBytes = null;
+    try {
+      if (typeof fs.statfsSync === 'function') {
+        const probeTarget = fs.existsSync(dataDir) ? dataDir : process.cwd();
+        const st = fs.statfsSync(probeTarget);
+        const bsize = Number(st.bsize) || 0;
+        if (bsize > 0) {
+          freeBytes = Number(st.bavail) * bsize;
+          totalDiskBytes = Number(st.blocks) * bsize;
+        }
+      }
+    } catch {}
+
+    return res.json({
+      ok: true,
+      dataDir,
+      dbPath,
+      workspacesDir,
+      testcasesDir,
+      uploadsDir: uploadsDirRoot,
+      backupsDir,
+      updatesDir,
+      disk: {
+        freeBytes,
+        totalBytes: totalDiskBytes
+      },
+      breakdown: {
+        dbBytes,
+        workspacesBytes,
+        workspacesStudentCount,
+        testcasesBytes,
+        uploadsBytes,
+        backupsBytes,
+        updatesBytes,
+        totalBytes
+      },
+      limits: {
+        maxWorkspaceBytes: workspaceStore.getMaxTotalPayloadBytes(),
+        maxProjects: workspaceStore.MAX_PROJECTS,
+        maxFilesPerProject: workspaceStore.MAX_FILES_PER_PROJECT,
+        maxFileBytes: workspaceStore.MAX_FILE_BYTES
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Không thể đọc thông tin dung lượng lưu trữ máy chủ.' });
   }
 });
 
@@ -4926,7 +5681,7 @@ app.post('/api/system/backups/restore', requireHost, async (req, res) => {
     responseCache.clearAll();
     // Re-apply CPU profile from restored settings cleanly
     try { applyCpuProfileFromSettings(db.getSettings()); } catch {}
-    io.emit('settings:update', db.getSettings());
+    io.emit('settings:update', getSafeGlobalSettings());
 
     const status = backupMgr.getBackupStatus({ pool });
     return res.json({
@@ -4963,6 +5718,7 @@ app.get('/api/contests/:id', (req, res) => {
         const rawProblems = (contest.problemIds || []).map(pId => db.getProblem(pId, { includeTestCases: false })).filter(Boolean);
         const contestWithStatementPdf = {
           ...dynamicContest,
+          allowExternalIde: readContestAllowExternalIde(dynamicContest.id, dynamicContest.allowExternalIde),
           statementPdf: resolveEntityStatementPdfUrl(dynamicContest, 'contests') || dynamicContest.statementPdf || undefined
         };
         return sanitizeContestForHost(contestWithStatementPdf, rawProblems);
@@ -4990,9 +5746,13 @@ app.get('/api/contests/:id', (req, res) => {
       const contestWithStatementPdf = hasJoined
         ? {
             ...dynamicContest,
+            allowExternalIde: readContestAllowExternalIde(dynamicContest.id, dynamicContest.allowExternalIde),
             statementPdf: resolveEntityStatementPdfUrl(dynamicContest, 'contests') || dynamicContest.statementPdf || undefined
           }
-        : dynamicContest;
+        : {
+            ...dynamicContest,
+            allowExternalIde: readContestAllowExternalIde(dynamicContest.id, dynamicContest.allowExternalIde)
+          };
       const effEnd = effectiveEndTime(dynamicContest, att, Date.now());
       return {
         ...sanitizeContestForStudent(contestWithStatementPdf, rawProblems),
@@ -5178,6 +5938,7 @@ app.post('/api/contests', requireHost, (req, res) => {
       return res.status(400).json({ error: 'Cấu hình RAM kỳ thi phải nằm trong khoảng từ 16 MB đến 5120 MB (5 GB)' });
     }
     contestData.memoryLimit = memoryLimit;
+    contestData.allowExternalIde = req.body.allowExternalIde !== undefined ? Boolean(req.body.allowExternalIde) : true;
 
     if (Array.isArray(importedProblems) && importedProblems.length > 0) {
       contestData.problemIds = processContestImportedProblems(importedProblems, contestData.problemIds || []);
@@ -5195,6 +5956,8 @@ app.post('/api/contests', requireHost, (req, res) => {
       }
     }
     const contest = db.createContest(contestData);
+    contest.allowExternalIde = contestData.allowExternalIde;
+    persistContestAllowExternalIde(contest.id, contest.allowExternalIde);
     emitContestEvent('contest:created', contest);
     res.json(contest);
   } catch (err) {
@@ -5216,6 +5979,9 @@ app.put('/api/contests/:id', requireHost, (req, res) => {
       }
       updateData.memoryLimit = memoryLimit;
     }
+    if (req.body.allowExternalIde !== undefined) {
+      updateData.allowExternalIde = Boolean(req.body.allowExternalIde);
+    }
 
     if (Array.isArray(req.body.importedProblems) && req.body.importedProblems.length > 0) {
       const existing = db.getContest(req.params.id);
@@ -5236,6 +6002,12 @@ app.put('/api/contests/:id', requireHost, (req, res) => {
     }
     const updated = db.updateContest(req.params.id, updateData);
     if (!updated) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
+    if (req.body.allowExternalIde !== undefined) {
+      updated.allowExternalIde = Boolean(req.body.allowExternalIde);
+      persistContestAllowExternalIde(updated.id, updated.allowExternalIde);
+    } else {
+      updated.allowExternalIde = readContestAllowExternalIde(updated.id, updated.allowExternalIde);
+    }
 
     // Khi giáo viên kết thúc kỳ thi, tự động kích hoạt chấm toàn bộ bài nộp còn chờ (chế độ Olympic)
     if (updated.status === 'ended') {
@@ -6316,6 +7088,15 @@ function getUpdatesDir() {
     }
     return customDir;
   }
+  if (process.env.SCHOOLJUDGE_DATA_DIR) {
+    const unifiedUpdatesDir = path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), 'updates');
+    if (process.env.SCHOOLJUDGE_UNIFIED_DATA_DIR === '1' || fs.existsSync(unifiedUpdatesDir)) {
+      if (!fs.existsSync(unifiedUpdatesDir)) {
+        fs.mkdirSync(unifiedUpdatesDir, { recursive: true });
+      }
+      return unifiedUpdatesDir;
+    }
+  }
   const appDataDir = process.env.APPDATA || process.env.HOME || process.cwd();
   const dir = path.join(appDataDir, 'SchoolJudge LAN', 'updates');
   if (!fs.existsSync(dir)) {
@@ -7082,6 +7863,137 @@ app.get('/api/roadmap/class-matrix', requireHost, async (req, res) => {
   }
 });
 
+app.get('/api/roadmap/overview-video/info', (req, res) => {
+  try {
+    const active = roadmapVideos.getActiveOverviewVideo(db);
+    if (!active) {
+      return res.json({
+        available: false,
+        id: null,
+        title: 'Video Tổng Quan Lộ Trình Thuật Toán C++17',
+        description: '',
+        fileName: roadmapVideos.DEFAULT_OVERVIEW_FILENAME,
+        mimeType: 'video/mp4',
+        sizeBytes: 0,
+        streamUrl: '/api/roadmap/overview-video'
+      });
+    }
+    return res.json({
+      available: true,
+      id: active.id,
+      title: active.title,
+      description: active.description,
+      fileName: active.fileName,
+      mimeType: active.mimeType,
+      sizeBytes: active.sizeBytes,
+      streamUrl: '/api/roadmap/overview-video'
+    });
+  } catch (err) {
+    return res.status(500).json({ available: false, error: err.message });
+  }
+});
+
+function handleStreamRoadmapOverviewVideo(req, res) {
+  try {
+    const active = roadmapVideos.getActiveOverviewVideo(db);
+    if (!active) {
+      return res.status(404).json({ error: 'Chưa tìm thấy video tổng quan lộ trình trên máy chủ.' });
+    }
+    const videoPath = roadmapVideos.resolveVideoFilePath(db, active.fileName);
+    if (!videoPath) {
+      return res.status(404).json({ error: 'Chưa tìm thấy file video tổng quan trên máy chủ.' });
+    }
+    return roadmapVideos.streamVideoFile(req, res, videoPath, active.mimeType);
+  } catch (err) {
+    if (!res.headersSent) return res.status(500).json({ error: err.message });
+    return res.end();
+  }
+}
+
+app.get('/api/roadmap/overview-video', handleStreamRoadmapOverviewVideo);
+app.head('/api/roadmap/overview-video', handleStreamRoadmapOverviewVideo);
+
+app.get('/api/roadmap/videos', (req, res) => {
+  try {
+    const isHost = req.user && req.user.role === 'host';
+    const includeMissing = isHost && String(req.query.includeMissing || '') === '1';
+    const videos = roadmapVideos.listRoadmapVideos(db, { includeMissing });
+    return res.json({ videos });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/roadmap/videos/unregistered', requireHost, (req, res) => {
+  try {
+    const result = roadmapVideos.listUnregisteredLocalVideoFiles(db);
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/roadmap/videos/upload', requireHost, (req, res) => {
+  return roadmapVideos.handleUploadRoadmapVideo(db, req, res);
+});
+
+app.post('/api/roadmap/videos/register-local', requireHost, (req, res) => {
+  try {
+    const result = roadmapVideos.registerLocalVideo(db, req.body || {});
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.status(result.status || 201).json({ video: result.video });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/roadmap/videos/:id', requireHost, (req, res) => {
+  try {
+    const result = roadmapVideos.updateRoadmapVideo(db, req.params.id, req.body || {});
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.status(result.status || 200).json({ video: result.video });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/roadmap/videos/:id', requireHost, (req, res) => {
+  try {
+    const deleteFile = String(req.query.deleteFile || '') === '1' || String(req.query.deleteFile || '').toLowerCase() === 'true';
+    const result = roadmapVideos.deleteRoadmapVideo(db, req.params.id, { deleteFile });
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.status(200).json({ success: true, deletedFile: result.deletedFile });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+function handleStreamRoadmapVideoById(req, res) {
+  try {
+    const video = roadmapVideos.getRoadmapVideoById(db, req.params.id);
+    if (!video) {
+      return res.status(404).json({ error: 'Không tìm thấy video yêu cầu.' });
+    }
+    const videoPath = roadmapVideos.resolveVideoFilePath(db, video.fileName);
+    if (!videoPath) {
+      return res.status(404).json({ error: 'File video không còn tồn tại trên máy chủ.' });
+    }
+    return roadmapVideos.streamVideoFile(req, res, videoPath, video.mimeType);
+  } catch (err) {
+    if (!res.headersSent) return res.status(500).json({ error: err.message });
+    return res.end();
+  }
+}
+
+app.get('/api/roadmap/videos/:id/stream', handleStreamRoadmapVideoById);
+app.head('/api/roadmap/videos/:id/stream', handleStreamRoadmapVideoById);
+
 app.get('/api/roadmap/stages', async (req, res) => {
   try {
     return await responseCache.sendCachedJson(req, res, {
@@ -7684,7 +8596,7 @@ async function prewarmHotRoutes() {
     await Promise.all([
       responseCache.warmEntry({ routeId: '/api/classes', role: 'public', domains: ['classes', 'users'], compute: () => publicClasses }),
       responseCache.warmEntry({ routeId: '/api/classes', role: 'host', domains: ['classes', 'users'], compute: () => classesArr }),
-      responseCache.warmEntry({ routeId: '/api/settings', role: 'host', domains: ['settings'], compute: () => db.getSettings() }),
+      responseCache.warmEntry({ routeId: '/api/settings', role: 'host', domains: ['settings'], compute: () => getSafeGlobalSettings() }),
       responseCache.warmEntry({ routeId: '/api/users', role: 'host', domains: ['users', 'classes'], compute: () => db.getUsers().map(safeUser) }),
       responseCache.warmEntry({ routeId: '/api/problems', role: 'host', domains: ['problems', 'contests'], compute: () => computeProblemsListForRole('host') }),
       responseCache.warmEntry({ routeId: '/api/problems', role: 'user', domains: ['problems', 'contests'], compute: () => computeProblemsListForRole('user') }),

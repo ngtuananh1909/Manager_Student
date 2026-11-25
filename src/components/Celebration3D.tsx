@@ -4,6 +4,7 @@ import { useGSAP } from '@gsap/react';
 import { Trophy, Star, Crown, Flame, Code2, Zap, Check, Shield, Sparkles, X } from 'lucide-react';
 import { useTheme, isReducedMotionActive } from '../context/ThemeContext';
 import { getCosmeticPalette } from '../types/cosmetics';
+import { triggerFullscreenTakeover } from './VfxStudio/vfxConfig';
 import {
   Celebration3DConfig,
   CelebrationIcon,
@@ -362,6 +363,16 @@ const CELEBRATION_EVENT = 'schooljudge:trigger-celebration-3d';
 export function triggerCelebration3D(payload: Celebration3DTriggerPayload = {}): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent<Celebration3DTriggerPayload>(CELEBRATION_EVENT, { detail: payload }));
+  if (!payload.isOfficialExam) {
+    triggerFullscreenTakeover({
+      reason: (payload.comboStreak || 0) >= 3 ? 'streak' : 'ac',
+      title: payload.title || 'ACCEPTED!',
+      subtitle:
+        payload.subtitle ||
+        (payload.score !== undefined ? `${payload.score}/${payload.maxScore ?? 100} điểm` : 'Chính xác 100%!'),
+      streakCount: payload.comboStreak,
+    });
+  }
 }
 
 function getComboRibbon(comboStreak?: number): { text: string; tierClass: string } | null {

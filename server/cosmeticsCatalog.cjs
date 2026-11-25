@@ -4,14 +4,20 @@ const COSMETIC_CATEGORIES = [
   { id: 'ac_effect', label: 'Hiệu ứng AC 3D', column: 'equipped_ac' },
   { id: 'avatar_frame', label: 'Khung Avatar 3D', column: 'equipped_frame' },
   { id: 'nameplate', label: 'Tên Codeforces', column: 'equipped_nameplate' },
-  { id: 'profile_aura', label: 'Hào Quang Hồ Sơ', column: 'equipped_aura' }
+  { id: 'profile_aura', label: 'Hào Quang Hồ Sơ', column: 'equipped_aura' },
+  { id: 'screen_takeover', label: 'Phủ Kín Màn Hình', column: 'equipped_takeover' },
+  { id: 'viewport_border', label: 'Viền Màn Hình', column: 'equipped_viewport_border' },
+  { id: 'cursor_trail', label: 'Vệt Chuột & Click', column: 'equipped_cursor_trail' }
 ];
 
 const CATEGORY_TO_COLUMN = {
   ac_effect: 'equipped_ac',
   avatar_frame: 'equipped_frame',
   nameplate: 'equipped_nameplate',
-  profile_aura: 'equipped_aura'
+  profile_aura: 'equipped_aura',
+  screen_takeover: 'equipped_takeover',
+  viewport_border: 'equipped_viewport_border',
+  cursor_trail: 'equipped_cursor_trail'
 };
 
 const RARITY_TIERS = [
@@ -285,22 +291,62 @@ const RAW_ITEMS = [
 
   { id: 'aura_lgm', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Event Horizon', description: 'Vòng chân trời sự kiện Đen–Đỏ độc tôn LGM.', palette: PALETTES.lgm_singularity },
   { id: 'aura_lgm_celestial_prism', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Celestial Prism', description: 'Vầng hào quang cầu vồng kim cương đa chiều độc tôn bậc LGM.', palette: PALETTES.celestial_prism },
-  { id: 'aura_lgm_sakura_dragon', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Sakura Dragon', description: 'Lôi quang anh đào vàng hồng–đỏ thẫm uy quyền bậc LGM.', palette: PALETTES.sakura_dragon }
+  { id: 'aura_lgm_sakura_dragon', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Sakura Dragon', description: 'Lôi quang anh đào vàng hồng–đỏ thẫm uy quyền bậc LGM.', palette: PALETTES.sakura_dragon },
+
+  // ── 5. Fullscreen Takeover VFX (9 items: 3 free starters + 6 Gacha/Shop) ───
+  { id: 'tk_kawaii_rain', category: 'screen_takeover', rarity: 'newbie', isDefaultFree: true, name: 'Kawaii Sticker Rain', description: 'Mưa sticker mèo, sao cười và tim dễ thương rơi nảy phủ kín màn hình khi đạt AC.', previewMode: 'takeover2d', palette: PALETTES.pastel_cloud },
+  { id: 'tk_sakura_rainbow', category: 'screen_takeover', rarity: 'pupil', isDefaultFree: true, name: 'Sakura & Rainbow Cloud', description: 'Cánh hoa anh đào xoáy nhẹ cùng cầu vồng pastel và mây kawaii bồng bềnh.', previewMode: 'takeover2d', palette: PALETTES.sakura_mint },
+  { id: 'tk_meteor_nebula', category: 'screen_takeover', rarity: 'specialist', isDefaultFree: true, name: 'Meteor Shower & Nebula', description: 'Mưa sao băng đa sắc lướt qua nền tinh vân vũ trụ rực rỡ.', previewMode: 'takeover2d', palette: PALETTES.cyan_crystal },
+  { id: 'tk_pixel_parade', category: 'screen_takeover', rarity: 'specialist', name: 'Pixel Parade', description: 'Đoàn nhân vật pixel diễu hành cuối màn hình tung pháo tim và confetti.', previewMode: 'takeover2d', palette: PALETTES.lavender_mist },
+  { id: 'tk_constellation_laser', category: 'screen_takeover', rarity: 'expert', name: 'Constellation Laser', description: 'Chùm tia laser kết nối chòm sao bầu trời tạo chữ ACCEPTED rực sáng.', previewMode: 'takeover2d', palette: PALETTES.sapphire_shield },
+  { id: 'tk_golden_code_rain', category: 'screen_takeover', rarity: 'candidate_master', name: 'Golden Code Rain', description: 'Mưa ký tự mã nguồn hoàng kim AC · 100% · O(1) phủ kín không gian.', previewMode: 'takeover2d', palette: PALETTES.coral_sunset },
+  { id: 'tk_prism_shatter', category: 'screen_takeover', rarity: 'master', name: 'Prism Shatter', description: 'Sóng xung kích lăng kính pha lê ngũ sắc vỡ tung lấp lánh toàn màn hình.', previewMode: 'takeover2d', palette: PALETTES.neon_synthwave },
+  { id: 'tk_arcane_lightning', category: 'screen_takeover', rarity: 'grandmaster', name: 'Arcane Lightning', description: 'Tia sét ma thuật chạy dọc 4 viền hội tụ thành huy hiệu phát sáng.', previewMode: 'takeover2d', palette: PALETTES.crimson_warp },
+  { id: 'tk_black_hole', category: 'screen_takeover', rarity: 'legendary_grandmaster', name: 'Black Hole Singularity', description: 'Hố đen xoáy hút sao băng rồi bùng nổ siêu tân tinh huyền thoại bậc LGM.', previewMode: 'takeover2d', palette: PALETTES.lgm_singularity },
+
+  // ── 6. Viewport Borders (6 items: 2 free starters + 4 Gacha/Shop) ──────────
+  { id: 'vb_cute_corners', category: 'viewport_border', rarity: 'newbie', isDefaultFree: true, name: 'Cute Corner Stickers', description: '4 góc sticker dễ thương nhảy cổ vũ mỗi khi chạy thử và nộp bài.', palette: PALETTES.pastel_cloud },
+  { id: 'vb_sakura_petals', category: 'viewport_border', rarity: 'pupil', isDefaultFree: true, name: 'Sakura Petals Edge', description: 'Viền hồng pastel mềm mại điểm cánh hoa anh đào ở 4 góc màn hình.', palette: PALETTES.sakura_mint },
+  { id: 'vb_frost_ice', category: 'viewport_border', rarity: 'specialist', name: 'Frost Ice Frame', description: 'Khung băng tinh pha lê ánh lam lấp lánh dọc 4 cạnh.', palette: PALETTES.cyan_crystal },
+  { id: 'vb_streak_aura', category: 'viewport_border', rarity: 'expert', name: 'Streak Combo Aura', description: 'Hào quang viền tự đổi sắc theo chuỗi AC liên tiếp x3 · x5 · x10+.', palette: PALETTES.amber_forge },
+  { id: 'vb_cyber_circuit', category: 'viewport_border', rarity: 'master', name: 'Cyber Neon Circuit', description: 'Mạch điện tử neon sắc nét nhịp xung quanh 4 cạnh phòng code.', palette: PALETTES.neon_synthwave },
+  { id: 'vb_galaxy_nebula', category: 'viewport_border', rarity: 'grandmaster', name: 'Galaxy Nebula Edge', description: 'Dải cực quang tinh vân vũ trụ lướt nhẹ quanh khung màn hình.', palette: PALETTES.abyssal_frost },
+
+  // ── 7. Cursor Trails & Click Bursts (6 items: 2 free starters + 4 Gacha/Shop)
+  { id: 'ct_stardust', category: 'cursor_trail', rarity: 'newbie', isDefaultFree: true, name: 'Stardust Trail', description: 'Vệt bụi sao lấp lánh nhẹ nhàng bám theo con trỏ chuột.', palette: PALETTES.silver_spark },
+  { id: 'ct_cat_paws', category: 'cursor_trail', rarity: 'pupil', isDefaultFree: true, name: 'Cat Paw Prints', description: 'Dấu chân mèo pastel dễ thương thoáng hiện theo từng cú rê chuột.', palette: PALETTES.sakura_mint },
+  { id: 'ct_pastel_rainbow', category: 'cursor_trail', rarity: 'specialist', name: 'Pastel Rainbow Ribbon', description: 'Dải lụa cầu vồng pastel mượt mà lướt theo con trỏ.', palette: PALETTES.lavender_mist },
+  { id: 'ct_sakura_blossom', category: 'cursor_trail', rarity: 'expert', name: 'Sakura Blossom Trail', description: 'Cánh hoa anh đào hồng nhẹ bay theo chuyển động chuột.', palette: PALETTES.sapphire_shield },
+  { id: 'ct_cyber_plasma', category: 'cursor_trail', rarity: 'master', name: 'Plasma Arc Trail', description: 'Tia plasma hồng–cyan rực sáng chuẩn Cyber Esports.', palette: PALETTES.neon_synthwave },
+  { id: 'ct_celestial_comet', category: 'cursor_trail', rarity: 'grandmaster', name: 'Celestial Comet', description: 'Đuôi sao chổi hoàng kim tỏa bụi tinh tú đẳng cấp GM.', palette: PALETTES.solaris_gold }
 ];
 
 const COSMETIC_ITEMS = RAW_ITEMS.map(item => {
   const tier = RARITY_BY_ID[item.rarity];
+  const isFree = Boolean(item.isDefaultFree);
   return Object.freeze({
     ...item,
+    isDefaultFree: isFree,
     rarityLabel: tier.label,
     ratingBand: tier.ratingBand,
     color: tier.color,
     rankOrder: tier.rankOrder,
     dupShards: tier.dupShards,
-    shardPrice: tier.shardPrice,
-    pointsPrice: tier.pointsPrice
+    shardPrice: isFree ? 0 : tier.shardPrice,
+    pointsPrice: isFree ? 0 : tier.pointsPrice
   });
 });
+
+const DEFAULT_FREE_ITEM_IDS = Object.freeze(
+  COSMETIC_ITEMS.filter(it => it.isDefaultFree).map(it => it.id)
+);
+
+const DEFAULT_FREE_ITEM_SET = new Set(DEFAULT_FREE_ITEM_IDS);
+
+function isDefaultFreeItem(itemId) {
+  if (!itemId) return false;
+  return DEFAULT_FREE_ITEM_SET.has(String(itemId));
+}
 
 const ITEM_BY_ID = Object.freeze(
   COSMETIC_ITEMS.reduce((acc, item) => {
@@ -309,9 +355,10 @@ const ITEM_BY_ID = Object.freeze(
   }, {})
 );
 
+// Gacha drop pool strictly excludes isDefaultFree starter items so students never waste pulls on freebies
 const ITEMS_BY_RARITY = Object.freeze(
   RARITY_TIERS.reduce((acc, tier) => {
-    acc[tier.id] = COSMETIC_ITEMS.filter(it => it.rarity === tier.id);
+    acc[tier.id] = COSMETIC_ITEMS.filter(it => it.rarity === tier.id && !it.isDefaultFree);
     return acc;
   }, {})
 );
@@ -367,6 +414,7 @@ function getCatalogPayload() {
     categories: COSMETIC_CATEGORIES,
     rarities: RARITY_TIERS,
     items: COSMETIC_ITEMS,
+    defaultFreeItemIds: DEFAULT_FREE_ITEM_IDS,
     avatarPresets: AVATAR_PRESETS,
     pityThresholds: PITY_THRESHOLDS
   };
@@ -380,6 +428,8 @@ module.exports = {
   TOTAL_GACHA_WEIGHT,
   PALETTES,
   COSMETIC_ITEMS,
+  DEFAULT_FREE_ITEM_IDS,
+  DEFAULT_FREE_ITEM_SET,
   ITEM_BY_ID,
   ITEMS_BY_RARITY,
   AVATAR_PRESETS,
@@ -388,6 +438,7 @@ module.exports = {
   DEFAULT_COSMETICS_CONFIG,
   getItem,
   getRarity,
+  isDefaultFreeItem,
   isValidAvatarPreset,
   getCatalogPayload
 };
