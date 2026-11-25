@@ -16,6 +16,7 @@ const achievementsRepo = require('./repos/achievements.cjs');
 const roadmapRepo = require('./repos/roadmap.cjs');
 const cosmeticsStore = require('./cosmeticsStore.cjs');
 const { resolveProblemSubmission } = require('../scoring.cjs');
+const { computeStudentRoadmapState, computeClassRoadmapMatrix } = require('../roadmapEngine.cjs');
 
 let _roadmapDataCache = null;
 function getRoadmapData() {
@@ -129,6 +130,11 @@ class PgAdapter {
       student_achievements: [],
       reward_redemptions: [],
       student_custom_contests: [],
+      roadmap_skills: [],
+      roadmap_stages: [],
+      roadmap_lessons: [],
+      roadmap_lesson_reads: {},
+      roadmap_spaced_review_completions: {},
       roadmap_class_pacing: {}
     };
     this.isReady = false;
@@ -460,16 +466,20 @@ class PgAdapter {
       this.cache.reward_redemptions = redemptionRows;
       this.cache.student_custom_contests = this._hydratePersonalContestsFromSqlite(customContestRows);
 
-      const [dbSkills, dbStages, dbLessons, dbClassPacing] = await Promise.all([
+      const [dbSkills, dbStages, dbLessons, dbClassPacing, dbLessonReads, dbSpacedReviews] = await Promise.all([
         roadmapRepo.getRoadmapSkills().catch(() => []),
         roadmapRepo.getRoadmapStages().catch(() => []),
         roadmapRepo.getRoadmapLessons().catch(() => []),
-        roadmapRepo.getRoadmapClassPacing().catch(() => ({}))
+        roadmapRepo.getRoadmapClassPacing().catch(() => ({})),
+        roadmapRepo.getAllRoadmapLessonReads().catch(() => ({})),
+        roadmapRepo.getAllSpacedReviewCompletions().catch(() => ({}))
       ]);
       this.cache.roadmap_skills = dbSkills.length > 0 ? dbSkills : JSON.parse(JSON.stringify(getRoadmapData().SKILLS_SEED));
       this.cache.roadmap_stages = dbStages.length > 0 ? dbStages : JSON.parse(JSON.stringify(getRoadmapData().STAGES_SEED));
       this.cache.roadmap_lessons = dbLessons.length > 0 ? dbLessons : JSON.parse(JSON.stringify(getRoadmapData().LESSONS_SEED));
       this.cache.roadmap_class_pacing = dbClassPacing || {};
+      this.cache.roadmap_lesson_reads = dbLessonReads || {};
+      this.cache.roadmap_spaced_review_completions = dbSpacedReviews || {};
       await this._reconcileLegacyRoadmapStatementHtml();
       this.ensureRoadmapInitialized();
       cosmeticsStore.reloadPublicCache();
@@ -558,9 +568,10 @@ class PgAdapter {
         }
       }
 
-      // 2b. Đảm bảo các cột mở rộng (achievements, rewards, reward_redemptions, student_custom_contests, contests) & roadmap_class_pacing
+      // 2b. Đảm bảo các cột mở rộng (achievements, rewards, reward_redemptions, student_custom_contests, contests) & roadmap_class_pacing / roadmap_spaced_review_completions
       achievementsRepo.ensureGamificationSchemaAndSeed();
       roadmapRepo.ensureClassPacingTable();
+      roadmapRepo.ensureSpacedReviewTable();
 
       // 3. Nếu roadmap_stages chưa có dữ liệu (và không phải môi trường test cô lập), tự động đồng bộ seed
       const tmpRoot = path.resolve(require('os').tmpdir()).toLowerCase();
@@ -2782,33 +2793,53 @@ class PgAdapter {
   }
 
   getRoadmapLessonReads(userId) {
-    const fallbackDb = require('../db.cjs');
-    return fallbackDb.getRoadmapLessonReads(userId);
+    if (!userId) return {};
+    if (!this.cache.roadmap_lesson_reads) this.cache.roadmap_lesson_reads = {};
+    return { ...(this.cache.roadmap_lesson_reads[String(userId)] || {}) };
   }
 
   markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp = null) {
-    const fallbackDb = require('../db.cjs');
-    const res = fallbackDb.markRoadmapLessonRead(userId, lessonId, isRead, timestamp);
+    if (!userId || !lessonId) return null;
+    const uid = String(userId);
+    const lid = String(lessonId);
+    const ts = timestamp || new Date().toISOString();
+    if (!this.cache.roadmap_lesson_reads) this.cache.roadmap_lesson_reads = {};
+    if (!this.cache.roadmap_lesson_reads[uid]) this.cache.roadmap_lesson_reads[uid] = {};
+    if (isRead) {
+      this.cache.roadmap_lesson_reads[uid][lid] = ts;
+    } else {
+      delete this.cache.roadmap_lesson_reads[uid][lid];
+    }
     this.bumpCacheVersion('roadmap');
-    roadmapRepo.markRoadmapLessonRead(userId, lessonId, isRead, timestamp).catch(() => {});
-    return res;
+    this._enqueueWrite('Lỗi lưu tiến độ đọc bài học lộ trình vào SQLite', () =>
+      roadmapRepo.markRoadmapLessonRead(uid, lid, isRead, ts)
+    );
+    return this.getRoadmapLessonReads(uid);
   }
 
   markSpacedReviewCompleted(userId, reviewKey) {
-    const fallbackDb = require('../db.cjs');
-    const res = fallbackDb.markSpacedReviewCompleted(userId, reviewKey);
+    if (!userId || !reviewKey) return null;
+    const uid = String(userId);
+    const rkey = String(reviewKey);
+    const ts = new Date().toISOString();
+    if (!this.cache.roadmap_spaced_review_completions) this.cache.roadmap_spaced_review_completions = {};
+    if (!this.cache.roadmap_spaced_review_completions[uid]) this.cache.roadmap_spaced_review_completions[uid] = {};
+    this.cache.roadmap_spaced_review_completions[uid][rkey] = ts;
     this.bumpCacheVersion('roadmap');
-    return res;
+    this._enqueueWrite('Lỗi lưu hoàn thành ôn tập giãn cách vào SQLite', () =>
+      roadmapRepo.markSpacedReviewCompleted(uid, rkey, ts)
+    );
+    return { ...this.cache.roadmap_spaced_review_completions[uid] };
   }
 
   getStudentRoadmapProgress(userId, options = {}) {
-    const fallbackDb = require('../db.cjs');
-    return fallbackDb.getStudentRoadmapProgress(userId, options);
+    this.ensureRoadmapInitialized();
+    return computeStudentRoadmapState(this.cache, userId, options);
   }
 
   getClassRoadmapMatrix(options = {}) {
-    const fallbackDb = require('../db.cjs');
-    return fallbackDb.getClassRoadmapMatrix(options);
+    this.ensureRoadmapInitialized();
+    return computeClassRoadmapMatrix(this.cache, options);
   }
 
   getRoadmapTopics() {

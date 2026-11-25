@@ -35,7 +35,8 @@ function buildUserProblemStats(submissions = [], userId, probByCode, probById) {
   const statsByCode = new Map();
   if (!userId) return statsByCode;
 
-  const userSubs = (submissions || []).filter(s => s && s.userId === userId);
+  const uid = String(userId);
+  const userSubs = (submissions || []).filter(s => s && String(s.userId) === uid);
   // Sort chronologically so firstPassedAt and lastSubmittedAt are accurate
   userSubs.sort((a, b) => new Date(a.submittedAt || 0).getTime() - new Date(b.submittedAt || 0).getTime());
 
@@ -47,7 +48,7 @@ function buildUserProblemStats(submissions = [], userId, probByCode, probById) {
 
     const maxPoints = Number(prob?.points) || 100;
     const score = Number(s.score) || 0;
-    const isAc = s.status === 'AC' || score >= maxPoints;
+    const isAc = String(s.status || '').toUpperCase() === 'AC' || score >= maxPoints;
     const percent = isAc ? 100 : Math.min(100, Math.max(0, Math.round((score / maxPoints) * 100)));
 
     let entry = statsByCode.get(code);

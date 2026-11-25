@@ -160,6 +160,8 @@ async function getProblems(options = {}) {
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
       samples, test_count AS "testCount", created_at AS "createdAt",
+      skills, role, review_status AS "reviewStatus",
+      lesson_id AS "lessonId", stage_id AS "stageId",
       topic_id AS "topicId", topic_id,
       loai_bai AS "loaiBai", loai_bai,
       bai_goc_id AS "baiGocId", bai_goc_id,
@@ -171,18 +173,24 @@ async function getProblems(options = {}) {
     ORDER BY created_at DESC
   `;
   const res = await query(sql);
-  
+
+  const normalizeRow = (prob) => ({
+    ...prob,
+    skills: Array.isArray(prob.skills) ? prob.skills : [],
+    role: prob.role || 'practice'
+  });
+
   if (options.includeTestCases) {
     // Nếu yêu cầu kèm testcase đầy đủ
     return await Promise.all(res.rows.map(async (prob) => {
       const testCases = await getProblemTestCases(prob.id);
-      return { ...prob, testCases };
+      return { ...normalizeRow(prob), testCases };
     }));
   }
 
   // Mặc định trả về metadata nhẹ kèm samples
   return res.rows.map(prob => ({
-    ...prob,
+    ...normalizeRow(prob),
     testCases: []
   }));
 }
@@ -199,6 +207,8 @@ async function getProblem(idOrCode, options = {}) {
       statement_html AS "statementHtml", sample_code AS "sampleCode",
       pdf_url AS "pdfUrl", pdf_file_name AS "pdfFileName",
       samples, test_count AS "testCount", created_at AS "createdAt",
+      skills, role, review_status AS "reviewStatus",
+      lesson_id AS "lessonId", stage_id AS "stageId",
       topic_id AS "topicId", topic_id,
       loai_bai AS "loaiBai", loai_bai,
       bai_goc_id AS "baiGocId", bai_goc_id,
@@ -211,7 +221,11 @@ async function getProblem(idOrCode, options = {}) {
   `;
   const res = await query(sql, [idOrCode]);
   if (res.rows.length === 0) return null;
-  const prob = res.rows[0];
+  const prob = {
+    ...res.rows[0],
+    skills: Array.isArray(res.rows[0].skills) ? res.rows[0].skills : [],
+    role: res.rows[0].role || 'practice'
+  };
 
   if (options.includeTestCases !== false) {
     prob.testCases = await getProblemTestCases(prob.id);

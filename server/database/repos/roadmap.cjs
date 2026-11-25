@@ -309,6 +309,21 @@ async function getRoadmapLessonReads(userId) {
 }
 
 /**
+ * Lấy toàn bộ bản đồ lịch sử đọc bài học từ DB: { [userId]: { [lessonId]: readAt } }
+ */
+async function getAllRoadmapLessonReads() {
+  const res = await query('SELECT user_id AS "userId", lesson_id AS "lessonId", read_at AS "readAt" FROM roadmap_lesson_reads');
+  const map = {};
+  for (const row of res.rows) {
+    if (!row || !row.userId || !row.lessonId) continue;
+    const uid = String(row.userId);
+    if (!map[uid]) map[uid] = {};
+    map[uid][String(row.lessonId)] = row.readAt || new Date().toISOString();
+  }
+  return map;
+}
+
+/**
  * Đánh dấu học sinh đã đọc lý thuyết bài học vào DB
  */
 async function markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp = null) {
@@ -322,6 +337,55 @@ async function markRoadmapLessonRead(userId, lessonId, isRead = true, timestamp 
   } else {
     await query('DELETE FROM roadmap_lesson_reads WHERE user_id = $1 AND lesson_id = $2', [userId, lessonId]);
   }
+  return true;
+}
+
+/**
+ * Đảm bảo bảng roadmap_spaced_review_completions tồn tại (idempotent)
+ */
+function ensureSpacedReviewTable() {
+  if (pool.dbInstance && pool.dbInstance.open) {
+    pool.dbInstance.exec(`
+      CREATE TABLE IF NOT EXISTS roadmap_spaced_review_completions (
+        user_id TEXT NOT NULL,
+        review_key TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, review_key)
+      )
+    `);
+  }
+}
+
+/**
+ * Lấy toàn bộ bản đồ hoàn thành ôn tập giãn cách: { [userId]: { [reviewKey]: completedAt } }
+ */
+async function getAllSpacedReviewCompletions() {
+  ensureSpacedReviewTable();
+  const res = await query(
+    'SELECT user_id AS "userId", review_key AS "reviewKey", completed_at AS "completedAt" FROM roadmap_spaced_review_completions'
+  );
+  const map = {};
+  for (const row of res.rows) {
+    if (!row || !row.userId || !row.reviewKey) continue;
+    const uid = String(row.userId);
+    if (!map[uid]) map[uid] = {};
+    map[uid][String(row.reviewKey)] = row.completedAt || new Date().toISOString();
+  }
+  return map;
+}
+
+/**
+ * Lưu trạng thái hoàn thành một mục ôn tập giãn cách vào DB
+ */
+async function markSpacedReviewCompleted(userId, reviewKey, completedAt = null) {
+  ensureSpacedReviewTable();
+  if (!userId || !reviewKey) return false;
+  const ts = completedAt || new Date().toISOString();
+  await query(`
+    INSERT INTO roadmap_spaced_review_completions (user_id, review_key, completed_at)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (user_id, review_key) DO UPDATE SET completed_at = EXCLUDED.completed_at
+  `, [String(userId), String(reviewKey), ts]);
   return true;
 }
 
@@ -570,7 +634,11 @@ module.exports = {
   updateRoadmapLesson,
   deleteRoadmapLesson,
   getRoadmapLessonReads,
+  getAllRoadmapLessonReads,
   markRoadmapLessonRead,
+  ensureSpacedReviewTable,
+  getAllSpacedReviewCompletions,
+  markSpacedReviewCompleted,
   syncCurriculumToPostgres,
   ensureClassPacingTable,
   getRoadmapClassPacing,
