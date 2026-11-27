@@ -113,17 +113,24 @@ function readStoredUserRole(): 'host' | 'student' | null {
 
 function resolveDefaultServerUrl(): string {
   try {
-    const lanUrl = localStorage.getItem('schooljudge_lan_url') || localStorage.getItem('schooljudge_server_url');
-    if (lanUrl && /^https?:\/\//i.test(lanUrl)) {
-      return lanUrl.replace(/\/+$/, '');
+    const isElectronEnv = typeof window !== 'undefined' && !!(window as any).electronAPI;
+    if (!isElectronEnv && typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol)) {
+      if (window.location.port === '5173') {
+        return `${window.location.protocol}//${window.location.hostname}:4000`;
+      }
+      return window.location.origin.replace(/\/+$/, '');
     }
-    if (typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol)) {
-      return window.location.origin;
+    const netMode = localStorage.getItem('schooljudge_net_mode') || 'lan';
+    const lanUrl = localStorage.getItem('schooljudge_lan_url') || localStorage.getItem('schooljudge_server_url');
+    const internetUrl = localStorage.getItem('schooljudge_internet_url');
+    const chosen = netMode === 'internet' && internetUrl ? internetUrl : lanUrl;
+    if (chosen && /^https?:\/\//i.test(chosen)) {
+      return chosen.replace(/\/+$/, '');
     }
   } catch {
     // Ignore
   }
-  return 'http://127.0.0.1:3001';
+  return 'http://localhost:4000';
 }
 
 function applyCustomThemeDom(config: CustomThemeConfig): Record<string, string> {

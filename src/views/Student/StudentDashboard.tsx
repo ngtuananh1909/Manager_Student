@@ -3,14 +3,14 @@ import { apiFetch } from '../../lib/api';
 import { Problem } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  Search, 
-  Code2, 
-  Clock, 
-  Cpu, 
-  ChevronRight, 
-  CheckCircle2, 
-  Trophy, 
+import {
+  Search,
+  Code2,
+  Clock,
+  Cpu,
+  ChevronRight,
+  CheckCircle2,
+  Trophy,
   AlertCircle,
   Sparkles,
   Flame
@@ -56,7 +56,7 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
   };
 
   const filteredProblems = problems.filter(p => {
-    const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
                           p.code.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDiff = selectedDifficulty === 'ALL' || p.difficulty === selectedDifficulty;
     return matchesSearch && matchesDiff;
@@ -66,37 +66,37 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto', background: 'transparent' }}>
       {/* Asymmetric Bento Hero + Stat Stickers */}
       <div className="bento-grid" style={{ marginBottom: '26px' }}>
-        <div className="glass-panel bento-hero bento-tile bento-tile-butter" style={{ 
-          padding: '24px 30px', 
-          background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%)',
+        <div className="glass-panel bento-hero bento-tile bento-tile-butter" style={{
+          padding: '24px 30px',
+          background: 'var(--ccj-surface-container, var(--bg-card))',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'center',
-          border: '1px solid var(--border-subtle)'
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
             <Sparkles size={20} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
-            <h2 style={{ fontSize: '1.4rem', margin: 0 }}>
-              Xin chào, <span style={{ color: 'var(--accent-cyan)' }}>{user?.fullName || 'Học sinh'}</span>!
+            <h2 style={{ fontSize: '1.4rem', fontWeight: 600, margin: 0 }}>
+              Tổng quan học tập
             </h2>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', maxWidth: '600px', margin: 0 }}>
-            Hệ thống chấm bài C++ nội bộ trường học. Hãy chọn một bài tập dưới đây, viết code trực tiếp trên IDE và nộp bài để nhận phản hồi tự động.
+            Hệ thống chấm bài C++ nội bộ trường học. Chọn một bài tập dưới đây, viết code trên IDE và nộp bài để nhận phản hồi tự động.
           </p>
         </div>
 
         <div className="bento-stat-stack">
           <div className="glass-card bento-stat bento-tile bento-tile-matcha" style={{ padding: '16px 18px', textAlign: 'center', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
-            <div style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--accent-emerald)', lineHeight: 1.1 }}>
+            <div className="tabular-nums" style={{ fontSize: '1.65rem', fontWeight: 600, color: 'var(--accent-emerald)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
               {problems.length}
             </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.03em' }}>TỔNG BÀI TẬP</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 500 }}>Tổng bài tập</div>
           </div>
           <div className="glass-card bento-stat bento-tile bento-tile-strawberry" style={{ padding: '16px 18px', textAlign: 'center', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
-            <div style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', lineHeight: 1.1 }}>
+            <div className="tabular-nums" style={{ fontSize: '1.65rem', fontWeight: 600, color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
               <Flame size={20} fill="var(--medal-amber-text)" color="var(--medal-amber-text)" /> {user?.streak || 5}
             </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.03em' }}>NGÀY STREAK</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 500 }}>Ngày streak</div>
           </div>
         </div>
       </div>
@@ -109,7 +109,7 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
             type="text"
             className="input-field"
             style={{ paddingLeft: '38px' }}
-            placeholder="Tìm theo tên bài hoặc mã bài (vd: SUM_AB)..."
+            placeholder="Tìm theo tên bài hoặc mã bài (vd: SUM_AB)"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -140,10 +140,10 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
       ) : (
         <div className="cozy-pastel-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px', padding: '4px 2px 12px' }}>
           {filteredProblems.map((prob) => (
-            <div 
-              key={prob.id} 
+            <div
+              key={prob.id}
               className="glass-card interactive"
-              style={{ 
+              style={{
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
@@ -153,10 +153,10 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                  <span style={{ 
-                    fontFamily: 'var(--font-mono)', 
-                    fontSize: '0.8rem', 
-                    fontWeight: 700, 
+                  <span style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
                     color: 'var(--accent-cyan)',
                     background: 'rgba(6, 182, 212, 0.1)',
                     padding: '3px 8px',
@@ -165,7 +165,7 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
                     {prob.code}
                   </span>
                   <span className={`badge ${
-                    prob.difficulty === 'Dễ' ? 'diff-tag-easy' : 
+                    prob.difficulty === 'Dễ' ? 'diff-tag-easy' :
                     prob.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'
                   }`}>
                     {prob.difficulty}
@@ -182,9 +182,9 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
               </div>
 
               <div>
-                <div style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'space-between',
                   paddingTop: '12px',
                   borderTop: '1px solid var(--border-subtle)',
@@ -200,13 +200,13 @@ export const StudentDashboard: React.FC<Props> = ({ onSelectProblem }) => {
                     </span>
                   </div>
 
-                  <span style={{ fontWeight: 700, color: 'var(--accent-emerald)' }}>
+                  <span style={{ fontWeight: 600, color: 'var(--accent-emerald)' }}>
                     {prob.points} điểm
                   </span>
                 </div>
 
-                <button 
-                  className="btn btn-primary" 
+                <button
+                  className="btn btn-primary"
                   style={{ width: '100%', marginTop: '12px', padding: '7px' }}
                   onClick={(e) => {
                     e.stopPropagation();

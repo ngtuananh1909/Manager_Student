@@ -3,18 +3,19 @@ import { apiFetch } from '../lib/api';
 import { useNetwork, NetworkMode } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
 import { resetDeviceRole } from '../views/DeviceRoleSetup';
-import { 
-  Wifi, 
-  Globe, 
-  Server, 
-  RefreshCw, 
-  CheckCircle, 
-  AlertCircle, 
-  Copy, 
-  Check, 
-  Zap, 
-  Save, 
-  ShieldCheck 
+import { StatusBanner } from './ui';
+import {
+  Wifi,
+  Globe,
+  Server,
+  RefreshCw,
+  CheckCircle,
+  AlertCircle,
+  Copy,
+  Check,
+  Zap,
+  Save,
+  ShieldCheck
 } from 'lucide-react';
 
 interface Props {
@@ -23,20 +24,20 @@ interface Props {
 }
 
 export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  const { 
-    networkMode, 
-    setNetworkMode, 
-    lanUrl, 
-    setLanUrl, 
-    internetUrl, 
-    setInternetUrl, 
-    serverUrl, 
-    isConnected, 
-    latency, 
-    discoveredServers, 
-    isScanning, 
-    scanForServers, 
-    testConnection 
+  const {
+    networkMode,
+    setNetworkMode,
+    lanUrl,
+    setLanUrl,
+    internetUrl,
+    setInternetUrl,
+    serverUrl,
+    isConnected,
+    latency,
+    discoveredServers,
+    isScanning,
+    scanForServers,
+    testConnection
   } = useNetwork();
 
   const { role } = useAuth();
@@ -94,9 +95,17 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div 
-        className="glass-panel" 
-        style={{ width: '100%', maxWidth: '620px', padding: '26px' }}
+      <div
+        className="glass-panel"
+        style={{
+          width: '100%',
+          maxWidth: '620px',
+          padding: '26px',
+          background: 'var(--ccj-surface-container, var(--bg-surface))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          borderRadius: 'var(--radius-lg, 12px)',
+          fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))"
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -111,7 +120,7 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Current Active Mode Status Card */}
-        <div style={{ 
+        <div style={{
           background: isConnected ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)',
           border: `1px solid ${isConnected ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)'}`,
           borderRadius: 'var(--radius-md)',
@@ -137,14 +146,15 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
           </div>
           {latency !== null && (
-            <div style={{ 
-              fontSize: '0.8rem', 
-              padding: '4px 8px', 
-              borderRadius: 'var(--radius-sm)', 
-              background: 'rgba(16, 185, 129, 0.15)',
-              color: 'var(--accent-emerald)',
-              fontWeight: 700,
-              fontFamily: 'var(--font-mono)'
+            <div style={{
+              fontSize: '0.8rem',
+              padding: '4px 8px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--ccj-success-container, var(--status-ac-bg))',
+              color: 'var(--ccj-success, var(--accent-emerald))',
+              fontWeight: 600,
+              fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+              fontVariantNumeric: 'tabular-nums'
             }}>
               {latency}ms
             </div>
@@ -153,14 +163,14 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
         {/* Mode Switch Tabs */}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
-          <button 
+          <button
             className={`btn ${activeTab === 'lan' ? 'btn-primary' : 'btn-outline'}`}
             style={{ flex: 1, padding: '10px' }}
             onClick={() => { setActiveTab('lan'); setTestResult({ testing: false }); }}
           >
             <Wifi size={16} /> 1. Chế Độ LAN (Tại Trường)
           </button>
-          <button 
+          <button
             className={`btn ${activeTab === 'internet' ? 'btn-primary' : 'btn-outline'}`}
             style={{ flex: 1, padding: '10px' }}
             onClick={() => { setActiveTab('internet'); setTestResult({ testing: false }); }}
@@ -173,9 +183,9 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
         {activeTab === 'lan' && (
           <div>
             {role === 'host' && hostIps.length > 0 && (
-              <div style={{ 
-                background: 'rgba(99, 102, 241, 0.08)', 
-                border: '1px solid rgba(99, 102, 241, 0.25)', 
+              <div style={{
+                background: 'rgba(99, 102, 241, 0.08)',
+                border: '1px solid rgba(99, 102, 241, 0.25)',
                 borderRadius: 'var(--radius-md)',
                 padding: '12px 14px',
                 marginBottom: '16px'
@@ -237,7 +247,7 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   value={tempLanUrl}
                   onChange={(e) => setTempLanUrl(e.target.value)}
                 />
-                <button 
+                <button
                   className="btn btn-primary"
                   onClick={() => handleTestAndSave('lan', tempLanUrl)}
                   disabled={testResult.testing}
@@ -253,9 +263,9 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
         {/* Tab 2: Internet DDNS / Port Forwarding Mode */}
         {activeTab === 'internet' && (
           <div>
-            <div style={{ 
-              background: 'rgba(6, 182, 212, 0.08)', 
-              border: '1px solid rgba(6, 182, 212, 0.25)', 
+            <div style={{
+              background: 'rgba(6, 182, 212, 0.08)',
+              border: '1px solid rgba(6, 182, 212, 0.25)',
               borderRadius: 'var(--radius-md)',
               padding: '12px 14px',
               marginBottom: '16px',
@@ -280,7 +290,7 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   value={tempInternetUrl}
                   onChange={(e) => setTempInternetUrl(e.target.value)}
                 />
-                <button 
+                <button
                   className="btn btn-primary"
                   onClick={() => handleTestAndSave('internet', tempInternetUrl)}
                   disabled={testResult.testing}
@@ -295,13 +305,21 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
         {/* Test Result Message */}
         {testResult.success && (
-          <div style={{ marginTop: '14px', color: 'var(--accent-emerald)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <CheckCircle size={15} /> Kết nối thành công ({testResult.latency}ms)! Đã lưu cấu hình.
+          <div style={{ marginTop: '14px' }}>
+            <StatusBanner
+              variant="success"
+              title={`Kết nối thành công (${testResult.latency}ms)`}
+              message="Đã lưu cấu hình máy chủ."
+            />
           </div>
         )}
         {testResult.error && (
-          <div style={{ marginTop: '14px', color: 'var(--accent-rose)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <AlertCircle size={15} /> Không thể kết nối: {testResult.error}
+          <div style={{ marginTop: '14px' }}>
+            <StatusBanner
+              variant="error"
+              title="Không thể kết nối tới máy chủ"
+              message={testResult.error}
+            />
           </div>
         )}
 
@@ -309,10 +327,10 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
         <div style={{ marginTop: '18px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
             Vai trò máy tính: <strong style={{ color: 'var(--text-main)' }}>
-              {localStorage.getItem('schooljudge_device_role') === 'host' ? '👨‍🏫 Máy Chủ Giáo Viên' : '🎓 Máy Trạm Học Sinh'}
+              {localStorage.getItem('schooljudge_device_role') === 'host' ? 'Máy Chủ Giáo Viên' : 'Máy Trạm Học Sinh'}
             </strong>
           </div>
-          <button 
+          <button
             type="button"
             className="btn btn-outline btn-sm"
             style={{ fontSize: '0.74rem', padding: '3px 8px' }}

@@ -2,11 +2,11 @@ import React, { useState, useRef } from 'react';
 import { useNetwork } from '../context/NetworkContext';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { Tilt3DCard } from '../components/Tilt3DCard';
-import { 
-  Server, 
-  Laptop, 
-  Check, 
-  ArrowRight, 
+import {
+  Server,
+  Laptop,
+  Check,
+  ArrowRight,
   School,
   Info,
   Shield,
@@ -87,13 +87,13 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
   return (
     <div
       onMouseMove={handleBackdropPointer}
-      style={{ 
-      flex: 1, 
-      display: 'flex', 
-      flexDirection: 'column', 
-      alignItems: 'center', 
-      justifyContent: 'center', 
-      padding: '36px 24px', 
+      style={{
+      flex: 1,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '36px 24px',
       overflowY: 'auto',
       position: 'relative',
       zIndex: 1
@@ -111,36 +111,24 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
         <div className="auth3d-shape auth3d-cube" style={{ bottom: '14%', right: '11%', width: '56px', height: '56px', animationDelay: '-3s' }} />
       </div>
 
-      {/* Ambient Radial Spotlight */}
-      <div className="cozy-spotlight-glow" style={{
-        position: 'absolute',
-        width: '650px',
-        height: '650px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(99, 102, 241, 0.14) 0%, rgba(6, 182, 212, 0.04) 50%, transparent 70%)',
-        filter: 'blur(60px)',
-        pointerEvents: 'none',
-        zIndex: 0
-      }} />
-
       <div style={{ width: '100%', maxWidth: '840px', position: 'relative', zIndex: 1 }} className="animate-scale-in">
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
-          <div className="brand-logo-box" style={{ 
-            width: '72px', 
-            height: '72px', 
-            borderRadius: '18px', 
+          <div className="brand-logo-box" style={{
+            width: '72px',
+            height: '72px',
+            borderRadius: '18px',
             marginBottom: '14px',
             padding: '4px',
             boxShadow: 'var(--shadow-md)'
           }}>
             <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
           </div>
-          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
-            TRƯỜNG THPT TRÍ ĐỨC • CHAUCAOJUDE LAN
+          <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ccj-primary, var(--primary-light))', marginBottom: '4px' }}>
+            Trường THPT Trí Đức • ChauCaoJudge LAN
           </div>
 
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '10px', color: 'var(--text-main)' }}>
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 600, fontFamily: 'var(--font-display)', marginBottom: '10px', color: 'var(--ccj-on-surface, var(--text-main))' }}>
             Thiết Lập Vai Trò Máy Tính
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', maxWidth: '540px', margin: '0 auto', lineHeight: 1.55 }}>
@@ -150,35 +138,39 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
 
         {/* 2 Role Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px', marginBottom: '28px' }}>
-          
+
           {/* Option 1: Teacher Server */}
           <Tilt3DCard
             maxTilt={5.5}
-            className="glass-card bento-tile bento-tile-taro cozy-sticker-interactive" 
-            style={{ 
-              padding: '30px', 
-              display: 'flex', 
-              flexDirection: 'column', 
+            className="glass-card bento-tile bento-tile-taro cozy-sticker-interactive"
+            style={{
+              padding: '30px',
+              display: 'flex',
+              flexDirection: 'column',
               justifyContent: 'space-between',
               cursor: 'pointer',
-              border: selectedRole === 'host' ? '2px solid var(--primary-light)' : '1px solid rgba(255, 255, 255, 0.08)',
-              background: selectedRole === 'host' ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-surface)',
-              boxShadow: selectedRole === 'host' ? '0 0 25px rgba(99, 102, 241, 0.35)' : undefined,
+              border: selectedRole === 'host'
+                ? '2px solid var(--ccj-primary, var(--primary-light))'
+                : '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              background: selectedRole === 'host'
+                ? 'var(--primary-subtle)'
+                : 'var(--ccj-surface-container, var(--bg-surface))',
+              boxShadow: selectedRole === 'host' ? '0 0 25px rgba(99, 102, 241, 0.25)' : undefined,
               borderRadius: 'var(--radius-lg)',
-              transition: 'all var(--dur-normal) var(--ease-spring)'
+              transition: 'border-color 180ms ease, background-color 180ms ease, transform 180ms ease'
             }}
             onClick={() => handleConfirm('host')}
           >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-                <div style={{ 
-                  width: '48px', 
-                  height: '48px', 
-                  borderRadius: '14px', 
-                  background: 'rgba(99, 102, 241, 0.15)', 
+                <div style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: 'rgba(99, 102, 241, 0.15)',
                   border: '1px solid rgba(99, 102, 241, 0.3)',
-                  display: 'flex', 
-                  alignItems: 'center', 
+                  display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'center',
                   color: 'var(--primary-light)'
                 }}>
@@ -189,7 +181,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                 </span>
               </div>
 
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '10px', color: 'var(--text-main)' }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '10px', color: 'var(--text-main)' }}>
                 Máy Chủ Giáo Viên
               </h2>
 
@@ -225,7 +217,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-primary"
               style={{ width: '100%', padding: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               onClick={(e) => { e.stopPropagation(); handleConfirm('host'); }}
@@ -237,31 +229,35 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
           {/* Option 2: Student Client */}
           <Tilt3DCard
             maxTilt={5.5}
-            className="glass-card bento-tile bento-tile-matcha cozy-sticker-interactive" 
-            style={{ 
-              padding: '30px', 
-              display: 'flex', 
-              flexDirection: 'column', 
+            className="glass-card bento-tile bento-tile-matcha cozy-sticker-interactive"
+            style={{
+              padding: '30px',
+              display: 'flex',
+              flexDirection: 'column',
               justifyContent: 'space-between',
               cursor: 'pointer',
-              border: selectedRole === 'student' ? '2px solid var(--accent-emerald)' : '1px solid rgba(255, 255, 255, 0.08)',
-              background: selectedRole === 'student' ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-surface)',
-              boxShadow: selectedRole === 'student' ? '0 0 25px rgba(16, 185, 129, 0.35)' : undefined,
+              border: selectedRole === 'student'
+                ? '2px solid var(--ccj-success, var(--accent-emerald))'
+                : '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              background: selectedRole === 'student'
+                ? 'var(--ccj-success-container, var(--status-ac-bg))'
+                : 'var(--ccj-surface-container, var(--bg-surface))',
+              boxShadow: selectedRole === 'student' ? '0 0 25px rgba(16, 185, 129, 0.25)' : undefined,
               borderRadius: 'var(--radius-lg)',
-              transition: 'all var(--dur-normal) var(--ease-spring)'
+              transition: 'border-color 180ms ease, background-color 180ms ease, transform 180ms ease'
             }}
             onClick={() => handleConfirm('student')}
           >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-                <div style={{ 
-                  width: '48px', 
-                  height: '48px', 
-                  borderRadius: '14px', 
-                  background: 'rgba(16, 185, 129, 0.15)', 
+                <div style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: 'rgba(16, 185, 129, 0.15)',
                   border: '1px solid rgba(16, 185, 129, 0.3)',
-                  display: 'flex', 
-                  alignItems: 'center', 
+                  display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'center',
                   color: 'var(--accent-emerald)'
                 }}>
@@ -272,7 +268,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                 </span>
               </div>
 
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '10px', color: 'var(--text-main)' }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '10px', color: 'var(--text-main)' }}>
                 Máy Trạm Thí Sinh
               </h2>
 
@@ -308,16 +304,16 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-success"
-              style={{ 
-                width: '100%', 
-                padding: '12px', 
-                fontWeight: 600, 
-                display: 'flex', 
-                alignItems: 'center', 
-                justifyContent: 'center', 
-                gap: '8px' 
+              style={{
+                width: '100%',
+                padding: '12px',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px'
               }}
               onClick={(e) => { e.stopPropagation(); handleConfirm('student'); }}
             >
@@ -327,13 +323,13 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
         </div>
 
         {/* Footer Note */}
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'center', 
-          gap: '8px', 
-          fontSize: '0.82rem', 
-          color: 'var(--text-muted)' 
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+          fontSize: '0.82rem',
+          color: 'var(--text-muted)'
         }}>
           <Info size={15} style={{ color: 'var(--primary-light)' }} />
           <span>Bạn có thể chuyển đổi lại cấu hình vai trò bất kỳ lúc nào trong cài đặt kết nối mạng.</span>

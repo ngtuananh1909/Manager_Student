@@ -2,23 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
 import { Achievement, Reward, RewardRedemption, AchievementRarity, AchievementConditionType } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { 
-  Trophy, 
-  Gift, 
-  Plus, 
-  Edit3, 
-  Trash2, 
-  Search, 
-  Filter, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  AlertTriangle, 
-  ChevronLeft, 
-  ChevronRight, 
-  RefreshCw, 
-  Sparkles, 
-  Check, 
+import {
+  Trophy,
+  Gift,
+  Plus,
+  Edit3,
+  Trash2,
+  Search,
+  Filter,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Sparkles,
+  Check,
   X,
   Package,
   ListOrdered,
@@ -42,7 +42,7 @@ const CF_RARITY_META: Record<string, { label: string; color: string; bg: string 
 export const AchievementsManager: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
   const [activeTab, setActiveTab] = useState<'achievements' | 'rewards' | 'redemptions' | 'gacha'>('achievements');
-  
+
   // Data states
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
@@ -585,7 +585,7 @@ export const AchievementsManager: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="🔍 Tìm kiếm thành tựu theo tên, mã hoặc mô tả..."
+                placeholder="🔍 Tìm kiếm thành tựu theo tên, mã hoặc mô tả"
                 value={achSearch}
                 onChange={e => { setAchSearch(e.target.value); setAchPage(1); }}
                 style={{ paddingLeft: '36px', width: '100%' }}
@@ -636,7 +636,7 @@ export const AchievementsManager: React.FC = () => {
           </div>
 
           {/* Table */}
-          <div className="arena-problem-table-container">
+          <div className="arena-problem-table-container ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-card))', borderRadius: '12px', overflow: 'hidden' }}>
             <table className="desktop-data-table">
               <thead>
                 <tr>
@@ -683,7 +683,7 @@ export const AchievementsManager: React.FC = () => {
                       <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
                         {ach.conditionType} : <strong>{ach.conditionValue}</strong>
                       </td>
-                      <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--accent-amber)', fontSize: '0.88rem' }}>
+                      <td style={{ textAlign: 'center', fontWeight: 600, color: 'var(--accent-amber)', fontSize: '0.88rem' }}>
                         +{ach.points}đ
                       </td>
                       <td style={{ textAlign: 'center' }}>
@@ -780,7 +780,7 @@ export const AchievementsManager: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="🔍 Tìm kiếm phần thưởng trong kho..."
+                placeholder="🔍 Tìm kiếm phần thưởng trong kho"
                 value={rewardSearch}
                 onChange={e => setRewardSearch(e.target.value)}
                 style={{ paddingLeft: '36px', width: '100%' }}
@@ -824,7 +824,7 @@ export const AchievementsManager: React.FC = () => {
                     {reward.description || 'Phần thưởng vinh danh dành cho học sinh chăm chỉ đạt điểm cao'}
                   </p>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--accent-amber)', marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '1.05rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '16px' }}>
                     <span>⭐ {reward.pointsRequired} điểm</span>
                   </div>
                 </div>
@@ -892,14 +892,14 @@ export const AchievementsManager: React.FC = () => {
                       <td>
                         <span style={{ fontWeight: 600 }}>{r.studentName}</span>
                       </td>
-                      <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--accent-amber)' }}>
+                      <td style={{ textAlign: 'center', fontWeight: 600, color: 'var(--accent-amber)' }}>
                         {r.pointsSpent}đ
                       </td>
                       <td style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         {new Date(r.requestedAt).toLocaleString('vi-VN')}
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <span style={{ color: statusBadge.color, fontWeight: 700, fontSize: '0.78rem' }}>
+                        <span style={{ color: statusBadge.color, fontWeight: 600, fontSize: '0.78rem' }}>
                           {statusBadge.label}
                         </span>
                       </td>
@@ -953,20 +953,20 @@ export const AchievementsManager: React.FC = () => {
           {/* Summary Stats Row */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
             <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--primary)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>TỔNG LƯỢT QUAY GACHA</div>
-              <div data-testid="admin-gacha-total-pulls" style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>TỔNG LƯỢT QUAY GACHA</div>
+              <div data-testid="admin-gacha-total-pulls" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.totalPulls ?? gachaOverview?.stats?.totalPulls ?? 0}
               </div>
             </div>
             <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--accent-emerald)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>VẬT PHẨM ĐÃ SỞ HỮU</div>
-              <div data-testid="admin-gacha-total-owned" style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>VẬT PHẨM ĐÃ SỞ HỮU</div>
+              <div data-testid="admin-gacha-total-owned" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.totalOwnedItems ?? gachaOverview?.stats?.totalOwnedItems ?? 0}
               </div>
             </div>
             <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #dc2626' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>RƠI BẬC HIẾM (CM → LGM)</div>
-              <div data-testid="admin-gacha-rare-drops" style={{ fontSize: '1.5rem', fontWeight: 800, color: '#dc2626', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>RƠI BẬC HIẾM (CM → LGM)</div>
+              <div data-testid="admin-gacha-rare-drops" style={{ fontSize: '1.5rem', fontWeight: 600, color: '#dc2626', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.rarityBreakdown
                   ? (Number(gachaOverview.rarityBreakdown.candidate_master || 0)
                     + Number(gachaOverview.rarityBreakdown.master || 0)
@@ -976,8 +976,8 @@ export const AchievementsManager: React.FC = () => {
               </div>
             </div>
             <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #d97706' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>TRẠNG THÁI TOÀN TRƯỜNG</div>
-              <div style={{ fontSize: '0.96rem', fontWeight: 700, color: gachaEnabled ? 'var(--status-ac-text)' : 'var(--status-wa-text)', marginTop: '8px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>TRẠNG THÁI TOÀN TRƯỜNG</div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 600, color: gachaEnabled ? 'var(--status-ac-text)' : 'var(--status-wa-text)', marginTop: '8px' }}>
                 {gachaEnabled ? '✓ Gacha đang mở' : '⛔ Gacha đang tạm khóa'}
               </div>
             </div>
@@ -1008,7 +1008,7 @@ export const AchievementsManager: React.FC = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>Bật / Tắt Gacha Codeforces toàn trường</div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>Bật / Tắt Gacha Codeforces toàn trường</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Cho phép học sinh dùng Vé Quay hoặc Điểm thưởng để quay 8 bậc Codeforces</div>
                   </div>
                   <input
@@ -1033,7 +1033,7 @@ export const AchievementsManager: React.FC = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>Cho phép Học sinh tự tải ảnh Avatar</div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>Cho phép Học sinh tự tải ảnh Avatar</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Khi tắt, học sinh vẫn có thể chọn 12 ảnh đại diện Preset ngoại tuyến có sẵn</div>
                   </div>
                   <input
@@ -1058,7 +1058,7 @@ export const AchievementsManager: React.FC = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>
                       Phát Banner vinh danh toàn trường
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -1075,7 +1075,7 @@ export const AchievementsManager: React.FC = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       GIÁ QUAY x1 (ĐIỂM)
                     </label>
                     <input
@@ -1089,7 +1089,7 @@ export const AchievementsManager: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       GIÁ QUAY x10 (ĐIỂM)
                     </label>
                     <input
@@ -1161,7 +1161,7 @@ export const AchievementsManager: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
                 {grantMode === 'student' ? (
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       CHỌN HỌC SINH NHẬN VÉ
                     </label>
                     <select
@@ -1180,7 +1180,7 @@ export const AchievementsManager: React.FC = () => {
                   </div>
                 ) : (
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       CHỌN LỚP HỌC NHẬN VÉ
                     </label>
                     <select
@@ -1200,7 +1200,7 @@ export const AchievementsManager: React.FC = () => {
                 )}
 
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                     SỐ LƯỢNG VÉ QUAY (1–50)
                   </label>
                   <input
@@ -1245,7 +1245,7 @@ export const AchievementsManager: React.FC = () => {
           {/* Card 3: Recent Gacha Pulls & Rare Drops Table */}
           <div className="glass-card" style={{ padding: '0', overflow: 'hidden' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-main)' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.96rem', color: 'var(--text-main)' }}>
                 🎰 Lịch Sử Quay Gacha &amp; Rơi Vật Phẩm Hiếm Gần Đây
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={fetchGachaOverview} disabled={gachaLoading}>
@@ -1275,7 +1275,7 @@ export const AchievementsManager: React.FC = () => {
                     return (
                       <tr key={pull.id || `${pull.userId}-${idx}`}>
                         <td>
-                          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{pull.fullName || pull.username || pull.userId}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{pull.fullName || pull.username || pull.userId}</div>
                           {pull.username && <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>@{pull.username}</div>}
                         </td>
                         <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>
@@ -1288,7 +1288,7 @@ export const AchievementsManager: React.FC = () => {
                               background: meta.bg,
                               color: meta.color,
                               border: `1px solid ${meta.color}44`,
-                              fontWeight: 700
+                              fontWeight: 600
                             }}
                           >
                             {meta.label}
@@ -1489,7 +1489,7 @@ export const AchievementsManager: React.FC = () => {
                     type="text"
                     className="input-field"
                     required
-                    placeholder="Ví dụ: Ly nước ngọt, Bịch bánh snack..."
+                    placeholder="Ví dụ: Ly nước ngọt, Bịch bánh snack"
                     value={editingReward.name || ''}
                     onChange={e => setEditingReward({ ...editingReward, name: e.target.value })}
                   />
@@ -1501,7 +1501,7 @@ export const AchievementsManager: React.FC = () => {
                 <textarea
                   className="input-field"
                   rows={2}
-                  placeholder="Mô tả quà tặng hoặc quy cách nhận..."
+                  placeholder="Mô tả quà tặng hoặc quy cách nhận"
                   value={editingReward.description || ''}
                   onChange={e => setEditingReward({ ...editingReward, description: e.target.value })}
                 />
@@ -1560,11 +1560,11 @@ export const AchievementsManager: React.FC = () => {
             </div>
 
             {/* Achievement Preview Box */}
-            <div style={{ 
-              padding: '14px 16px', 
-              borderRadius: '10px', 
-              background: 'rgba(251, 191, 36, 0.08)', 
-              border: '1px solid rgba(251, 191, 36, 0.25)', 
+            <div style={{
+              padding: '14px 16px',
+              borderRadius: '10px',
+              background: 'rgba(251, 191, 36, 0.08)',
+              border: '1px solid rgba(251, 191, 36, 0.25)',
               marginBottom: '18px',
               display: 'flex',
               alignItems: 'center',
@@ -1579,20 +1579,20 @@ export const AchievementsManager: React.FC = () => {
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                   {awardingAch.description || 'Danh hiệu vinh danh học sinh xuất sắc'}
                 </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--accent-amber)', fontWeight: 700, marginTop: '4px' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--accent-amber)', fontWeight: 600, marginTop: '4px' }}>
                   Cộng: +{awardingAch.points} điểm thưởng
                 </div>
               </div>
             </div>
 
             {awardSuccessMsg ? (
-              <div style={{ 
-                padding: '16px', 
-                borderRadius: '8px', 
-                background: 'rgba(34, 197, 94, 0.15)', 
-                color: 'var(--accent-emerald)', 
+              <div style={{
+                padding: '16px',
+                borderRadius: '8px',
+                background: 'rgba(34, 197, 94, 0.15)',
+                color: 'var(--accent-emerald)',
                 textAlign: 'center',
-                fontWeight: 700,
+                fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1612,16 +1612,16 @@ export const AchievementsManager: React.FC = () => {
                       type="text"
                       className="input-field"
                       style={{ paddingLeft: '32px', width: '100%', fontSize: '0.84rem' }}
-                      placeholder="Tìm theo tên học sinh hoặc tài khoản..."
+                      placeholder="Tìm theo tên học sinh hoặc tài khoản"
                       value={studentSearch}
                       onChange={e => setStudentSearch(e.target.value)}
                     />
                   </div>
-                  
-                  <div style={{ 
-                    maxHeight: '180px', 
-                    overflowY: 'auto', 
-                    borderRadius: '8px', 
+
+                  <div style={{
+                    maxHeight: '180px',
+                    overflowY: 'auto',
+                    borderRadius: '8px',
                     border: '1px solid var(--border-subtle)',
                     background: 'var(--bg-app)'
                   }}>
@@ -1668,12 +1668,12 @@ export const AchievementsManager: React.FC = () => {
                   <button type="button" className="btn btn-outline" disabled={awardingLoading} onClick={() => setAwardingAch(null)}>
                     Hủy
                   </button>
-                  <button 
-                    type="button" 
-                    className="btn btn-primary" 
+                  <button
+                    type="button"
+                    className="btn btn-primary"
                     disabled={!selectedStudentId || awardingLoading}
                     onClick={handleConfirmAward}
-                    style={{ background: 'var(--accent-amber)', color: '#000', fontWeight: 700 }}
+                    style={{ background: 'var(--accent-amber)', color: '#000', fontWeight: 600 }}
                   >
                     {awardingLoading ? 'Đang trao...' : 'Xác Nhận Trao Danh Hiệu'}
                   </button>

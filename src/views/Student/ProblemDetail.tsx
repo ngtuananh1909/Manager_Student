@@ -69,6 +69,7 @@ import { analyzeCppCpLint } from '../../lib/cppCpLint';
 import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
+import { StatusBanner } from '../../components/ui';
 import { RollingNumber } from '../../components/RollingNumber';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
@@ -77,19 +78,19 @@ import { DiffViewer } from '../../components/DiffViewer';
 import { LargeOutputViewer } from '../../components/LargeOutputViewer';
 import { ExternalIdeModal, ExternalIdeSyncSession } from '../../components/ExternalIdeModal';
 import { MathText, renderMathInHtml } from '../../components/MathText';
-import { 
-  Play, 
-  Send, 
-  Clock, 
-  Cpu, 
-  Copy, 
-  Check, 
-  Terminal, 
-  ChevronLeft, 
-  ChevronRight, 
+import {
+  Play,
+  Send,
+  Clock,
+  Cpu,
+  Copy,
+  Check,
+  Terminal,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   ChevronUp,
-  AlertCircle, 
+  AlertCircle,
   Sparkles,
   RefreshCw,
   FileText,
@@ -158,11 +159,11 @@ interface Props {
   scoringMode?: 'LIVE_BEST' | 'OLYMPIC_LATEST' | 'PRETEST';
 }
 
-export const ProblemDetail: React.FC<Props> = ({ 
-  problem, 
-  onBack, 
+export const ProblemDetail: React.FC<Props> = ({
+  problem,
+  onBack,
   backLabel,
-  contestId, 
+  contestId,
   virtualSessionId,
   contestProblems = [],
   onSelectProblem,
@@ -178,7 +179,31 @@ export const ProblemDetail: React.FC<Props> = ({
   scoringMode = 'LIVE_BEST'
 }) => {
   const { user } = useAuth();
-  const { serverUrl, socket, isConnected } = useNetwork();
+  const { serverUrl, socket, isConnected, testConnection } = useNetwork();
+  const [offlineRetryCount, setOfflineRetryCount] = useState(0);
+  const [isRetryingConnection, setIsRetryingConnection] = useState(false);
+
+  useEffect(() => {
+    if (isConnected) {
+      setOfflineRetryCount(0);
+      setIsRetryingConnection(false);
+    }
+  }, [isConnected]);
+
+  const handleRetryConnection = useCallback(async () => {
+    setOfflineRetryCount((prev) => prev + 1);
+    setIsRetryingConnection(true);
+    try {
+      if (socket && !socket.connected) {
+        socket.connect();
+      }
+      if (serverUrl) {
+        await testConnection(serverUrl);
+      }
+    } finally {
+      setIsRetryingConnection(false);
+    }
+  }, [socket, serverUrl, testConnection]);
 
   // Storage key for auto-saving drafts per problem
   const storageKey = `schooljudge_draft_${contestId || 'free'}_${problem.id}`;
@@ -2056,7 +2081,7 @@ using namespace std;
 
 void solve() {
     // Viết thuật toán giải bài ${problem.code} tại đây
-    
+
 }
 
 int main() {
@@ -2750,20 +2775,20 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     () =>
       (hasPolarityOverride
         ? {
-            '--ide-bg': 'var(--bg-code)',
-            '--ide-toolbar-bg': 'var(--bg-surface-elevated)',
-            '--ide-sidebar-bg': 'var(--bg-surface)',
-            '--ide-sidebar-text': 'var(--text-main)',
+            '--ide-bg': 'var(--ccj-surface-container-lowest, var(--bg-code))',
+            '--ide-toolbar-bg': 'var(--ccj-surface-container, var(--bg-surface-elevated))',
+            '--ide-sidebar-bg': 'var(--ccj-surface-container-low, var(--bg-surface))',
+            '--ide-sidebar-text': 'var(--ccj-on-surface, var(--text-main))',
             '--ide-sidebar-active-bg': 'var(--primary-subtle)',
-            '--ide-sidebar-active-text': 'var(--primary)',
-            '--ide-tab-bg': 'var(--bg-surface-elevated)',
-            '--ide-tab-active-bg': 'var(--bg-code)',
-            '--ide-accent': 'var(--primary)',
-            '--ide-accent-secondary': 'var(--accent-cyan)',
-            '--ide-fg': 'var(--text-main)',
-            '--ide-border': 'var(--border-subtle)',
-            '--ide-statusbar-bg': 'var(--bg-surface-elevated)',
-            '--ide-statusbar-fg': 'var(--text-secondary)',
+            '--ide-sidebar-active-text': 'var(--ccj-primary, var(--primary))',
+            '--ide-tab-bg': 'var(--ccj-surface-container, var(--bg-surface-elevated))',
+            '--ide-tab-active-bg': 'var(--ccj-surface-container-lowest, var(--bg-code))',
+            '--ide-accent': 'var(--ccj-primary, var(--primary))',
+            '--ide-accent-secondary': 'var(--ccj-secondary, var(--accent-cyan))',
+            '--ide-fg': 'var(--ccj-on-surface, var(--text-main))',
+            '--ide-border': 'var(--ccj-outline-variant, var(--border-subtle))',
+            '--ide-statusbar-bg': 'var(--ccj-surface-container, var(--bg-surface-elevated))',
+            '--ide-statusbar-fg': 'var(--ccj-on-surface-variant, var(--text-secondary))',
           }
         : {
             '--ide-bg': activeSkinPreset.chrome.editorBg,
@@ -2785,13 +2810,32 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
   );
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-app)', position: 'relative' }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--ccj-surface, var(--bg-app))', color: 'var(--ccj-on-surface, var(--text-main))', fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))", position: 'relative' }}>
       {/* Remote Exam Lock Overlay */}
-      <ExamLockOverlay 
-        isLocked={isExamLocked} 
-        reason={examLockReason} 
-        lockedAt={examLockedAt} 
+      <ExamLockOverlay
+        isLocked={isExamLocked}
+        reason={examLockReason}
+        lockedAt={examLockedAt}
       />
+
+      {/* Offline / Disconnected Reconnect Banner */}
+      {!isConnected && (
+        <div style={{ padding: '6px 12px 0', flexShrink: 0, zIndex: 31 }}>
+          <StatusBanner
+            variant="error"
+            title={`Mất kết nối tới máy chủ${serverUrl ? ` (${serverUrl})` : ''}`}
+            message={
+              codeSaveStatus
+                ? `Bản nháp cục bộ vẫn được lưu an toàn (${codeSaveStatus}).`
+                : 'Bản nháp cục bộ vẫn được lưu trên máy của bạn.'
+            }
+            retryCount={offlineRetryCount}
+            isRetrying={isRetryingConnection}
+            actionLabel="Thử kết nối lại"
+            onAction={() => void handleRetryConnection()}
+          />
+        </div>
+      )}
 
       {/* Teacher Remote Alert Banner */}
       {teacherAlert && (
@@ -2812,10 +2856,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             <AlertCircle size={18} />
             <span><strong>[{teacherAlert.from}]:</strong> {teacherAlert.message}</span>
           </div>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setTeacherAlert(null)}
-            style={{ background: 'rgba(0,0,0,0.2)', border: 'none', color: '#fff', cursor: 'pointer', padding: '3px 10px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 700 }}
+            style={{ background: 'rgba(0,0,0,0.2)', border: 'none', color: '#fff', cursor: 'pointer', padding: '3px 10px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 600 }}
           >
             Đã hiểu ✕
           </button>
@@ -2865,7 +2909,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             borderBottom: '1px solid rgba(244, 63, 94, 0.35)',
             color: 'var(--accent-rose)',
             fontSize: '0.73rem',
-            fontWeight: 700,
+            fontWeight: 600,
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
@@ -2895,12 +2939,12 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             /* ======================================================== */
             /* LEFT PANE: SUB-HEADER + STATEMENT / SUBMISSION HISTORY   */
             /* ======================================================== */
-            <div style={{ 
+            <div style={{
               flex: 1,
               minHeight: 0,
               width: '100%',
               height: '100%',
-              background: 'var(--bg-app)',
+              background: 'var(--ccj-surface-container-low, var(--bg-app))',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden'
@@ -2909,8 +2953,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
               <div style={{
                 minHeight: '40px',
                 flexShrink: 0,
-                background: 'var(--bg-surface-elevated)',
-                borderBottom: '1px solid var(--border-subtle)',
+                background: 'var(--ccj-surface-container, var(--bg-surface-elevated))',
+                borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -2940,7 +2984,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         padding: '0px 5px',
                         borderRadius: '8px',
                         fontSize: '0.68rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         background: bestSubmissionScore >= effPoints ? 'rgba(16, 185, 129, 0.2)' : 'rgba(56, 189, 248, 0.15)',
                         color: bestSubmissionScore >= effPoints ? 'var(--accent-emerald)' : 'var(--accent-cyan)'
                       }}>
@@ -2977,7 +3021,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             borderRadius: '999px',
                             padding: '3px 9px',
                             fontSize: '0.72rem',
-                            fontWeight: 700,
+                            fontWeight: 600,
                             cursor: 'pointer',
                             background: statementViewMode === 'original' ? 'var(--primary)' : 'transparent',
                             color: statementViewMode === 'original' ? '#ffffff' : 'var(--text-secondary)',
@@ -2999,7 +3043,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             borderRadius: '999px',
                             padding: '3px 9px',
                             fontSize: '0.72rem',
-                            fontWeight: 700,
+                            fontWeight: 600,
                             cursor: 'pointer',
                             background: statementViewMode === 'parsed' ? 'var(--primary)' : 'transparent',
                             color: statementViewMode === 'parsed' ? '#ffffff' : 'var(--text-secondary)',
@@ -3019,7 +3063,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         style={{
                           padding: '3px 8px',
                           fontSize: '0.72rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           height: '24px',
                           border: '1px solid var(--border-subtle)',
                           whiteSpace: 'nowrap',
@@ -3062,7 +3106,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       data-testid="btn-statement-start-coding"
                       className="btn btn-primary btn-sm"
                       onClick={() => handleChangeViewMode('full-ide')}
-                      style={{ padding: '3px 10px', fontSize: '0.74rem', fontWeight: 800, height: '26px', whiteSpace: 'nowrap' }}
+                      style={{ padding: '3px 10px', fontSize: '0.74rem', fontWeight: 600, height: '26px', whiteSpace: 'nowrap' }}
                       title="Chuyển sang toàn màn hình Code IDE (Alt+2)"
                     >
                       💻 Bắt đầu Code →
@@ -3075,7 +3119,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       data-testid="btn-close-peek-statement"
                       className="btn btn-outline btn-sm"
                       onClick={() => setIsPeekStatementOpen(false)}
-                      style={{ padding: '3px 9px', fontSize: '0.72rem', fontWeight: 700, height: '26px', whiteSpace: 'nowrap' }}
+                      style={{ padding: '3px 9px', fontSize: '0.72rem', fontWeight: 600, height: '26px', whiteSpace: 'nowrap' }}
                       title="Đóng bảng xem nhanh Đề bài (Esc / Alt+Q)"
                     >
                       ✕ Đóng (Esc)
@@ -3124,26 +3168,26 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           flexWrap: 'wrap',
                           gap: '6px 10px',
                           padding: '7px 12px',
-                          background: 'var(--bg-surface)',
-                          borderBottom: '1px solid var(--border-subtle)',
+                          background: 'var(--ccj-surface-container-low, var(--bg-surface))',
+                          borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
                           fontSize: '0.74rem',
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))' }}>
                             {activeProblem.code || problem.code}
                           </span>
-                          <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>
+                          <span style={{ color: 'var(--ccj-primary, var(--primary-light))', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                             {effPoints}đ
                           </span>
-                          <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                          <span style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>
                             ⏱ {effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}
                           </span>
-                          <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
-                            💾 {effMemoryLimit}MB
+                          <span style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>
+                            {effMemoryLimit}MB
                           </span>
                           {isFreopenMode ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--accent-amber)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--accent-amber)', fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
                               File: {effInputFile} → {effOutputFile}
                               <button
                                 type="button"
@@ -3155,7 +3199,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                   border: '1px solid rgba(245, 158, 11, 0.4)',
                                   color: 'var(--accent-amber)',
                                   fontSize: '0.68rem',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   cursor: 'pointer',
                                 }}
                               >
@@ -3183,7 +3227,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 background: 'rgba(56, 189, 248, 0.12)',
                                 color: 'var(--accent-cyan)',
                                 fontSize: '0.7rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 cursor: 'pointer',
                                 whiteSpace: 'nowrap',
                               }}
@@ -3204,7 +3248,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 background: 'var(--bg-surface-elevated)',
                                 color: 'var(--text-main)',
                                 fontSize: '0.7rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 cursor: 'pointer',
                                 whiteSpace: 'nowrap',
                               }}
@@ -3242,10 +3286,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                          <span style={{ 
-                            fontFamily: 'var(--font-mono)', 
-                            fontWeight: 800, 
-                            fontSize: '0.95rem', 
+                          <span style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontWeight: 600,
+                            fontSize: '0.95rem',
                             color: 'var(--accent-cyan)',
                             background: 'rgba(56, 189, 248, 0.12)',
                             border: '1px solid rgba(56, 189, 248, 0.25)',
@@ -3254,14 +3298,14 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           }}>
                             {activeProblem.code || problem.code}
                           </span>
-                          <h2 style={{ fontSize: '1.22rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, letterSpacing: '-0.01em' }}>
+                          <h2 style={{ fontSize: '1.22rem', fontWeight: 600, color: 'var(--text-main)', margin: 0, letterSpacing: '0em' }}>
                             {activeProblem.title || problem.title}
                           </h2>
                         </div>
 
                         <span style={{
                           fontSize: '0.76rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           padding: '3px 10px',
                           borderRadius: '999px',
                           background: 'rgba(99, 102, 241, 0.12)',
@@ -3277,49 +3321,49 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                       {/* Compact Technical Constraints Strip */}
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <div style={{ 
-                          display: 'inline-flex', 
-                          alignItems: 'center', 
-                          gap: '5px', 
-                          fontSize: '0.76rem', 
-                          background: 'var(--bg-surface-elevated)', 
-                          padding: '4px 10px', 
-                          borderRadius: '6px', 
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-secondary)'
+                        <div style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontSize: '0.76rem',
+                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
                         }}>
-                          <Clock size={12} style={{ color: 'var(--accent-amber)' }} />
-                          <span>Giới hạn thời gian: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}</strong></span>
+                          <Clock size={12} style={{ color: 'var(--ccj-warning, var(--accent-amber))' }} />
+                          <span>Giới hạn thời gian: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>{effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}</strong></span>
                         </div>
 
-                        <div style={{ 
-                          display: 'inline-flex', 
-                          alignItems: 'center', 
-                          gap: '5px', 
-                          fontSize: '0.76rem', 
-                          background: 'var(--bg-surface-elevated)', 
-                          padding: '4px 10px', 
-                          borderRadius: '6px', 
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-secondary)'
+                        <div style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontSize: '0.76rem',
+                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
                         }}>
-                          <Cpu size={12} style={{ color: 'var(--accent-cyan)' }} />
-                          <span>Bộ nhớ: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>{effMemoryLimit} MB</strong></span>
+                          <Cpu size={12} style={{ color: 'var(--ccj-secondary, var(--accent-cyan))' }} />
+                          <span>Bộ nhớ: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>{effMemoryLimit} MB</strong></span>
                         </div>
 
-                        <div style={{ 
-                          display: 'inline-flex', 
-                          alignItems: 'center', 
-                          gap: '5px', 
-                          fontSize: '0.76rem', 
-                          background: 'var(--bg-surface-elevated)', 
-                          padding: '4px 10px', 
-                          borderRadius: '6px', 
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-secondary)'
+                        <div style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontSize: '0.76rem',
+                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
                         }}>
-                          <Shield size={12} style={{ color: 'var(--accent-emerald)' }} />
-                          <span>Bộ test: <strong style={{ color: 'var(--text-main)' }}>{effTestCount} test</strong></span>
+                          <Shield size={12} style={{ color: 'var(--ccj-success, var(--accent-emerald))' }} />
+                          <span>Bộ test: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontVariantNumeric: 'tabular-nums' }}>{effTestCount} test</strong></span>
                         </div>
 
                         {/* IO Mode Badge */}
@@ -3349,7 +3393,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 border: '1px solid rgba(245, 158, 11, 0.4)',
                                 color: 'var(--accent-amber)',
                                 fontSize: '0.68rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 cursor: 'pointer'
                               }}
                               title="Chèn tự động lệnh freopen vào hàm main()"
@@ -3378,7 +3422,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     </div>
 
                     {/* Statement Content Body: Parsed Text / HTML + KaTeX */}
-                    <div style={{ 
+                    <div style={{
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: 'var(--radius-lg)',
@@ -3386,7 +3430,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       marginBottom: '16px'
                     }}>
                       {effectiveStatementHtml ? (
-                        <div 
+                        <div
                           className="problem-statement-html"
                           style={{
                             fontSize: '0.94em',
@@ -3398,19 +3442,19 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       ) : (activeProblem.statement || problem.statement) ? (
                         <MathText
                           content={activeProblem.statement || problem.statement}
-                          style={{ 
-                            fontSize: '0.94em', 
-                            lineHeight: 1.78, 
-                            color: 'var(--text-main)', 
+                          style={{
+                            fontSize: '0.94em',
+                            lineHeight: 1.78,
+                            color: 'var(--text-main)',
                             fontFamily: 'var(--font-sans)'
                           }}
                         />
                       ) : (
                         <MathText
                           content={activeProblem.description || problem.description || '(Đề bài chưa có mô tả chi tiết — bạn có thể chuyển sang tab "Full Đề Gốc" ở trên)'}
-                          style={{ 
-                            fontSize: '0.94em', 
-                            lineHeight: 1.78, 
+                          style={{
+                            fontSize: '0.94em',
+                            lineHeight: 1.78,
                             color: 'var(--text-main)'
                           }}
                         />
@@ -3420,8 +3464,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     {/* Input / Output / Constraints sections if structured */}
                     {(activeProblem.inputDescription || problem.inputDescription) && (
                       <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          📥 DỮ LIỆU VÀO (INPUT)
+                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                          DỮ LIỆU VÀO (INPUT)
                         </h4>
                         <MathText
                           content={activeProblem.inputDescription || problem.inputDescription}
@@ -3432,8 +3476,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                     {(activeProblem.outputDescription || problem.outputDescription) && (
                       <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          📤 DỮ LIỆU RA (OUTPUT)
+                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                          DỮ LIỆU RA (OUTPUT)
                         </h4>
                         <MathText
                           content={activeProblem.outputDescription || problem.outputDescription}
@@ -3444,8 +3488,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                     {(activeProblem.constraints || problem.constraints) && (
                       <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '16px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          ⚡ GIỚI HẠN / RÀNG BUỘC (CONSTRAINTS)
+                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                          GIỚI HẠN / RÀNG BUỘC (CONSTRAINTS)
                         </h4>
                         <MathText
                           content={activeProblem.constraints || problem.constraints}
@@ -3458,13 +3502,13 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     {samples.length > 0 && (
                       <div style={{ marginTop: '16px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-                          <h3 style={{ 
-                            fontSize: '0.92rem', 
-                            fontWeight: 800, 
-                            color: 'var(--text-main)', 
-                            display: 'flex', 
-                            alignItems: 'center', 
-                            gap: '8px', 
+                          <h3 style={{
+                            fontSize: '0.92rem',
+                            fontWeight: 600,
+                            color: 'var(--text-main)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
                             margin: 0,
                             letterSpacing: '0.02em'
                           }}>
@@ -3477,7 +3521,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                           {samples.map((sample, idx) => (
-                            <div 
+                            <div
                               key={sample.id || idx}
                               style={{
                                 background: 'var(--bg-surface)',
@@ -3497,7 +3541,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 gap: '8px',
                                 flexWrap: 'wrap'
                               }}>
-                                <span style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                                <span style={{ fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
                                   #{idx + 1} • {sample.name || `Ví dụ ${idx + 1}`}
                                 </span>
 
@@ -3505,8 +3549,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                   <button
                                     type="button"
                                     className="btn btn-outline btn-sm"
-                                    style={{ 
-                                      fontSize: '0.72rem', 
+                                    style={{
+                                      fontSize: '0.72rem',
                                       padding: '2px 8px',
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -3520,15 +3564,15 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                   <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
-                                    style={{ 
-                                      fontSize: '0.72rem', 
-                                      padding: '2px 9px', 
-                                      borderColor: 'var(--primary)', 
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      padding: '2px 9px',
+                                      borderColor: 'var(--primary)',
                                       color: 'var(--primary-light)',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '4px',
-                                      fontWeight: 700
+                                      fontWeight: 600
                                     }}
                                     disabled={isRunningCustom || isSubmitting || isExamLocked}
                                     onClick={() => handleRunCustom(sample.input)}
@@ -3544,7 +3588,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 {/* Sample Input */}
                                 <div style={{ background: 'var(--bg-surface)', padding: '10px 12px', display: 'flex', flexDirection: 'column' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-cyan)', letterSpacing: '0.04em' }}>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-cyan)', letterSpacing: '0em' }}>
                                       INPUT
                                     </span>
                                     <button
@@ -3596,7 +3640,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 {/* Sample Output */}
                                 <div style={{ background: 'var(--bg-surface)', padding: '10px 12px', display: 'flex', flexDirection: 'column' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-emerald)', letterSpacing: '0.04em' }}>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-emerald)', letterSpacing: '0em' }}>
                                       OUTPUT MẪU
                                     </span>
                                     <button
@@ -3666,7 +3710,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
                       <div>
-                        <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+                        <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
                           Lịch Sử Nộp Bài — {activeProblem.code || problem.code}
                         </h3>
                         <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
@@ -3728,19 +3772,19 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 <VerdictBadge status={sub.status} size="md" />
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)' }}>
+                                    <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ccj-on-surface, var(--text-main))', fontVariantNumeric: 'tabular-nums' }}>
                                       {sub.score} / {problem.points || 100} điểm
                                     </span>
-                                    <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                                    <span style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>
                                       ({sub.passedTests}/{sub.totalTests} test)
                                     </span>
                                     {idx === 0 && (
-                                      <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '4px', background: 'rgba(99, 102, 241, 0.15)', color: 'var(--primary-light)' }}>
+                                      <span style={{ fontSize: '0.66rem', fontWeight: 600, padding: '1px 6px', borderRadius: '4px', background: 'rgba(99, 102, 241, 0.15)', color: 'var(--ccj-primary, var(--primary-light))' }}>
                                         Mới nhất
                                       </span>
                                     )}
                                   </div>
-                                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
+                                  <div style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
                                     {sub.executionTime || 0}ms • {sub.memoryUsed || 0} KB • {sub.submittedAt ? new Date(sub.submittedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''}
                                   </div>
                                 </div>
@@ -3956,7 +4000,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     <button
                       type="button"
                       onClick={() => updateEditorFontSize(-1)}
-                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 700 }}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 600 }}
                     >
                       −
                     </button>
@@ -3966,7 +4010,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     <button
                       type="button"
                       onClick={() => updateEditorFontSize(1)}
-                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 700 }}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '0 5px', fontSize: '0.72rem', fontWeight: 600 }}
                     >
                       +
                     </button>
@@ -4069,7 +4113,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       className={`ide-editor-context-bar ${activeWorkspaceFile.id === workspace.mainSubmissionFileId ? 'is-hidden' : ''}`}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 800, color: 'var(--ide-accent, var(--primary))' }}>
+                        <span style={{ fontWeight: 600, color: 'var(--ide-accent, var(--primary))' }}>
                           📄 Đang mở {activeWorkspaceFile.name}
                         </span>
                         <span style={{ opacity: 0.78 }}>
@@ -4224,20 +4268,20 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       style={{
                         writingMode: 'vertical-rl',
                         fontSize: '0.7rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
+                        letterSpacing: '0em',
                       }}
                     >
                       I/O · CONSOLE
                     </span>
                   </div>
                 ) : (
-                <div style={{ 
+                <div style={{
                   minHeight: '38px',
-                  background: 'var(--bg-surface-elevated)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
+                  background: 'var(--bg-surface-elevated)',
+                  display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   padding: '4px 10px',
@@ -4247,7 +4291,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                     <div className="linear-tabs">
-                      <button 
+                      <button
                         type="button"
                         className={`linear-tab ${activeConsoleTab === 'custom' ? 'active' : ''}`}
                         onClick={() => {
@@ -4277,7 +4321,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               padding: '0 5px',
                               borderRadius: '999px',
                               fontSize: '0.65rem',
-                              fontWeight: 800,
+                              fontWeight: 600,
                               background: 'rgba(239, 68, 68, 0.22)',
                               color: '#f87171',
                             }}
@@ -4291,7 +4335,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               padding: '0 5px',
                               borderRadius: '999px',
                               fontSize: '0.65rem',
-                              fontWeight: 800,
+                              fontWeight: 600,
                               background: 'rgba(16, 185, 129, 0.2)',
                               color: '#10b981',
                             }}
@@ -4301,7 +4345,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         ) : null}
                       </button>
 
-                      <button 
+                      <button
                         type="button"
                         className={`linear-tab ${activeConsoleTab === 'result' ? 'active' : ''}`}
                         onClick={() => {
@@ -4398,7 +4442,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       >
                         {customTime !== null && <span>⏱ <strong>{customTime}ms</strong></span>}
                         {customMemory !== null && (
-                          <span style={{ color: 'var(--accent-cyan)' }}>💾 <strong>{customMemory}MB</strong></span>
+                          <span style={{ color: 'var(--accent-cyan)' }}><strong>{customMemory}MB</strong></span>
                         )}
                       </div>
                     )}
@@ -4475,8 +4519,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px', gap: '5px', flexWrap: 'wrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, flexWrap: 'wrap' }}>
-                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
-                            📥 {isSublime3Col ? 'input.inp' : 'INPUT'}
+                          <label style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                            {isSublime3Col ? 'input.inp' : 'INPUT'}
                           </label>
                           {/* Run Target .cpp Selector */}
                           {workspaceCppFiles.length > 1 && (
@@ -4489,7 +4533,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 height: '21px',
                                 fontSize: '0.67rem',
                                 fontFamily: 'var(--font-mono)',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 padding: '0 4px',
                                 borderRadius: '4px',
                                 border: '1px solid var(--border-subtle)',
@@ -4520,7 +4564,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 height: '21px',
                                 fontSize: '0.67rem',
                                 fontFamily: 'var(--font-mono)',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 padding: '0 4px',
                                 borderRadius: '4px',
                                 border: '1px solid var(--border-subtle)',
@@ -4543,7 +4587,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               title={genPreviewStatus.text}
                               style={{
                                 fontSize: '0.67rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 padding: '1px 7px',
                                 borderRadius: '999px',
                                 background: 'rgba(16, 185, 129, 0.15)',
@@ -4577,7 +4621,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               border: '1px solid rgba(56, 189, 248, 0.35)',
                               color: 'var(--accent-cyan)',
                               fontSize: '0.69rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               borderRadius: '5px',
                               padding: '1px 7px',
                               cursor: 'pointer',
@@ -4634,7 +4678,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 justifyContent: 'space-between',
                                 gap: '6px',
                                 fontSize: '0.69rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 color: 'var(--accent-amber)',
                               }}
                             >
@@ -4780,7 +4824,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 gap: '8px',
                                 flexWrap: 'wrap',
                                 fontSize: '0.71rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 color: 'var(--accent-cyan)',
                               }}
                             >
@@ -4828,11 +4872,11 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           ref={customInputTextareaRef}
                           data-testid="custom-input-textarea"
                           className="input-field"
-                          style={{ 
-                            flex: 1, 
+                          style={{
+                            flex: 1,
                             minHeight: 0,
-                            fontFamily: 'var(--font-mono)', 
-                            fontSize: '0.84rem', 
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '0.84rem',
                             resize: 'none',
                             background: 'var(--bg-code)',
                             color: 'var(--text-main)',
@@ -4845,7 +4889,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             userEditedCustomInputRef.current = true;
                             setCustomInput(e.target.value);
                           }}
-                          placeholder="Nhập dữ liệu đầu vào để kiểm tra chương trình (hoặc chọn Ví dụ / Nạp file .inp ở thanh trên)..."
+                          placeholder="Nhập dữ liệu đầu vào để kiểm tra chương trình (hoặc chọn Ví dụ / Nạp file .inp ở thanh trên)"
                         />
                       ))}
                     </div>
@@ -4854,13 +4898,13 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '5px', gap: '4px 6px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
-                            📤 {isSublime3Col ? 'output.out (STDOUT)' : 'OUTPUT (STDOUT)'}
+                          <label style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-secondary)', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                            {isSublime3Col ? 'output.out (STDOUT)' : 'OUTPUT (STDOUT)'}
                           </label>
                           {matchedSampleCheck && (
                             <span style={{
                               fontSize: '0.68rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               padding: '1px 7px',
                               borderRadius: '999px',
                               background: matchedSampleCheck.isMatch ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
@@ -4886,7 +4930,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             style={{
                               fontSize: '0.62rem',
                               fontFamily: 'var(--font-mono)',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               padding: '1px 4px',
                               borderRadius: '4px',
                               border: '1px solid var(--border-subtle)',
@@ -4915,7 +4959,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 height: '21px',
                                 maxWidth: '84px',
                                 fontSize: '0.65rem',
-                                fontWeight: 700,
+                                fontWeight: 600,
                                 padding: '0 3px',
                                 borderRadius: '4px',
                                 border: '1px solid var(--border-subtle)',
@@ -4924,7 +4968,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 cursor: 'pointer',
                               }}
                             >
-                              <option value="">💾 Lưu...</option>
+                              <option value="">Lưu...</option>
                               <option value="__new_out__">+ Lưu vào {effOutputFile || 'output.out'}</option>
                               {workspaceDataFiles.map((f) => (
                                 <option key={f.id} value={f.id}>
@@ -4933,7 +4977,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               ))}
                             </select>
                           )}
-                          <button 
+                          <button
                             type="button"
                             className="btn btn-secondary btn-sm ccj-pressable"
                             onClick={() => handleRunCustom()}
@@ -4949,8 +4993,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           </button>
                         </div>
                       </div>
-                      <div style={{ 
-                        flex: 1, 
+                      <div style={{
+                        flex: 1,
                         minHeight: 0,
                         display: 'flex',
                         flexDirection: 'column',
@@ -5009,7 +5053,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                   flexShrink: 0,
                                 }}
                               >
-                                <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--accent-amber)', marginBottom: '3px', letterSpacing: '0.02em' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '3px', letterSpacing: '0.02em' }}>
                                   Debug (cerr)
                                 </div>
                                 <pre style={{ color: 'var(--accent-amber)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.45, fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
@@ -5019,7 +5063,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             )}
                             {matchedSampleCheck && !matchedSampleCheck.isMatch && (
                               <div style={{ maxHeight: '28%', overflowY: 'auto', padding: '6px 8px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.08)', border: '1px dashed rgba(16, 185, 129, 0.4)', flexShrink: 0 }}>
-                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '3px' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '3px' }}>
                                   Output mẫu của Ví dụ {matchedSampleCheck.sampleIndex}:
                                 </div>
                                 <pre style={{ color: 'var(--accent-emerald)', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.4, fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
@@ -5071,7 +5115,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     >
                       {/* Picker 1: Solution */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                        <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#38bdf8' }}>
+                        <label style={{ fontSize: '0.68rem', fontWeight: 600, color: '#38bdf8' }}>
                           1. Lời giải (Solution ★)
                         </label>
                         <select
@@ -5092,7 +5136,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       {/* Picker 2: Brute Force */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#10b981' }}>
+                          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: '#10b981' }}>
                             2. Code trâu (Brute)
                           </label>
                           <button
@@ -5125,7 +5169,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       {/* Picker 3: Generator */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#f59e0b' }}>
+                          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: '#f59e0b' }}>
                             3. Sinh test (Gen)
                           </label>
                           <button
@@ -5178,7 +5222,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           value={stressNumTests}
                           onChange={(e) => setStressNumTests(Number(e.target.value))}
                           title="Số test ngẫu nhiên"
-                          style={{ width: 'auto', padding: '1px 6px', height: '24px', fontSize: '0.71rem', fontWeight: 700 }}
+                          style={{ width: 'auto', padding: '1px 6px', height: '24px', fontSize: '0.71rem', fontWeight: 600 }}
                         >
                           <option value={10}>10 test</option>
                           <option value={25}>25 test</option>
@@ -5195,7 +5239,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           Dừng khi sai
                         </label>
 
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.69rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.69rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                           <span>Seed:</span>
                           <input
                             type="number"
@@ -5226,7 +5270,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           title="Chạy file Generator bạn tự viết 1 lần với Seed này để nạp vào Input chạy thử"
                           style={{
                             fontSize: '0.69rem',
-                            fontWeight: 700,
+                            fontWeight: 600,
                             padding: '2px 7px',
                             height: '24px',
                             display: 'inline-flex',
@@ -5237,7 +5281,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           }}
                         >
                           {isPreviewingGen ? <RefreshCw size={11} className="animate-spin" /> : <Dices size={11} />}
-                          {isPreviewingGen ? 'Đang sinh...' : '🎲 Sinh thử'}
+                          {isPreviewingGen ? 'Đang sinh...' : 'Sinh thử'}
                         </button>
                         <button
                           type="button"
@@ -5257,7 +5301,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           onClick={() => void handleRunStressTest()}
                           style={{
                             fontSize: '0.72rem',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             padding: '2px 10px',
                             height: '24px',
                             display: 'inline-flex',
@@ -5291,7 +5335,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           lineHeight: 1.5,
                         }}
                       >
-                        💡 <strong>Tự rèn luyện kỹ năng Sinh Test:</strong> Hãy tự tạo tệp <code style={{ fontFamily: 'var(--font-mono)' }}>.cpp</code> trắng trong Workspace (bấm <strong>+ Tạo .cpp trắng</strong> hoặc <strong>+ File mới</strong> ở thanh Projects), tự viết code trâu và trình sinh test nhận <code style={{ fontFamily: 'var(--font-mono)' }}>seed</code> từ <code style={{ fontFamily: 'var(--font-mono)' }}>cin</code>, rồi chọn 3 tệp ở trên để đối chứng!
+                        <strong>Tự rèn luyện kỹ năng Sinh Test:</strong> Hãy tự tạo tệp <code style={{ fontFamily: 'var(--font-mono)' }}>.cpp</code> trắng trong Workspace (bấm <strong>+ Tạo .cpp trắng</strong> hoặc <strong>+ File mới</strong> ở thanh Projects), tự viết code trâu và trình sinh test nhận <code style={{ fontFamily: 'var(--font-mono)' }}>seed</code> từ <code style={{ fontFamily: 'var(--font-mono)' }}>cin</code>, rồi chọn 3 tệp ở trên để đối chứng!
                       </div>
                     )}
 
@@ -5302,7 +5346,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           padding: '7px 11px',
                           borderRadius: '8px',
                           fontSize: '0.75rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           background: genPreviewStatus.type === 'ok' ? 'rgba(16, 185, 129, 0.13)' : 'rgba(244, 63, 94, 0.12)',
                           border: `1px solid ${genPreviewStatus.type === 'ok' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)'}`,
                           color: genPreviewStatus.type === 'ok' ? 'var(--accent-emerald)' : 'var(--accent-rose)',
@@ -5346,7 +5390,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               flexWrap: 'wrap',
                               gap: '8px',
                               fontSize: '0.84rem',
-                              fontWeight: 800,
+                              fontWeight: 600,
                             }}
                           >
                             <span>
@@ -5370,7 +5414,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                              <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--accent-rose)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--accent-rose)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span>
                                   ✗ Tìm thấy Test Sai tại Test #{stressResult.firstFailure.testIndex} (Seed {stressResult.firstFailure.seed} · {stressResult.firstFailure.status})
                                 </span>
@@ -5383,7 +5427,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                 data-testid="btn-load-counterexample"
                                 className="btn btn-secondary btn-xs ccj-pressable"
                                 onClick={() => handleLoadCounterexampleToCustomRun(stressResult.firstFailure.input || '')}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 800, fontSize: '0.74rem', padding: '4px 10px' }}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, fontSize: '0.74rem', padding: '4px 10px' }}
                               >
                                 <Download size={12} /> Nạp Test Sai vào Chạy Thử
                               </button>
@@ -5429,7 +5473,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               color: 'var(--accent-rose)',
                             }}
                           >
-                            <div style={{ fontSize: '0.8rem', fontWeight: 800, marginBottom: '4px' }}>
+                            <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: '4px' }}>
                               ✗ Lỗi Sinh Test ({stressResult.status})
                               {stressResult.failedTest ? ` — tại Test #${stressResult.failedTest}` : ''}
                             </div>
@@ -5454,9 +5498,9 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '7px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <RefreshCw size={15} className="animate-spin" style={{ color: 'var(--primary-light)' }} />
-                            <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>{judgeProgress.message}</span>
+                            <span style={{ fontSize: '0.86rem', fontWeight: 600 }}>{judgeProgress.message}</span>
                           </div>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                             {judgeProgress.total
                               ? `${Math.min(100, Math.round((judgeProgress.current / judgeProgress.total) * 100))}%`
                               : '...'}
@@ -5521,9 +5565,9 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         {/* Verdict Summary Header */}
                         <div
                           ref={verdictStampScopeRef}
-                          style={{ 
-                            display: 'flex', 
-                            alignItems: 'center', 
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
                             justifyContent: 'space-between',
                             background: 'var(--bg-surface-elevated)',
                             padding: '10px 14px',
@@ -5563,7 +5607,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               ) : null;
                             })()}
                             <div>
-                              <div style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                              <div style={{ fontSize: '1.08rem', fontWeight: 600, color: 'var(--text-main)' }}>
                                 Điểm: <RollingNumber value={Number(currentSubmission.score) || 0} style={{ color: 'var(--accent-emerald)' }} /> / {problem.points || 100} điểm
                               </div>
                               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -5577,35 +5621,35 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', gap: '16px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}>
+                          <div style={{ display: 'flex', gap: '16px', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums', fontSize: '0.82rem' }}>
                             <div>
-                              <span style={{ color: 'var(--text-muted)' }}>Time: </span>
-                              <RollingNumber value={Number(currentSubmission.executionTime) || 0} suffix="ms" style={{ color: 'var(--accent-cyan)', fontWeight: 700 }} />
+                              <span style={{ color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>Time: </span>
+                              <RollingNumber value={Number(currentSubmission.executionTime) || 0} suffix="ms" style={{ color: 'var(--ccj-secondary, var(--accent-cyan))', fontWeight: 600 }} />
                             </div>
                             <div>
-                              <span style={{ color: 'var(--text-muted)' }}>RAM: </span>
-                              <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>{currentSubmission.memoryUsed || 0} KB</span>
+                              <span style={{ color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>RAM: </span>
+                              <span style={{ color: 'var(--ccj-primary, var(--primary-light))', fontWeight: 600 }}>{currentSubmission.memoryUsed || 0} KB</span>
                             </div>
                           </div>
                         </div>
 
                         {/* Compilation Error Display */}
                         {currentSubmission.compileError && (
-                          <div style={{ 
-                            background: 'rgba(244, 63, 94, 0.08)', 
-                            border: '1px solid rgba(244, 63, 94, 0.3)', 
-                            borderRadius: 'var(--radius-md)', 
+                          <div style={{
+                            background: 'rgba(244, 63, 94, 0.08)',
+                            border: '1px solid rgba(244, 63, 94, 0.3)',
+                            borderRadius: 'var(--radius-md)',
                             padding: '12px',
                             marginBottom: '12px'
                           }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-rose)', fontWeight: 700, fontSize: '0.82rem', marginBottom: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-rose)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '6px' }}>
                               <AlertCircle size={15} /> THÔNG BÁO LỖI BIÊN DỊCH (COMPILATION ERROR)
                             </div>
-                            <pre style={{ 
-                              fontFamily: 'var(--font-mono)', 
-                              fontSize: '0.8rem', 
-                              color: 'var(--accent-rose)', 
-                              whiteSpace: 'pre-wrap', 
+                            <pre style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '0.8rem',
+                              color: 'var(--accent-rose)',
+                              whiteSpace: 'pre-wrap',
                               margin: 0,
                               maxHeight: '160px',
                               overflowY: 'auto'
@@ -5619,7 +5663,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         {currentSubmission.details && currentSubmission.details.length > 0 && (
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-                              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span>CHI TIẾT TỪNG TEST CASE ({currentSubmission.passedTests}/{currentSubmission.totalTests})</span>
                                 {currentSubmission.canViewDetails ? (
                                   <span style={{
@@ -5628,7 +5672,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                     borderRadius: '12px',
                                     background: 'rgba(16, 185, 129, 0.15)',
                                     color: 'var(--accent-emerald)',
-                                    fontWeight: 700,
+                                    fontWeight: 600,
                                     border: '1px solid rgba(16, 185, 129, 0.3)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -5643,7 +5687,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                     borderRadius: '12px',
                                     background: 'rgba(245, 158, 11, 0.15)',
                                     color: 'var(--accent-amber)',
-                                    fontWeight: 700,
+                                    fontWeight: 600,
                                     border: '1px solid rgba(245, 158, 11, 0.3)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -5655,10 +5699,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               </div>
                             </div>
 
-                            <div style={{ 
-                              display: 'grid', 
-                              gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', 
-                              gap: '8px' 
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
+                              gap: '8px'
                             }}>
                               {(() => {
                                 const isStrictHiddenExam = Boolean(
@@ -5730,14 +5774,14 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                           borderRadius: '50%',
                                           background: tintBg,
                                           color: accentVar,
-                                          fontWeight: 800,
+                                          fontWeight: 600,
                                           fontSize: '0.74rem',
                                           flexShrink: 0
                                         }}>
                                           {isPassed ? '✓' : '✗'}
                                         </span>
                                         <div style={{ minWidth: 0 }}>
-                                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                                          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
                                             <span>Test {String(testIndex).padStart(2, '0')}</span>
                                             {currentSubmission.canViewDetails ? (
                                               <Eye size={11} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
@@ -5745,7 +5789,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                               <Lock size={10} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                                             )}
                                           </div>
-                                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+                                          <div style={{ fontSize: '0.68rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                             {detail.time || 0}ms • {detail.scoreEarned || 0}đ
                                           </div>
                                         </div>
@@ -5759,11 +5803,11 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                           color: accentVar,
                                           border: `1px solid ${borderColor}`,
                                           fontSize: '0.7rem',
-                                          fontWeight: 800,
+                                          fontWeight: 600,
                                           padding: '2px 8px',
                                           whiteSpace: 'nowrap',
                                           flexShrink: 0,
-                                          letterSpacing: '0.03em'
+                                          letterSpacing: '0em'
                                         }}
                                       >
                                         {detail.status}
@@ -5801,9 +5845,9 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               const isPassed = detail.status === 'AC';
 
                               return (
-                                <div style={{ 
-                                  marginTop: '12px', 
-                                  background: 'var(--bg-surface-elevated)', 
+                                <div style={{
+                                  marginTop: '12px',
+                                  background: 'var(--bg-surface-elevated)',
                                   border: `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)'}`,
                                   borderRadius: 'var(--radius-md)',
                                   padding: '14px',
@@ -5820,13 +5864,13 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                         alignItems: 'center',
                                         justifyContent: 'center',
                                         color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)',
-                                        fontWeight: 800,
+                                        fontWeight: 600,
                                         fontSize: '0.9rem'
                                       }}>
                                         {isPassed ? '✓' : '✗'}
                                       </div>
                                       <div>
-                                        <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                           <span>Chi Tiết Test {String(testIndex).padStart(2, '0')}</span>
                                           <VerdictBadge status={detail.status} size="sm" />
                                         </div>
@@ -5856,8 +5900,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                       {detail.input !== undefined && (
                                         <div>
                                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
-                                              📥 DỮ LIỆU ĐẦU VÀO (INPUT):
+                                            <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
+                                              DỮ LIỆU ĐẦU VÀO (INPUT):
                                             </span>
                                             <button
                                               type="button"
@@ -5875,8 +5919,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                                         <div>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                            📤 KẾT QUẢ BÀI LÀM (YOUR OUTPUT):
+                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                                            KẾT QUẢ BÀI LÀM (YOUR OUTPUT):
                                           </div>
                                           <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)', border: '1px solid var(--border-subtle)' }}>
                                             {detail.userOutput || '(Trống)'}
@@ -5884,8 +5928,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                         </div>
 
                                         <div>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
-                                            🎯 ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
+                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
+                                            ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
                                           </div>
                                           <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--accent-emerald)', border: '1px solid var(--border-subtle)' }}>
                                             {detail.expectedOutput || '(Trống)'}
@@ -5895,8 +5939,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                                       {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
                                         <div style={{ marginTop: '4px' }}>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '4px' }}>
-                                            🔍 SO SÁNH KHÁC BIẾT CHI TIẾT (DIFF WA):
+                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
+                                            SO SÁNH KHÁC BIẾT CHI TIẾT (DIFF WA):
                                           </div>
                                           <DiffViewer
                                             diff={detail.diff || []}
@@ -5909,15 +5953,15 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                       )}
                                     </div>
                                   ) : (
-                                    <div style={{ 
-                                      background: 'rgba(245, 158, 11, 0.08)', 
-                                      border: '1px solid rgba(245, 158, 11, 0.3)', 
-                                      borderRadius: '6px', 
-                                      padding: '14px', 
-                                      textAlign: 'center' 
+                                    <div style={{
+                                      background: 'rgba(245, 158, 11, 0.08)',
+                                      border: '1px solid rgba(245, 158, 11, 0.3)',
+                                      borderRadius: '6px',
+                                      padding: '14px',
+                                      textAlign: 'center'
                                     }}>
                                       <Lock size={22} style={{ color: 'var(--accent-amber)', margin: '0 auto 6px auto' }} />
-                                      <div style={{ color: 'var(--accent-amber)', fontWeight: 700, fontSize: '0.86rem', marginBottom: '3px' }}>
+                                      <div style={{ color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.86rem', marginBottom: '3px' }}>
                                         Test Case Đang Được Bảo Mật Trong Kỳ Thi
                                       </div>
                                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', margin: 0, lineHeight: 1.5 }}>
@@ -5964,7 +6008,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       alignItems: 'center',
                       gap: '5px',
                       color: isConnected ? 'inherit' : 'var(--accent-amber)',
-                      fontWeight: 700,
+                      fontWeight: 600,
                     }}
                   >
                     <span
@@ -5981,13 +6025,13 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     <span>{isConnected ? codeSaveStatus : 'Offline (Đã lưu nháp)'}</span>
                   </span>
                   <span style={{ opacity: 0.45 }}>•</span>
-                  <span style={{ fontWeight: 800 }}>{activeSkinPreset.shortName}</span>
+                  <span style={{ fontWeight: 600 }}>{activeSkinPreset.shortName}</span>
                   <span style={{ opacity: 0.45 }}>•</span>
                   <span>{activeFileName}</span>
                   <span style={{ opacity: 0.45 }}>•</span>
-                  <span>Ln {cursorPos.line}, Col {cursorPos.col}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>Ln {cursorPos.line}, Col {cursorPos.col}</span>
                   <span style={{ opacity: 0.45 }}>•</span>
-                  <span>Spaces: {ideSettings.tabSize}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>Spaces: {ideSettings.tabSize}</span>
                   <span style={{ opacity: 0.45 }}>•</span>
                   <span>C++17 (g++ -O2)</span>
                 </div>
@@ -6009,12 +6053,12 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
       {/* MODAL GỢI Ý CÓ "GIÁ" (ANTI-ROTE HINTS)                    */}
       {/* ======================================================== */}
       {showHintsModal && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             inset: 0,
             background: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(4px)',
+            backdropFilter: 'none',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -6039,7 +6083,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <HelpCircle size={22} style={{ color: 'var(--medal-gold-text)' }} />
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                   Gợi Ý Giải Pháp - [{problem.code}]
                 </h3>
               </div>
@@ -6089,7 +6133,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                          <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-main)' }}>
                             {getLvlTitle(lvl.muc)}
                           </span>
                           <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: 'var(--status-wa-text)', fontSize: '0.72rem' }}>
@@ -6099,7 +6143,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
                         {lvl.isOpened ? (
                           <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-ac-text)', fontSize: '0.72rem' }}>
-                            ✅ Đã mở
+                            Đã mở
                           </span>
                         ) : !lvl.canUnlock ? (
                           <span style={{ fontSize: '0.72rem', color: 'var(--status-wa-text)', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -6134,7 +6178,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                               background: '#d97706',
                               borderColor: '#b45309',
                               padding: '4px 12px',
-                              fontWeight: 700
+                              fontWeight: 600
                             }}
                           >
                             {unlockingHintMuc === lvl.muc ? 'Đang mở...' : `Mở Mức ${lvl.muc} (-${lvl.diemTru}đ)`}
@@ -6160,7 +6204,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             inset: 0,
             zIndex: 2300,
             background: 'rgba(8, 12, 24, 0.78)',
-            backdropFilter: 'blur(6px)',
+            backdropFilter: 'none',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -6194,7 +6238,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   📑 Full Đề Gốc — {activeDocFileName || activeProblem.title || problem.title}
                 </span>
                 {hasBothDocSources && (
@@ -6213,7 +6257,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                 data-testid="btn-close-full-exam"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setIsFullExamOpen(false)}
-                style={{ fontSize: '0.76rem', fontWeight: 700, padding: '4px 12px' }}
+                style={{ fontSize: '0.76rem', fontWeight: 600, padding: '4px 12px' }}
               >
                 ✕ Đóng (Esc)
               </button>

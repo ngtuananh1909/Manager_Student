@@ -1,0 +1,325 @@
+/* ==========================================================================
+   CHAUCAOJIDGE DESIGN SYSTEM — STITCH TOKENS & APP SHELL
+   Dark-first (#0B1326) & Light (#FAF8FF) semantic token layer.
+   Preserves [data-theme="cozy"] and [data-theme="custom"] overrides.
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     1. STITCH DESIGN TOKENS (Dark Default - #0B1326)
+     ------------------------------------------------------------------------ */
+  --ccj-bg: #0B1326;
+  --ccj-surface: #0B1326;
+  --ccj-surface-dim: #060E20;
+  --ccj-surface-lowest: #060E20;
+  --ccj-surface-low: #131B2E;
+  --ccj-surface-container: #171F33;
+  --ccj-surface-high: #222A3D;
+  --ccj-surface-highest: #2D3449;
+  --ccj-surface-bright: #31394D;
+
+  --ccj-primary: #C3C0FF;
+  --ccj-on-primary: #1D00A5;
+  --ccj-primary-container: #4F46E5;
+  --ccj-on-primary-container: #FFFFFF;
+
+  --ccj-secondary: #6CD3F7;
+  --ccj-on-secondary: #003543;
+  --ccj-secondary-container: #004E61;
+  --ccj-on-secondary-container: #B7EAFF;
+
+  --ccj-tertiary: #FFB695;
+  --ccj-on-tertiary: #571F00;
+  --ccj-tertiary-container: #7B2F00;
+  --ccj-on-tertiary-container: #FFDBCC;
+
+  --ccj-success: #4ADE80;
+  --ccj-on-success: #052E16;
+  --ccj-success-container: #14532D;
+  --ccj-on-success-container: #BBF7D0;
+
+  --ccj-warning: #FBBF24;
+  --ccj-on-warning: #451A03;
+  --ccj-warning-container: #78350F;
+  --ccj-on-warning-container: #FEF3C7;
+
+  --ccj-error: #FFB4AB;
+  --ccj-on-error: #690005;
+  --ccj-error-container: #93000A;
+  --ccj-on-error-container: #FFDAD6;
+
+  --ccj-on-surface: #DAE2FD;
+  --ccj-on-surface-variant: #C7C4D8;
+  --ccj-outline: #918FA1;
+  --ccj-outline-variant: #464555;
+
+  --ccj-inverse-surface: #DAE2FD;
+  --ccj-inverse-on-surface: #283044;
+  --ccj-inverse-primary: #4D44E3;
+
+  /* Typography Stacks (100% offline-safe local fallbacks) */
+  --font-display: "Red Hat Text", "Inter", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", "Inter", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", "JetBrains Mono", monospace;
+
+  /* ------------------------------------------------------------------------
+     2. LEGACY VARIABLE MAPPING (Dark Default)
+     Lower specificity (:root) so [data-theme="cozy"] and [data-theme="custom"]
+     remain untouched.
+     ------------------------------------------------------------------------ */
+  --bg-app: var(--ccj-bg);
+  --bg-surface: var(--ccj-surface-low);
+  --bg-surface-elevated: var(--ccj-surface-container);
+  --bg-surface-hover: var(--ccj-surface-high);
+  --bg-card: var(--ccj-surface-container);
+  --bg-code: var(--ccj-surface-dim);
+  --bg-glass: rgba(19, 27, 46, 0.9);
+  --bg-overlay: rgba(6, 14, 32, 0.76);
+
+  --primary: var(--ccj-primary-container);
+  --primary-hover: #4338CA;
+  --primary-light: var(--ccj-primary);
+  --primary-glow: rgba(79, 70, 229, 0.28);
+  --primary-subtle: rgba(195, 192, 255, 0.12);
+
+  --accent-cyan: var(--ccj-secondary);
+  --accent-emerald: var(--ccj-success);
+  --accent-amber: var(--ccj-warning);
+  --accent-rose: var(--ccj-error);
+
+  --text-main: var(--ccj-on-surface);
+  --text-secondary: var(--ccj-on-surface-variant);
+  --text-muted: var(--ccj-outline);
+
+  --border-subtle: var(--ccj-outline-variant);
+  --border-medium: #585769;
+  --border-strong: var(--ccj-outline);
+  --border-color: var(--ccj-outline-variant);
+}
+
+/* ==========================================================================
+   LIGHT THEME TOKENS ([data-theme="light"] - #FAF8FF)
+   ========================================================================== */
+[data-theme="light"] {
+  --ccj-bg: #FAF8FF;
+  --ccj-surface: #FAF8FF;
+  --ccj-surface-dim: #D2D9F4;
+  --ccj-surface-lowest: #FFFFFF;
+  --ccj-surface-low: #F2F3FF;
+  --ccj-surface-container: #EAEDFF;
+  --ccj-surface-high: #E2E7FF;
+  --ccj-surface-highest: #DAE2FD;
+  --ccj-surface-bright: #FFFFFF;
+
+  --ccj-primary: #3525CD;
+  --ccj-on-primary: #FFFFFF;
+  --ccj-primary-container: #4F46E5;
+  --ccj-on-primary-container: #FFFFFF;
+
+  --ccj-secondary: #006780;
+  --ccj-on-secondary: #FFFFFF;
+  --ccj-secondary-container: #DDF4FF;
+  --ccj-on-secondary-container: #003543;
+
+  --ccj-tertiary: #7E3000;
+  --ccj-on-tertiary: #FFFFFF;
+  --ccj-tertiary-container: #FFDBCC;
+  --ccj-on-tertiary-container: #351000;
+
+  --ccj-success: #15803D;
+  --ccj-on-success: #FFFFFF;
+  --ccj-success-container: #DCFCE7;
+  --ccj-on-success-container: #14532D;
+
+  --ccj-warning: #B45309;
+  --ccj-on-warning: #FFFFFF;
+  --ccj-warning-container: #FEF3C7;
+  --ccj-on-warning-container: #78350F;
+
+  --ccj-error: #BA1A1A;
+  --ccj-on-error: #FFFFFF;
+  --ccj-error-container: #FFDAD6;
+  --ccj-on-error-container: #93000A;
+
+  --ccj-on-surface: #131B2E;
+  --ccj-on-surface-variant: #464555;
+  --ccj-outline: #777587;
+  --ccj-outline-variant: #C7C4D8;
+
+  --ccj-inverse-surface: #283044;
+  --ccj-inverse-on-surface: #EEF0FF;
+  --ccj-inverse-primary: #C3C0FF;
+
+  /* Legacy Variable Mapping (Light) */
+  --bg-app: var(--ccj-bg);
+  --bg-surface: var(--ccj-surface-low);
+  --bg-surface-elevated: var(--ccj-surface-container);
+  --bg-surface-hover: var(--ccj-surface-high);
+  --bg-card: var(--ccj-surface-lowest);
+  --bg-code: var(--ccj-surface-low);
+  --bg-glass: rgba(250, 248, 255, 0.92);
+  --bg-overlay: rgba(19, 27, 46, 0.48);
+
+  --primary: var(--ccj-primary);
+  --primary-hover: #2C1DB3;
+  --primary-light: var(--ccj-primary);
+  --primary-glow: rgba(53, 37, 205, 0.18);
+  --primary-subtle: rgba(53, 37, 205, 0.08);
+
+  --accent-cyan: var(--ccj-secondary);
+  --accent-emerald: var(--ccj-success);
+  --accent-amber: var(--ccj-warning);
+  --accent-rose: var(--ccj-error);
+
+  --text-main: var(--ccj-on-surface);
+  --text-secondary: var(--ccj-on-surface-variant);
+  --text-muted: var(--ccj-outline);
+
+  --border-subtle: var(--ccj-outline-variant);
+  --border-medium: #B0ADC4;
+  --border-strong: var(--ccj-outline);
+  --border-color: var(--ccj-outline-variant);
+}
+
+/* ==========================================================================
+   UTILITY CLASSES
+   ========================================================================== */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ccj-hairline {
+  border: 1px solid var(--ccj-outline-variant, var(--border-subtle));
+}
+
+/* ==========================================================================
+   STITCH DESKTOP SHELL STRUCTURE
+   240px expanded / 64px collapsed rail, 48px sticky top bar, 28px StatusBar,
+   1px hairline outline-variant borders, tonal surface layering.
+   ========================================================================== */
+.desktop-layout-root {
+  background: var(--ccj-bg, var(--bg-app));
+}
+
+.desktop-main-wrapper {
+  background: var(--ccj-bg, var(--bg-app));
+}
+
+.desktop-workspace {
+  background: var(--ccj-bg, var(--bg-app));
+}
+
+.activity-rail {
+  width: 64px;
+  background: var(--ccj-surface-low, var(--bg-surface));
+  border-right: 1px solid var(--ccj-outline-variant, var(--border-subtle));
+  padding: 10px 8px;
+}
+
+.activity-rail.expanded {
+  width: 240px;
+  padding: 10px 12px;
+}
+
+.activity-rail .rail-divider {
+  background: var(--ccj-outline-variant, var(--border-subtle));
+}
+
+.desktop-view-header {
+  height: 48px;
+  min-height: 48px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 0 16px;
+  background: var(--ccj-surface-low, var(--bg-surface));
+  border-bottom: 1px solid var(--ccj-outline-variant, var(--border-subtle));
+}
+
+.view-header-title {
+  font-family: var(--font-display);
+}
+
+.desktop-status-bar {
+  height: 28px;
+  min-height: 28px;
+  width: 100%;
+  background: var(--ccj-surface-dim, var(--bg-surface));
+  border-top: 1px solid var(--ccj-outline-variant, var(--border-subtle));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  color: var(--ccj-on-surface-variant, var(--text-secondary));
+  z-index: 45;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.status-bar-group {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+
+.status-bar-item .status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ccj-error, var(--accent-rose));
+  flex-shrink: 0;
+}
+
+.status-bar-item.online .status-dot {
+  background: var(--ccj-success, var(--accent-emerald));
+}
+
+.status-bar-item.online .status-text {
+  color: var(--ccj-on-surface, var(--text-main));
+}
+
+.status-bar-item.offline .status-text {
+  color: var(--ccj-error, var(--accent-rose));
+}
+
+.status-latency {
+  color: var(--ccj-secondary, var(--accent-cyan));
+  font-variant-numeric: tabular-nums;
+}
+
+.version-status {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   EXAM FOCUS MODE ([data-exam-focus="true"])
+   Suppresses backdrop blurs, 3D VFX, decorative glows, and caps transitions
+   to 100ms for deterministic distraction-free exam rooms.
+   ========================================================================== */
+html[data-exam-focus="true"] *,
+html[data-exam-focus="true"] *::before,
+html[data-exam-focus="true"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 100ms !important;
+}
+
+html[data-exam-focus="true"] .ccj-vfx-root,
+html[data-exam-focus="true"] .ccj-click-ripple,
+html[data-exam-focus="true"] .global-spectacle-banner,
+html[data-exam-focus="true"] .tilt3d-glare,
+html[data-exam-focus="true"] .tilt3d-holo-layer {
+  display: none !important;
+}
+
+html[data-exam-focus="true"] .activity-rail,
+html[data-exam-focus="true"] .desktop-view-header,
+html[data-exam-focus="true"] .desktop-status-bar,
+html[data-exam-focus="true"] .rail-active-indicator,
+html[data-exam-focus="true"] .rail-brand-icon {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}

@@ -210,7 +210,7 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
         {/* Left: PIN & Scoring & IO */}
         <div style={{ padding: '14px', borderRadius: '13px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '11px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Lock size={15} style={{ color: 'var(--accent-primary)' }} /> Bảo mật & Quy chế chấm
           </div>
 
@@ -223,7 +223,7 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
                 placeholder="VD: 482910 (để trống nếu mở tự do)"
                 value={formContest.pinCode || ''}
                 onChange={e => setFormContest(prev => ({ ...prev, pinCode: e.target.value }))}
-                style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, letterSpacing: '0.08em' }}
+                style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 600, letterSpacing: '0.08em' }}
               />
               <button
                 type="button"
@@ -271,7 +271,7 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
               checked={Boolean(formContest.requireFreopen)}
               onChange={e => setFormContest(prev => ({ ...prev, requireFreopen: e.target.checked }))}
             />
-            Bắt buộc đọc/ghi file bằng <code style={{ fontWeight: 700 }}>freopen(&quot;.INP&quot;/&quot;.OUT&quot;)</code>
+            Bắt buộc đọc/ghi file bằng <code style={{ fontWeight: 600 }}>freopen(&quot;.INP&quot;/&quot;.OUT&quot;)</code>
           </label>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
@@ -286,7 +286,7 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
 
         {/* Right: Anti-Cheat */}
         <div style={{ padding: '14px', borderRadius: '13px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ShieldAlert size={15} style={{ color: 'var(--accent-amber)' }} /> Chống gian lận phòng máy
           </div>
 
@@ -361,22 +361,22 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
       </div>
 
       {/* Pre-flight Checklist */}
-      <div style={{ padding: '14px 16px', borderRadius: '13px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-        <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <CheckCircle2 size={15} style={{ color: 'var(--accent-emerald)' }} /> Kiểm tra trước khi phát đề (Pre-flight Checklist)
+      <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+        <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--ccj-on-surface, var(--text-main))', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <CheckCircle2 size={15} style={{ color: 'var(--ccj-success, var(--accent-emerald))' }} /> Kiểm tra trước khi phát đề (Pre-flight Checklist)
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '8px' }}>
           {checklistItems.map(item => {
             const Icon = item.level === 'ok' ? CheckCircle2 : item.level === 'warn' ? AlertTriangle : XCircle;
-            const color = item.level === 'ok' ? 'var(--accent-emerald)' : item.level === 'warn' ? 'var(--accent-amber)' : 'var(--accent-rose)';
+            const color = item.level === 'ok' ? 'var(--ccj-success, var(--accent-emerald))' : item.level === 'warn' ? 'var(--ccj-warning, var(--accent-amber))' : 'var(--ccj-error, var(--accent-rose))';
             return (
               <div
                 key={item.id}
                 style={{
                   padding: '9px 11px',
                   borderRadius: '10px',
-                  background: 'var(--bg-elevated)',
-                  border: `1px solid ${item.level === 'ok' ? 'var(--border-subtle)' : color}`,
+                  background: 'var(--ccj-surface-container, var(--bg-card))',
+                  border: `1px solid ${item.level === 'ok' ? 'var(--ccj-outline-variant, var(--border-subtle))' : color}`,
                   display: 'flex',
                   gap: '8px',
                   alignItems: 'flex-start'
@@ -384,8 +384,8 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
               >
                 <Icon size={15} style={{ color, flexShrink: 0, marginTop: '2px' }} />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--text-primary)' }}>{item.label}</div>
-                  <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '2px' }}>{item.detail}</div>
+                  <div className="tabular-nums" style={{ fontWeight: 600, fontSize: '0.78rem', color: 'var(--ccj-on-surface, var(--text-main))' }}>{item.label}</div>
+                  <div style={{ fontSize: '0.71rem', color: 'var(--ccj-outline, var(--text-muted))', marginTop: '2px' }}>{item.detail}</div>
                 </div>
               </div>
             );
@@ -394,10 +394,10 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
       </div>
 
       {/* Pre-flight Rust Sandbox AC Test Runner */}
-      <div style={{ padding: '14px 16px', borderRadius: '13px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Terminal size={15} style={{ color: 'var(--accent-primary)' }} /> Chạy thử bộ test bằng code mẫu AC (Rust Sandbox)
+          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--ccj-on-surface, var(--text-main))', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Terminal size={15} style={{ color: 'var(--ccj-primary, var(--primary-light))' }} /> Chạy thử bộ test bằng code mẫu AC (Rust Sandbox)
           </div>
           {importedFolderProblems.length > 0 && (
             <select
@@ -424,7 +424,7 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
           rows={5}
           value={preflightCode}
           onChange={e => setPreflightCode(e.target.value)}
-          placeholder="Dán code C++ chuẩn AC để kiểm tra tính đúng đắn của bộ Test Case trước giờ thi..."
+          placeholder="Dán code C++ chuẩn AC để kiểm tra tính đúng đắn của bộ Test Case trước giờ thi"
           style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.78rem' }}
         />
 
@@ -444,13 +444,15 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
           )}
           {preflightResult && (
             <span
+              className="tabular-nums"
               style={{
                 fontSize: '0.8rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 padding: '5px 12px',
                 borderRadius: '999px',
-                background: preflightResult.status === 'AC' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.14)',
-                color: preflightResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--accent-rose)'
+                background: preflightResult.status === 'AC' ? 'var(--status-ac-bg, rgba(16, 185, 129, 0.16))' : 'var(--status-wa-bg, rgba(244, 63, 94, 0.14))',
+                color: preflightResult.status === 'AC' ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-error, var(--accent-rose))',
+                border: `1px solid ${preflightResult.status === 'AC' ? 'var(--status-ac-border, transparent)' : 'var(--status-wa-border, transparent)'}`
               }}
             >
               {preflightResult.status} — {preflightResult.passedTests}/{preflightResult.totalTests} tests • {preflightResult.executionTime}ms

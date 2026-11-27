@@ -208,7 +208,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
               border: 'none',
               background: subTab === 'selected' ? 'var(--accent-indigo, #6366f1)' : 'transparent',
               color: subTab === 'selected' ? '#ffffff' : 'var(--text-secondary)',
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: '0.78rem',
               cursor: 'pointer',
               display: 'inline-flex',
@@ -227,7 +227,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
               border: 'none',
               background: subTab === 'bank' ? 'var(--accent-indigo, #6366f1)' : 'transparent',
               color: subTab === 'bank' ? '#ffffff' : 'var(--text-secondary)',
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: '0.78rem',
               cursor: 'pointer',
               display: 'inline-flex',
@@ -246,7 +246,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
               border: 'none',
               background: subTab === 'review' ? 'var(--accent-indigo, #6366f1)' : 'transparent',
               color: subTab === 'review' ? '#ffffff' : 'var(--text-secondary)',
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: '0.78rem',
               cursor: 'pointer',
               display: 'inline-flex',
@@ -387,7 +387,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '200px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '0.76rem', color: 'var(--text-muted)', width: '22px' }}>
+                      <span style={{ fontWeight: 600, fontSize: '0.76rem', color: 'var(--text-muted)', width: '22px' }}>
                         #{idx + 1}
                       </span>
                       <span className="code-pill" style={{ fontSize: '0.74rem' }}>
@@ -406,7 +406,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
                       <span
                         style={{
                           fontSize: '0.72rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           padding: '3px 8px',
                           borderRadius: '999px',
                           background: tcCount > 0 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(244, 63, 94, 0.14)',
@@ -493,7 +493,7 @@ export const WizardStepProblems: React.FC<WizardStepProblemsProps> = ({
                 className="input-field"
                 value={searchQ}
                 onChange={e => setSearchQ(e.target.value)}
-                placeholder="Tìm mã bài hoặc tiêu đề trong ngân hàng..."
+                placeholder="Tìm mã bài hoặc tiêu đề trong ngân hàng"
                 style={{ paddingLeft: '32px', fontSize: '0.8rem' }}
               />
             </div>

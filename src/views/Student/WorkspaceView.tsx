@@ -40,6 +40,7 @@ import '../../styles/ide-studio.css';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
+import { StatusBanner } from '../../components/ui';
 import { useTheme } from '../../context/ThemeContext';
 import {
   DEFAULT_IDE_STUDIO_SETTINGS,
@@ -57,6 +58,7 @@ import {
 import {
   PERSONAL_WORKSPACE_EXTENSIONS,
   addBlankFileToProject,
+  generateNextUntitledFileName,
   addFileToProject,
   closeFileTabInProject,
   createFolderInProject,
@@ -327,7 +329,7 @@ export const WorkspaceView: React.FC = () => {
   const location = useLocation();
   const isWorkspaceRouteActive = location.pathname === '/workspace';
   const { user } = useAuth();
-  const { serverUrl } = useNetwork();
+  const { serverUrl, isConnected } = useNetwork();
   const { theme } = useTheme();
 
   // Multi-project Personal Workspace state (wsRef.current is the authoritative live snapshot — NEVER overwritten during render!)
@@ -1097,6 +1099,8 @@ export const WorkspaceView: React.FC = () => {
   const decorationsRef = useRef<string[]>([]);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [editingTabName, setEditingTabName] = useState<string>('');
 
   // Persist IDE studio settings
   const updateIdeSettings = useCallback((next: IdeStudioSettings) => {
@@ -1777,7 +1781,70 @@ export const WorkspaceView: React.FC = () => {
     }
   };
 
-  // ── 7. Quick Create File & Stress Test (Self-Written, ZERO Templates) ──────
+  // ── 7. Instant Blank File (VS Code style: main.cpp, main2.cpp...) & Quick Create ──
+  const handleInstantCreateBlankFile = useCallback(
+    (
+      defaultExt = '.cpp',
+      targetFolder = '',
+      stressRole: null | 'solution' | 'brute' | 'gen' = null
+    ) => {
+      const curProj =
+        wsRef.current.projects.find(p => p.id === wsRef.current.activeProjectId) ||
+        wsRef.current.projects[0];
+      if (!curProj) return;
+
+      const baseStem =
+        stressRole === 'solution' || stressRole === 'brute' || stressRole === 'gen'
+          ? stressRole
+          : defaultExt === '.md'
+            ? 'notes'
+            : defaultExt === '.inp' || defaultExt === '.out'
+              ? 'test'
+              : 'main';
+
+      const nextName = generateNextUntitledFileName(
+        curProj.files,
+        baseStem,
+        defaultExt || '.cpp',
+        targetFolder || ''
+      );
+      const added = addBlankFileToProject(
+        wsRef.current,
+        curProj.id,
+        nextName,
+        targetFolder || ''
+      );
+      if ('error' in added) {
+        setWorkspaceNotice({ type: 'err', text: added.error });
+        return;
+      }
+      commitWsImmediate(added.state);
+      if (stressRole && inferPersonalFileKind(added.createdFile.name) === 'cpp') {
+        if (stressRole === 'solution') setStressSolId(added.createdFile.id);
+        if (stressRole === 'brute') setStressBruteId(added.createdFile.id);
+        if (stressRole === 'gen') setStressGenId(added.createdFile.id);
+      }
+      setIsMarkdownPreview(false);
+      setWorkspaceNotice({
+        type: 'ok',
+        text: `Đã tạo tệp trống ${getDisplayFilePath(added.createdFile)}`,
+      });
+      requestAnimationFrame(() => {
+        editorRef.current?.focus?.();
+      });
+    },
+    [commitWsImmediate]
+  );
+
+  // Keep both Monaco instances properly sized when toggling split or resizing panes
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      editorRef.current?.layout?.();
+      secondaryEditorRef.current?.layout?.();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isSplitOpen, layoutSizes.splitRatio, secondaryFile.id]);
+
   const openQuickCreateFile = useCallback(
     (
       defaultExt = '.cpp',
@@ -1966,7 +2033,7 @@ export const WorkspaceView: React.FC = () => {
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && keyLower === 'n') {
         e.preventDefault();
-        openQuickCreateFile('.cpp', null);
+        handleInstantCreateBlankFile('.cpp', '');
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'Backslash' || e.key === '\\')) {
         e.preventDefault();
         setIsSplitOpen(v => !v);
@@ -2523,11 +2590,11 @@ export const WorkspaceView: React.FC = () => {
                 setRunTargetCppId('');
                 setIsMarkdownPreview(false);
               }}
-              style={{ maxWidth: '175px', fontWeight: 800 }}
+              style={{ maxWidth: '175px', fontWeight: 600 }}
             >
               {wsState.projects.map(p => (
                 <option key={p.id} value={p.id}>
-                  📁 {p.name}
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -2542,7 +2609,7 @@ export const WorkspaceView: React.FC = () => {
                 padding: '2px 8px',
                 borderRadius: '6px',
                 fontSize: '0.72rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--ide-border, var(--border-subtle))',
                 color: 'var(--ide-fg, var(--text-main))',
@@ -2552,7 +2619,7 @@ export const WorkspaceView: React.FC = () => {
                 whiteSpace: 'nowrap',
               }}
             >
-              📁 {activeProject.name}
+              {activeProject.name}
             </span>
           )}
 
@@ -2571,7 +2638,7 @@ export const WorkspaceView: React.FC = () => {
                 height: '24px',
                 padding: '0 8px',
                 fontSize: '0.7rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 gap: '5px',
                 maxWidth: '165px',
                 overflow: 'hidden',
@@ -2593,7 +2660,7 @@ export const WorkspaceView: React.FC = () => {
               role="status"
               style={{
                 fontSize: '0.7rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 padding: '2px 8px',
                 borderRadius: '6px',
                 background:
@@ -2624,7 +2691,7 @@ export const WorkspaceView: React.FC = () => {
               height: '26px',
               padding: '0 11px',
               fontSize: '0.73rem',
-              fontWeight: 800,
+              fontWeight: 600,
               gap: '6px',
               borderColor: isFullscreen
                 ? (isLightChrome ? '#0284c7' : 'rgba(56, 189, 248, 0.55)')
@@ -2759,6 +2826,16 @@ export const WorkspaceView: React.FC = () => {
         </div>
       </header>
 
+      {(!isConnected || syncStatus === 'offline') && (
+        <div style={{ padding: '6px 12px', background: 'var(--ccj-surface-low, var(--bg-surface))', borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+          <StatusBanner
+            variant="warning"
+            title="Mất kết nối máy chủ LAN · Đang lưu bản nháp cục bộ"
+            message="Mã nguồn của bạn vẫn được tự động lưu trên máy và sẽ đồng bộ lại khi kết nối LAN ổn định."
+          />
+        </div>
+      )}
+
       {/* 2. Main IDE Body: 38px Activity Rail + Multi-Project Sidebar + Editor/Dock Workspace */}
       <div className="ide-studio-body">
         {/* 38px Left Activity Rail — 4 strictly unique controls */}
@@ -2889,7 +2966,7 @@ export const WorkspaceView: React.FC = () => {
                   setIsMarkdownPreview(false);
                 }}
                 onOpenQuickCreateFile={(defaultExt, targetFolder) =>
-                  openQuickCreateFile(defaultExt || '.cpp', null, targetFolder || '')
+                  handleInstantCreateBlankFile(defaultExt || '.cpp', targetFolder || '')
                 }
                 onCreateFolder={handleCreateFolder}
                 onRenameFile={handleRenameFileById}
@@ -2917,9 +2994,9 @@ export const WorkspaceView: React.FC = () => {
                   <span
                     style={{
                       fontSize: '0.67rem',
-                      fontWeight: 800,
-                      letterSpacing: '0.07em',
-                      textTransform: 'uppercase',
+                      fontWeight: 600,
+                      letterSpacing: '0em',
+                      textTransform: 'none',
                       opacity: 0.82,
                     }}
                   >
@@ -2937,7 +3014,7 @@ export const WorkspaceView: React.FC = () => {
                 </div>
                 <div className="ide-sidebar-scroll" data-testid="workspace-symbols-panel">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', fontWeight: 700 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', fontWeight: 600 }}>
                     <span style={{ opacity: 0.78, width: '38px', flexShrink: 0 }}>View:</span>
                     <select
                       data-testid="symbols-view-select"
@@ -2949,13 +3026,13 @@ export const WorkspaceView: React.FC = () => {
                       <option value="workspace">Cả Project</option>
                     </select>
                   </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', fontWeight: 700 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', fontWeight: 600 }}>
                     <span style={{ opacity: 0.78, width: '38px', flexShrink: 0 }}>Search:</span>
                     <input
                       type="text"
                       data-testid="symbols-search-input"
                       className="ide-sidebar-input"
-                      placeholder="Tìm hàm, struct, biến..."
+                      placeholder="Tìm hàm, struct, biến"
                       value={symbolSearch}
                       onChange={e => setSymbolSearch(e.target.value)}
                     />
@@ -3001,7 +3078,7 @@ export const WorkspaceView: React.FC = () => {
                               <button
                                 type="button"
                                 className="ide-symbol-item"
-                                style={{ fontWeight: 800 }}
+                                style={{ fontWeight: 600 }}
                                 onClick={() => handleJumpToSymbol(st.line, st.fileName)}
                               >
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -3142,15 +3219,71 @@ export const WorkspaceView: React.FC = () => {
                         }
                       }}
                       onClick={() => {
+                        if (editingTabId === tab.id) return;
                         commitWsImmediate(prev => openFileTabInProject(prev, prev.activeProjectId, tab.id));
                         setIsMarkdownPreview(false);
+                      }}
+                      onDoubleClick={e => {
+                        e.stopPropagation();
+                        setEditingTabId(tab.id);
+                        setEditingTabName(tab.name);
+                      }}
+                      onMouseDown={e => {
+                        if (e.button === 1 && openTabs.length > 1) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          commitWsImmediate(prev => closeFileTabInProject(prev, prev.activeProjectId, tab.id));
+                        }
                       }}
                     >
                       <span
                         className="ide-file-dot"
                         style={{ backgroundColor: getPersonalFileDotColor(tab.name) }}
                       />
-                      <span>{tabDisplayPath}</span>
+                      {editingTabId === tab.id ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingTabName}
+                          onChange={e => setEditingTabName(e.target.value)}
+                          onClick={e => e.stopPropagation()}
+                          onDoubleClick={e => e.stopPropagation()}
+                          onBlur={() => {
+                            const trimmed = editingTabName.trim();
+                            if (trimmed && trimmed !== tab.name) {
+                              const res = handleRenameFileById(tab.id, trimmed);
+                              if (res?.error) {
+                                setWorkspaceNotice({ type: 'err', text: res.error });
+                              }
+                            }
+                            setEditingTabId(null);
+                          }}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              (e.currentTarget as HTMLInputElement).blur();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setEditingTabId(null);
+                            }
+                          }}
+                          style={{
+                            width: `${Math.max(editingTabName.length + 2, 8)}ch`,
+                            maxWidth: '160px',
+                            height: '20px',
+                            padding: '0 4px',
+                            fontSize: '0.75rem',
+                            fontFamily: 'var(--font-mono)',
+                            background: 'var(--ccj-surface-container-highest)',
+                            color: 'var(--text-main)',
+                            border: '1px solid var(--ccj-primary)',
+                            borderRadius: '4px',
+                            outline: 'none',
+                          }}
+                        />
+                      ) : (
+                        <span title="Nhấp đúp để đổi tên">{tabDisplayPath}</span>
+                      )}
                       {openTabs.length > 1 && (
                         <button
                           type="button"
@@ -3172,7 +3305,7 @@ export const WorkspaceView: React.FC = () => {
                   data-testid="btn-tab-add-file"
                   className="ide-file-tab-add"
                   title="Tạo tệp trống mới (Alt+N)"
-                  onClick={() => openQuickCreateFile('.cpp', null)}
+                  onClick={() => handleInstantCreateBlankFile('.cpp', '')}
                 >
                   <Plus size={13} />
                 </button>
@@ -3187,7 +3320,7 @@ export const WorkspaceView: React.FC = () => {
                     onClick={() => setIsMarkdownPreview(v => !v)}
                   >
                     {isMarkdownPreview ? <Pencil size={12} /> : <Eye size={12} />}
-                    <span>{isMarkdownPreview ? '✏️ Sửa Markdown' : '👁 Xem trước KaTeX'}</span>
+                    <span>{isMarkdownPreview ? 'Sửa Markdown' : 'Xem trước KaTeX'}</span>
                   </button>
                 )}
 
@@ -3203,6 +3336,71 @@ export const WorkspaceView: React.FC = () => {
                   <span className="ide-compact-hide-label">{isSplitOpen ? 'Đóng chia đôi' : 'Chia đôi'}</span>
                 </button>
               </div>
+            </div>
+
+            {/* VS Code-style 24px Breadcrumb Bar + Quick Open Trigger */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                height: '24px',
+                padding: '0 10px',
+                fontSize: '0.72rem',
+                color: 'var(--text-muted)',
+                background: 'var(--ide-bg, var(--ccj-surface-dim))',
+                borderBottom: '1px solid var(--ide-border, var(--ccj-outline-variant))',
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  whiteSpace: 'nowrap',
+                  textOverflow: 'ellipsis',
+                  fontFamily: 'var(--font-mono)',
+                }}
+              >
+                <span style={{ color: 'var(--text-secondary)' }}>{activeProject.name}</span>
+                {activeFile.folder && (
+                  <>
+                    <span>/</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{activeFile.folder}</span>
+                  </>
+                )}
+                <span>/</span>
+                <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>{activeFile.name}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickOpenMode('search');
+                  setIsQuickOpenOpen(true);
+                }}
+                title="Mở nhanh tệp (Ctrl+P)"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  height: '18px',
+                  padding: '0 6px',
+                  borderRadius: '4px',
+                  border: '1px solid var(--ccj-outline-variant)',
+                  background: 'var(--ccj-surface-container-low)',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.67rem',
+                  fontFamily: 'var(--font-mono)',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <span>Ctrl+P</span>
+              </button>
             </div>
 
             {/* PERMANENT Split-Capable Editor Grid — Primary Monaco NEVER remounts when toggling Split or Resizing! */}
@@ -3271,6 +3469,59 @@ export const WorkspaceView: React.FC = () => {
                   overflow: 'hidden',
                 }}
               >
+                {isSplitOpen && (
+                  <div
+                    className="ide-split-editor-pane-header"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '6px',
+                      padding: '0 8px',
+                      height: '32px',
+                      background: 'var(--ide-toolbar-bg, var(--ccj-surface-container-low))',
+                      borderBottom: '1px solid var(--ide-border, var(--ccj-outline-variant))',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '1px 6px',
+                          borderRadius: '4px',
+                          fontSize: '0.68rem',
+                          fontWeight: 600,
+                          background: 'var(--ccj-surface-container)',
+                          border: '1px solid var(--ccj-outline-variant)',
+                          color: 'var(--text-secondary)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span
+                          className="ide-file-dot"
+                          style={{ backgroundColor: getPersonalFileDotColor(activeFile.name) }}
+                        />
+                        <span>Khung 1</span>
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 500,
+                          color: 'var(--text-main)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {getDisplayFilePath(activeFile)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* ONE Permanent Monaco Host with Dual-Contrast Cursor Surface Attribute */}
                 <div
                   ref={editorContainerRef}
@@ -3281,36 +3532,39 @@ export const WorkspaceView: React.FC = () => {
                     minHeight: 0,
                     position: 'relative',
                     overflow: 'hidden',
+                    background: 'var(--ide-bg, var(--bg-code))',
                   }}
                 >
-                  <Editor
-                    height="100%"
-                    path={`personal/${activeProject.id}/${activeFile.id}/${activeFile.name}`}
-                    keepCurrentModel={true}
-                    language={getPersonalMonacoLanguage(activeFile.name)}
-                    theme={resolvedMonacoTheme}
-                    defaultValue={activeFile.content}
-                    onMount={handleEditorMount}
-                    onChange={handleEditorChange}
-                    options={{
-                      fontSize: editorFontSize,
-                      tabSize: ideSettings.tabSize,
-                      insertSpaces: true,
-                      autoIndent: 'brackets',
-                      formatOnType: false,
-                      formatOnPaste: true,
-                      wordWrap,
-                      minimap: { enabled: showMinimap },
-                      automaticLayout: true,
-                      cursorWidth: 2,
-                      glyphMargin: true,
-                      smoothScrolling: true,
-                      fontLigatures: true,
-                      scrollBeyondLastLine: false,
-                      renderLineHighlight: 'all',
-                      padding: { top: 8, bottom: 10 },
-                    }}
-                  />
+                  <div style={{ position: 'absolute', inset: 0 }}>
+                    <Editor
+                      height="100%"
+                      path={`personal/${activeProject.id}/${activeFile.id}/${activeFile.name}`}
+                      keepCurrentModel={true}
+                      language={getPersonalMonacoLanguage(activeFile.name)}
+                      theme={resolvedMonacoTheme}
+                      defaultValue={activeFile.content}
+                      onMount={handleEditorMount}
+                      onChange={handleEditorChange}
+                      options={{
+                        fontSize: editorFontSize,
+                        tabSize: ideSettings.tabSize,
+                        insertSpaces: true,
+                        autoIndent: 'brackets',
+                        formatOnType: false,
+                        formatOnPaste: true,
+                        wordWrap,
+                        minimap: { enabled: showMinimap },
+                        automaticLayout: true,
+                        cursorWidth: 2,
+                        glyphMargin: true,
+                        smoothScrolling: true,
+                        fontLigatures: true,
+                        scrollBeyondLastLine: false,
+                        renderLineHighlight: 'all',
+                        padding: { top: 8, bottom: 10 },
+                      }}
+                    />
+                  </div>
 
                   {/* Zero-Lag Editor Power Mode Overlay */}
                   <EditorPowerModeOverlay
@@ -3338,7 +3592,7 @@ export const WorkspaceView: React.FC = () => {
                         <MathText content={activeFile.content} />
                       ) : (
                         <div style={{ opacity: 0.6, fontSize: '0.85rem' }}>
-                          Tệp ghi chú Markdown đang trống — bấm &ldquo;✏️ Sửa Markdown&rdquo; để viết công thức LaTeX ($O(N \log N)$) và ghi chú thuật toán!
+                          Tệp ghi chú Markdown đang trống — bấm &ldquo;Sửa Markdown&rdquo; để viết công thức LaTeX ($O(N \log N)$) và ghi chú thuật toán.
                         </div>
                       )}
                     </div>
@@ -3381,8 +3635,8 @@ export const WorkspaceView: React.FC = () => {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: '6px',
-                      padding: '4px 8px',
-                      minHeight: '30px',
+                      padding: '0 8px',
+                      height: '32px',
                       background: 'var(--ide-toolbar-bg, var(--bg-surface-elevated))',
                       borderBottom: '1px solid var(--ide-border, var(--border-subtle))',
                       flexShrink: 0,
@@ -3411,7 +3665,7 @@ export const WorkspaceView: React.FC = () => {
                           padding: '1px 6px',
                           borderRadius: '5px',
                           fontSize: '0.67rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'grab',
                           background: 'var(--bg-surface)',
                           border: '1px solid var(--ide-border, var(--border-subtle))',
@@ -3435,7 +3689,7 @@ export const WorkspaceView: React.FC = () => {
                           setSecondaryFileId(e.target.value);
                           setIsSecondaryMarkdownPreview(false);
                         }}
-                        style={{ maxWidth: '175px', height: '22px', fontSize: '0.71rem', fontWeight: 700 }}
+                        style={{ maxWidth: '175px', height: '22px', fontSize: '0.71rem', fontWeight: 600 }}
                       >
                         {activeProject.files.map(f => (
                           <option key={f.id} value={f.id}>
@@ -3487,40 +3741,44 @@ export const WorkspaceView: React.FC = () => {
                       minHeight: 0,
                       position: 'relative',
                       overflow: 'hidden',
+                      background: 'var(--ide-bg, var(--bg-code))',
                     }}
                   >
-                    <Editor
-                      height="100%"
-                      path={`personal/${activeProject.id}/${secondaryFile.id}/${secondaryFile.name}`}
-                      keepCurrentModel={true}
-                      language={getPersonalMonacoLanguage(secondaryFile.name)}
-                      theme={resolvedMonacoTheme}
-                      defaultValue={secondaryFile.content}
-                      onMount={(editor, monacoInstance) => {
-                        secondaryEditorRef.current = editor;
-                        registerIdeMonacoThemes(monacoInstance);
-                        monacoInstance.editor.setTheme(resolvedMonacoTheme);
-                      }}
-                      onChange={handleSecondaryEditorChange}
-                      options={{
-                        fontSize: editorFontSize,
-                        tabSize: ideSettings.tabSize,
-                        insertSpaces: true,
-                        autoIndent: 'brackets',
-                        formatOnType: false,
-                        formatOnPaste: true,
-                        wordWrap,
-                        minimap: { enabled: false },
-                        automaticLayout: true,
-                        cursorWidth: 2,
-                        glyphMargin: true,
-                        smoothScrolling: true,
-                        fontLigatures: true,
-                        scrollBeyondLastLine: false,
-                        renderLineHighlight: 'all',
-                        padding: { top: 8, bottom: 10 },
-                      }}
-                    />
+                    <div style={{ position: 'absolute', inset: 0 }}>
+                      <Editor
+                        height="100%"
+                        path={`personal/${activeProject.id}/${secondaryFile.id}/${secondaryFile.name}`}
+                        keepCurrentModel={true}
+                        language={getPersonalMonacoLanguage(secondaryFile.name)}
+                        theme={resolvedMonacoTheme}
+                        defaultValue={secondaryFile.content}
+                        onMount={(editor, monacoInstance) => {
+                          secondaryEditorRef.current = editor;
+                          registerIdeMonacoThemes(monacoInstance);
+                          monacoInstance.editor.setTheme(resolvedMonacoTheme);
+                          requestAnimationFrame(() => editor.layout());
+                        }}
+                        onChange={handleSecondaryEditorChange}
+                        options={{
+                          fontSize: editorFontSize,
+                          tabSize: ideSettings.tabSize,
+                          insertSpaces: true,
+                          autoIndent: 'brackets',
+                          formatOnType: false,
+                          formatOnPaste: true,
+                          wordWrap,
+                          minimap: { enabled: false },
+                          automaticLayout: true,
+                          cursorWidth: 2,
+                          glyphMargin: true,
+                          smoothScrolling: true,
+                          fontLigatures: true,
+                          scrollBeyondLastLine: false,
+                          renderLineHighlight: 'all',
+                          padding: { top: 8, bottom: 10 },
+                        }}
+                      />
+                    </div>
 
                     {isSecondaryMarkdown && isSecondaryMarkdownPreview && (
                       <div
@@ -3760,7 +4018,7 @@ export const WorkspaceView: React.FC = () => {
                             background: '#ef4444',
                             color: '#fff',
                             fontSize: '0.62rem',
-                            fontWeight: 900,
+                            fontWeight: 600,
                           }}
                         >
                           {buildErrorCount}
@@ -3939,8 +4197,8 @@ export const WorkspaceView: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                        🧪 Đối Chứng &amp; Sinh Test (100% Tự Viết — không điền sẵn code mẫu)
+                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                        Đối Chứng &amp; Sinh Test (100% Tự Viết — không điền sẵn code mẫu)
                       </div>
                       <button
                         type="button"
@@ -3972,7 +4230,7 @@ export const WorkspaceView: React.FC = () => {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                               {slot.label}
                             </span>
                             <button
@@ -4001,7 +4259,7 @@ export const WorkspaceView: React.FC = () => {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 700 }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 600 }}>
                         Seed:
                         <input
                           type="number"
@@ -4018,10 +4276,10 @@ export const WorkspaceView: React.FC = () => {
                         disabled={isPreviewingGen}
                         onClick={() => void handlePreviewGenerator()}
                       >
-                        {isPreviewingGen ? <Loader2 size={12} className="animate-spin" /> : '🎲'} Sinh thử 1 Input
+                        {isPreviewingGen ? <Loader2 size={12} className="animate-spin" /> : ''} Sinh thử 1 Input
                       </button>
 
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 700 }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 600 }}>
                         Số test:
                         <input
                           type="number"
@@ -4056,7 +4314,7 @@ export const WorkspaceView: React.FC = () => {
                     </div>
 
                     {stressError && (
-                      <div style={{ fontSize: '0.73rem', color: '#f87171', fontWeight: 700 }}>
+                      <div style={{ fontSize: '0.73rem', color: '#f87171', fontWeight: 600 }}>
                         {stressError}
                       </div>
                     )}
@@ -4074,10 +4332,10 @@ export const WorkspaceView: React.FC = () => {
                           fontSize: '0.75rem',
                         }}
                       >
-                        <div style={{ fontWeight: 800 }}>
+                        <div style={{ fontWeight: 600 }}>
                           {stressResult.status === 'PASS'
-                            ? `✅ PASS ${stressResult.passedTests ?? stressNumTests}/${stressResult.totalTests ?? stressNumTests} test!`
-                            : `❌ ${stressResult.status} tại test #${stressResult.failedTestIndex ?? '?'}: ${stressResult.error || stressResult.stderr || 'Kết quả khác nhau'}`}
+                            ? `PASS ${stressResult.passedTests ?? stressNumTests}/${stressResult.totalTests ?? stressNumTests} test!`
+                            : `${stressResult.status} tại test #${stressResult.failedTestIndex ?? '?'}: ${stressResult.error || stressResult.stderr || 'Kết quả khác nhau'}`}
                         </div>
                         {stressResult.counterexampleInput && (
                           <button
@@ -4198,7 +4456,7 @@ export const WorkspaceView: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, overflow: 'hidden' }}>
-            <span style={{ color: '#10b981', fontWeight: 800 }}>{saveBadgeText}</span>
+            <span style={{ color: '#10b981', fontWeight: 600 }}>{saveBadgeText}</span>
             <span
               data-testid="workspace-cloud-sync-badge"
               data-local-quota-full={localCacheQuotaFull ? 'true' : 'false'}
@@ -4208,7 +4466,7 @@ export const WorkspaceView: React.FC = () => {
                   : undefined
               }
               style={{
-                fontWeight: 700,
+                fontWeight: 600,
                 color:
                   syncStatus === 'synced'
                     ? '#38bdf8'
@@ -4222,21 +4480,21 @@ export const WorkspaceView: React.FC = () => {
             >
               {localCacheQuotaFull
                 ? syncStatus === 'synced'
-                  ? '☁️ Đã lưu ổ máy chủ LAN (bộ nhớ đệm trình duyệt đầy)'
+                  ? 'Đã lưu ổ máy chủ LAN (bộ nhớ đệm trình duyệt đầy)'
                   : syncStatus === 'syncing'
-                    ? '🔄 Đang lưu ổ máy chủ LAN...'
+                    ? 'Đang lưu ổ máy chủ LAN...'
                     : '⚠️ Bộ nhớ đệm trình duyệt đầy · Chờ đồng bộ LAN'
                 : syncStatus === 'synced'
-                  ? '☁️ Đã đồng bộ LAN'
+                  ? 'Đã đồng bộ LAN'
                   : syncStatus === 'syncing'
-                    ? '🔄 Đang đồng bộ...'
-                    : '💾 Cục bộ'}
+                    ? 'Đang đồng bộ...'
+                    : 'Cục bộ'}
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {activeProject.name} / {getDisplayFilePath(activeFile)}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+          <div className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
             <span>
               Ln {cursorPos.line}, Col {cursorPos.col}
             </span>

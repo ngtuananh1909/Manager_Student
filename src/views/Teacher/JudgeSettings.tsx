@@ -25,14 +25,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
 import { DiagnosticsInfo } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { 
-  Server, 
-  Cpu, 
-  Settings, 
-  RefreshCw, 
-  Save, 
-  CheckCircle, 
-  AlertTriangle, 
+import {
+  Server,
+  Cpu,
+  Settings,
+  RefreshCw,
+  Save,
+  CheckCircle,
+  AlertTriangle,
   ArrowUpCircle,
   FolderOpen,
   UploadCloud,
@@ -1141,15 +1141,34 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
+  const [activeSectionId, setActiveSectionId] = useState<string>('js-sec-1');
+
+  const settingsNavGroups = [
+    { id: 'js-sec-1', label: '1. Chẩn đoán & Máy chấm' },
+    { id: 'js-sec-2', label: '2. Giao diện & Hệ thống' },
+    { id: 'js-sec-3', label: '3. Hiệu năng CPU & Sandbox' },
+    { id: 'js-sec-4', label: '4. Sao lưu & Phục hồi SQLite' },
+    { id: 'js-sec-5', label: '5. Cấu hình Máy chủ & Kỳ thi' },
+    { id: 'js-sec-6', label: '6. Cập nhật & Di chuyển dữ liệu' }
+  ];
+
+  const scrollToSettingsSection = (id: string) => {
+    setActiveSectionId(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
-    <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Server size={24} style={{ color: 'var(--primary-light)' }} />
-            <h2 style={{ fontSize: '1.4rem' }}>Cấu Hình Máy Chấm & Môi Trường Sandbox</h2>
+            <Server size={24} style={{ color: 'var(--ccj-primary, var(--primary-light))' }} />
+            <h2 style={{ fontSize: '1.4rem', fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))' }}>Cấu Hình Máy Chấm & Môi Trường Sandbox</h2>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+          <p style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontSize: '0.88rem' }}>
             Quản lý trình biên dịch C++, chế độ bảo mật Sandbox Docker / Native, và Chế độ thi đấu (Contest Mode)
           </p>
         </div>
@@ -1160,17 +1179,62 @@ export const JudgeSettings: React.FC = () => {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Đang kiểm tra hệ thống...</div>
+        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--ccj-outline, var(--text-muted))' }}>Đang kiểm tra hệ thống...</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '20px' }}>
+          {/* 6-Group Sticky Left Section Nav */}
+          <aside
+            aria-label="Mục lục cài đặt máy chấm"
+            style={{
+              width: '220px',
+              flexShrink: 0,
+              position: 'sticky',
+              top: '12px',
+              background: 'var(--ccj-surface-low, var(--bg-surface))',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              borderRadius: '10px',
+              padding: '8px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px'
+            }}
+          >
+            {settingsNavGroups.map((group) => {
+              const isActive = activeSectionId === group.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => scrollToSettingsSection(group.id)}
+                  className="tabular-nums"
+                  style={{
+                    textAlign: 'left',
+                    padding: '8px 10px',
+                    borderRadius: '7px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                    fontWeight: isActive ? 700 : 500,
+                    background: isActive ? 'var(--primary-subtle)' : 'transparent',
+                    color: isActive ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-on-surface-variant, var(--text-secondary))',
+                    transition: 'background-color 120ms ease, color 120ms ease'
+                  }}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          </aside>
+
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Diagnostic Status Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+          <div id="js-sec-1" style={{ scrollMarginTop: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
             {/* Docker Status */}
-            <div className="glass-card" style={{ 
-              borderLeft: `4px solid ${diag?.hasDocker ? 'var(--accent-emerald)' : 'var(--accent-amber)'}` 
+            <div className="glass-card" style={{
+              borderLeft: `4px solid ${diag?.hasDocker ? 'var(--accent-emerald)' : 'var(--accent-amber)'}`
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>DOCKER CONTAINER SANDBOX</span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>DOCKER CONTAINER SANDBOX</span>
                 {diag?.hasDocker ? (
                   <span className="badge badge-ac">Đang Hoạt Động</span>
                 ) : (
@@ -1181,18 +1245,18 @@ export const JudgeSettings: React.FC = () => {
                 {diag?.hasDocker ? diag.dockerVersion : 'Sử dụng Native Watchdog Sandbox'}
               </div>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                {diag?.hasDocker 
-                  ? 'Cô lập tuyệt đối qua container gcc:latest, cgroups và không có quyền truy cập mạng' 
+                {diag?.hasDocker
+                  ? 'Cô lập tuyệt đối qua container gcc:latest, cgroups và không có quyền truy cập mạng'
                   : 'Hệ thống tự động sử dụng Sandbox giới hạn thời gian & bộ nhớ trên tiến trình nội bộ'}
               </p>
             </div>
 
             {/* G++ Compiler Status */}
-            <div className="glass-card" style={{ 
-              borderLeft: `4px solid ${diag?.hasGpp ? 'var(--accent-emerald)' : 'var(--accent-cyan)'}` 
+            <div className="glass-card" style={{
+              borderLeft: `4px solid ${diag?.hasGpp ? 'var(--accent-emerald)' : 'var(--accent-cyan)'}`
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>TRÌNH BIÊN DỊCH C++ (G++)</span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>TRÌNH BIÊN DỊCH C++ (G++)</span>
                 {diag?.hasGpp ? (
                   <span className="badge badge-ac">Đã Nhận Diện</span>
                 ) : (
@@ -1203,8 +1267,8 @@ export const JudgeSettings: React.FC = () => {
                 {diag?.hasGpp ? diag.gppVersion : 'Built-in Emulator / Fallback Active'}
               </div>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                {diag?.hasGpp 
-                  ? `Đường dẫn: ${diag.gppPath}` 
+                {diag?.hasGpp
+                  ? `Đường dẫn: ${diag.gppPath}`
                   : 'Chế độ giả lập thông minh đang chạy sẵn sàng để thử nghiệm UI và chấm bài'}
               </p>
             </div>
@@ -1212,7 +1276,7 @@ export const JudgeSettings: React.FC = () => {
             {/* LAN Beacon Status */}
             <div className="glass-card" style={{ borderLeft: '4px solid var(--primary)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>PHÁT BEACON MẠNG LAN</span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>PHÁT BEACON MẠNG LAN</span>
                 <span className="badge badge-ac">Đang Phát Sóng</span>
               </div>
               <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
@@ -1227,7 +1291,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* QUẢN TRỊ GIAO DIỆN & CUSTOM THEME TOÀN TRƯỜNG (ADMIN POLICY CARD) */}
           {/* ================================================================= */}
-          <div className="glass-card" data-testid="admin-theme-policy-card" style={{ borderLeft: '4px solid var(--primary)' }}>
+          <div id="js-sec-2" className="glass-card" data-testid="admin-theme-policy-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Palette size={22} style={{ color: 'var(--primary)' }} />
@@ -1247,7 +1311,7 @@ export const JudgeSettings: React.FC = () => {
                     background: 'var(--primary-subtle)',
                     color: 'var(--primary)',
                     border: '1px solid var(--border-medium)',
-                    fontWeight: 700
+                    fontWeight: 600
                   }}
                 >
                   Mặc định trường: {SCHOOL_THEME_OPTIONS.find((o) => o.value === schoolDefaultTheme)?.label || schoolDefaultTheme}
@@ -1274,14 +1338,14 @@ export const JudgeSettings: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   Cho phép Học sinh tự tạo Custom Theme
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                   Khi tắt (ví dụ trong kỳ thi chính thức), học sinh sẽ tự động quay về giao diện chuẩn mà không mất cấu hình cá nhân đã lưu.
                 </div>
               </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}>
                 <input
                   type="checkbox"
                   data-testid="toggle-allow-student-custom-theme"
@@ -1304,7 +1368,7 @@ export const JudgeSettings: React.FC = () => {
 
             {/* Quick Selector: School Default Theme */}
             <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
                 THEME MẶC ĐỊNH TOÀN TRƯỜNG (ÁP DỤNG CHO MÁY CHƯA CHỌN GIAO DIỆN RIÊNG)
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px' }}>
@@ -1328,7 +1392,7 @@ export const JudgeSettings: React.FC = () => {
                         transition: 'transform 160ms ease, opacity 160ms ease'
                       }}
                     >
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 600, color: selected ? 'var(--primary)' : 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                         <span>{opt.label}</span>
                         {opt.value === 'custom' && schoolCustomTheme?.primary && (
                           <span
@@ -1409,7 +1473,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* THẺ CHẾ ĐỘ CPU & HIỆU NĂNG MÁY CHẤM (DYNAMIC WIN32 CORE AFFINITY) */}
           {/* ================================================================= */}
-          <div className="glass-card" data-testid="cpu-profile-card" style={{ borderLeft: '4px solid var(--primary)' }}>
+          <div id="js-sec-3" className="glass-card" data-testid="cpu-profile-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Cpu size={22} style={{ color: 'var(--primary)' }} />
@@ -1429,7 +1493,7 @@ export const JudgeSettings: React.FC = () => {
                     background: 'var(--primary-subtle)',
                     color: 'var(--primary)',
                     border: '1px solid var(--border-medium)',
-                    fontWeight: 700
+                    fontWeight: 600
                   }}
                 >
                   {formatArchitectureBadge(cpuProfileData?.topology?.architecture)}
@@ -1470,10 +1534,10 @@ export const JudgeSettings: React.FC = () => {
                   padding: '12px 14px'
                 }}
               >
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
                   VI XỬ LÝ PHÁT HIỆN
                 </div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', lineHeight: 1.35 }}>
                   {cpuProfileData?.topology?.cpuName || 'Đang dò vi xử lý...'}
                 </div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -1489,10 +1553,10 @@ export const JudgeSettings: React.FC = () => {
                   padding: '12px 14px'
                 }}
               >
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
                   NHÂN VẬT LÝ &amp; CẤU TRÚC CORE
                 </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
                   {cpuProfileData?.topology?.physicalCores ?? '-'} nhân vật lý / {cpuProfileData?.topology?.logicalThreads ?? '-'} luồng
                 </div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
@@ -1510,10 +1574,10 @@ export const JudgeSettings: React.FC = () => {
                   padding: '12px 14px'
                 }}
               >
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
                   LUỒNG CHẤM ĐANG ÁP DỤNG
                 </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
                   {cpuProfileData?.activeProfile?.judgeWorkers ?? '-'} luồng chấm • {cpuProfileData?.activeProfile?.compileConcurrency ?? '-'} g++
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
@@ -1531,10 +1595,10 @@ export const JudgeSettings: React.FC = () => {
                   padding: '12px 14px'
                 }}
               >
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
                   TẢI HÀNG ĐỢI THỜI GIAN THỰC
                 </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
                   {cpuProfileData?.queueStats?.activeCount ?? 0} đang chấm • {cpuProfileData?.queueStats?.queuedCount ?? 0} chờ
                 </div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
@@ -1545,7 +1609,7 @@ export const JudgeSettings: React.FC = () => {
 
             {/* Selector 1: CPU Vendor & Architecture */}
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
                 1. HÃNG &amp; KIẾN TRÚC CPU (CORE SCHEDULING STRATEGY)
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
@@ -1568,7 +1632,7 @@ export const JudgeSettings: React.FC = () => {
                         transition: 'transform 160ms ease, opacity 160ms ease'
                       }}
                     >
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 600, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
                         {opt.label}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.35 }}>
@@ -1582,7 +1646,7 @@ export const JudgeSettings: React.FC = () => {
 
             {/* Selector 2: Performance Mode */}
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
                 2. MỨC HIỆU NĂNG MÁY CHẤM (PERFORMANCE PROFILE)
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
@@ -1608,7 +1672,7 @@ export const JudgeSettings: React.FC = () => {
                         transition: 'transform 160ms ease, opacity 160ms ease'
                       }}
                     >
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 600, color: selected ? 'var(--primary)' : 'var(--text-main)' }}>
                         {opt.label}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.35 }}>
@@ -1646,7 +1710,7 @@ export const JudgeSettings: React.FC = () => {
                   }}
                 >
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
                       SỐ LUỒNG CHẤM TESTCASE SONG SONG
                     </label>
                     <input
@@ -1660,7 +1724,7 @@ export const JudgeSettings: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
                       GIỚI HẠN BIÊN DỊCH G++ ĐỒNG THỜI
                     </label>
                     <input
@@ -1674,7 +1738,7 @@ export const JudgeSettings: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '5px' }}>
                       HÀNG ĐỢI BÀI NỘP ĐỒNG THỜI
                     </label>
                     <input
@@ -1788,7 +1852,7 @@ export const JudgeSettings: React.FC = () => {
                         padding: '4px 10px',
                         borderRadius: '999px',
                         fontSize: '0.75rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         background: storageInfo?.isCustomActive
                           ? 'rgba(16, 185, 129, 0.16)'
                           : 'rgba(56, 189, 248, 0.14)',
@@ -1866,7 +1930,7 @@ export const JudgeSettings: React.FC = () => {
                   <div
                     style={{
                       fontSize: '0.76rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       color: 'var(--text-secondary)',
                       marginBottom: '6px',
                       textTransform: 'uppercase',
@@ -1915,14 +1979,14 @@ export const JudgeSettings: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         💾 Dung lượng ổ đĩa còn trống
                       </span>
                       {usedRatio !== null && (
                         <span
                           style={{
                             fontSize: '0.72rem',
-                            fontWeight: 700,
+                            fontWeight: 600,
                             color: usedRatio > 90 ? '#f87171' : usedRatio > 75 ? '#fbbf24' : '#34d399',
                           }}
                         >
@@ -1931,7 +1995,7 @@ export const JudgeSettings: React.FC = () => {
                       )}
                     </div>
 
-                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    <div style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)' }}>
                       {diskFree !== null && diskTotal !== null
                         ? `Còn trống ${formatStorageBytes(diskFree)} / ${formatStorageBytes(diskTotal)}`
                         : 'Đang đo dung lượng ổ đĩa...'}
@@ -1981,13 +2045,13 @@ export const JudgeSettings: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         💻 Workspace C++ học sinh &amp; Phân bổ
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           padding: '2px 7px',
                           borderRadius: '999px',
                           background: 'rgba(139, 92, 246, 0.16)',
@@ -1999,7 +2063,7 @@ export const JudgeSettings: React.FC = () => {
                       </span>
                     </div>
 
-                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    <div style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)' }}>
                       {formatStorageBytes(bd?.workspacesBytes ?? 0)} · {bd?.workspacesStudentCount ?? 0} học sinh
                     </div>
 
@@ -2041,7 +2105,7 @@ export const JudgeSettings: React.FC = () => {
                     gap: '10px',
                   }}
                 >
-                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     Tùy chỉnh &amp; Di chuyển thư mục dữ liệu (vd: <code>D:\ChauCaoJudge_Data</code>)
                   </div>
 
@@ -2116,7 +2180,7 @@ export const JudgeSettings: React.FC = () => {
                         padding: '6px 10px',
                         borderRadius: '7px',
                         fontSize: '0.78rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         alignSelf: 'flex-start',
                         background:
                           pickedTargetProbe.writable && pickedTargetProbe.validTarget
@@ -2183,7 +2247,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* THẺ SAO LƯU & KHÔI PHỤC SQLITE TỰ ĐỘNG (ONLINE WAL BACKUP)        */}
           {/* ================================================================= */}
-          <div className="glass-card" data-testid="sqlite-backup-card" style={{ borderLeft: '4px solid var(--accent-emerald)' }}>
+          <div id="js-sec-4" className="glass-card" data-testid="sqlite-backup-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <HardDrive size={22} style={{ color: 'var(--accent-emerald)' }} />
@@ -2393,7 +2457,7 @@ export const JudgeSettings: React.FC = () => {
           </div>
 
           {/* Settings Form */}
-          <form onSubmit={handleSaveSettings} className="glass-panel" style={{ padding: '24px' }}>
+          <form id="js-sec-5" onSubmit={handleSaveSettings} className="glass-panel" style={{ scrollMarginTop: '16px', padding: '24px' }}>
             <h3 style={{ fontSize: '1.15rem', marginBottom: '18px' }}>Cấu Hình Máy Chủ & Kỳ Thi</h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
@@ -2427,7 +2491,7 @@ export const JudgeSettings: React.FC = () => {
 
             {/* Contest Mode Switches */}
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '16px', borderRadius: 'var(--radius-md)', marginBottom: '20px' }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '12px' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: '12px' }}>
                 CHẾ ĐỘ THI ĐẤU (CONTEST MODE)
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -2469,7 +2533,7 @@ export const JudgeSettings: React.FC = () => {
               </div>
             {/* Device Registration Mode Switch */}
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '16px', borderRadius: 'var(--radius-md)', marginBottom: '20px' }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '12px' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: '12px' }}>
                 ĐĂNG KÝ THIẾT BỊ PHÒNG MÁY (DEVICE REGISTRATION)
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.88rem' }}>
@@ -2497,12 +2561,12 @@ export const JudgeSettings: React.FC = () => {
                     📋 Xem danh sách máy đã đăng ký {deviceListInfo ? `(${deviceListInfo.totalRegistered})` : ''}
                   </button>
                   {deviceListInfo && deviceListInfo.duplicateCount > 0 && (
-                    <span style={{ fontSize: '0.82rem', color: '#f87171', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ fontSize: '0.82rem', color: '#f87171', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                       ⚠️ Có {deviceListInfo.duplicateCount} máy trùng mã phần cứng!
                     </span>
                   )}
                   {deviceListInfo && deviceListInfo.unreliableCount > 0 && (
-                    <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                       ⚠️ Có {deviceListInfo.unreliableCount} máy phần cứng không tin cậy
                     </span>
                   )}
@@ -2631,7 +2695,7 @@ export const JudgeSettings: React.FC = () => {
             <div style={{ marginTop: '20px', borderTop: '1px solid var(--border-subtle)', paddingTop: '16px', marginBottom: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#fbbf24', display: 'block' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 600, color: '#fbbf24', display: 'block' }}>
                     BẬT / TẮT TÍNH NĂNG ANTI-ROTE THEO CHỦ ĐỀ ROADMAP
                   </label>
                   <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
@@ -2718,7 +2782,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ==================================================== */}
           {/* LAN & CLOUDFLARE TUNNEL AUTO-UPDATE MANAGEMENT CARD  */}
           {/* ==================================================== */}
-          <div className="glass-card" style={{ marginTop: '8px', borderLeft: '4px solid var(--primary)' }}>
+          <div id="js-sec-6" className="glass-card" style={{ scrollMarginTop: '16px', marginTop: '8px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <ArrowUpCircle size={22} style={{ color: 'var(--primary)' }} />
@@ -2768,14 +2832,14 @@ export const JudgeSettings: React.FC = () => {
               border: '1px solid var(--border-subtle)',
               marginBottom: '16px'
             }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '10px' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '10px' }}>
                 BỘ CÀI ĐẶT ĐANG PHỤC VỤ MÁY CON (LAN &amp; TUNNEL CLIENTS)
               </div>
 
               {updateServerInfo?.latestInstaller ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-main)' }}>
                       {updateServerInfo.latestInstaller.fileName}
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -2902,7 +2966,7 @@ export const JudgeSettings: React.FC = () => {
               border: '1px solid var(--border-subtle)',
               marginBottom: '14px'
             }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>
                 TRẠNG THÁI NGUỒN DOCKER POSTGRESQL ({pgHost}:{pgPort} / {pgDatabase})
               </div>
               {pgDetectLoading ? (
@@ -2912,7 +2976,7 @@ export const JudgeSettings: React.FC = () => {
               ) : pgDetectInfo?.reachable ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--status-ac-text)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--status-ac-text)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <CheckCircle size={16} /> Đã phát hiện Docker PostgreSQL đang hoạt động!
                     </div>
                     <div style={{ fontSize: '0.81rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -2939,23 +3003,23 @@ export const JudgeSettings: React.FC = () => {
               }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>HOST</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>HOST</label>
                     <input type="text" className="input-field" value={pgHost} onChange={e => setPgHost(e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PORT</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PORT</label>
                     <input type="text" className="input-field" value={pgPort} onChange={e => setPgPort(e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>DATABASE</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>DATABASE</label>
                     <input type="text" className="input-field" value={pgDatabase} onChange={e => setPgDatabase(e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>USER</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>USER</label>
                     <input type="text" className="input-field" value={pgUser} onChange={e => setPgUser(e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PASSWORD</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>PASSWORD</label>
                     <input
                       type="password"
                       className="input-field"
@@ -2979,7 +3043,7 @@ export const JudgeSettings: React.FC = () => {
                 fontSize: '0.84rem',
                 marginBottom: '14px'
               }}>
-                <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
                   {migrationStatus.ok ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
                   <span>{migrationStatus.title}</span>
                 </div>
@@ -3070,20 +3134,21 @@ export const JudgeSettings: React.FC = () => {
               </button>
             </div>
           </div>
+          </div>
         </div>
       )}
 
       {/* ── MODAL: DANH SÁCH MÁY ĐÃ ĐĂNG KÝ (QUẢN LÝ THIẾT BỊ) ── */}
       {showDeviceModal && (
         <div className="modal-overlay" onClick={() => setShowDeviceModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '960px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', borderRadius: '16px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
               <div>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                   🖥️ DANH SÁCH MÁY ĐÃ ĐĂNG KÝ PHÒNG MÁY
                 </h3>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -3100,19 +3165,19 @@ export const JudgeSettings: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
                 <div style={{ background: 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>TỔNG MÁY ĐÃ ĐĂNG KÝ</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                     {deviceListInfo.totalRegistered} tài khoản
                   </div>
                 </div>
                 <div style={{ background: deviceListInfo.duplicateCount > 0 ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: `1px solid ${deviceListInfo.duplicateCount > 0 ? 'rgba(239,68,68,0.3)' : 'var(--border-subtle)'}` }}>
                   <div style={{ fontSize: '0.72rem', color: deviceListInfo.duplicateCount > 0 ? '#f87171' : 'var(--text-muted)' }}>TRÙNG MÃ PHẦN CỨNG</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: deviceListInfo.duplicateCount > 0 ? '#f87171' : 'var(--text-main)' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 600, color: deviceListInfo.duplicateCount > 0 ? '#f87171' : 'var(--text-main)' }}>
                     {deviceListInfo.duplicateCount} tài khoản
                   </div>
                 </div>
                 <div style={{ background: deviceListInfo.unreliableCount > 0 ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.03)', padding: '10px 14px', borderRadius: '8px', border: `1px solid ${deviceListInfo.unreliableCount > 0 ? 'rgba(245,158,11,0.3)' : 'var(--border-subtle)'}` }}>
                   <div style={{ fontSize: '0.72rem', color: deviceListInfo.unreliableCount > 0 ? '#f59e0b' : 'var(--text-muted)' }}>PHẦN CỨNG KHÔNG TIN CẬY</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: deviceListInfo.unreliableCount > 0 ? '#f59e0b' : 'var(--text-main)' }}>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 600, color: deviceListInfo.unreliableCount > 0 ? '#f59e0b' : 'var(--text-main)' }}>
                     {deviceListInfo.unreliableCount} máy
                   </div>
                 </div>
@@ -3141,7 +3206,7 @@ export const JudgeSettings: React.FC = () => {
                   </thead>
                   <tbody>
                     {deviceListInfo.devices.map((d: any, idx: number) => (
-                      <tr 
+                      <tr
                         key={d.userId}
                         style={{
                           borderBottom: '1px solid var(--border-subtle)',
@@ -3150,7 +3215,7 @@ export const JudgeSettings: React.FC = () => {
                       >
                         <td style={{ padding: '10px' }}>{idx + 1}</td>
                         <td style={{ padding: '10px' }}>
-                          <div style={{ fontWeight: 700 }}>{d.fullName}</div>
+                          <div style={{ fontWeight: 600 }}>{d.fullName}</div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>@{d.username}</div>
                         </td>
                         <td style={{ padding: '10px' }}>{d.className || '-'}</td>
@@ -3165,11 +3230,11 @@ export const JudgeSettings: React.FC = () => {
                         </td>
                         <td style={{ padding: '10px' }}>
                           {d.isDuplicate ? (
-                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(239,68,68,0.2)', color: '#f87171', fontWeight: 700, fontSize: '0.74rem' }}>
+                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(239,68,68,0.2)', color: '#f87171', fontWeight: 600, fontSize: '0.74rem' }}>
                               ⚠️ Trùng với @{d.duplicateWith.join(', @')}
                             </span>
                           ) : d.deviceUnreliable ? (
-                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#f59e0b', fontWeight: 700, fontSize: '0.74rem' }} title={d.deviceUnreliable}>
+                            <span style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.2)', color: '#f59e0b', fontWeight: 600, fontSize: '0.74rem' }} title={d.deviceUnreliable}>
                               ⚠️ Không tin cậy
                             </span>
                           ) : (
@@ -3213,7 +3278,6 @@ export const JudgeSettings: React.FC = () => {
             inset: 0,
             zIndex: 9999,
             background: 'rgba(2, 6, 23, 0.72)',
-            backdropFilter: 'blur(4px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -3251,7 +3315,7 @@ export const JudgeSettings: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <ShieldCheck size={22} style={{ color: '#34d399', flexShrink: 0 }} />
                 <div>
-                  <h3 id="modal-migrate-data-dir-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                  <h3 id="modal-migrate-data-dir-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>
                     Xác nhận di chuyển thư mục lưu dữ liệu
                   </h3>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -3287,21 +3351,21 @@ export const JudgeSettings: React.FC = () => {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                     Thư mục nguồn hiện tại
                   </div>
                   <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', wordBreak: 'break-all', marginTop: '2px' }}>
                     {storageInfo?.dataDir || '(Đang tải...)'}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#38bdf8', fontWeight: 700, fontSize: '0.74rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#38bdf8', fontWeight: 600, fontSize: '0.74rem' }}>
                   <ArrowRight size={14} /> Chuyển sang thư mục mới
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#34d399', textTransform: 'uppercase' }}>
                     Thư mục đích
                   </div>
-                  <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-main)', fontWeight: 700, wordBreak: 'break-all', marginTop: '2px' }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-main)', fontWeight: 600, wordBreak: 'break-all', marginTop: '2px' }}>
                     {pickedTargetProbe.path}
                   </div>
                 </div>
@@ -3317,7 +3381,7 @@ export const JudgeSettings: React.FC = () => {
                   fontSize: '0.8rem',
                 }}
               >
-                <div style={{ fontWeight: 800, marginBottom: '8px', color: 'var(--text-main)' }}>
+                <div style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--text-main)' }}>
                   Quy trình di chuyển an toàn 4 bước:
                 </div>
                 <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px', color: 'var(--text-secondary)' }}>
@@ -3337,7 +3401,7 @@ export const JudgeSettings: React.FC = () => {
                   border: '1px solid rgba(16, 185, 129, 0.38)',
                   color: '#34d399',
                   fontSize: '0.8rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: '8px',

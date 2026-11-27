@@ -503,7 +503,7 @@ function renderInline(raw: string, keyPrefix: string): React.ReactNode[] {
     // 5. Bold text: **...**
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
-        <strong key={key} style={{ fontWeight: 700, color: 'var(--text-main, inherit)' }}>
+        <strong key={key} style={{ fontWeight: 600, color: 'var(--text-main, inherit)' }}>
           {part.slice(2, -2)}
         </strong>
       );
@@ -587,7 +587,7 @@ export const MathText: React.FC<MathTextProps> = ({ content, className = '', sty
                     style={{
                       padding: '8px 12px',
                       textAlign: 'left',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       color: 'var(--text-main, #f3f4f6)',
                     }}
                   >
@@ -752,7 +752,7 @@ export const MathText: React.FC<MathTextProps> = ({ content, className = '', sty
             <span
               style={{
                 fontSize: level <= 2 ? '0.95rem' : '0.86rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 color: headingColor,
                 textTransform: 'uppercase',
                 letterSpacing: '0.03em',

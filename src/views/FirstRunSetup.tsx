@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
-import { ShieldCheck, Server, User, Key, School, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
+import { resetDeviceRole } from './DeviceRoleSetup';
+import { StatusBanner } from '../components/ui';
+import { ArrowRight, RotateCcw } from 'lucide-react';
 
 export const FirstRunSetup: React.FC = () => {
   const { setupFirstAdmin } = useAuth();
@@ -46,44 +48,66 @@ export const FirstRunSetup: React.FC = () => {
   };
 
   return (
-    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', overflowY: 'auto' }}>
-      <div className="glass-panel" style={{ width: '100%', maxWidth: '580px', padding: '36px 40px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div className="brand-logo-box" style={{ 
-            width: '68px', 
-            height: '68px', 
-            borderRadius: '16px', 
+    <div style={{
+      flex: 1,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '24px',
+      overflowY: 'auto',
+      background: 'var(--ccj-surface, var(--bg-app))',
+      fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))"
+    }}>
+      <div
+        className="glass-panel"
+        style={{
+          width: '100%',
+          maxWidth: '580px',
+          padding: '32px 36px',
+          background: 'var(--ccj-surface-container, var(--bg-surface))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          borderRadius: 'var(--radius-lg, 12px)'
+        }}
+      >
+        <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+          <div className="brand-logo-box" style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '16px',
             padding: '4px',
             boxShadow: 'var(--shadow-md)',
-            marginBottom: '14px'
+            marginBottom: '12px'
           }}>
             <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
-            TRƯỜNG THPT TRÍ ĐỨC
+          <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--ccj-primary, var(--primary-light))', marginBottom: '4px' }}>
+            Trường THPT Trí Đức
           </div>
-          <h2 style={{ fontSize: '1.45rem', marginBottom: '6px' }}>
+          <h2 style={{
+            fontFamily: "var(--ccj-font-display, 'Red Hat Text', var(--font-sans))",
+            fontSize: '1.45rem',
+            color: 'var(--ccj-on-surface, var(--text-main))',
+            marginBottom: '6px'
+          }}>
             Khởi Tạo Hệ Thống Lần Đầu (First-Run Setup)
           </h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '440px', margin: '0 auto' }}>
+          <p style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontSize: '0.88rem', maxWidth: '460px', margin: '0 auto' }}>
             Cơ sở dữ liệu đang trống hoàn toàn. Hãy tạo tài khoản Quản trị viên / Giáo viên đầu tiên để quản lý bài tập và phòng máy.
           </p>
         </div>
 
+        {/* Local g++ & SQLite readiness note */}
+        <div style={{ marginBottom: '18px' }}>
+          <StatusBanner
+            variant="info"
+            title="Sẵn sàng môi trường chấm bài cục bộ"
+            message="Hệ thống sử dụng cơ sở dữ liệu SQLite nội bộ và trình biên dịch g++ Sandbox để chấm C++ hoàn toàn ngoại tuyến trong phòng máy LAN."
+          />
+        </div>
+
         {errorMsg && (
-          <div style={{ 
-            background: 'rgba(244, 63, 94, 0.1)', 
-            border: '1px solid rgba(244, 63, 94, 0.3)', 
-            padding: '10px 14px', 
-            borderRadius: 'var(--radius-md)',
-            color: 'var(--accent-rose)',
-            fontSize: '0.85rem',
-            marginBottom: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
-            <AlertCircle size={16} /> {errorMsg}
+          <div style={{ marginBottom: '18px' }}>
+            <StatusBanner variant="error" title="Không thể khởi tạo hệ thống" message={errorMsg} />
           </div>
         )}
 
@@ -180,18 +204,46 @@ export const FirstRunSetup: React.FC = () => {
             />
           </div>
 
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '10px', padding: '12px' }}
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Đang khởi tạo hệ thống...' : 'Hoàn Tất Khởi Tạo & Vào Giao Diện Quản Trị'} <ArrowRight size={16} />
+            {isSubmitting ? 'Đang khởi tạo hệ thống' : 'Hoàn Tất Khởi Tạo & Vào Giao Diện Quản Trị'} <ArrowRight size={16} />
           </button>
         </form>
 
-        <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-          Máy chủ đang kết nối tại: <code>{serverUrl}</code>
+        <div style={{
+          marginTop: '18px',
+          paddingTop: '14px',
+          borderTop: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+          fontSize: '0.78rem',
+          color: 'var(--ccj-on-surface-variant, var(--text-muted))'
+        }}>
+          <span>
+            Máy chủ:{' '}
+            <code style={{ fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))" }}>{serverUrl}</code>
+          </span>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => void resetDeviceRole()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '0.78rem',
+              borderColor: 'var(--ccj-outline-variant, var(--border-medium))'
+            }}
+          >
+            <RotateCcw size={13} /> Đổi vai trò thiết bị
+          </button>
         </div>
       </div>
     </div>

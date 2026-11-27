@@ -1009,7 +1009,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
             }}>
               <Compass size={22} />
             </div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '1.4rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
               Lộ Trình Thuật Toán & Lập Trình Thi Đấu C++17
             </h2>
           </div>
@@ -1035,7 +1035,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 background: 'var(--primary-subtle)',
                 color: 'var(--primary)',
                 fontSize: '0.82rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 cursor: 'pointer',
                 transition: 'transform 0.15s ease, filter 0.15s ease',
               }}
@@ -1047,7 +1047,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 <span
                   style={{
                     fontSize: '0.66rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     padding: '1px 6px',
                     borderRadius: '999px',
                     background: 'var(--primary)',
@@ -1067,13 +1067,13 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               style={{
                 padding: '6px 14px',
                 fontSize: '0.82rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 borderRadius: '6px',
                 border: 'none',
                 cursor: 'pointer',
                 background: viewMode === 'curriculum' ? 'var(--primary)' : 'transparent',
                 color: viewMode === 'curriculum' ? '#fff' : 'var(--text-secondary)',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out'
               }}
             >
               Lộ Trình 9 Giai Đoạn
@@ -1083,13 +1083,13 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               style={{
                 padding: '6px 14px',
                 fontSize: '0.82rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 borderRadius: '6px',
                 border: 'none',
                 cursor: 'pointer',
                 background: viewMode === 'topics' ? 'var(--primary)' : 'transparent',
                 color: viewMode === 'topics' ? '#fff' : 'var(--text-secondary)',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out'
               }}
             >
               Chủ Đề Tự Do
@@ -1132,7 +1132,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               <Play size={16} fill="#fff" />
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Mới bắt đầu Lộ trình C++17? Hãy xem Video Tổng Quan trước!
               </div>
               <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -1146,7 +1146,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               type="button"
               className="btn btn-primary btn-sm"
               onClick={handleOpenOverviewVideo}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
             >
               <Play size={13} fill="currentColor" /> Xem Video Ngay
             </button>
@@ -1196,9 +1196,9 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 alignItems: 'center',
                 gap: '6px',
                 fontSize: '0.74rem',
-                fontWeight: 800,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
+                fontWeight: 600,
+                textTransform: 'none',
+                letterSpacing: '0em',
                 padding: '4px 10px',
                 borderRadius: '999px',
                 background: 'var(--primary-subtle)',
@@ -1215,7 +1215,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     alignItems: 'center',
                     gap: '5px',
                     fontSize: '0.74rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     padding: '4px 10px',
                     borderRadius: '999px',
                     background: isBehindClassTarget ? 'var(--status-tle-bg)' : 'var(--status-ac-bg)',
@@ -1269,7 +1269,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                       {nextUp.reason}
                     </span>
                   </div>
-                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+                  <div style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px' }}>
                     {nextUp.title}
                   </div>
                 </div>
@@ -1278,7 +1278,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   <button
                     className="btn btn-primary roadmap-hero-cta"
                     data-testid="roadmap-hero-cta"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, padding: '8px 16px', fontSize: '0.84rem' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, padding: '8px 16px', fontSize: '0.84rem' }}
                     onClick={() => handleJumpToLesson(nextUp.lessonId, true)}
                   >
                     <Sparkles size={15} /> Học Tiếp Ngay <ArrowRight size={15} />
@@ -1286,7 +1286,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   {nextUp.problemIds && nextUp.problemIds.length > 0 && (
                     <button
                       className="btn btn-secondary btn-sm"
-                      style={{ fontSize: '0.78rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}
+                      style={{ fontSize: '0.78rem', fontWeight: 600, fontFamily: 'var(--font-mono)' }}
                       onClick={() => handleStartExercise({ code: nextUp.problemIds[0], title: nextUp.title })}
                     >
                       Code {nextUp.problemIds[0]}
@@ -1301,14 +1301,14 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 background: 'var(--status-ac-bg)',
                 border: '1px solid var(--status-ac-border)',
                 color: 'var(--status-ac-text)',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: '0.88rem',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px'
               }}>
                 <Trophy size={18} />
-                {loading ? 'Đang đồng bộ nhiệm vụ lộ trình...' : 'Tuyệt vời! Bạn đã hoàn thành toàn bộ bài học cốt lõi trong lộ trình!'}
+                {loading ? 'Đang đồng bộ nhiệm vụ lộ trình...' : 'Bạn đã hoàn thành toàn bộ bài học cốt lõi trong lộ trình!'}
               </div>
             )}
 
@@ -1327,7 +1327,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Clock size={16} color={mergedDueReviews.length > 0 ? 'var(--status-tle-text)' : 'var(--status-ac-text)'} />
                 {mergedDueReviews.length > 0 ? (
-                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--status-tle-text)' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--status-tle-text)' }}>
                     Ôn tập ngắt quãng (Anti-Rote): {mergedDueReviews.length} bài đến hạn hôm nay
                   </span>
                 ) : (
@@ -1349,7 +1349,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         borderColor: 'transparent',
                         fontSize: '0.75rem',
                         padding: '4px 10px',
-                        fontWeight: 800
+                        fontWeight: 600
                       }}
                       title={rev.reason || rev.title}
                       onClick={() => handleStartExercise({ code: rev.code, title: rev.title })}
@@ -1374,15 +1374,15 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
             gap: '10px'
           }}>
             <div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none', letterSpacing: '0em' }}>
                 Tiến Độ Chinh Phục Lộ Trình
               </div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginTop: '6px' }}>
-                <span style={{ fontSize: '1.9rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
+                <span style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--text-main)', letterSpacing: '0em' }}>
                   {progressData?.summary?.completedLessonsCount || 0}
                   <span style={{ fontSize: '0.96rem', color: 'var(--text-muted)', fontWeight: 600 }}> / {progressData?.summary?.totalLessons || 0} Bài</span>
                 </span>
-                <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
+                <span style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>
                   ({progressData?.summary?.overallProgressPercent || 0}%)
                 </span>
               </div>
@@ -1392,7 +1392,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   style={{
                     height: '100%',
                     width: `${progressData?.summary?.overallProgressPercent || 0}%`,
-                    background: 'linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald))',
+                    background: 'var(--ccj-secondary, var(--accent-cyan))',
                     borderRadius: '999px',
                     transition: 'width 0.5s cubic-bezier(0.4, 0, 0.2, 1)'
                   }}
@@ -1498,10 +1498,10 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         size="sm"
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 800, color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)', textTransform: 'none' }}>
                           Giai đoạn {stg.order || idx + 1}
                         </div>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: isPassed ? 'var(--status-ac-text)' : isCurrent ? 'var(--accent-cyan)' : 'var(--text-muted)' }}>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 600, color: isPassed ? 'var(--status-ac-text)' : isCurrent ? 'var(--accent-cyan)' : 'var(--text-muted)' }}>
                           {isPassed ? '✓ Đạt Checkpoint' : isCurrent ? '● Đang học' : `${pct}%`}
                         </div>
                       </div>
@@ -1509,7 +1509,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                     <div style={{
                       fontSize: '0.8rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       color: isSelected ? 'var(--text-main)' : 'var(--text-secondary)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -1580,7 +1580,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   />
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                      <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                      <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                         {activeStage.title}
                       </h3>
                       <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
@@ -1603,7 +1603,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                 <div style={{ textAlign: 'right', minWidth: '130px' }}>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tiến độ giai đoạn</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: activeStage.isPassed ? 'var(--accent-emerald)' : 'var(--accent-cyan)' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: activeStage.isPassed ? 'var(--accent-emerald)' : 'var(--accent-cyan)' }}>
                     {activeStage.completedLessonsCount || 0} / {activeStage.totalLessonsCount || stageLessons.length} Bài
                   </div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
@@ -1643,7 +1643,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         alignItems: 'center',
                         gap: '5px',
                         fontSize: '0.76rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         color: 'var(--text-secondary)',
                         marginRight: '2px'
                       }}
@@ -1667,7 +1667,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           background: 'rgba(16, 185, 129, 0.1)',
                           color: 'var(--accent-emerald)',
                           fontSize: '0.78rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                         title={vid.description || vid.title}
@@ -1692,7 +1692,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           background: 'var(--primary-subtle)',
                           color: 'var(--primary)',
                           fontSize: '0.78rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                         title={video.description || video.title}
@@ -1727,7 +1727,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Tìm bài học, mã bài tập, kỹ năng..."
+                  placeholder="Tìm bài học, mã bài tập, kỹ năng"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   style={{ width: '100%', paddingLeft: '34px', fontSize: '0.84rem' }}
@@ -1736,7 +1736,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
               {/* Quick Status Filter Pills: Tất cả / Chưa làm / Đang dở / Đã AC */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }} data-testid="roadmap-status-filters">
-                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>Trạng thái:</span>
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Trạng thái:</span>
                 {([
                   { key: 'all', label: 'Tất cả', count: stageStatusCounts.all },
                   { key: 'todo', label: 'Chưa làm', count: stageStatusCounts.todo },
@@ -1756,7 +1756,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         borderRadius: '999px',
                         padding: '4px 11px',
                         fontSize: '0.75rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -1793,7 +1793,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     borderRadius: '6px',
                     padding: '3px 10px',
                     fontSize: '0.74rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     cursor: 'pointer'
                   }}
                 >
@@ -1817,7 +1817,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         borderRadius: '6px',
                         padding: '3px 10px',
                         fontSize: '0.74rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer'
                       }}
                       title={
@@ -1856,7 +1856,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                       borderRadius: '6px',
                       padding: '3px 10px',
                       fontSize: '0.74rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer'
                     }}
                   >
@@ -1894,14 +1894,14 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     style={{
                       borderRadius: 'var(--radius-md)',
                       border: isNextUp
-                        ? '1.5px solid var(--accent-cyan)'
+                        ? '1.5px solid var(--ccj-secondary, var(--accent-cyan))'
                         : isPassed
                         ? '1px solid var(--status-ac-border)'
-                        : '1px solid var(--border-subtle)',
+                        : '1px solid var(--ccj-outline-variant, var(--border-subtle))',
                       padding: '16px 20px',
-                      background: 'var(--bg-surface)',
-                      boxShadow: isNextUp ? 'var(--shadow-glow)' : 'none',
-                      transition: 'all 0.2s ease'
+                      background: 'var(--ccj-surface-container, var(--bg-surface))',
+                      boxShadow: 'none',
+                      transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
@@ -1916,7 +1916,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           alignItems: 'center',
                           justifyContent: 'center',
                           color: isPassed ? 'var(--status-ac-text)' : status === 'in_progress' ? 'var(--status-tle-text)' : 'var(--accent-cyan)',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           fontSize: '0.85rem',
                           flexShrink: 0
                         }}>
@@ -1925,13 +1925,13 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                         <div style={{ flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <h4 style={{ fontSize: '0.96rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                            <h4 style={{ fontSize: '0.96rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                               {lesson.title}
                             </h4>
                             {isNextUp && (
                               <span style={{
                                 fontSize: '0.68rem',
-                                fontWeight: 800,
+                                fontWeight: 600,
                                 padding: '2px 7px',
                                 borderRadius: '999px',
                                 background: 'var(--primary)',
@@ -1954,7 +1954,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           {/* Prerequisite Skills / Lessons (`prerequisiteIds`) */}
                           {prereqs.length > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '7px', flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <GitBranch size={12} /> Tiên quyết:
                               </span>
                               {prereqs.map(pid => {
@@ -1973,7 +1973,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                                       alignItems: 'center',
                                       gap: '4px',
                                       fontSize: '0.7rem',
-                                      fontWeight: 700,
+                                      fontWeight: 600,
                                       padding: '2px 7px',
                                       borderRadius: '4px',
                                       cursor: pLesson ? 'pointer' : 'default',
@@ -2027,7 +2027,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                               alignItems: 'center',
                               gap: '5px',
                               fontSize: '0.76rem',
-                              fontWeight: 800,
+                              fontWeight: 600,
                               padding: '6px 11px',
                               borderRadius: '8px',
                               border: '1px solid var(--primary)',
@@ -2062,7 +2062,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     {/* Attached exercises */}
                     {exercises.length > 0 && (
                       <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, marginBottom: '8px', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '8px', textTransform: 'none' }}>
                           Bài tập thực hành đính kèm:
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '10px' }}>
@@ -2085,7 +2085,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                             >
                               <div style={{ minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.84rem', color: 'var(--accent-cyan)' }}>
+                                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.84rem', color: 'var(--accent-cyan)' }}>
                                     {ex.code}
                                   </span>
                                   <span className={`badge ${
@@ -2102,11 +2102,11 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                                 {ex.isPassed ? (
-                                  <span style={{ fontSize: '0.74rem', color: 'var(--status-ac-text)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                  <span style={{ fontSize: '0.74rem', color: 'var(--status-ac-text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                     <CheckCircle2 size={13} /> AC
                                   </span>
                                 ) : (ex.userScore || 0) > 0 ? (
-                                  <span style={{ fontSize: '0.74rem', color: 'var(--status-tle-text)', fontWeight: 700 }}>
+                                  <span style={{ fontSize: '0.74rem', color: 'var(--status-tle-text)', fontWeight: 600 }}>
                                     {ex.userScore}đ
                                   </span>
                                 ) : null}
@@ -2156,7 +2156,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   size="sm"
                 />
                 <div>
-                  <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                  <h4 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                     Bài Thi Đánh Giá Giai Đoạn (Stage Checkpoint)
                   </h4>
                   <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
@@ -2185,14 +2185,14 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     >
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.86rem', color: 'var(--accent-amber)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.86rem', color: 'var(--accent-amber)' }}>
                             {cpCode}
                           </span>
                           <span className="badge diff-tag-medium" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
                             Checkpoint #{cpIdx + 1}
                           </span>
                           {cpExercise?.isPassed && (
-                            <span style={{ fontSize: '0.7rem', color: 'var(--status-ac-text)', fontWeight: 700 }}>✓ AC</span>
+                            <span style={{ fontSize: '0.7rem', color: 'var(--status-ac-text)', fontWeight: 600 }}>✓ AC</span>
                           )}
                         </div>
                         <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '3px' }}>
@@ -2202,7 +2202,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                       <button
                         className="btn btn-primary btn-sm"
-                        style={{ padding: '4px 12px', fontSize: '0.78rem', background: 'var(--accent-amber)', color: '#111827', borderColor: 'transparent', fontWeight: 800 }}
+                        style={{ padding: '4px 12px', fontSize: '0.78rem', background: 'var(--accent-amber)', color: '#111827', borderColor: 'transparent', fontWeight: 600 }}
                         onClick={() => handleStartExercise({ code: cpCode, title: cpExercise?.title || prob?.title })}
                       >
                         Thi Ngay
@@ -2265,7 +2265,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                        <h3 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                           {topic.title}
                         </h3>
                         <span className={`badge ${
@@ -2285,7 +2285,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     <div style={{ textAlign: 'right' }}>
                       <span style={{
                         fontSize: '0.82rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         color: isCompleted ? 'var(--status-ac-text)' : 'var(--accent-cyan)'
                       }}>
                         {topic.completed || 0} / {topic.total || exercises.length} Bài
@@ -2320,7 +2320,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                             background: 'var(--primary-subtle)',
                             border: '1px solid var(--border-medium)'
                           }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 700, fontSize: '0.88rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 600, fontSize: '0.88rem' }}>
                               <BookOpen size={16} /> Hướng Dẫn & Lý Thuyết Trọng Tâm
                             </div>
                             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
@@ -2350,7 +2350,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                               >
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.86rem', color: 'var(--accent-cyan)' }}>
+                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.86rem', color: 'var(--accent-cyan)' }}>
                                       {ex.code}
                                     </span>
                                     <span className="badge diff-tag-easy" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
@@ -2390,7 +2390,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
             position: 'fixed',
             inset: 0,
             background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
-            backdropFilter: 'blur(5px)',
+            backdropFilter: 'none',
             zIndex: 1000,
             display: 'flex',
             alignItems: 'center',
@@ -2437,7 +2437,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                     <Clock size={12} /> {activeModalLesson.estimatedMinutes} phút
                   </span>
                 </div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '4px 0 0 0', color: 'var(--text-main)' }}>
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: '4px 0 0 0', color: 'var(--text-main)' }}>
                   {activeModalLesson.title}
                 </h3>
               </div>
@@ -2474,7 +2474,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                       border: '1px solid var(--border-medium)'
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--primary)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--primary)' }}>
                       <Film size={14} /> Video đi kèm:
                     </span>
                     {directVids.map((vid) => (
@@ -2492,7 +2492,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           background: 'var(--primary)',
                           color: '#fff',
                           fontSize: '0.76rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                       >
@@ -2514,7 +2514,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           background: 'var(--bg-surface)',
                           color: 'var(--primary)',
                           fontSize: '0.76rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                       >
@@ -2528,7 +2528,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               {/* Prerequisite strip inside modal */}
               {activeModalLesson.prerequisiteIds && activeModalLesson.prerequisiteIds.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <GitBranch size={13} /> Kiến thức tiên quyết:
                   </span>
                   {activeModalLesson.prerequisiteIds.map(pid => {
@@ -2540,7 +2540,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         key={pid}
                         style={{
                           fontSize: '0.72rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           padding: '2px 8px',
                           borderRadius: '4px',
                           background: isMet ? 'var(--status-ac-bg)' : 'var(--status-tle-bg)',
@@ -2557,7 +2557,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
               {/* Section 1: Theory Note */}
               <div style={{ marginBottom: '20px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--accent-cyan)', fontWeight: 800, fontSize: '0.92rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--accent-cyan)', fontWeight: 600, fontSize: '0.92rem' }}>
                   <BookOpen size={18} /> Lý Thuyết Trọng Tâm
                 </div>
                 <div style={{
@@ -2576,7 +2576,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               {/* Section 2: Worked Example + Interactive Rust Sandbox Runner */}
               <div style={{ marginBottom: '20px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-emerald)', fontWeight: 800, fontSize: '0.92rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-emerald)', fontWeight: 600, fontSize: '0.92rem' }}>
                     <Terminal size={18} /> Ví Dụ Mẫu & Chạy Thử Trực Tiếp (C++17 Sandbox)
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2635,8 +2635,8 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                       border: '1px solid var(--border-subtle)',
                       fontSize: '0.78rem'
                     }}>
-                      <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>OUTPUT MẪU KỲ VỌNG:</span>
-                      <code style={{ fontFamily: 'var(--font-mono)', color: 'var(--status-ac-text)', fontWeight: 700 }}>
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>OUTPUT MẪU KỲ VỌNG:</span>
+                      <code style={{ fontFamily: 'var(--font-mono)', color: 'var(--status-ac-text)', fontWeight: 600 }}>
                         {activeModalLesson.workedExample.sampleOutput.trim()}
                       </code>
                     </div>
@@ -2645,7 +2645,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   {/* Interactive Code Editor + Stdin Panel */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) minmax(200px, 0.9fr)', gap: '12px' }}>
                     <div>
-                      <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                         MÃ NGUỒN C++17 (CÓ THỂ CHỈNH SỬA TRỰC TIẾP):
                       </label>
                       <textarea
@@ -2669,7 +2669,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                        <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                           INPUT TÙY CHỈNH (STDIN):
                         </label>
                         <textarea
@@ -2678,7 +2678,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           rows={6}
                           value={runnerInput}
                           onChange={(e) => setRunnerInput(e.target.value)}
-                          placeholder="Nhập dữ liệu đầu vào..."
+                          placeholder="Nhập dữ liệu đầu vào"
                           spellCheck={false}
                           style={{
                             width: '100%',
@@ -2705,7 +2705,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           alignItems: 'center',
                           justifyContent: 'center',
                           gap: '7px',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           padding: '9px 14px',
                           fontSize: '0.82rem'
                         }}
@@ -2735,7 +2735,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span style={{
                             fontSize: '0.74rem',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             padding: '2px 8px',
                             borderRadius: '4px',
                             background: (runnerResult.status === 'AC' || runnerResult.status === 'OK') ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
@@ -2749,8 +2749,8 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                             {typeof runnerResult.memory === 'number' && runnerResult.memory > 0 ? ` • ${runnerResult.memory} MB` : ''}
                           </span>
                           {runnerMatchesSample && (
-                            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--status-ac-text)' }}>
-                              ✓ Khớp Output mẫu!
+                            <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--status-ac-text)' }}>
+                              ✓ Khớp Output mẫu.
                             </span>
                           )}
                         </div>
@@ -2758,7 +2758,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
                       {runnerResult.stdout !== '' && (
                         <div style={{ marginBottom: runnerResult.stderr ? '8px' : 0 }}>
-                          <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '3px' }}>STDOUT:</div>
+                          <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>STDOUT:</div>
                           <pre style={{
                             margin: 0,
                             padding: '8px 10px',
@@ -2782,7 +2782,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                           <div data-testid={isDebugCerr ? 'roadmap-runner-cerr' : 'roadmap-runner-stderr'}>
                             <div style={{
                               fontSize: '0.7rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               color: isDebugCerr ? 'var(--status-tle-text)' : 'var(--status-wa-text)',
                               marginBottom: '3px',
                               display: 'flex',
@@ -2823,11 +2823,11 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                   {/* Step by step explanation */}
                   {activeModalLesson.workedExample?.explanationSteps && activeModalLesson.workedExample.explanationSteps.length > 0 && (
                     <div style={{ paddingTop: '6px', borderTop: '1px solid var(--border-subtle)' }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>CÁC BƯỚC TƯ DUY GIẢI THUẬT:</span>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>CÁC BƯỚC TƯ DUY GIẢI THUẬT:</span>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
                         {activeModalLesson.workedExample.explanationSteps.map((step, sIdx) => (
                           <div key={sIdx} style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                            <span style={{ color: 'var(--accent-cyan)', fontWeight: 800 }}>•</span>
+                            <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>•</span>
                             <MathText content={step} style={{ display: 'inline', flex: 1 }} />
                           </div>
                         ))}
@@ -2840,7 +2840,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
               {/* Section 3: Hints */}
               {activeModalLesson.hints && activeModalLesson.hints.length > 0 && (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-amber)', fontWeight: 800, fontSize: '0.88rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.88rem' }}>
                     <HelpCircle size={16} /> Gợi Ý Tư Duy Làm Bài
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -2856,7 +2856,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                         alignItems: 'baseline',
                         gap: '6px'
                       }}>
-                        <span>💡</span>
+
                         <MathText content={hint} style={{ display: 'inline', flex: 1 }} />
                       </div>
                     ))}

@@ -1113,7 +1113,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
 
     // Chặn đăng nhập trùng: Mỗi tài khoản chỉ được 1 người đăng nhập để đồng bộ dữ liệu
     if (existingUser && existingUser.role !== 'host') {
-      const activeOnline = Array.from(onlineUsers.values()).find(u => 
+      const activeOnline = Array.from(onlineUsers.values()).find(u =>
         u.userId === existingUser.id && io && io.sockets && io.sockets.sockets && io.sockets.sockets.has(u.socketId)
       );
       if (activeOnline) {
@@ -2339,9 +2339,9 @@ app.get('/api/problems/:id/solution', (req, res) => {
 
   // Host can always view
   if (req.user.role === 'host') {
-    return res.json({ 
-      allowed: true, 
-      solution: prob.solution || '', 
+    return res.json({
+      allowed: true,
+      solution: prob.solution || '',
       solutionVisible: !!prob.solutionVisible,
       problemCode: prob.code,
       problemTitle: prob.title
@@ -2361,8 +2361,8 @@ app.get('/api/problems/:id/solution', (req, res) => {
   }
 
   if (!canView) {
-    return res.status(403).json({ 
-      allowed: false, 
+    return res.status(403).json({
+      allowed: false,
       error: 'Lời giải chưa được công bố hoặc bạn cần đạt AC (100 điểm) bài này trước để mở khóa lời giải.',
       hasAcRequired: true,
       hasSolution: !!(prob.solution && prob.solution.trim())
@@ -2767,7 +2767,7 @@ app.post('/api/parse-document', requireHost, async (req, res) => {
     const { fileName, fileData } = req.body;
     if (!fileData) return res.status(400).json({ error: 'Không có dữ liệu file' });
     const ext = path.extname(fileName || '').toLowerCase();
-    
+
     // Extract base64 buffer
     let buffer;
     if (fileData.includes(';base64,')) {
@@ -2872,8 +2872,8 @@ app.get('/api/problems/:id/statement-content', async (req, res) => {
         const files = fs.readdirSync(testFolder);
         const match = files.find(f => {
           const l = f.toLowerCase();
-          return l.endsWith('.pdf') || l.endsWith('.docx') || l.endsWith('.doc') || 
-                 l.endsWith('.png') || l.endsWith('.jpg') || l.endsWith('.jpeg') || 
+          return l.endsWith('.pdf') || l.endsWith('.docx') || l.endsWith('.doc') ||
+                 l.endsWith('.png') || l.endsWith('.jpg') || l.endsWith('.jpeg') ||
                  l.endsWith('.webp') || l.endsWith('.txt') || l.endsWith('.md');
         });
         if (match) filePath = path.join(testFolder, match);
@@ -2882,10 +2882,10 @@ app.get('/api/problems/:id/statement-content', async (req, res) => {
   }
 
   if (!filePath || !fs.existsSync(filePath)) {
-    return res.json({ 
-      type: prob.statementHtml ? 'html' : (prob.description ? 'text' : 'none'), 
-      content: prob.statementHtml || prob.description || '', 
-      fileName: prob.pdfFileName || '' 
+    return res.json({
+      type: prob.statementHtml ? 'html' : (prob.description ? 'text' : 'none'),
+      content: prob.statementHtml || prob.description || '',
+      fileName: prob.pdfFileName || ''
     });
   }
 
@@ -3099,8 +3099,8 @@ app.get('/api/problems/:id/pdf', async (req, res) => {
         const files = fs.readdirSync(testFolder);
         const match = files.find(f => {
           const l = f.toLowerCase();
-          return l.endsWith('.pdf') || l.endsWith('.docx') || l.endsWith('.doc') || 
-                 l.endsWith('.png') || l.endsWith('.jpg') || l.endsWith('.jpeg') || 
+          return l.endsWith('.pdf') || l.endsWith('.docx') || l.endsWith('.doc') ||
+                 l.endsWith('.png') || l.endsWith('.jpg') || l.endsWith('.jpeg') ||
                  l.endsWith('.webp') || l.endsWith('.txt') || l.endsWith('.md');
         });
         if (match) filePath = path.join(testFolder, match);
@@ -3212,10 +3212,10 @@ app.get('/api/contests/:id/statement-content', async (req, res) => {
   let filePath = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
 
   if (!filePath || !fs.existsSync(filePath)) {
-    return res.json({ 
-      type: contest.statementHtml ? 'html' : (contest.description ? 'text' : 'none'), 
-      content: contest.statementHtml || contest.description || '', 
-      fileName: contest.pdfFileName || '' 
+    return res.json({
+      type: contest.statementHtml ? 'html' : (contest.description ? 'text' : 'none'),
+      content: contest.statementHtml || contest.description || '',
+      fileName: contest.pdfFileName || ''
     });
   }
 
@@ -3516,9 +3516,9 @@ app.post('/api/problems/:id/import-folder', requireHost, (req, res) => {
   });
 
   if (errors.length > 0) {
-    return res.status(400).json({ 
-      error: `Thư mục test case không hợp lệ (${errors.length} lỗi)`, 
-      details: errors 
+    return res.status(400).json({
+      error: `Thư mục test case không hợp lệ (${errors.length} lỗi)`,
+      details: errors
     });
   }
 
@@ -3787,8 +3787,8 @@ app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
   }
   if (!prob && contest) {
     const contestProbs = (contest.problemIds || []).map(pId => db.getProblem(pId)).filter(Boolean);
-    prob = contestProbs.find(p => 
-      p.id === problemId || 
+    prob = contestProbs.find(p =>
+      p.id === problemId ||
       p.code.toLowerCase() === cleanCode ||
       p.code.toLowerCase() === rawCode.toLowerCase()
     );
@@ -3898,8 +3898,8 @@ app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
   //    -> Bài nộp được ghi nhận (QUEUED), hoãn chấm cho đến khi kết thúc kỳ thi.
   // 2. Mọi trường hợp bài làm bình thường (kho bài luyện tập, lộ trình roadmap, sandbox, tự luyện, hoặc khi kỳ thi đã kết thúc):
   //    -> MẶC ĐỊNH LUÔN VỪA LÀM VỪA CHẤM HẾT (Live Grading).
-  const isContestOlympic = contest && 
-    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') && 
+  const isContestOlympic = contest &&
+    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') &&
     (contest.status !== 'ended');
 
   const isBatchMode = !isVirtualSubmission && Boolean(isContestOlympic);
@@ -4560,6 +4560,10 @@ app.get('/api/student/transcript', async (req, res) => {
       return res.status(400).json({ error: 'Thiếu định danh học sinh' });
     }
 
+    if (!req.user || (req.user.role !== 'host' && targetUserId !== req.user.id)) {
+      return res.status(403).json({ error: 'Bạn không có quyền xem học bạ của học sinh khác' });
+    }
+
     const transcript = typeof db.getStudentTranscript === 'function'
       ? db.getStudentTranscript(targetUserId)
       : null;
@@ -4744,8 +4748,8 @@ app.post('/api/grade-all', requireHost, async (req, res) => {
           userName: sub.userName || sub.userId,
           problemCode: problem.code,
           status: result.status,
-          error: result.status === 'CE' 
-            ? `Lỗi biên dịch (CE): ${result.compileError ? result.compileError.split('\n')[0].slice(0, 100) : 'Lỗi cú pháp'}` 
+          error: result.status === 'CE'
+            ? `Lỗi biên dịch (CE): ${result.compileError ? result.compileError.split('\n')[0].slice(0, 100) : 'Lỗi cú pháp'}`
             : 'Lỗi thực thi (Runtime Error)'
         });
       } else {
@@ -5705,7 +5709,7 @@ app.post('/api/system/backups/restore', requireHost, async (req, res) => {
 app.get('/api/contests/:id', (req, res) => {
   const contest = db.getContest(req.params.id);
   if (!contest) return res.status(404).json({ error: 'Kỳ thi không tồn tại' });
-  
+
   const dynamicContest = withDynamicContestStatus(contest);
   if (req.user.role === 'host') {
     return responseCache.sendCachedJson(req, res, {
@@ -6404,7 +6408,7 @@ app.post('/api/contests/:id/extra-time', requireHost, (req, res) => {
   const { userId, extraMinutes = 5 } = req.body;
   if (!userId) return res.status(400).json({ error: 'Thiếu userId' });
   const updated = db.addExtraTime(req.params.id, userId, extraMinutes);
-  
+
   // Realtime notify specific student socket
   for (const [sockId, client] of onlineUsers.entries()) {
     if (client.userId === userId) {
@@ -6415,7 +6419,7 @@ app.post('/api/contests/:id/extra-time', requireHost, (req, res) => {
       });
     }
   }
-  
+
   io.to('role:host').emit('contest:attendance_changed', { contestId: req.params.id, userId, ...updated });
   res.json({ success: true, extraMinutes, totalExtraMinutes: updated.extraMinutes });
 });
@@ -6490,21 +6494,21 @@ app.post('/api/classes/join', async (req, res) => {
 
   const rawClasses = typeof db.getClasses === 'function' ? await db.getClasses() : [];
   const classes = Array.isArray(rawClasses) ? rawClasses : [];
-  let targetClass = classes.find(c => 
-    c.id === classNameInput || 
+  let targetClass = classes.find(c =>
+    c.id === classNameInput ||
     c.name.toLowerCase() === classNameInput.toLowerCase() ||
     (c.joinCode && c.joinCode.toUpperCase() === classNameInput.toUpperCase())
   );
   if (!targetClass) {
     const gradeMatch = classNameInput.match(/^(\d+)/);
     const grade = gradeMatch ? parseInt(gradeMatch[1], 10) : undefined;
-    targetClass = typeof db.createClass === 'function' 
+    targetClass = typeof db.createClass === 'function'
       ? await db.createClass({ name: classNameInput, grade, teacher: 'Giáo viên phụ trách' })
       : { id: classNameInput, name: classNameInput };
   }
 
-  const currentClasses = Array.isArray(req.user.classes) && req.user.classes.length > 0 
-    ? [...req.user.classes] 
+  const currentClasses = Array.isArray(req.user.classes) && req.user.classes.length > 0
+    ? [...req.user.classes]
     : (req.user.classId ? [req.user.classId] : []);
   if (!currentClasses.includes(targetClass.id)) {
     currentClasses.push(targetClass.id);
@@ -6714,7 +6718,7 @@ app.put('/api/users/:id', requireHost, (req, res) => {
 app.post('/api/users/:id/toggle-lock', requireHost, (req, res) => {
   const updated = db.toggleUserLock(req.params.id);
   if (!updated) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
-  
+
   // If user is locked, disconnect any active sockets
   if (updated.isLocked) {
     auth.revokeUserSessions(updated.id);
@@ -7033,7 +7037,7 @@ app.get('/api/contests/:id/export-audit-log', requireHost, async (req, res) => {
 
     const logContent = auditLogger.readContestLog(contest.id, contest.title);
     const safeTitle = (contest.title || contest.id).replace(/[^a-zA-Z0-9_\u00C0-\u1EF9]/g, '_');
-    
+
     res.header('Content-Type', 'text/plain; charset=utf-8');
     res.attachment(`Nhat_Ky_Thi_${safeTitle}.txt`);
     res.send(logContent);

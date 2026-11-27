@@ -9,23 +9,23 @@ import { StatementViewer } from '../../components/StatementViewer';
 import { ContestWizardModal } from '../../components/ContestWizard/ContestWizardModal';
 import { ProjectorCardModal } from '../../components/ContestWizard/ProjectorCardModal';
 import { WizardImportedProblem, WizardStepIndex } from '../../components/ContestWizard/types';
-import { 
-  Trophy, 
-  Plus, 
-  Wifi, 
-  Globe, 
-  Clock, 
-  Play, 
-  StopCircle, 
-  Edit3, 
-  Trash2, 
-  X, 
-  Check, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Users, 
-  Layers, 
-  ShieldAlert, 
+import {
+  Trophy,
+  Plus,
+  Wifi,
+  Globe,
+  Clock,
+  Play,
+  StopCircle,
+  Edit3,
+  Trash2,
+  X,
+  Check,
+  CheckCircle2,
+  AlertTriangle,
+  Users,
+  Layers,
+  ShieldAlert,
   School,
   Lock,
   Calendar,
@@ -1645,7 +1645,7 @@ export const ContestManager: React.FC = () => {
           // Find newly imported problem IDs by code
           const importedCodes = folder ? [folder.toUpperCase()] : ['LUCKY', 'PLAN', 'TEAM'];
           const matchedIds = allProbs.filter(p => importedCodes.includes(p.code)).map(p => p.id);
-          
+
           setFormContest(prev => ({
             ...prev,
             problemIds: Array.from(new Set([...(prev.problemIds || []), ...matchedIds]))
@@ -1957,19 +1957,19 @@ export const ContestManager: React.FC = () => {
   return (
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
       {/* Hidden File Inputs */}
-      <input 
-        type="file" 
-        ref={contestPdfInputRef} 
-        style={{ display: 'none' }} 
-        accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md" 
-        onChange={handleContestPdfSelected} 
+      <input
+        type="file"
+        ref={contestPdfInputRef}
+        style={{ display: 'none' }}
+        accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md"
+        onChange={handleContestPdfSelected}
       />
-      <input 
-        type="file" 
-        ref={directProbPdfRef} 
-        style={{ display: 'none' }} 
-        accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md" 
-        onChange={handleDirectPdfSelected} 
+      <input
+        type="file"
+        ref={directProbPdfRef}
+        style={{ display: 'none' }}
+        accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md"
+        onChange={handleDirectPdfSelected}
       />
 
       {/* Page Header */}
@@ -1985,7 +1985,7 @@ export const ContestManager: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button 
+          <button
             className="btn btn-outline"
             onClick={() => { setLoading(true); fetchInitialData(true); }}
             disabled={loading}
@@ -1995,7 +1995,7 @@ export const ContestManager: React.FC = () => {
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm Mới
           </button>
 
-          <button 
+          <button
             className="btn btn-secondary"
             onClick={openSampleModal}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
@@ -2004,10 +2004,10 @@ export const ContestManager: React.FC = () => {
             <FolderDown size={16} /> Nạp Đề Từ Thư Mục TEST
           </button>
 
-          <button 
-            className="btn btn-primary" 
+          <button
+            className="btn btn-primary"
             onClick={() => handleOpenCreateModal(false)}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontWeight: 700 }}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontWeight: 600 }}
           >
             <Plus size={18} /> Tạo Kỳ Thi Mới
           </button>
@@ -2017,42 +2017,42 @@ export const ContestManager: React.FC = () => {
       {/* ── LINEAR SEGMENTED TABS & FILTERS ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <div className="linear-tabs">
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'all' ? 'active' : ''}`}
             onClick={() => setFilterMode('all')}
           >
             Tất cả ({contests.length})
           </button>
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'running' ? 'active' : ''}`}
             onClick={() => setFilterMode('running')}
           >
             <span className="live-indicator-dot" /> Đang thi ({runningCount})
           </button>
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'upcoming' ? 'active' : ''}`}
             onClick={() => setFilterMode('upcoming')}
           >
             Upcoming
           </button>
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'ended' ? 'active' : ''}`}
             onClick={() => setFilterMode('ended')}
           >
             Ended
           </button>
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'offline' ? 'active' : ''}`}
             onClick={() => setFilterMode('offline')}
           >
             <Wifi size={11} /> LAN ({offlineCount})
           </button>
-          <button 
+          <button
             type="button"
             className={`linear-tab ${filterMode === 'online' ? 'active' : ''}`}
             onClick={() => setFilterMode('online')}
@@ -2067,7 +2067,7 @@ export const ContestManager: React.FC = () => {
           <input
             type="text"
             className="input-field"
-            placeholder="Tìm kỳ thi..."
+            placeholder="Tìm kỳ thi"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             style={{ paddingLeft: '30px', fontSize: '0.8rem', height: '32px' }}
@@ -2090,7 +2090,14 @@ export const ContestManager: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="arena-problem-table-container">
+        <div
+          className="arena-problem-table-container ccj-hairline"
+          style={{
+            background: 'var(--ccj-surface-container, var(--bg-card))',
+            borderRadius: '12px',
+            overflow: 'hidden'
+          }}
+        >
           <table className="desktop-data-table">
             <thead>
               <tr>
@@ -2110,8 +2117,8 @@ export const ContestManager: React.FC = () => {
                 const isEnded = c.status === 'ended';
 
                 return (
-                  <tr 
-                    key={c.id} 
+                  <tr
+                    key={c.id}
                     className="data-table-row interactive"
                     onClick={() => setQuickManageContest(c)}
                     style={{ cursor: 'pointer' }}
@@ -2132,7 +2139,7 @@ export const ContestManager: React.FC = () => {
                     </td>
                     <td>
                       <div>
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span>{c.title}</span>
                           {c.pdfUrl && (
                             <button
@@ -2180,10 +2187,10 @@ export const ContestManager: React.FC = () => {
                       )}
                     </td>
                     <td>
-                      <div style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--text-main)' }}>
+                      <div className="tabular-nums" style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--ccj-on-surface, var(--text-main))' }}>
                         {c.durationMinutes} phút
                       </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      <div className="tabular-nums" style={{ fontSize: '0.72rem', color: 'var(--ccj-outline, var(--text-muted))', marginTop: '2px' }}>
                         {new Date(c.startTime).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
                       </div>
                     </td>
@@ -2213,7 +2220,7 @@ export const ContestManager: React.FC = () => {
                         {c.problemIds.slice(0, 3).map(pId => {
                           const prob = problems.find(p => p.id === pId || p.code === pId);
                           return (
-                            <span 
+                            <span
                               key={pId}
                               onClick={() => prob && openTcManager(prob)}
                               className="code-pill"
@@ -2279,14 +2286,14 @@ export const ContestManager: React.FC = () => {
                           type="button"
                           className="btn btn-primary btn-sm"
                           onClick={() => handleOpenOfficialReport(c)}
-                          style={{ 
-                            padding: '3px 7px', 
-                            fontSize: '0.74rem', 
+                          style={{
+                            padding: '3px 7px',
+                            fontSize: '0.74rem',
                             background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
                             border: 'none',
-                            display: 'inline-flex', 
-                            alignItems: 'center', 
-                            gap: '3px' 
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px'
                           }}
                           title="Bảng điểm báo cáo chính thức"
                         >
@@ -2405,8 +2412,8 @@ export const ContestManager: React.FC = () => {
       {/* ── MODAL: QUẢN LÝ ĐỀ & TEST CASES CỦA RIÊNG KỲ THI (Quick Manager) ── */}
       {quickManageContest && (
         <div className="modal-overlay" onClick={() => setQuickManageContest(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2467,7 +2474,7 @@ export const ContestManager: React.FC = () => {
                   {quickManageContest.problemIds.map((pId, idx) => {
                     const prob = problems.find(p => p.id === pId || p.code === pId);
                     return (
-                      <div 
+                      <div
                         key={pId}
                         style={{
                           padding: '12px 16px',
@@ -2481,7 +2488,7 @@ export const ContestManager: React.FC = () => {
                       >
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.85rem' }}>#{idx + 1}</span>
+                            <span style={{ fontWeight: 600, color: 'var(--text-muted)', fontSize: '0.85rem' }}>#{idx + 1}</span>
                             <strong style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>[{prob ? prob.code : pId}]</strong>
                             <span style={{ fontWeight: 600 }}>{prob ? prob.title : 'Bài tập không xác định'}</span>
                             {prob?.pdfUrl && (
@@ -2546,8 +2553,8 @@ export const ContestManager: React.FC = () => {
       {/* ── MODAL: TEST CASE MANAGER CHO BÀI TẬP ──────────────── */}
       {tcModalProblem && (
         <div className="modal-overlay" onClick={() => setTcModalProblem(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2602,7 +2609,7 @@ export const ContestManager: React.FC = () => {
                   className="btn btn-primary btn-sm"
                   onClick={handleSaveTcList}
                   disabled={savingTcList}
-                  style={{ padding: '6px 18px', fontWeight: 700 }}
+                  style={{ padding: '6px 18px', fontWeight: 600 }}
                 >
                   {savingTcList ? 'Đang Lưu...' : '💾 Lưu Bộ Test'}
                 </button>
@@ -2651,7 +2658,7 @@ export const ContestManager: React.FC = () => {
                       className="input-field"
                       rows={3}
                       style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
-                      placeholder="Dữ liệu vào..."
+                      placeholder="Dữ liệu vào"
                       value={modalNewTc.input}
                       onChange={e => setModalNewTc({ ...modalNewTc, input: e.target.value })}
                     />
@@ -2662,7 +2669,7 @@ export const ContestManager: React.FC = () => {
                       className="input-field"
                       rows={3}
                       style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
-                      placeholder="Kết quả chuẩn..."
+                      placeholder="Kết quả chuẩn"
                       value={modalNewTc.expectedOutput}
                       onChange={e => setModalNewTc({ ...modalNewTc, expectedOutput: e.target.value })}
                     />
@@ -2689,7 +2696,7 @@ export const ContestManager: React.FC = () => {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {tcList.map((tc, idx) => (
-                    <div 
+                    <div
                       key={tc.id || idx}
                       style={{
                         padding: '10px 14px',
@@ -2703,7 +2710,7 @@ export const ContestManager: React.FC = () => {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.8rem', width: '20px' }}>
+                        <span style={{ fontWeight: 600, color: 'var(--text-muted)', fontSize: '0.8rem', width: '20px' }}>
                           #{idx + 1}
                         </span>
                         <div>
@@ -2759,8 +2766,8 @@ export const ContestManager: React.FC = () => {
       {/* ── MODAL: NẠP ĐỀ MẪU TỪ THƯ MỤC TEST (LUCKY, PLAN, TEAM) ─ */}
       {sampleModalOpen && createPortal(
         <div className="modal-overlay" onClick={() => setSampleModalOpen(false)} style={{ zIndex: 1350 }}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '720px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2794,7 +2801,7 @@ export const ContestManager: React.FC = () => {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {sampleProblems.map(sp => (
-                    <div 
+                    <div
                       key={sp.folder}
                       style={{
                         padding: '14px 16px',
@@ -2860,8 +2867,8 @@ export const ContestManager: React.FC = () => {
       {/* ── MODAL: XEM TRỰC TIẾP FILE ĐỀ THI / ĐỀ BÀI ─────── */}
       {pdfViewerModal && (
         <div className="modal-overlay" onClick={() => setPdfViewerModal(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '95%', maxWidth: '980px', height: '88vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2887,7 +2894,7 @@ export const ContestManager: React.FC = () => {
             </div>
 
             <div style={{ flex: 1, minHeight: 0 }}>
-              <StatementViewer 
+              <StatementViewer
                 src={pdfViewerModal.url}
                 fileName={pdfViewerModal.fileName}
                 title={pdfViewerModal.title}
@@ -2913,8 +2920,8 @@ export const ContestManager: React.FC = () => {
 
         return (
           <div className="modal-overlay" onClick={() => setLeaderboardContest(null)}>
-            <div 
-              className="glass-panel" 
+            <div
+              className="glass-panel"
               style={{ width: '100%', maxWidth: '960px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
               onClick={e => e.stopPropagation()}
             >
@@ -2984,7 +2991,7 @@ export const ContestManager: React.FC = () => {
                       <tbody>
                         {contestScores.map((entry: any, idx: number) => (
                           <tr key={entry.userId} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                            <td style={{ padding: '12px 12px', fontWeight: 800 }}>
+                            <td style={{ padding: '12px 12px', fontWeight: 600 }}>
                               {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
                             </td>
                             <td style={{ padding: '12px 12px', fontWeight: 600 }}>
@@ -2996,21 +3003,21 @@ export const ContestManager: React.FC = () => {
                               const pScore = typeof pObj === 'object' ? (pObj?.score ?? 0) : (Number(pObj) || 0);
                               const isAc = pObj?.status === 'AC' || (pScore >= p.points && pScore > 0);
                               return (
-                                <td 
-                                  key={p.id} 
-                                  style={{ 
-                                    padding: '12px 10px', 
-                                    textAlign: 'center', 
-                                    fontFamily: 'var(--font-mono)', 
-                                    fontWeight: 700, 
-                                    color: isAc ? 'var(--accent-emerald)' : (pScore > 0 ? 'var(--accent-amber)' : 'var(--text-muted)') 
+                                <td
+                                  key={p.id}
+                                  style={{
+                                    padding: '12px 10px',
+                                    textAlign: 'center',
+                                    fontFamily: 'var(--font-mono)',
+                                    fontWeight: 600,
+                                    color: isAc ? 'var(--accent-emerald)' : (pScore > 0 ? 'var(--accent-amber)' : 'var(--text-muted)')
                                   }}
                                 >
                                   {pScore}
                                 </td>
                               );
                             })}
-                            <td style={{ padding: '12px 12px', fontWeight: 800, color: 'var(--accent-emerald)', fontSize: '0.95rem', textAlign: 'center' }}>
+                            <td style={{ padding: '12px 12px', fontWeight: 600, color: 'var(--accent-emerald)', fontSize: '0.95rem', textAlign: 'center' }}>
                               {entry.totalScore}
                             </td>
                             <td style={{ padding: '12px 12px', fontFamily: 'var(--font-mono)', textAlign: 'center' }}>
@@ -3033,8 +3040,8 @@ export const ContestManager: React.FC = () => {
       {/* ── MODAL: TẠO BẢNG ĐIỂM CHÍNH THỨC (BÁO CÁO CHỈ REAL PARTICIPANTS) ─ */}
       {officialReportModal && (
         <div className="modal-overlay" onClick={() => setOfficialReportModal(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -3043,7 +3050,7 @@ export const ContestManager: React.FC = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <FileCheck size={22} style={{ color: 'var(--accent-emerald)' }} />
-                  <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 800 }}>
+                  <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 600 }}>
                     BẢNG ĐIỂM BÁO CÁO KỲ THI
                   </h3>
                 </div>
@@ -3215,24 +3222,24 @@ export const ContestManager: React.FC = () => {
             {/* Document sheet view */}
             <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff', color: '#0f172a', padding: '28px 32px', borderRadius: '4px', border: '1px solid #cbd5e1', boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
               <div style={{ textAlign: 'center', marginBottom: '22px' }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, letterSpacing: '0.05em', color: '#475569', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, letterSpacing: '0.05em', color: '#475569', textTransform: 'uppercase' }}>
                   TRƯỜNG TH-THCS-THPT TRÍ ĐỨC
                 </div>
-                <h2 style={{ fontSize: '1.45rem', fontWeight: 800, margin: '6px 0', color: '#0f172a', textTransform: 'uppercase' }}>
+                <h2 style={{ fontSize: '1.45rem', fontWeight: 600, margin: '6px 0', color: '#0f172a', textTransform: 'uppercase' }}>
                   BẢNG ĐIỂM KỲ THI
                 </h2>
-                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#1d4ed8' }}>
+                <div style={{ fontSize: '1.05rem', fontWeight: 600, color: '#1d4ed8' }}>
                   {officialReportModal.contestTitle}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '0.8rem', color: '#64748b', marginTop: '4px', fontStyle: 'italic' }}>
                   <span>Thời gian: {new Date().toLocaleDateString('vi-VN')} • Xếp loại điểm chính thức</span>
                   {officialReportModal.isCustom && (
-                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', fontWeight: 700, fontSize: '0.72rem', border: '1px solid #fde68a' }}>
+                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', fontWeight: 600, fontSize: '0.72rem', border: '1px solid #fde68a' }}>
                       Bản chỉnh sửa giáo viên
                     </span>
                   )}
                   {isEditingReport && (
-                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#dbeafe', color: '#1d4ed8', fontWeight: 700, fontSize: '0.72rem', border: '1px solid #bfdbfe' }}>
+                    <span style={{ fontStyle: 'normal', padding: '2px 8px', borderRadius: '4px', background: '#dbeafe', color: '#1d4ed8', fontWeight: 600, fontSize: '0.72rem', border: '1px solid #bfdbfe' }}>
                       Đang ở chế độ chỉnh sửa
                     </span>
                   )}
@@ -3255,18 +3262,18 @@ export const ContestManager: React.FC = () => {
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.92rem' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', color: '#1e293b' }}>
-                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
-                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
-                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
+                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600 }}>STT</th>
+                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 600 }}>HỌ VÀ TÊN</th>
+                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600 }}>LỚP</th>
                         {(officialReportModal.problems || []).map((p: any) => (
-                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '0.82rem' }}>
+                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, fontSize: '0.82rem' }}>
                             <div>{p.code || p.title}</div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>({p.points || 100}đ)</div>
                           </th>
                         ))}
-                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#047857' }}>TỔNG ĐIỂM</th>
+                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#047857' }}>TỔNG ĐIỂM</th>
                         {isEditingReport && (
-                          <th style={{ padding: '10px 8px', width: '8%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#dc2626' }}>XÓA</th>
+                          <th style={{ padding: '10px 8px', width: '8%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#dc2626' }}>XÓA</th>
                         )}
                       </tr>
                     </thead>
@@ -3276,13 +3283,13 @@ export const ContestManager: React.FC = () => {
                           <td style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
                             {row.stt}
                           </td>
-                          <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
+                          <td style={{ padding: '6px 10px', border: '1px solid #cbd5e1', fontWeight: 600, color: '#0f172a' }}>
                             {isEditingReport ? (
                               <input
                                 type="text"
                                 value={row.fullName}
                                 onChange={e => handleUpdateReportRow(row.stt, 'fullName', e.target.value)}
-                                style={{ width: '100%', padding: '4px 6px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', background: '#fff' }}
+                                style={{ width: '100%', padding: '4px 6px', border: '1px solid #94a3b8', borderRadius: '4px', fontSize: '0.88rem', fontWeight: 600, color: '#0f172a', background: '#fff' }}
                               />
                             ) : (
                               row.fullName
@@ -3315,14 +3322,14 @@ export const ContestManager: React.FC = () => {
                               )}
                             </td>
                           ))}
-                          <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
+                          <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#059669', fontSize: '1rem' }}>
                             {isEditingReport ? (
                               <input
                                 type="number"
                                 min={0}
                                 value={row.score}
                                 onChange={e => handleUpdateReportRow(row.stt, 'score', Number(e.target.value) || 0)}
-                                style={{ width: '70px', padding: '4px 4px', border: '1px solid #059669', borderRadius: '4px', textAlign: 'center', fontSize: '0.92rem', fontWeight: 800, color: '#047857', background: '#ecfdf5' }}
+                                style={{ width: '70px', padding: '4px 4px', border: '1px solid #059669', borderRadius: '4px', textAlign: 'center', fontSize: '0.92rem', fontWeight: 600, color: '#047857', background: '#ecfdf5' }}
                               />
                             ) : (
                               row.score
@@ -3362,7 +3369,7 @@ export const ContestManager: React.FC = () => {
                       <div style={{ fontStyle: 'italic', marginBottom: '40px', color: '#64748b' }}>
                         Ngày ...... tháng ...... năm 20...
                       </div>
-                      <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>
+                      <div style={{ fontWeight: 600, textTransform: 'uppercase' }}>
                         Người lập bảng
                       </div>
                       <div style={{ marginTop: '50px', fontSize: '0.8rem', color: '#475569' }}>
@@ -3380,8 +3387,8 @@ export const ContestManager: React.FC = () => {
       {/* Paste Contest Text Reform Modal */}
       {showContestPasteModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowContestPasteModal(false)} style={{ zIndex: 1350 }}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '720px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -3409,21 +3416,21 @@ export const ContestManager: React.FC = () => {
             />
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button 
-                type="button" 
-                className="btn btn-outline btn-sm" 
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
                 onClick={() => setShowContestPasteModal(false)}
               >
                 Hủy
               </button>
-              <button 
-                type="button" 
-                className="btn btn-primary btn-sm" 
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
                 disabled={!contestPasteText.trim() || isReformingContest}
                 onClick={() => handleReformContestText(contestPasteText)}
-                style={{ 
-                  display: 'inline-flex', 
-                  alignItems: 'center', 
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
                   gap: '6px',
                   background: 'linear-gradient(135deg, #10b981, #059669)',
                   border: 'none'

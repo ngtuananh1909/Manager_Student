@@ -3,19 +3,19 @@ import { apiFetch } from '../../lib/api';
 import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, Submission } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { 
-  Code2, 
-  Search, 
-  Filter, 
-  CheckCircle2, 
-  Clock, 
-  Cpu, 
-  Sparkles, 
-  Layers, 
-  RefreshCw, 
-  ChevronRight, 
-  Play, 
-  BookOpen, 
+import {
+  Code2,
+  Search,
+  Filter,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Sparkles,
+  Layers,
+  RefreshCw,
+  ChevronRight,
+  Play,
+  BookOpen,
   Target,
   FileCode2,
   AlertCircle,
@@ -151,7 +151,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
 
       // 3. Contest
       if (contestFilter !== 'ALL') {
-        const belongsToContest = (p.contestId === contestFilter) || 
+        const belongsToContest = (p.contestId === contestFilter) ||
           (p.contests && p.contests.some(c => c.id === contestFilter || c.title === contestFilter)) ||
           (p.contestTitle === contestFilter);
         if (!belongsToContest) return false;
@@ -182,51 +182,51 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
     switch (diff) {
       case 'Dễ':
         return (
-          <span style={{ 
-            fontSize: '0.72rem', 
-            padding: '2px 8px', 
-            borderRadius: '999px', 
-            background: 'rgba(16, 185, 129, 0.15)', 
-            color: 'var(--accent-emerald)', 
-            fontWeight: 700 
+          <span style={{
+            fontSize: '0.72rem',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: 'rgba(16, 185, 129, 0.15)',
+            color: 'var(--accent-emerald)',
+            fontWeight: 600
           }}>
             Dễ
           </span>
         );
       case 'Trung bình':
         return (
-          <span style={{ 
-            fontSize: '0.72rem', 
-            padding: '2px 8px', 
-            borderRadius: '999px', 
-            background: 'rgba(245, 158, 11, 0.15)', 
-            color: 'var(--accent-amber)', 
-            fontWeight: 700 
+          <span style={{
+            fontSize: '0.72rem',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: 'rgba(245, 158, 11, 0.15)',
+            color: 'var(--accent-amber)',
+            fontWeight: 600
           }}>
             Trung bình
           </span>
         );
       case 'Khó':
         return (
-          <span style={{ 
-            fontSize: '0.72rem', 
-            padding: '2px 8px', 
-            borderRadius: '999px', 
-            background: 'rgba(239, 68, 68, 0.15)', 
-            color: '#ef4444', 
-            fontWeight: 700 
+          <span style={{
+            fontSize: '0.72rem',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: 'rgba(239, 68, 68, 0.15)',
+            color: '#ef4444',
+            fontWeight: 600
           }}>
             Khó
           </span>
         );
       default:
         return (
-          <span style={{ 
-            fontSize: '0.72rem', 
-            padding: '2px 8px', 
-            borderRadius: '999px', 
-            background: 'var(--bg-app)', 
-            color: 'var(--text-muted)' 
+          <span style={{
+            fontSize: '0.72rem',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: 'var(--bg-app)',
+            color: 'var(--text-muted)'
           }}>
             {diff || 'Chung'}
           </span>
@@ -241,7 +241,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Code2 size={26} color="var(--primary)" />
-            <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 600, margin: 0, letterSpacing: '0em' }}>
               Kho Bài Tập & Luyện Tập
             </h1>
           </div>
@@ -250,8 +250,8 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
           </p>
         </div>
 
-        <button 
-          className="btn btn-outline btn-sm" 
+        <button
+          className="btn btn-outline btn-sm"
           onClick={handleRefresh}
           disabled={loading || refreshing}
           style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
@@ -263,37 +263,37 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
 
       {/* KPI Stats Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', flexShrink: 0 }}>
-        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
+        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-primary, var(--primary))' }}>
             <BookOpen size={22} />
           </div>
           <div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>TỔNG SỐ BÀI TẬP</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontWeight: 600 }}>TỔNG SỐ BÀI TẬP</div>
+            <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', letterSpacing: '0em', fontVariantNumeric: 'tabular-nums' }}>
               {stats.total}
             </div>
           </div>
         </div>
 
-        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-emerald)' }}>
+        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-success, var(--accent-emerald))' }}>
             <CheckCircle2 size={22} />
           </div>
           <div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>BÀI ĐÃ GIẢI (AC)</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-emerald)', letterSpacing: '-0.02em' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontWeight: 600 }}>BÀI ĐÃ GIẢI (AC)</div>
+            <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', letterSpacing: '0em', fontVariantNumeric: 'tabular-nums' }}>
               {stats.ac} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>/ {stats.total}</span>
             </div>
           </div>
         </div>
 
-        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-amber)' }}>
+        <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-warning, var(--accent-amber))' }}>
             <Target size={22} />
           </div>
           <div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>TỶ LỆ HOÀN THÀNH</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-amber)', letterSpacing: '-0.02em' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontWeight: 600 }}>TỶ LỆ HOÀN THÀNH</div>
+            <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-warning, var(--accent-amber))', letterSpacing: '0em', fontVariantNumeric: 'tabular-nums' }}>
               {stats.rate}%
             </div>
           </div>
@@ -301,14 +301,14 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', flexShrink: 0 }}>
+      <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', flexShrink: 0, background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* Search Box */}
           <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
             <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
             <input
               type="text"
-              placeholder="Tìm kiếm theo mã bài (SUM2), tên bài, hoặc chủ đề..."
+              placeholder="Tìm kiếm theo mã bài (SUM2), tên bài, hoặc chủ đề"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="input-field"
@@ -347,9 +347,9 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
             <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600, marginRight: '4px' }}>TRẠNG THÁI:</span>
             {[
               { id: 'ALL', label: 'Tất cả' },
-              { id: 'AC', label: 'Đã giải ✔️' },
-              { id: 'ATTEMPTED', label: 'Đang làm 🟡' },
-              { id: 'TODO', label: 'Chưa làm ⚪' }
+              { id: 'AC', label: 'Đã giải' },
+              { id: 'ATTEMPTED', label: 'Đang làm' },
+              { id: 'TODO', label: 'Chưa làm' }
             ].map(item => (
               <button
                 key={item.id}
@@ -420,20 +420,20 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       ) : filteredProblems.length === 0 ? (
         <div className="glass-panel" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px auto', opacity: 0.6 }} />
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--text-main)' }}>
+          <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 6px 0', color: 'var(--text-main)' }}>
             Không tìm thấy bài tập nào
           </h3>
           <p style={{ fontSize: '0.84rem', margin: 0 }}>
-            {problems.length === 0 
-              ? 'Máy chủ hiện chưa có bài tập nào trong ngân hàng đề. Hãy liên hệ giáo viên để thêm bài tập.' 
+            {problems.length === 0
+              ? 'Máy chủ hiện chưa có bài tập nào trong ngân hàng đề. Hãy liên hệ giáo viên để thêm bài tập.'
               : 'Không có bài tập nào phù hợp với bộ lọc hiện tại. Thử đổi từ khóa tìm kiếm hoặc mức độ.'}
           </p>
         </div>
       ) : (
-        <div className="glass-panel" style={{ overflowX: 'auto', padding: 0, flexShrink: 0 }}>
+        <div className="glass-panel" style={{ overflowX: 'auto', padding: 0, flexShrink: 0, background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderRadius: '12px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr style={{ background: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--border-medium)', fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              <tr style={{ height: '44px', background: 'var(--ccj-surface-high, rgba(255, 255, 255, 0.02))', borderBottom: '1px solid var(--ccj-outline-variant, var(--border-medium))', fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', textTransform: 'none', letterSpacing: '0em' }}>
                 <th style={{ padding: '12px 16px', width: '60px', textAlign: 'center' }}>Trạng thái</th>
                 <th style={{ padding: '12px 16px', width: '110px' }}>Mã bài</th>
                 <th style={{ padding: '12px 16px' }}>Tên bài tập</th>
@@ -452,14 +452,14 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                 const isAttempted = status === 'ATTEMPTED';
 
                 return (
-                  <tr 
+                  <tr
                     key={p.id}
                     onClick={() => {
                       try { sessionStorage.setItem('schooljudge_problem_source', '/problems'); } catch {}
                       if (onSelectProblem) onSelectProblem(p, '/problems');
                     }}
-                    style={{ 
-                      borderBottom: '1px solid var(--border-subtle)', 
+                    style={{
+                      borderBottom: '1px solid var(--border-subtle)',
                       cursor: onSelectProblem ? 'pointer' : 'default',
                       transition: 'background 0.15s ease'
                     }}
@@ -485,13 +485,13 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
 
                     {/* Problem Code */}
                     <td style={{ padding: '14px 16px' }}>
-                      <span style={{ 
-                        fontFamily: 'var(--font-mono)', 
-                        fontWeight: 700, 
-                        fontSize: '0.82rem', 
-                        padding: '3px 7px', 
-                        borderRadius: '4px', 
-                        background: 'var(--bg-app)', 
+                      <span style={{
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 600,
+                        fontSize: '0.82rem',
+                        padding: '3px 7px',
+                        borderRadius: '4px',
+                        background: 'var(--bg-app)',
                         border: '1px solid var(--border-subtle)',
                         color: 'var(--accent-cyan)'
                       }}>
@@ -501,7 +501,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
 
                     {/* Title */}
                     <td style={{ padding: '14px 16px' }}>
-                      <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '2px' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '2px' }}>
                         {p.title}
                       </div>
                       {p.description && (
@@ -514,19 +514,19 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                     {/* Contest */}
                     <td style={{ padding: '14px 16px' }}>
                       {p.contestTitle ? (
-                        <div 
-                          style={{ 
-                            display: 'inline-flex', 
-                            alignItems: 'center', 
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
                             gap: '5px',
-                            fontSize: '0.74rem', 
-                            color: 'var(--primary-light)', 
-                            background: 'rgba(99, 102, 241, 0.1)', 
-                            padding: '3px 8px', 
-                            borderRadius: '4px', 
+                            fontSize: '0.74rem',
+                            color: 'var(--primary-light)',
+                            background: 'rgba(99, 102, 241, 0.1)',
+                            padding: '3px 8px',
+                            borderRadius: '4px',
                             border: '1px solid rgba(99, 102, 241, 0.25)',
                             maxWidth: '160px'
-                          }} 
+                          }}
                           title={p.contests && p.contests.length > 1 ? `Thuộc các kỳ thi: ${p.contests.map(c => c.title).join(', ')}` : `Kỳ thi: ${p.contestTitle}`}
                         >
                           <Trophy size={11} style={{ flexShrink: 0, color: 'var(--accent-amber)' }} />
@@ -561,7 +561,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                     </td>
 
                     {/* Limits */}
-                    <td style={{ padding: '14px 16px', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                    <td className="tabular-nums" style={{ padding: '14px 16px', fontSize: '0.74rem', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
                         <Clock size={12} />
                         <span>{(p.timeLimit || 1000) / 1000}s</span>
@@ -573,7 +573,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                     </td>
 
                     {/* Points */}
-                    <td style={{ padding: '14px 16px', textAlign: 'right', fontWeight: 700, fontSize: '0.86rem', color: 'var(--accent-amber)' }}>
+                    <td style={{ padding: '14px 16px', textAlign: 'right', fontWeight: 600, fontSize: '0.86rem', color: 'var(--accent-amber)' }}>
                       {p.points || 100}đ
                     </td>
 

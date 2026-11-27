@@ -154,14 +154,16 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
           display: 'flex',
           flexDirection: 'column',
           padding: '22px 24px',
-          overflow: 'hidden'
+          overflow: 'hidden',
+          background: 'var(--ccj-surface-container, var(--bg-card))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))'
         }}
         onClick={e => e.stopPropagation()}
       >
         {/* Modal Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', gap: '12px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+            <h2 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 600, fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))' }}>
               {isEditMode ? 'Chỉnh Sửa Kỳ Thi' : 'Tạo Kỳ Thi Mới (Wizard 4 Bước)'}
             </h2>
             {!isEditMode && (
@@ -171,9 +173,9 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
                   fontWeight: 600,
                   padding: '3px 10px',
                   borderRadius: '999px',
-                  background: hasRestoredDraft ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
-                  color: hasRestoredDraft ? 'var(--accent-primary)' : 'var(--text-muted)',
-                  border: '1px solid var(--border-subtle)'
+                  background: hasRestoredDraft ? 'var(--primary-subtle)' : 'var(--ccj-surface-low, var(--bg-surface))',
+                  color: hasRestoredDraft ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-outline, var(--text-muted))',
+                  border: '1px solid var(--ccj-outline-variant, var(--border-subtle))'
                 }}
               >
                 {draftStatus}
@@ -233,25 +235,25 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
                 onClick={() => handleStepClick(step)}
                 style={{
                   padding: '9px 12px',
-                  borderRadius: '11px',
-                  border: `1.5px solid ${isCurrent ? 'var(--accent-primary)' : isDone ? 'rgba(16, 185, 129, 0.45)' : 'var(--border-subtle)'}`,
+                  borderRadius: '10px',
+                  border: `1px solid ${isCurrent ? 'var(--ccj-primary, var(--primary-light))' : isDone ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-outline-variant, var(--border-subtle))'}`,
                   background: isCurrent
-                    ? 'rgba(99, 102, 241, 0.14)'
+                    ? 'var(--primary-subtle)'
                     : isDone
-                    ? 'rgba(16, 185, 129, 0.08)'
-                    : 'var(--bg-surface)',
+                    ? 'var(--status-ac-bg, rgba(16, 185, 129, 0.08))'
+                    : 'var(--ccj-surface-low, var(--bg-surface))',
                   textAlign: 'left',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease'
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.8rem', color: isCurrent ? 'var(--accent-primary)' : isDone ? 'var(--accent-emerald)' : 'var(--text-primary)' }}>
+                  <span style={{ fontWeight: 600, fontSize: '0.8rem', color: isCurrent ? 'var(--ccj-primary, var(--primary-light))' : isDone ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-on-surface, var(--text-main))' }}>
                     {title}
                   </span>
-                  {isDone && <CheckCircle2 size={14} style={{ color: 'var(--accent-emerald)' }} />}
+                  {isDone && <CheckCircle2 size={14} style={{ color: 'var(--ccj-success, var(--accent-emerald))' }} />}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', marginTop: '2px' }}>
                   {subtitle}
                 </div>
               </button>
@@ -341,9 +343,9 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
           {/* Right Sticky Summary Sidebar */}
           <div
             style={{
-              borderRadius: '14px',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
+              borderRadius: '12px',
+              background: 'var(--ccj-surface-low, var(--bg-surface))',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
               padding: '15px',
               display: 'flex',
               flexDirection: 'column',
@@ -353,45 +355,45 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
             }}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <Sparkles size={13} style={{ color: 'var(--accent-primary)' }} /> Tóm tắt kỳ thi
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ccj-outline, var(--text-muted))', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <Sparkles size={13} style={{ color: 'var(--ccj-primary, var(--primary-light))' }} /> Tóm tắt kỳ thi
               </div>
 
               <div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Tên kỳ thi</div>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', marginTop: '2px', wordBreak: 'break-word' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))' }}>Tên kỳ thi</div>
+                <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '2px', wordBreak: 'break-word' }}>
                   {formContest.title?.trim() || 'Chưa đặt tên'}
                 </div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '0.78rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Clock size={13} /> Thời lượng</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{formContest.durationMinutes || 45} phút</strong>
+                  <strong className="tabular-nums" style={{ color: 'var(--ccj-on-surface, var(--text-main))' }}>{formContest.durationMinutes || 45} phút</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Users size={13} /> Thí sinh</span>
-                  <strong style={{ color: 'var(--accent-emerald)' }}>{eligibleStudents.length} HS</strong>
+                  <strong className="tabular-nums" style={{ color: 'var(--ccj-success, var(--accent-emerald))' }}>{eligibleStudents.length} HS</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Layers size={13} /> Bài tập</span>
-                  <strong style={{ color: importedFolderProblems.length > 0 ? 'var(--text-primary)' : 'var(--accent-rose)' }}>
+                  <strong className="tabular-nums" style={{ color: importedFolderProblems.length > 0 ? 'var(--ccj-on-surface, var(--text-main))' : 'var(--ccj-error, var(--accent-rose))' }}>
                     {importedFolderProblems.length} bài
                   </strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span>Tổng điểm</span>
-                  <strong style={{ color: Math.abs(currentPointsSum - totalScore) < 0.01 ? 'var(--accent-emerald)' : 'var(--accent-amber)' }}>
+                  <strong className="tabular-nums" style={{ color: Math.abs(currentPointsSum - totalScore) < 0.01 ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-warning, var(--accent-amber))' }}>
                     {currentPointsSum} / {totalScore}đ
                   </strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><FileCode2 size={13} /> I/O</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{formContest.requireFreopen ? 'Freopen' : 'Stdin'}</strong>
+                  <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))' }}>{formContest.requireFreopen ? 'Freopen' : 'Stdin'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Lock size={13} /> PIN</span>
-                  <strong style={{ fontFamily: 'var(--font-mono, monospace)', color: formContest.pinCode ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
+                  <strong className="tabular-nums" style={{ fontFamily: 'var(--font-mono, monospace)', color: formContest.pinCode ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-outline, var(--text-muted))' }}>
                     {formContest.pinCode || 'Mở tự do'}
                   </strong>
                 </div>
@@ -427,7 +429,7 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
                   type="submit"
                   className="btn btn-primary"
                   disabled={isSavingContest}
-                  style={{ width: '100%', fontWeight: 700, padding: '9px 12px', fontSize: '0.86rem' }}
+                  style={{ width: '100%', fontWeight: 600, padding: '9px 12px', fontSize: '0.86rem' }}
                 >
                   {isSavingContest
                     ? 'Đang lưu kỳ thi...'

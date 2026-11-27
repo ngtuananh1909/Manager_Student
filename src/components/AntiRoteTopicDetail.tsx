@@ -243,11 +243,11 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
       {/* ======================================================== */}
       {/* 1. THẺ ĐIỂM THÀNH THẠO (MASTERY CARD)                    */}
       {/* ======================================================== */}
-      <div 
-        className="glass-panel" 
-        style={{ 
-          padding: '20px 24px', 
-          borderRadius: '12px', 
+      <div
+        className="glass-panel"
+        style={{
+          padding: '20px 24px',
+          borderRadius: '12px',
           background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.95) 100%)',
           border: `1.5px solid ${stBadge.border}`
         }}
@@ -256,10 +256,10 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <ShieldCheck size={22} style={{ color: stBadge.color }} />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: '#f8fafc' }}>
                 Độ Thành Thạo Chủ Đề: {topicTitle}
               </h3>
-              <span className="badge" style={{ background: stBadge.bg, color: stBadge.color, border: `1px solid ${stBadge.border}`, fontWeight: 700 }}>
+              <span className="badge" style={{ background: stBadge.bg, color: stBadge.color, border: `1px solid ${stBadge.border}`, fontWeight: 600 }}>
                 {stBadge.label}
               </span>
             </div>
@@ -271,7 +271,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>ĐIỂM MASTERY</div>
-              <div style={{ fontSize: '1.8rem', fontWeight: 900, color: stBadge.color, lineHeight: 1 }}>
+              <div style={{ fontSize: '1.8rem', fontWeight: 600, color: stBadge.color, lineHeight: 1 }}>
                 {mastery.diem ?? 0}<span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 600 }}>/100</span>
               </div>
             </div>
@@ -282,7 +282,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '12px' }}>
           <div style={{ background: 'rgba(0,0,0,0.25)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>1. BÀI BIẾN THỂ (35%)</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#38bdf8', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#38bdf8', marginTop: '2px' }}>
               {chiTiet.variant ?? 0}đ
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
@@ -292,7 +292,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
 
           <div style={{ background: 'rgba(0,0,0,0.25)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>2. BÀI KIỂM TRA (30%)</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#a855f7', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#a855f7', marginTop: '2px' }}>
               {chiTiet.exam ?? 0}đ
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
@@ -302,7 +302,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
 
           <div style={{ background: 'rgba(0,0,0,0.25)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>3. ÔN LẠI +7 NGÀY (20%)</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#10b981', marginTop: '2px' }}>
               {chiTiet.reviewDay7 ?? 0}đ
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
@@ -312,7 +312,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
 
           <div style={{ background: 'rgba(0,0,0,0.25)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>4. ĐIỂM TỰ LỰC (15%)</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f59e0b', marginTop: '2px' }}>
               {chiTiet.independence ?? 100}đ
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
@@ -362,9 +362,9 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                 color: isActive ? '#fff' : tab.isUnlocked ? 'var(--text-main)' : 'var(--text-muted)',
                 cursor: tab.isUnlocked ? 'pointer' : 'not-allowed',
                 fontSize: '0.82rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
               <Icon size={15} />
@@ -389,7 +389,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <BookOpen size={20} color="var(--accent-cyan)" />
-              <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+              <h4 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                 Bước 1: {topicLesson?.tieuDe || 'Lý Thuyết Cốt Lõi (Đọc Dưới 10 Phút)'}
               </h4>
             </div>
@@ -397,7 +397,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
               <span className="badge" style={{
                 background: (hasScrolledToBottom || lessonTimerSeconds <= 0) ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
                 color: (hasScrolledToBottom || lessonTimerSeconds <= 0) ? '#10b981' : '#f59e0b',
-                fontWeight: 700
+                fontWeight: 600
               }}>
                 {(hasScrolledToBottom || lessonTimerSeconds <= 0) ? '✅ Đã đủ điều kiện xác nhận' : `⏳ Vui lòng đọc kỹ (${lessonTimerSeconds}s hoặc cuộn hết)`}
               </span>
@@ -449,7 +449,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                 alignItems: 'center',
                 gap: '8px',
                 padding: '8px 20px',
-                fontWeight: 700,
+                fontWeight: 600,
                 opacity: (!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0) ? 0.6 : 1,
                 cursor: (!theoryRead && !hasScrolledToBottom && lessonTimerSeconds > 0) ? 'not-allowed' : 'pointer'
               }}
@@ -469,7 +469,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <HelpCircle size={20} color="#a855f7" />
-              <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+              <h4 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                 Bước 2: Câu Hỏi Tư Duy Code (Đoán Trước Kết Quả)
               </h4>
             </div>
@@ -489,7 +489,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {predictions.map((q, idx) => (
-                <div 
+                <div
                   key={q.id}
                   style={{
                     background: 'var(--bg-app)',
@@ -499,7 +499,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                    <span style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                    <span style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-main)' }}>
                       Câu #{idx + 1}: {q.cauHoi}
                     </span>
                     {q.hasAnswered && (
@@ -543,14 +543,14 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                             fontSize: '0.82rem',
                             cursor: 'pointer',
                             border: '1px solid',
-                            borderColor: isChosen 
-                              ? (isCorrect || q.lastIsCorrect ? '#10b981' : '#ef4444') 
+                            borderColor: isChosen
+                              ? (isCorrect || q.lastIsCorrect ? '#10b981' : '#ef4444')
                               : (q.hasAnswered && isCorrect ? '#10b981' : 'var(--border-subtle)'),
-                            background: isChosen 
-                              ? (isCorrect || q.lastIsCorrect ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)') 
+                            background: isChosen
+                              ? (isCorrect || q.lastIsCorrect ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)')
                               : (q.hasAnswered && isCorrect ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-surface)'),
-                            color: isChosen 
-                              ? (isCorrect || q.lastIsCorrect ? '#10b981' : '#f87171') 
+                            color: isChosen
+                              ? (isCorrect || q.lastIsCorrect ? '#10b981' : '#f87171')
                               : 'var(--text-main)',
                             fontWeight: isChosen ? 700 : 500
                           }}
@@ -578,7 +578,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
         <div className="glass-card" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <div>
-              <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+              <h4 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                 {activeStepTab === 3 && 'Bước 3: Bài Tập Gốc (Nắm Vững Bản Chất)'}
                 {activeStepTab === 4 && 'Bước 4: Bài Tập Biến Thể (Đổi Ngữ Cảnh / Tham Số)'}
                 {activeStepTab === 5 && 'Bước 5: Bài Tập Tìm Lỗi Sai (Debug Code)'}
@@ -620,10 +620,10 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                   >
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#38bdf8', fontSize: '0.88rem' }}>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: '#38bdf8', fontSize: '0.88rem' }}>
                           [{prob.code}]
                         </span>
-                        <span style={{ fontWeight: 700, fontSize: '0.92rem', color: '#f8fafc' }}>
+                        <span style={{ fontWeight: 600, fontSize: '0.92rem', color: '#f8fafc' }}>
                           {prob.title}
                         </span>
                         <span className="badge" style={{ fontSize: '0.72rem' }}>
@@ -640,7 +640,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                     <button
                       className={`btn btn-sm ${prob.isPassed ? 'btn-outline' : 'btn-primary'}`}
                       onClick={() => onSelectProblem && onSelectProblem(prob, topicTitle)}
-                      style={{ padding: '6px 14px', fontSize: '0.78rem', fontWeight: 700 }}
+                      style={{ padding: '6px 14px', fontSize: '0.78rem', fontWeight: 600 }}
                     >
                       {activeStepTab === 5 ? 'Sửa Code Lỗi' : prob.isPassed ? 'Luyện Lại' : 'Làm Bài'}
                     </button>
@@ -657,7 +657,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
         <div className="glass-card" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
             <RefreshCw size={20} color="#10b981" />
-            <h4 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+            <h4 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
               Bước 6: Lịch Ôn Tập Ngắt Quãng (Spaced Review: +3, +7, +14 ngày)
             </h4>
           </div>
@@ -689,7 +689,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <span style={{ fontWeight: 800, color: '#f59e0b', fontSize: '0.84rem' }}>
+                      <span style={{ fontWeight: 600, color: '#f59e0b', fontSize: '0.84rem' }}>
                         Mốc +{sch.intervalDay} Ngày
                       </span>
                       <span className="badge" style={{ fontSize: '0.72rem' }}>
@@ -715,7 +715,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Trophy size={22} color="#fbbf24" />
               <div>
-                <h4 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                <h4 style={{ fontSize: '1.1rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                   Bài Kiểm Tra Cuối Chủ Đề (3 Bài Chưa Từng Gặp)
                 </h4>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
@@ -734,7 +734,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                 background: 'rgba(239, 68, 68, 0.15)',
                 border: '1px solid rgba(239, 68, 68, 0.35)',
                 color: '#f87171',
-                fontWeight: 800,
+                fontWeight: 600,
                 fontSize: '1.1rem'
               }}>
                 <Clock size={16} />
@@ -752,14 +752,14 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                 className="btn btn-primary"
                 onClick={() => setShowExamConfirmModal(true)}
                 disabled={startingExam}
-                style={{ padding: '10px 24px', fontSize: '0.9rem', fontWeight: 800, background: '#d97706', borderColor: '#b45309' }}
+                style={{ padding: '10px 24px', fontSize: '0.9rem', fontWeight: 600, background: '#d97706', borderColor: '#b45309' }}
               >
                 {startingExam ? 'Đang tạo đề thi...' : `🚀 Bắt Đầu Làm Bài Kiểm Tra (${examInfo?.gioiHanPhut || 45} Phút)`}
               </button>
             </div>
           ) : (
             <div>
-              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f8fafc', marginBottom: '12px' }}>
+              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#f8fafc', marginBottom: '12px' }}>
                 DANH SÁCH 3 BÀI THI CỦA PHIÊN:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -777,10 +777,10 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                     }}
                   >
                     <div>
-                      <span style={{ fontWeight: 800, color: '#fbbf24', fontSize: '0.88rem' }}>
+                      <span style={{ fontWeight: 600, color: '#fbbf24', fontSize: '0.88rem' }}>
                         Bài #{idx + 1}:
                       </span>{' '}
-                      <span style={{ color: '#f8fafc', fontWeight: 700, fontSize: '0.9rem' }}>
+                      <span style={{ color: '#f8fafc', fontWeight: 600, fontSize: '0.9rem' }}>
                         {pId}
                       </span>
                     </div>
@@ -788,7 +788,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                     <button
                       className="btn btn-primary btn-sm"
                       onClick={() => onSelectProblem && onSelectProblem({ id: pId, code: pId, title: `Bài thi #${idx + 1}` } as any, `Kiểm tra - ${topicTitle}`)}
-                      style={{ padding: '4px 14px', fontSize: '0.78rem', fontWeight: 700 }}
+                      style={{ padding: '4px 14px', fontSize: '0.78rem', fontWeight: 600 }}
                     >
                       Làm Bài
                     </button>
@@ -813,7 +813,6 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 99999,
-          backdropFilter: 'blur(4px)'
         }}>
           <div className="glass-card" style={{
             maxWidth: '520px',
@@ -825,7 +824,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
               <Trophy size={24} color="#fbbf24" />
-              <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Xác Nhận Bắt Đầu Bài Kiểm Tra Cuối Chủ Đề
               </h3>
             </div>
@@ -879,7 +878,7 @@ export const AntiRoteTopicDetail: React.FC<AntiRoteTopicDetailProps> = ({
                 disabled={startingExam}
                 style={{
                   padding: '8px 20px',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   background: '#d97706',
                   borderColor: '#b45309'
                 }}

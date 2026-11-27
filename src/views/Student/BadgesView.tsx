@@ -226,7 +226,7 @@ const FEATURED_RELIC_SPOTLIGHTS: ReadonlyArray<FeaturedRelicSpotlight> = [
     id: 'gm_frost',
     rarity: 'grandmaster',
     tabLabel: '❄️ GM Frost',
-    badgeText: '⚡ GM 1.5% • PITY 50 • RANK-BREAK • BẢNG MÀU ABYSSAL FROST',
+    badgeText: 'GM 1.5% • PITY 50 • RANK-BREAK • BẢNG MÀU ABYSSAL FROST',
     headline: 'GM Abyssal Frost — Bão Băng Bạch Kim 3D',
     subtitle: 'Băng tinh–bạch kim sắc lạnh bậc Đại Kiện Tướng: Khung Quỹ Đạo Băng + Tên Frost + Bão Băng AC 3D!',
     frameId: 'frame_gm_abyssal_frost',
@@ -245,7 +245,7 @@ const FEATURED_RELIC_SPOTLIGHTS: ReadonlyArray<FeaturedRelicSpotlight> = [
     id: 'gm_solaris',
     rarity: 'grandmaster',
     tabLabel: '☀️ GM Solaris',
-    badgeText: '⚡ GM 1.5% • PITY 50 • RANK-BREAK • BẢNG MÀU SOLARIS GOLD',
+    badgeText: 'GM 1.5% • PITY 50 • RANK-BREAK • BẢNG MÀU SOLARIS GOLD',
     headline: 'GM Solaris Imperial Gold — Vương Quang Hoàng Kim',
     subtitle: 'Hoàng kim–ngà voi rực chói uy nghi bậc GM: Khung Solaris + Tên Hoàng Kim + Supernova Ánh Dương!',
     frameId: 'frame_gm_solaris_gold',
@@ -313,7 +313,7 @@ function renderAcEmblemIcon(rarity: CodeforcesRarity, size = 24) {
 export const BadgesView: React.FC = () => {
   const { user } = useAuth();
   const { serverUrl, socket } = useNetwork();
-  const { ui3dLevel } = useTheme();
+  const { ui3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
 
   const [activeTab, setActiveTab] = useState<'achievements' | 'gacha' | 'effects' | 'rewards'>('achievements');
   const [achievements, setAchievements] = useState<Achievement[]>([]);
@@ -1004,7 +1004,7 @@ export const BadgesView: React.FC = () => {
           align-items: center;
           gap: 6px;
           font-size: 0.76rem;
-          font-weight: 800;
+          font-weight: 600;
           padding: 5px 12px;
           border-radius: 999px;
           border: 1.5px solid rgba(255, 255, 255, 0.28);
@@ -1043,7 +1043,7 @@ export const BadgesView: React.FC = () => {
           inset: 0;
           z-index: 1380;
           background: radial-gradient(circle at 50% 42%, rgba(15, 23, 42, 0.88) 0%, rgba(3, 5, 12, 0.96) 100%);
-          backdrop-filter: blur(12px);
+          backdrop-filter: none;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1176,9 +1176,9 @@ export const BadgesView: React.FC = () => {
             border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
             color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
             fontSize: '0.84rem',
-            fontWeight: 700,
+            fontWeight: 600,
             boxShadow: 'var(--shadow-md)',
-            backdropFilter: 'blur(8px)',
+            backdropFilter: 'none',
             display: 'flex',
             alignItems: 'center',
             gap: '8px'
@@ -1221,14 +1221,14 @@ export const BadgesView: React.FC = () => {
                 <CodeforcesNameplate
                   name={displayName}
                   nameplateId={cosmetics.equipped.nameplate}
-                  style={{ fontSize: '1.28rem', fontWeight: 900 }}
+                  style={{ fontSize: '1.28rem', fontWeight: 600 }}
                 />
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   data-testid="badges-change-avatar-btn"
                   onClick={openAvatarPicker}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '4px 10px', fontWeight: 700 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '4px 10px', fontWeight: 600 }}
                 >
                   <Camera size={13} /> Đổi Avatar
                 </button>
@@ -1246,10 +1246,31 @@ export const BadgesView: React.FC = () => {
                   className="btn btn-primary btn-sm"
                   data-testid="btn-badges-open-vfx-studio"
                   onClick={() => openVfxStudioModal()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '4px 10px', fontWeight: 800 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '4px 10px', fontWeight: 600 }}
                   title="Mở VFX & Custom Studio cá nhân (Phủ kín màn hình, Viền 4 góc, Vệt chuột, Power Mode)"
                 >
-                  <Sparkles size={13} /> ✨ Mở VFX Studio
+                  <Sparkles size={13} /> Mở VFX Studio
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  data-testid="btn-badges-reduced-motion"
+                  aria-pressed={reducedMotion}
+                  onClick={toggleReducedMotion}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.75rem',
+                    padding: '4px 10px',
+                    fontWeight: 600,
+                    background: reducedMotion ? 'var(--ccj-primary-container, var(--primary))' : 'transparent',
+                    color: reducedMotion ? 'var(--ccj-on-primary-container, #ffffff)' : 'var(--ccj-on-surface-variant, var(--text-secondary))',
+                    borderColor: reducedMotion ? 'var(--ccj-primary-container, var(--primary))' : 'var(--ccj-outline-variant, var(--border-medium))',
+                  }}
+                  title="Bật/tắt chế độ giảm chuyển động cho hiệu ứng 3D và Gacha"
+                >
+                  {reducedMotion ? '✓ Giảm chuyển động: Bật' : 'Giảm chuyển động'}
                 </button>
               </div>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', margin: '4px 0 0 0' }}>
@@ -1268,8 +1289,8 @@ export const BadgesView: React.FC = () => {
               textAlign: 'center',
               minWidth: '100px'
             }}>
-              <div style={{ fontSize: '0.67rem', color: 'var(--status-tle-text)', fontWeight: 800, letterSpacing: '0.04em' }}>ĐIỂM THƯỞNG</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+              <div style={{ fontSize: '0.67rem', color: 'var(--status-tle-text)', fontWeight: 600, letterSpacing: '0em' }}>ĐIỂM THƯỞNG</div>
+              <div className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--medal-gold-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 <Star size={16} fill="currentColor" /> {myPoints}
               </div>
             </div>
@@ -1282,36 +1303,36 @@ export const BadgesView: React.FC = () => {
               textAlign: 'center',
               minWidth: '100px'
             }}>
-              <div style={{ fontSize: '0.67rem', color: 'var(--accent-purple)', fontWeight: 800, letterSpacing: '0.04em' }}>VÉ QUAY GACHA</div>
-              <div data-testid="badges-ticket-balance" style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--accent-purple)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+              <div style={{ fontSize: '0.67rem', color: 'var(--accent-purple)', fontWeight: 600, letterSpacing: '0em' }}>VÉ QUAY GACHA</div>
+              <div data-testid="badges-ticket-balance" className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--accent-purple)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 <Ticket size={16} /> {cosmetics.tickets}
               </div>
             </div>
 
             <div style={{
               background: 'var(--primary-subtle)',
-              border: '1px solid var(--border-medium)',
+              border: '1px solid var(--ccj-outline-variant, var(--border-medium))',
               borderRadius: 'var(--radius-md)',
               padding: '9px 14px',
               textAlign: 'center',
               minWidth: '100px'
             }}>
-              <div style={{ fontSize: '0.67rem', color: 'var(--accent-cyan)', fontWeight: 800, letterSpacing: '0.04em' }}>MẢNH RATING</div>
-              <div data-testid="badges-shard-balance" style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+              <div style={{ fontSize: '0.67rem', color: 'var(--ccj-secondary, var(--accent-cyan))', fontWeight: 600, letterSpacing: '0em' }}>MẢNH RATING</div>
+              <div data-testid="badges-shard-balance" className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 <Gem size={16} /> {cosmetics.shards}
               </div>
             </div>
 
             <div style={{
-              background: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-subtle)',
+              background: 'var(--ccj-surface-high, var(--bg-surface-elevated))',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
               borderRadius: 'var(--radius-md)',
               padding: '9px 14px',
               textAlign: 'center',
               minWidth: '92px'
             }}>
-              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 800, letterSpacing: '0.04em' }}>CHUỖI</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--tone-orange-text, var(--accent-amber))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px' }}>
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0em' }}>CHUỖI</div>
+              <div className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--tone-orange-text, var(--accent-amber))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px', fontVariantNumeric: 'tabular-nums' }}>
                 <Flame size={16} /> {user?.streak || 0}d
               </div>
             </div>
@@ -1325,12 +1346,12 @@ export const BadgesView: React.FC = () => {
           type="button"
           data-testid="badges-tab-achievements"
           className={`btn ${activeTab === 'achievements' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 700 }}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
           onClick={() => setActiveTab('achievements')}
         >
           <Trophy size={15} /> Huy Hiệu & Đổi Vé ({unlockedIds.size}/{achievements.length})
           {cosmetics.unclaimedBadgeCount > 0 && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: 'var(--accent-amber)', color: '#111827' }}>
+            <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '1px 6px', borderRadius: '999px', background: 'var(--accent-amber)', color: '#111827' }}>
               +{cosmetics.unclaimedBadgeCount}
             </span>
           )}
@@ -1340,7 +1361,7 @@ export const BadgesView: React.FC = () => {
           type="button"
           data-testid="badges-tab-gacha"
           className={`btn ${activeTab === 'gacha' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 700 }}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
           onClick={() => setActiveTab('gacha')}
         >
           <Ticket size={15} /> Gacha Codeforces (8 Bậc)
@@ -1350,7 +1371,7 @@ export const BadgesView: React.FC = () => {
           type="button"
           data-testid="badges-tab-effects"
           className={`btn ${activeTab === 'effects' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 700 }}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
           onClick={() => setActiveTab('effects')}
         >
           <Sparkles size={15} /> Cửa Hàng & Tủ Đồ Effects ({ownedSet.size}/{catalogItems.length})
@@ -1360,7 +1381,7 @@ export const BadgesView: React.FC = () => {
           type="button"
           data-testid="badges-tab-rewards"
           className={`btn ${activeTab === 'rewards' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 700 }}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
           onClick={() => setActiveTab('rewards')}
         >
           <Gift size={15} /> Đổi Quà Hiện Vật ({rewards.filter(r => r.isActive).length})
@@ -1402,7 +1423,7 @@ export const BadgesView: React.FC = () => {
                 <Ticket size={20} />
               </div>
               <div>
-                <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--text-main)' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.94rem', color: 'var(--text-main)' }}>
                   {cosmetics.unclaimedBadgeCount > 0
                     ? `Bạn có ${cosmetics.unclaimedBadgeCount} huy hiệu mới chưa đổi vé quay!`
                     : 'Đổi Huy Hiệu Thành Vé Quay Gacha Miễn Phí'}
@@ -1410,7 +1431,7 @@ export const BadgesView: React.FC = () => {
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                   {cosmetics.unclaimedBadgeCount > 0
                     ? 'Mỗi huy hiệu mở khóa tặng ngay +1 Vé Quay Gacha Codeforces (8 Bậc).'
-                    : 'Mỗi khi bạn đạt thành tựu mới, quay lại đây để nhận thêm Vé Quay Gacha miễn phí nhé!'}
+                    : 'Mỗi khi bạn đạt thành tựu mới, quay lại đây để nhận thêm Vé Quay Gacha miễn phí .'}
                 </div>
               </div>
             </div>
@@ -1422,7 +1443,7 @@ export const BadgesView: React.FC = () => {
                 data-testid="claim-badge-tickets-btn"
                 disabled={claimingTickets}
                 onClick={handleClaimBadgeTickets}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, padding: '8px 16px' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, padding: '8px 16px' }}
               >
                 <Ticket size={15} /> {claimingTickets ? 'Đang nhận...' : `Nhận +${cosmetics.unclaimedBadgeCount} Vé Quay Miễn Phí`}
               </button>
@@ -1431,7 +1452,7 @@ export const BadgesView: React.FC = () => {
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setActiveTab('gacha')}
-                style={{ fontWeight: 700 }}
+                style={{ fontWeight: 600 }}
               >
                 Tới Quay Gacha →
               </button>
@@ -1445,7 +1466,7 @@ export const BadgesView: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="Tìm kiếm thành tựu..."
+                placeholder="Tìm kiếm thành tựu"
                 value={searchAch}
                 onChange={e => setSearchAch(e.target.value)}
                 style={{ paddingLeft: '36px', width: '100%' }}
@@ -1558,10 +1579,10 @@ export const BadgesView: React.FC = () => {
 
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px', gap: '6px' }}>
-                              <span className="badge" style={{ background: rarity.bg, color: rarity.color, border: `1px solid ${rarity.border}`, fontSize: '0.68rem', fontWeight: 700 }}>
+                              <span className="badge" style={{ background: rarity.bg, color: rarity.color, border: `1px solid ${rarity.border}`, fontSize: '0.68rem', fontWeight: 600 }}>
                                 {rarity.label}
                               </span>
-                              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--medal-gold-text)' }}>
+                              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--medal-gold-text)' }}>
                                 +{ach.points}đ
                               </span>
                             </div>
@@ -1577,7 +1598,7 @@ export const BadgesView: React.FC = () => {
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.73rem', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
                           {isUnlocked ? (
-                            <span style={{ color: 'var(--status-ac-text)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ color: 'var(--status-ac-text)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <CheckCircle2 size={13} /> Đã hoàn thành
                             </span>
                           ) : (
@@ -1592,33 +1613,33 @@ export const BadgesView: React.FC = () => {
                       <div className="glass-card badge-medal3d-face badge-medal3d-back" style={{ borderColor: isUnlocked ? rarity.border : 'var(--border-medium)' }}>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: rarity.color }}>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0em', textTransform: 'none', color: rarity.color }}>
                               HỒ SƠ HUY HIỆU 3D
                             </span>
                             <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
                               #{ach.code}
                             </span>
                           </div>
-                          <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '10px' }}>
+                          <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '10px' }}>
                             {ach.icon || '🏆'} {ach.name}
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.76rem' }}>
                             <div style={{ padding: '7px 9px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
                               <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>ĐỘ HIẾM</div>
-                              <div style={{ fontWeight: 800, color: rarity.color }}>{rarity.label}</div>
+                              <div style={{ fontWeight: 600, color: rarity.color }}>{rarity.label}</div>
                             </div>
                             <div style={{ padding: '7px 9px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
                               <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>ĐIỂM THƯỞNG</div>
-                              <div style={{ fontWeight: 800, color: 'var(--medal-gold-text)' }}>+{ach.points} điểm</div>
+                              <div style={{ fontWeight: 600, color: 'var(--medal-gold-text)' }}>+{ach.points} điểm</div>
                             </div>
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-                          <span style={{ color: isUnlocked ? 'var(--status-ac-text)' : 'var(--text-muted)', fontWeight: 700 }}>
+                          <span style={{ color: isUnlocked ? 'var(--status-ac-text)' : 'var(--text-muted)', fontWeight: 600 }}>
                             {isUnlocked ? `Mở khóa: ${formattedDate || 'Đã đạt thành tựu'}` : 'Tiếp tục luyện tập để mở khóa'}
                           </span>
-                          <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>↻ Mặt trước</span>
+                          <span style={{ color: 'var(--primary-light)', fontWeight: 600 }}>↻ Mặt trước</span>
                         </div>
                       </div>
                     </div>
@@ -1636,7 +1657,7 @@ export const BadgesView: React.FC = () => {
       {activeTab === 'gacha' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }} data-testid="gacha-codeforces-tab">
           {!cosmetics.config.gachaEnabled && (
-            <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--status-wa-bg)', border: '1px solid var(--status-wa-border)', color: 'var(--status-wa-text)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--status-wa-bg)', border: '1px solid var(--status-wa-border)', color: 'var(--status-wa-text)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '10px' }}>
               <AlertTriangle size={18} />
               <span>Quản trị viên hiện đang tạm khóa vòng quay Gacha toàn trường. Bạn vẫn có thể sử dụng Cửa Hàng Mảnh Rating và Tủ Đồ Effects!</span>
             </div>
@@ -1646,14 +1667,14 @@ export const BadgesView: React.FC = () => {
           <div className="glass-panel badges-tab-stage-item" style={{ padding: '18px 20px', background: 'var(--bg-surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-medium)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   Tỷ Lệ Rơi 8 Bậc Codeforces Rating ({catalogItems.length} Vật Phẩm Đa Sắc)
                 </h3>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                   Độ hiếm (Rarity) đại diện cho độ đặc sắc & tầng hiệu ứng 3D — mỗi bậc có nhiều phong cách & bảng màu nghệ thuật riêng! Quay x10 chắc chắn nhận ≥ Expert (1600+).
                 </div>
               </div>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>
                 Tổng lượt đã quay: <strong style={{ color: 'var(--text-main)' }}>{cosmetics.totalPulls}</strong>
               </span>
             </div>
@@ -1677,7 +1698,7 @@ export const BadgesView: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 900, color: isLgm ? '#ffffff' : r.color }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: isLgm ? '#ffffff' : r.color }}>
                         {isLgm ? (
                           <span>
                             <span style={{ color: '#ffffff', background: '#000000', padding: '0 3px', borderRadius: '3px', marginRight: '1px' }}>L</span>
@@ -1685,7 +1706,7 @@ export const BadgesView: React.FC = () => {
                           </span>
                         ) : r.shortLabel}
                       </span>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 900, fontFamily: 'var(--font-mono)', color: isLgm ? '#fca5a5' : 'var(--text-main)' }}>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 600, fontFamily: 'var(--font-mono)', color: isLgm ? '#fca5a5' : 'var(--text-main)' }}>
                         {r.dropPercent}%
                       </span>
                     </div>
@@ -1756,13 +1777,13 @@ export const BadgesView: React.FC = () => {
                             padding: '4px 10px',
                             borderRadius: '999px',
                             fontSize: '0.72rem',
-                            fontWeight: 900,
+                            fontWeight: 600,
                             cursor: 'pointer',
                             border: `1.5px solid ${active ? relic.accent : 'rgba(255,255,255,0.22)'}`,
                             background: active ? `${relic.accent}38` : 'rgba(15, 23, 42, 0.55)',
                             color: active ? '#ffffff' : '#cbd5e1',
                             boxShadow: active ? `0 0 14px ${relic.glow}` : 'none',
-                            transition: 'all 160ms ease',
+                            transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out',
                           }}
                         >
                           {relic.tabLabel}
@@ -1858,8 +1879,8 @@ export const BadgesView: React.FC = () => {
                       <div
                         style={{
                           fontSize: '0.68rem',
-                          fontWeight: 900,
-                          letterSpacing: '0.07em',
+                          fontWeight: 600,
+                          letterSpacing: '0em',
                           color:
                             activeRelic.id === 'gm_frost'
                               ? '#bae6fd'
@@ -1868,7 +1889,7 @@ export const BadgesView: React.FC = () => {
                               : activeRelic.id === 'lgm_prism'
                               ? '#e9d5ff'
                               : '#fca5a5',
-                          textTransform: 'uppercase',
+                          textTransform: 'none',
                         }}
                       >
                         {activeRelic.badgeText}
@@ -1886,11 +1907,11 @@ export const BadgesView: React.FC = () => {
                           <CodeforcesNameplate
                             name={displayName}
                             nameplateId={activeRelic.nameplateId}
-                            style={{ fontSize: '1.12rem', fontWeight: 900 }}
+                            style={{ fontSize: '1.12rem', fontWeight: 600 }}
                           />
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#ffffff', marginTop: '5px' }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ffffff', marginTop: '5px' }}>
                         {activeRelic.headline}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: '#e5e7eb', marginTop: '2px', lineHeight: 1.4 }}>
@@ -1906,7 +1927,7 @@ export const BadgesView: React.FC = () => {
                     onClick={() => previewAcEffect3D(activeRelic.acEffectId, activeRelic.acEffectName)}
                     style={{
                       fontSize: '0.78rem',
-                      fontWeight: 900,
+                      fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
@@ -1918,14 +1939,14 @@ export const BadgesView: React.FC = () => {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    <span>⚡ Xem Thử Hiệu Ứng</span>
+                    <span>Xem Thử Hiệu Ứng</span>
                   </button>
                 </div>
               </div>
 
               {/* Currency Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   Chọn đơn vị quay:
                 </span>
                 <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '8px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', gap: '4px' }}>
@@ -1939,7 +1960,7 @@ export const BadgesView: React.FC = () => {
                       border: 'none',
                       cursor: 'pointer',
                       fontSize: '0.78rem',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
@@ -1959,7 +1980,7 @@ export const BadgesView: React.FC = () => {
                       border: 'none',
                       cursor: 'pointer',
                       fontSize: '0.78rem',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
@@ -1987,14 +2008,14 @@ export const BadgesView: React.FC = () => {
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: '4px',
-                    fontWeight: 900,
+                    fontWeight: 600,
                     border: '1.5px solid var(--border-medium)'
                   }}
                 >
                   <span style={{ fontSize: '1.02rem' }}>
                     {rollingCount === 1 ? 'Đang mở hộp...' : 'Quay x1'}
                   </span>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--accent-cyan)', fontWeight: 700 }}>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--accent-cyan)', fontWeight: 600 }}>
                     {gachaCurrency === 'tickets' ? '1 Vé Quay' : `${cosmetics.config.singlePullPoints} Điểm`}
                   </span>
                 </button>
@@ -2012,15 +2033,15 @@ export const BadgesView: React.FC = () => {
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: '4px',
-                    fontWeight: 900,
-                    boxShadow: 'var(--shadow-glow)'
+                    fontWeight: 600,
+                    boxShadow: 'none'
                   }}
                 >
                   <span style={{ fontSize: '1.02rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <Sparkles size={16} />
                     {rollingCount === 10 ? 'Đang mở 10 thẻ...' : 'Quay x10 (-10%)'}
                   </span>
-                  <span style={{ fontSize: '0.76rem', opacity: 0.92, fontWeight: 700 }}>
+                  <span style={{ fontSize: '0.76rem', opacity: 0.92, fontWeight: 600 }}>
                     {gachaCurrency === 'tickets' ? '10 Vé Quay' : `${cosmetics.config.tenPullPoints} Điểm`} • Chắc chắn ≥ Expert
                   </span>
                 </button>
@@ -2043,7 +2064,7 @@ export const BadgesView: React.FC = () => {
               }}
             >
               <div>
-                <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   Thanh Bảo Hiểm Pity Minh Bạch
                 </h4>
                 <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -2062,8 +2083,8 @@ export const BadgesView: React.FC = () => {
                   return (
                     <div key={p.key}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '4px' }}>
-                        <span style={{ fontWeight: 800, color: p.color }}>{p.label}</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--text-main)' }}>
+                        <span style={{ fontWeight: 600, color: p.color }}>{p.label}</span>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text-main)' }}>
                           {p.val} / {p.max}
                         </span>
                       </div>
@@ -2095,7 +2116,7 @@ export const BadgesView: React.FC = () => {
                 justifyContent: 'space-between',
                 cursor: 'pointer',
                 color: 'var(--text-main)',
-                fontWeight: 800,
+                fontWeight: 600,
                 fontSize: '0.88rem',
                 padding: 0
               }}
@@ -2110,7 +2131,7 @@ export const BadgesView: React.FC = () => {
               <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
                 {cosmetics.history.length === 0 ? (
                   <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', textAlign: 'center', padding: '14px' }}>
-                    Bạn chưa thực hiện lượt quay Gacha nào. Hãy thử vận may ngay nhé!
+                    Bạn chưa thực hiện lượt quay Gacha nào. Hãy thử vận may ngay .
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '260px', overflowY: 'auto', overscrollBehavior: 'contain' }}>
@@ -2135,7 +2156,7 @@ export const BadgesView: React.FC = () => {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <span style={{
                               fontSize: '0.68rem',
-                              fontWeight: 900,
+                              fontWeight: 600,
                               padding: '2px 7px',
                               borderRadius: '999px',
                               background: h.rarity === 'legendary_grandmaster' ? '#111114' : `${rMeta.color}22`,
@@ -2148,11 +2169,11 @@ export const BadgesView: React.FC = () => {
                               {h.itemName || COSMETIC_ITEM_BY_ID[h.itemId]?.name || h.itemId}
                             </strong>
                             {h.isDuplicate ? (
-                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>
+                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>
                                 (Trùng → +{h.shardsAwarded} Mảnh)
                               </span>
                             ) : (
-                              <span style={{ color: 'var(--status-ac-text)', fontWeight: 700 }}>Mới</span>
+                              <span style={{ color: 'var(--status-ac-text)', fontWeight: 600 }}>Mới</span>
                             )}
                           </div>
                           <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
@@ -2180,7 +2201,7 @@ export const BadgesView: React.FC = () => {
             data-testid="cosmetics-multipalette-callout"
             style={{
               padding: '12px 18px',
-              background: 'linear-gradient(135deg, var(--primary-subtle) 0%, var(--bg-surface) 100%)',
+              background: 'var(--ccj-surface-container, var(--bg-surface))',
               border: '1.5px solid var(--border-medium)',
               borderRadius: 'var(--radius-md)',
               display: 'flex',
@@ -2192,11 +2213,11 @@ export const BadgesView: React.FC = () => {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 320px' }}>
               <Sparkles size={18} color="var(--accent-purple)" style={{ flexShrink: 0 }} />
-              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.4 }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', lineHeight: 1.4 }}>
                 Độ hiếm (Rarity) đại diện cho độ đặc sắc & tầng hiệu ứng 3D — mỗi bậc có nhiều phong cách & bảng màu nghệ thuật riêng!
               </div>
             </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.7rem', fontWeight: 800 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.7rem', fontWeight: 600 }}>
               {[
                 { label: 'Prism', colors: ['#a855f7', '#38bdf8', '#fde047'] },
                 { label: 'Sakura', colors: ['#f43f5e', '#f9a8d4', '#fbbf24'] },
@@ -2244,7 +2265,7 @@ export const BadgesView: React.FC = () => {
                         padding: '5px 12px',
                         borderRadius: '999px',
                         fontSize: '0.76rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         cursor: 'pointer',
                         border: `1px solid ${effectCategoryFilter === cat.id ? 'var(--primary)' : 'var(--border-subtle)'}`,
                         background: effectCategoryFilter === cat.id ? 'var(--primary)' : 'var(--bg-surface-elevated)',
@@ -2264,13 +2285,13 @@ export const BadgesView: React.FC = () => {
                     type="text"
                     className="input-field"
                     data-testid="effects-search-input"
-                    placeholder="Tìm tên, Prism, Sakura, Frost, Lotus..."
+                    placeholder="Tìm tên, Prism, Sakura, Frost, Lotus"
                     value={effectSearchQuery}
                     onChange={e => setEffectSearchQuery(e.target.value)}
                     style={{ paddingLeft: '30px', fontSize: '0.78rem', width: '100%', paddingTop: '5px', paddingBottom: '5px' }}
                   />
                 </div>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                   <input
                     type="checkbox"
                     checked={ownedOnlyFilter}
@@ -2282,7 +2303,7 @@ export const BadgesView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Bậc 3D Craftsmanship:</span>
+              <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Bậc 3D Craftsmanship:</span>
               <button
                 type="button"
                 className="badges-pressable"
@@ -2291,7 +2312,7 @@ export const BadgesView: React.FC = () => {
                   padding: '3px 9px',
                   borderRadius: '6px',
                   fontSize: '0.72rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: 'pointer',
                   border: '1px solid var(--border-subtle)',
                   background: effectRarityFilter === 'ALL' ? 'var(--primary)' : 'var(--bg-surface-elevated)',
@@ -2313,7 +2334,7 @@ export const BadgesView: React.FC = () => {
                       padding: '3px 9px',
                       borderRadius: '6px',
                       fontSize: '0.72rem',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       cursor: 'pointer',
                       border: `1.5px solid ${active ? r.color : 'var(--border-subtle)'}`,
                       background: active ? `${r.color}28` : 'var(--bg-surface-elevated)',
@@ -2372,7 +2393,7 @@ export const BadgesView: React.FC = () => {
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
                         <span style={{
                           fontSize: '0.67rem',
-                          fontWeight: 900,
+                          fontWeight: 600,
                           padding: '2px 8px',
                           borderRadius: '999px',
                           background: isLgm ? '#111114' : `${rMeta.color}22`,
@@ -2390,7 +2411,7 @@ export const BadgesView: React.FC = () => {
                             alignItems: 'center',
                             gap: '4px',
                             fontSize: '0.66rem',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             padding: '2px 7px',
                             borderRadius: '999px',
                             background: 'var(--bg-surface-elevated)',
@@ -2413,7 +2434,7 @@ export const BadgesView: React.FC = () => {
                               data-testid={`badge-free-starter-${item.id}`}
                               style={{
                                 fontSize: '0.67rem',
-                                fontWeight: 800,
+                                fontWeight: 600,
                                 padding: '2px 7px',
                                 borderRadius: '999px',
                                 background: 'rgba(16, 185, 129, 0.16)',
@@ -2421,15 +2442,15 @@ export const BadgesView: React.FC = () => {
                                 border: '1px solid rgba(16, 185, 129, 0.45)',
                               }}
                             >
-                              ✦ Miễn phí sẵn
+                              Miễn phí sẵn
                             </span>
                           )}
                         </div>
                         <div>
                           {isEquipped ? (
-                            <span style={{ fontSize: '0.69rem', fontWeight: 800, color: 'var(--status-ac-text)' }}>✓ Đang dùng</span>
+                            <span style={{ fontSize: '0.69rem', fontWeight: 600, color: 'var(--status-ac-text)' }}>✓ Đang dùng</span>
                           ) : isOwned ? (
-                            <span style={{ fontSize: '0.69rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Đã sở hữu</span>
+                            <span style={{ fontSize: '0.69rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>Đã sở hữu</span>
                           ) : (
                             <span style={{ fontSize: '0.69rem', fontWeight: 600, color: 'var(--text-muted)' }}>Chưa sở hữu</span>
                           )}
@@ -2463,7 +2484,7 @@ export const BadgesView: React.FC = () => {
                           <CodeforcesNameplate
                             name={displayName}
                             nameplateId={item.id}
-                            style={{ fontSize: '1.04rem', fontWeight: 900 }}
+                            style={{ fontSize: '1.04rem', fontWeight: 600 }}
                           />
                         )}
                         {item.category === 'profile_aura' && (
@@ -2480,7 +2501,7 @@ export const BadgesView: React.FC = () => {
                             }}
                           >
                             <UserAvatar3D avatarUrl={effectiveAvatarUrl} name={displayName} serverUrl={serverUrl} size="sm" />
-                            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)' }}>
                               {displayName}
                             </span>
                           </ProfileAuraWrapper>
@@ -2507,7 +2528,7 @@ export const BadgesView: React.FC = () => {
                               type="button"
                               className="btn btn-secondary btn-sm badges-pressable"
                               onClick={() => previewAcEffect3D(item.id, item.name)}
-                              style={{ fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                              style={{ fontSize: '0.73rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                             >
                               <Play size={12} /> Xem thử AC 3D
                             </button>
@@ -2543,7 +2564,7 @@ export const BadgesView: React.FC = () => {
                                   subtitle: 'Xem trước hiệu ứng Phủ Kín Màn Hình',
                                 })
                               }
-                              style={{ fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                              style={{ fontSize: '0.73rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                             >
                               <Play size={12} /> Xem thử
                             </button>
@@ -2563,7 +2584,7 @@ export const BadgesView: React.FC = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontSize: '0.74rem',
-                              fontWeight: 800,
+                              fontWeight: 600,
                               color: 'var(--text-main)',
                             }}
                           >
@@ -2589,14 +2610,14 @@ export const BadgesView: React.FC = () => {
                                 }}
                               />
                             ))}
-                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginLeft: '4px' }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginLeft: '4px' }}>
                               Vệt Chuột & Click
                             </span>
                           </div>
                         )}
                       </div>
 
-                      <h4 style={{ margin: '0 0 3px 0', fontSize: '0.94rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      <h4 style={{ margin: '0 0 3px 0', fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-main)' }}>
                         {item.name}
                       </h4>
                       <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
@@ -2613,7 +2634,7 @@ export const BadgesView: React.FC = () => {
                           className={`btn btn-sm ${isEquipped ? 'btn-outline' : 'btn-primary'}`}
                           disabled={isBusy}
                           onClick={() => handleEquipCosmetic(item.category, isEquipped ? null : item.id)}
-                          style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 800 }}
+                          style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}
                         >
                           <Check size={14} />
                           {isEquipped ? 'Đang dùng (Gỡ)' : 'Trang bị'}
@@ -2626,7 +2647,7 @@ export const BadgesView: React.FC = () => {
                             className="btn btn-primary btn-sm"
                             disabled={isBusy || cosmetics.shards < item.shardPrice}
                             onClick={() => handleBuyCosmetic(item, 'shards')}
-                            style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 800 }}
+                            style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 600 }}
                             title={`Đổi bằng ${item.shardPrice} Mảnh Rating`}
                           >
                             <Gem size={12} /> {item.shardPrice} Mảnh
@@ -2639,13 +2660,13 @@ export const BadgesView: React.FC = () => {
                               className="btn btn-secondary btn-sm"
                               disabled={isBusy || myPoints < item.pointsPrice}
                               onClick={() => handleBuyCosmetic(item, 'points')}
-                              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 800 }}
+                              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 600 }}
                               title={`Đổi bằng ${item.pointsPrice} Điểm thưởng`}
                             >
                               <Star size={12} /> {item.pointsPrice}đ
                             </button>
                           ) : (
-                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#ef4444', alignSelf: 'center', padding: '0 4px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#ef4444', alignSelf: 'center', padding: '0 4px' }}>
                               Chỉ Gacha / Mảnh
                             </span>
                           )}
@@ -2700,7 +2721,7 @@ export const BadgesView: React.FC = () => {
                     </p>
 
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '18px' }}>
-                      <span style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--medal-gold-text)' }}>
+                      <span style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--medal-gold-text)' }}>
                         ⭐ {reward.pointsRequired}
                       </span>
                       <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>điểm</span>
@@ -2738,7 +2759,7 @@ export const BadgesView: React.FC = () => {
                           isPreview: true,
                         })
                       }
-                      style={{ padding: '10px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}
+                      style={{ padding: '10px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap' }}
                     >
                       <Sparkles size={14} /> Xem trước 3D
                     </button>
@@ -2750,7 +2771,7 @@ export const BadgesView: React.FC = () => {
 
           {/* Redemption History Table */}
           <div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Clock size={16} color="var(--accent-cyan)" /> Lịch Sử Đổi Quà Hiện Vật ({myRedemptions.length})
             </h3>
             <div className="arena-problem-table-container">
@@ -2769,7 +2790,7 @@ export const BadgesView: React.FC = () => {
                   {myRedemptions.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-                        Bạn chưa đổi phần thưởng hiện vật nào. Hãy tích lũy điểm từ các bài tập và kỳ thi nhé!
+                        Bạn chưa đổi phần thưởng hiện vật nào. Hãy tích lũy điểm từ các bài tập và kỳ thi .
                       </td>
                     </tr>
                   ) : (
@@ -2786,10 +2807,10 @@ export const BadgesView: React.FC = () => {
                         <tr key={r.id} className="data-table-row">
                           <td style={{ textAlign: 'center', fontSize: '1.4rem' }}>{r.rewardIcon || '🎁'}</td>
                           <td><strong style={{ color: 'var(--text-main)' }}>{r.rewardName}</strong></td>
-                          <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--accent-amber)' }}>-{r.pointsSpent}đ</td>
+                          <td style={{ textAlign: 'center', fontWeight: 600, color: 'var(--accent-amber)' }}>-{r.pointsSpent}đ</td>
                           <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{new Date(r.requestedAt).toLocaleString('vi-VN')}</td>
                           <td style={{ textAlign: 'center' }}>
-                            <span style={{ color: statusBadge.color, fontWeight: 700, fontSize: '0.8rem' }}>{statusBadge.label}</span>
+                            <span style={{ color: statusBadge.color, fontWeight: 600, fontSize: '0.8rem' }}>{statusBadge.label}</span>
                           </td>
                           <td style={{ textAlign: 'right', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{statusBadge.desc}</td>
                         </tr>
@@ -2877,7 +2898,7 @@ export const BadgesView: React.FC = () => {
                   <Crown size={18} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     🎬 Sân Khấu Trình Diễn Combo 3D — Collector Theater
                   </h3>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
@@ -2949,9 +2970,9 @@ export const BadgesView: React.FC = () => {
                     <span
                       style={{
                         fontSize: '0.68rem',
-                        fontWeight: 900,
-                        letterSpacing: '0.09em',
-                        textTransform: 'uppercase',
+                        fontWeight: 600,
+                        letterSpacing: '0em',
+                        textTransform: 'none',
                         padding: '3px 10px',
                         borderRadius: '999px',
                         background: isShowcaseTopLgm ? '#111114' : `${showcaseTopRarityMeta.color}28`,
@@ -2964,7 +2985,7 @@ export const BadgesView: React.FC = () => {
                     <span
                       style={{
                         fontSize: '0.7rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         color: isShowcaseTopLgm ? '#fca5a5' : 'var(--text-muted)',
                         fontFamily: 'var(--font-mono)',
                       }}
@@ -2994,7 +3015,7 @@ export const BadgesView: React.FC = () => {
                       <CodeforcesNameplate
                         name={displayName}
                         nameplateId={cosmetics.equipped.nameplate}
-                        style={{ fontSize: '1.35rem', fontWeight: 900 }}
+                        style={{ fontSize: '1.35rem', fontWeight: 600 }}
                       />
                     </div>
                   </div>
@@ -3009,16 +3030,16 @@ export const BadgesView: React.FC = () => {
                     }}
                   >
                     <div style={{ padding: '8px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                      <div style={{ fontSize: '0.64rem', fontWeight: 800, color: 'var(--text-muted)' }}>ĐIỂM</div>
-                      <div style={{ fontSize: '0.96rem', fontWeight: 900, color: 'var(--medal-gold-text)' }}>{myPoints}</div>
+                      <div style={{ fontSize: '0.64rem', fontWeight: 600, color: 'var(--text-muted)' }}>ĐIỂM</div>
+                      <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--medal-gold-text)' }}>{myPoints}</div>
                     </div>
                     <div style={{ padding: '8px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                      <div style={{ fontSize: '0.64rem', fontWeight: 800, color: 'var(--text-muted)' }}>HUY HIỆU</div>
-                      <div style={{ fontSize: '0.96rem', fontWeight: 900, color: 'var(--accent-cyan)' }}>{unlockedIds.size}</div>
+                      <div style={{ fontSize: '0.64rem', fontWeight: 600, color: 'var(--text-muted)' }}>HUY HIỆU</div>
+                      <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>{unlockedIds.size}</div>
                     </div>
                     <div style={{ padding: '8px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                      <div style={{ fontSize: '0.64rem', fontWeight: 800, color: 'var(--text-muted)' }}>CHUỖI</div>
-                      <div style={{ fontSize: '0.96rem', fontWeight: 900, color: 'var(--accent-amber)' }}>{user?.streak || 0}d</div>
+                      <div style={{ fontSize: '0.64rem', fontWeight: 600, color: 'var(--text-muted)' }}>CHUỖI</div>
+                      <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--accent-amber)' }}>{user?.streak || 0}d</div>
                     </div>
                   </div>
                 </ProfileAuraWrapper>
@@ -3027,7 +3048,7 @@ export const BadgesView: React.FC = () => {
               {/* Right: All 4 Equipped Cosmetic Slots + Live AC Detonation Control */}
               <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ fontSize: '0.82rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Layers size={15} color="var(--accent-purple)" /> 4 Ô Trang Bị Hiệu Ứng Codeforces
                   </div>
 
@@ -3054,13 +3075,13 @@ export const BadgesView: React.FC = () => {
                         }}
                       >
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em' }}>
                             {slot.label}
                           </div>
                           <div
                             style={{
                               fontSize: '0.9rem',
-                              fontWeight: 900,
+                              fontWeight: 600,
                               color: item ? 'var(--text-main)' : 'var(--text-secondary)',
                               marginTop: '2px',
                               whiteSpace: 'nowrap',
@@ -3077,7 +3098,7 @@ export const BadgesView: React.FC = () => {
                             style={{
                               flexShrink: 0,
                               fontSize: '0.68rem',
-                              fontWeight: 900,
+                              fontWeight: 600,
                               padding: '3px 9px',
                               borderRadius: '999px',
                               background: isLgmSlot ? '#111114' : `${rMeta.color}22`,
@@ -3096,7 +3117,7 @@ export const BadgesView: React.FC = () => {
                               setActiveTab('effects');
                               setIsLoadoutShowcaseOpen(false);
                             }}
-                            style={{ fontSize: '0.7rem', padding: '3px 9px', fontWeight: 700, flexShrink: 0 }}
+                            style={{ fontSize: '0.7rem', padding: '3px 9px', fontWeight: 600, flexShrink: 0 }}
                           >
                             Chọn đồ →
                           </button>
@@ -3127,7 +3148,7 @@ export const BadgesView: React.FC = () => {
                       width: '100%',
                       padding: '12px 16px',
                       borderRadius: '12px',
-                      fontWeight: 900,
+                      fontWeight: 600,
                       fontSize: '0.92rem',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -3140,11 +3161,11 @@ export const BadgesView: React.FC = () => {
                       boxShadow: '0 10px 26px rgba(192, 38, 211, 0.4)',
                     }}
                   >
-                    <span>⚡ Kích Nổ Hiệu Ứng AC Hiện Tại</span>
+                    <span>Kích Nổ Hiệu Ứng AC Hiện Tại</span>
                   </button>
 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 700 }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
                       <input
                         type="checkbox"
                         checked={autoFireLoadoutAc}
@@ -3159,7 +3180,7 @@ export const BadgesView: React.FC = () => {
                         setActiveTab('effects');
                         setIsLoadoutShowcaseOpen(false);
                       }}
-                      style={{ fontSize: '0.72rem', padding: '3px 10px', fontWeight: 700 }}
+                      style={{ fontSize: '0.72rem', padding: '3px 10px', fontWeight: 600 }}
                     >
                       Mở Tủ Đồ Effects
                     </button>

@@ -7,30 +7,30 @@ import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
-import { 
-  Activity, 
-  Code, 
-  RefreshCw, 
-  X, 
-  Check, 
-  Copy, 
-  PlayCircle, 
-  StopCircle, 
-  Lock, 
-  Unlock, 
-  FileText, 
-  AlertTriangle, 
-  Search, 
-  ArrowUpDown, 
-  User as UserIcon, 
-  Zap, 
-  Eye, 
-  Tv, 
+import {
+  Activity,
+  Code,
+  RefreshCw,
+  X,
+  Check,
+  Copy,
+  PlayCircle,
+  StopCircle,
+  Lock,
+  Unlock,
+  FileText,
+  AlertTriangle,
+  Search,
+  ArrowUpDown,
+  User as UserIcon,
+  Zap,
+  Eye,
+  Tv,
   Table,
-  Send, 
-  ShieldAlert, 
-  MessageSquare, 
-  Maximize2, 
+  Send,
+  ShieldAlert,
+  MessageSquare,
+  Maximize2,
   RotateCcw,
   Sparkles,
   CheckCircle2,
@@ -40,6 +40,7 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { ConfirmModal } from '../../components/ui';
 
 interface StudentScreenTileProps {
   student: StudentRow;
@@ -51,6 +52,7 @@ interface StudentScreenTileProps {
   acBurst?: { problemCode: string; timestamp: number } | null;
   telemetryActiveWindow?: string;
   telemetryIsIdle?: boolean;
+  hasTelemetry?: boolean;
   gridFps: number;
   isPaused: boolean;
   onMouseEnter: (userId: string) => void;
@@ -72,6 +74,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
   acBurst,
   telemetryActiveWindow,
   telemetryIsIdle,
+  hasTelemetry = false,
   gridFps,
   isPaused,
   onMouseEnter,
@@ -85,9 +88,11 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
   const placeholderRef = useRef<HTMLDivElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
   const windowLabelRef = useRef<HTMLDivElement | null>(null);
+  const lastFrameAtRef = useRef<number>(0);
 
   useEffect(() => {
     const unsubscribe = liveFrameBus.subscribe(student.userId, (entry) => {
+      lastFrameAtRef.current = Date.now();
       if (imgRef.current) {
         imgRef.current.src = entry.url;
         imgRef.current.style.display = 'block';
@@ -106,6 +111,22 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
     });
     return unsubscribe;
   }, [student.userId, gridFps, isPaused, hasActiveBurst]);
+
+  // Detect stale video stream when student is still online/sending telemetry
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = window.setInterval(() => {
+      if (
+        lastFrameAtRef.current > 0 &&
+        Date.now() - lastFrameAtRef.current > 12000 &&
+        (hasTelemetry || student.isOnline)
+      ) {
+        if (imgRef.current) imgRef.current.style.display = 'none';
+        if (placeholderRef.current) placeholderRef.current.style.display = 'flex';
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [isPaused, hasTelemetry, student.isOnline]);
 
   const hasWarning = student.warningsCount > 0;
   const isSuspiciousWindow = Boolean(
@@ -127,8 +148,8 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
         position: 'relative',
         borderRadius: '10px',
         overflow: 'hidden',
-        background: 'var(--bg-surface)',
-        border: `1.5px solid ${(hasActiveBurst || isSuspiciousWindow) ? '#ef4444' : isHovered ? 'var(--primary)' : isLocked ? 'rgba(239,68,68,0.55)' : 'var(--border-subtle)'}`,
+        background: 'var(--ccj-surface-container, var(--bg-surface))',
+        border: `1px solid ${(hasActiveBurst || isSuspiciousWindow || isLocked) ? 'var(--ccj-error, var(--accent-rose))' : isHovered ? 'var(--ccj-primary, var(--primary))' : 'var(--ccj-outline-variant, var(--border-subtle))'}`,
         cursor: 'pointer',
         transform: isHovered ? 'scale(1.03)' : 'none',
         transformOrigin: 'center center',
@@ -176,7 +197,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             size="xs"
           />
           <span
-            style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}
+            style={{ fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}
             title={`${student.fullName} (@${student.userName}) • IP: ${student.ip || 'LAN'}`}
           >
             <CodeforcesNameplate
@@ -193,20 +214,23 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
           {isLocked ? (
-            <span style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--status-wa-text)', background: 'var(--status-wa-bg)', padding: '1px 6px', borderRadius: '4px' }}>
+            <span style={{ fontSize: '0.66rem', fontWeight: 600, color: 'var(--status-wa-text)', background: 'var(--status-wa-bg)', padding: '1px 6px', borderRadius: '4px' }}>
               🔒 KHÓA
             </span>
           ) : (
-            <span style={{
-              fontSize: '0.74rem',
-              fontWeight: 800,
-              fontFamily: 'var(--font-mono)',
-              color: student.totalScore > 0 ? 'var(--primary)' : 'var(--text-muted)',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              padding: '1px 6px',
-              borderRadius: '4px'
-            }}>
+            <span
+              className="tabular-nums"
+              style={{
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                fontFamily: 'var(--font-mono)',
+                color: student.totalScore > 0 ? 'var(--ccj-primary, var(--primary))' : 'var(--ccj-outline, var(--text-muted))',
+                background: 'var(--ccj-surface-low, var(--bg-surface))',
+                border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                padding: '1px 6px',
+                borderRadius: '4px'
+              }}
+            >
               {student.totalScore}đ
             </span>
           )}
@@ -214,7 +238,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
       </div>
 
       {/* Khung hình 16:9 Stream (DOM-direct img src via liveFrameBus) */}
-      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: '#05070e' }}>
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', background: 'var(--ccj-surface-dim, #060E20)' }}>
         <img
           ref={imgRef}
           alt={`Màn hình ${student.fullName}`}
@@ -222,17 +246,30 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
         />
         <div
           ref={placeholderRef}
-          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--ccj-on-surface-variant, var(--text-muted))', padding: '0 10px', textAlign: 'center' }}
         >
-          <Tv size={26} opacity={0.35} />
-          <span style={{ fontSize: '0.7rem', marginTop: '4px' }}>
-            {isPaused ? 'Đã tạm dừng luồng' : 'Chờ tín hiệu JPEG'}
+          <Tv size={24} opacity={0.4} />
+          <span
+            data-testid={`tile-stream-status-${student.userId}`}
+            style={{
+              fontSize: '0.7rem',
+              marginTop: '5px',
+              fontWeight: !isPaused && (hasTelemetry || student.isOnline) ? 600 : 400,
+              color: !isPaused && (hasTelemetry || student.isOnline) ? 'var(--ccj-warning, var(--accent-amber))' : 'var(--ccj-outline, var(--text-muted))'
+            }}
+          >
+            {isPaused
+              ? 'Đã tạm dừng luồng'
+              : hasTelemetry || student.isOnline
+              ? 'Mất luồng hình · Telemetry vẫn nhận'
+              : 'Chờ tín hiệu JPEG'}
           </span>
         </div>
 
         {/* Top-left: Minimal FPS + KB pill */}
         <span
           ref={badgeRef}
+          className="tabular-nums"
           style={{
             position: 'absolute',
             top: '6px',
@@ -242,15 +279,14 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             padding: '2px 6px',
             borderRadius: '4px',
             fontSize: '0.62rem',
-            fontWeight: 700,
+            fontWeight: 600,
             fontFamily: 'var(--font-mono)',
-            backdropFilter: 'blur(4px)'
           }}
         >
-          {isPaused ? '⏸ TẠM DỪNG' : hasActiveBurst ? '🚨 BURST' : telemetryIsIdle ? '💤 IDLE' : `${gridFps} FPS`}
+          {isPaused ? 'TẠM DỪNG' : hasActiveBurst ? 'BURST' : telemetryIsIdle ? 'IDLE' : `${gridFps} FPS`}
         </span>
 
-        {/* Top-right: Mini-AC 3D Spark Burst overlay (~3.5s on AC 100%) */}
+        {/* Top-right: AC 100% badge */}
         {acBurst && (
           <div
             className="lm-ac-spark-badge"
@@ -264,18 +300,16 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
               gap: '4px',
               padding: '3px 9px',
               borderRadius: '999px',
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 65%, #f59e0b 100%)',
-              color: '#ffffff',
+              background: 'var(--ccj-success-container, var(--status-ac-bg))',
+              color: 'var(--ccj-success, var(--status-ac-text))',
               fontSize: '0.68rem',
-              fontWeight: 900,
-              letterSpacing: '0.04em',
-              boxShadow: '0 0 18px rgba(16, 185, 129, 0.85), 0 0 8px rgba(251, 191, 36, 0.7)',
-              border: '1px solid rgba(255, 255, 255, 0.65)',
+              fontWeight: 600,
+              border: '1px solid var(--ccj-success, var(--status-ac-border))',
               pointerEvents: 'none',
               zIndex: 6
             }}
           >
-            <span>⚡</span> AC 100%!{acBurst.problemCode ? ` · ${acBurst.problemCode}` : ''}
+            AC 100%{acBurst.problemCode ? ` · ${acBurst.problemCode}` : ''}
           </div>
         )}
 
@@ -296,16 +330,15 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             borderRadius: '4px',
             background: hasActiveBurst || isSuspiciousWindow ? 'rgba(239, 68, 68, 0.95)' : 'rgba(0, 0, 0, 0.75)',
             color: '#fff',
-            backdropFilter: 'blur(4px)',
             border: hasActiveBurst || isSuspiciousWindow ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.12)'
           }}
         >
           {hasActiveBurst
-            ? (burstReason === 'PASTE_LARGE' ? '⚠️ VỪA DÁN CODE' : '⚠️ VỪA RỜI TAB')
+            ? (burstReason === 'PASTE_LARGE' ? 'VỪA DÁN CODE' : 'VỪA RỜI TAB')
             : isSuspiciousWindow
-            ? '⚠️ RỜI PHÒNG THI'
+            ? 'RỜI PHÒNG THI'
             : student.deviceWarning
-            ? '🖥️ KHÁC MÁY'
+            ? 'KHÁC MÁY'
             : (telemetryActiveWindow || 'ChauCaoJudge')}
         </div>
 
@@ -354,7 +387,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
                   padding: '3px 7px',
                   fontSize: '0.7rem',
                   cursor: 'pointer',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
                   gap: '3px'
@@ -458,7 +491,7 @@ const FocusedScreenViewport = React.memo<{ userId: string; fullName: string }>((
         <div style={{ fontSize: '0.86rem' }}>Chưa nhận được tín hiệu hình ảnh từ máy thí sinh</div>
         <div style={{ fontSize: '0.74rem', opacity: 0.6 }}>Đảm bảo học sinh đã khởi động app và đang trong ca thi</div>
       </div>
-      <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.72)', padding: '3px 8px', borderRadius: '14px', backdropFilter: 'blur(4px)', fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>
+      <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.72)', padding: '3px 8px', borderRadius: '14px', fontSize: '0.68rem', fontWeight: 600, color: '#fff' }}>
         <div className="live-indicator-dot" />
         <span ref={metaRef}>LIVE 6 FPS HD (960×540 JPEG)</span>
       </div>
@@ -520,7 +553,7 @@ interface StudentRow {
 
 export const LiveMonitor: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
-  
+
   // Base data states
   const [contests, setContests] = useState<Contest[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -585,6 +618,8 @@ export const LiveMonitor: React.FC = () => {
   const [broadcastAlertLevel, setBroadcastAlertLevel] = useState<'info' | 'warning' | 'urgent'>('warning');
   const [broadcastLockDialog, setBroadcastLockDialog] = useState(false);
   const [broadcastLockReason, setBroadcastLockReason] = useState('Giáo viên tạm dừng bài thi của toàn phòng thi');
+  const [resetDeviceTarget, setResetDeviceTarget] = useState<{ userId: string; fullName: string } | null>(null);
+  const [isResettingDevice, setIsResettingDevice] = useState(false);
 
   // Load initial data
   useEffect(() => {
@@ -1260,10 +1295,10 @@ export const LiveMonitor: React.FC = () => {
     const working = studentsList.filter(s => s.isOnline && s.status === 'IN_PROGRESS').length;
     const submitted = studentsList.filter(s => s.submittedCount > 0 || !!s.currentJudgingProblem).length;
     const judging = studentsList.filter(s => !!s.currentJudgingProblem).length;
-    const attention = studentsList.filter(s => 
-      s.warningsCount > 0 || 
-      !!s.deviceWarning || 
-      !s.isOnline || 
+    const attention = studentsList.filter(s =>
+      s.warningsCount > 0 ||
+      !!s.deviceWarning ||
+      !s.isOnline ||
       (telemetryMap[s.userId]?.activeWindow && (telemetryMap[s.userId]?.activeWindow?.includes('RỜI') || telemetryMap[s.userId]?.activeWindow?.startsWith('⚠️')))
     ).length;
     const locked = Object.keys(lockStates).length;
@@ -1290,7 +1325,7 @@ export const LiveMonitor: React.FC = () => {
         if (student.submittedCount === 0 && !student.currentJudgingProblem) return false;
       } else if (kpiFilter === 'attention') {
         const isSuspicious = telemetryMap[student.userId]?.activeWindow && (
-          telemetryMap[student.userId]?.activeWindow?.includes('RỜI') || 
+          telemetryMap[student.userId]?.activeWindow?.includes('RỜI') ||
           telemetryMap[student.userId]?.activeWindow?.startsWith('⚠️')
         );
         const hasWarning = student.warningsCount > 0 || !!student.deviceWarning || !student.isOnline || isSuspicious;
@@ -1358,7 +1393,7 @@ export const LiveMonitor: React.FC = () => {
       ...prev,
       [studentId]: { isLocked: true, reason: r, lockedAt: Date.now() }
     }));
-    showToast('🔒 Đã khóa bài làm của thí sinh!');
+    showToast('Đã khóa bài làm của thí sinh');
   };
 
   const handleUnlockStudent = (studentId: string) => {
@@ -1369,7 +1404,7 @@ export const LiveMonitor: React.FC = () => {
       delete next[studentId];
       return next;
     });
-    showToast('🔓 Đã mở khóa cho thí sinh tiếp tục làm bài!');
+    showToast('Đã mở khóa cho thí sinh tiếp tục làm bài');
   };
 
   const handleBroadcastUnlock = () => {
@@ -1377,7 +1412,7 @@ export const LiveMonitor: React.FC = () => {
     if (!window.confirm('Xác nhận MỞ KHÓA TOÀN BỘ PHÒNG THI?')) return;
     socket.emit('teacher:broadcast_unlock');
     setLockStates({});
-    showToast('🔓 Đã mở khóa toàn bộ phòng thi!');
+    showToast('Đã mở khóa toàn bộ phòng thi');
   };
 
   const handleConfirmBroadcastLock = (e?: React.FormEvent) => {
@@ -1393,7 +1428,7 @@ export const LiveMonitor: React.FC = () => {
       return next;
     });
     setBroadcastLockDialog(false);
-    showToast('🔒 Đã tạm khóa toàn bộ phòng thi!');
+    showToast('Đã tạm khóa toàn bộ phòng thi');
   };
 
   const handleBroadcastAlertSubmit = (e: React.FormEvent) => {
@@ -1406,7 +1441,7 @@ export const LiveMonitor: React.FC = () => {
     });
     setBroadcastAlertModal(false);
     setBroadcastAlertMsg('');
-    showToast('📢 Đã gửi tin nhắn tới toàn phòng thi!');
+    showToast('Đã gửi tin nhắn tới toàn phòng thi');
   };
 
   const handleSendQuickAlert = (studentId: string, message: string, level: 'info' | 'warning' | 'urgent' = 'warning') => {
@@ -1416,7 +1451,7 @@ export const LiveMonitor: React.FC = () => {
       message: message.trim(),
       level
     });
-    showToast(`✓ Đã gửi cảnh báo tới thí sinh!`);
+    showToast('Đã gửi cảnh báo tới thí sinh');
   };
 
   const handleReopenStudent = async (studentId: string, studentName?: string) => {
@@ -1459,16 +1494,25 @@ export const LiveMonitor: React.FC = () => {
     }
   };
 
-  const handleResetDevice = async (userId: string, fullName: string) => {
-    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho "${fullName}"?\nMã phần cứng đã lưu sẽ bị xóa để học sinh đăng ký máy mới.`)) return;
+  const handleResetDevice = (userId: string, fullName: string) => {
+    setResetDeviceTarget({ userId, fullName });
+  };
+
+  const executeResetDevice = async () => {
+    if (!resetDeviceTarget) return;
+    const { userId, fullName } = resetDeviceTarget;
+    setIsResettingDevice(true);
     try {
       const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
       if (res.ok) {
         showToast(`✓ Đã đặt lại thông tin thiết bị cho "${fullName}".`);
         if (selectedContestId && selectedContestId !== 'all') fetchContestAttendance(selectedContestId);
       }
+      setResetDeviceTarget(null);
     } catch (e: any) {
       alert('Lỗi: ' + e.message);
+    } finally {
+      setIsResettingDevice(false);
     }
   };
 
@@ -1501,17 +1545,17 @@ export const LiveMonitor: React.FC = () => {
 
   return (
     <div style={{ flex: 1, padding: '16px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      
+
       {/* ── TOP COMMAND BAR (GỌN TRONG 2 HÀNG) ── */}
       <div className="glass-panel" style={{ padding: '12px 18px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
-        
+
         {/* HÀNG 1: ĐIỀU KHIỂN KỲ THI & TÁC VỤ TOÀN PHÒNG */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
           {/* Trái: Chọn đề + Cổng nộp + Chấm lại + Status dot */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Activity size={18} style={{ color: 'var(--accent-emerald)' }} />
-              <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+              <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)', }}>
                 GIÁM SÁT THI LAN
               </span>
             </div>
@@ -1520,7 +1564,7 @@ export const LiveMonitor: React.FC = () => {
               className="input-field"
               value={selectedContestId}
               onChange={e => setSelectedContestId(e.target.value)}
-              style={{ fontWeight: 700, fontSize: '0.84rem', padding: '5px 10px', minWidth: '240px', color: 'var(--accent-cyan)' }}
+              style={{ fontWeight: 600, fontSize: '0.84rem', padding: '5px 10px', minWidth: '240px', color: 'var(--accent-cyan)' }}
             >
               <option value="all">── Tất cả kỳ thi & phòng thi ──</option>
               {contests.map(c => (
@@ -1539,7 +1583,7 @@ export const LiveMonitor: React.FC = () => {
                 color: submissionsClosed ? '#f87171' : '#34d399',
                 fontSize: '0.76rem',
                 padding: '4px 10px',
-                fontWeight: 700,
+                fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
@@ -1554,7 +1598,7 @@ export const LiveMonitor: React.FC = () => {
               <button
                 className="btn btn-danger btn-sm"
                 onClick={handleCancelBatch}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600 }}
               >
                 <StopCircle size={12} /> Dừng Chấm
               </button>
@@ -1562,7 +1606,7 @@ export const LiveMonitor: React.FC = () => {
               <button
                 className="btn btn-primary btn-sm"
                 onClick={handleBatchGrade}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600 }}
                 title="Chấm lại toàn bộ bài nộp"
               >
                 <PlayCircle size={12} /> Chấm Lại
@@ -1573,7 +1617,7 @@ export const LiveMonitor: React.FC = () => {
               <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
               <span>LAN Live</span>
               {queueStatus.queueLength > 0 && (
-                <span style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>• Đợi: {queueStatus.queueLength}</span>
+                <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>• Đợi: {queueStatus.queueLength}</span>
               )}
             </div>
           </div>
@@ -1621,15 +1665,15 @@ export const LiveMonitor: React.FC = () => {
                 padding: '5px 11px',
                 borderRadius: '6px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
                 background: kpiFilter === 'all' ? 'var(--primary)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'all' ? '#fff' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'all' ? 'var(--primary)' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
-              👥 Tất cả ({kpiStats.total})
+              Tất cả ({kpiStats.total})
             </button>
 
             <button
@@ -1642,12 +1686,12 @@ export const LiveMonitor: React.FC = () => {
                 padding: '5px 11px',
                 borderRadius: '6px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
                 background: kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'working' ? '#34d399' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.5)' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
@@ -1664,15 +1708,15 @@ export const LiveMonitor: React.FC = () => {
                 padding: '5px 11px',
                 borderRadius: '6px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
                 background: kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'submitted' ? '#38bdf8' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.4)' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
-              📤 Đã nộp / Chấm ({kpiStats.submitted})
+              Đã nộp / Chấm ({kpiStats.submitted})
               {kpiStats.judging > 0 && <RefreshCw size={11} className="animate-spin" color="#f59e0b" />}
             </button>
 
@@ -1686,15 +1730,15 @@ export const LiveMonitor: React.FC = () => {
                 padding: '5px 11px',
                 borderRadius: '6px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
                 background: kpiFilter === 'attention' ? 'rgba(245, 158, 11, 0.25)' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255,255,255,0.04)',
                 color: kpiStats.attention > 0 ? '#fbbf24' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'attention' ? '#f59e0b' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.35)' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
-              ⚠️ Cần chú ý ({kpiStats.attention})
+              Cần chú ý ({kpiStats.attention})
             </button>
 
             <button
@@ -1707,17 +1751,17 @@ export const LiveMonitor: React.FC = () => {
                 padding: '5px 11px',
                 borderRadius: '6px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
                 background: kpiFilter === 'locked' ? 'rgba(239, 68, 68, 0.3)' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255,255,255,0.04)',
                 color: kpiStats.locked > 0 ? '#f87171' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'locked' ? '#ef4444' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
-              🔒 Bị khóa ({kpiStats.locked})
+              <Lock size={12} /> Bị khóa ({kpiStats.locked})
               {kpiStats.pendingPings > 0 && (
-                <span className="animate-pulse" style={{ background: '#ef4444', color: '#fff', fontSize: '0.65rem', padding: '1px 5px', borderRadius: '4px' }}>
+                <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.65rem', padding: '1px 5px', borderRadius: '4px' }}>
                   Cứu hộ {kpiStats.pendingPings}
                 </span>
               )}
@@ -1731,7 +1775,7 @@ export const LiveMonitor: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="Tìm tên, lớp..."
+                placeholder="Tìm tên, lớp"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 style={{ paddingLeft: '26px', fontSize: '0.78rem', height: '30px' }}
@@ -1777,7 +1821,7 @@ export const LiveMonitor: React.FC = () => {
                       onClick={() => handleChangeGridFps(fpsOpt)}
                       style={{
                         fontSize: '0.72rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         padding: '3px 7px',
                         borderRadius: '4px',
                         border: 'none',
@@ -1858,8 +1902,8 @@ export const LiveMonitor: React.FC = () => {
           gap: '10px'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldAlert size={16} color="#ef4444" className="animate-pulse" />
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#fca5a5' }}>
+            <ShieldAlert size={16} color="#ef4444" />
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#fca5a5' }}>
               YÊU CẦU MỞ KHÓA:
             </span>
             <span style={{ fontSize: '0.82rem', color: '#fff' }}>
@@ -1874,7 +1918,7 @@ export const LiveMonitor: React.FC = () => {
                 handleUnlockStudent(studentPings[0].studentId);
                 setStudentPings(prev => prev.slice(1));
               }}
-              style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.74rem', padding: '3px 10px' }}
+              style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 600, fontSize: '0.74rem', padding: '3px 10px' }}
             >
               <Unlock size={12} style={{ marginRight: '4px' }} /> Mở Khóa Ngay
             </button>
@@ -1949,8 +1993,8 @@ export const LiveMonitor: React.FC = () => {
             className="cctv-grid"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-              gap: '14px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: '12px',
               overflowX: 'clip',
               padding: '4px 2px',
               position: 'relative'
@@ -1976,6 +2020,7 @@ export const LiveMonitor: React.FC = () => {
                   acBurst={acBurst}
                   telemetryActiveWindow={telemetry?.activeWindow}
                   telemetryIsIdle={telemetry?.isIdle}
+                  hasTelemetry={Boolean(telemetry) || student.isOnline}
                   gridFps={gridFps}
                   isPaused={isPaused}
                   onMouseEnter={handleCardMouseEnter}
@@ -2037,42 +2082,52 @@ export const LiveMonitor: React.FC = () => {
         </div>
       ) : (
         /* ── VIEW 2: BẢNG ĐIỂM MA TRẬN PHẲNG (CONTEST SCOREBOARD MATRIX) ── */
-        <div className="glass-panel" style={{ overflowX: 'auto', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+        <div
+          className="glass-panel ccj-hairline"
+          style={{
+            overflowX: 'auto',
+            borderRadius: '10px',
+            background: 'var(--ccj-surface-container, var(--bg-card))',
+            border: '1px solid var(--ccj-outline-variant, var(--border-medium))'
+          }}
+        >
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
             <thead>
-              <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-medium)', textAlign: 'left' }}>
-                <th style={{ padding: '10px 12px', width: '40px', color: 'var(--text-muted)' }}>#</th>
-                <th style={{ padding: '10px 14px', minWidth: '180px' }}>THÍ SINH</th>
-                <th style={{ padding: '10px 14px', width: '110px', textAlign: 'center' }}>TỔNG ĐIỂM</th>
+              <tr style={{ height: '36px', background: 'var(--ccj-surface-low, var(--bg-surface))', borderBottom: '1px solid var(--ccj-outline-variant, var(--border-medium))', textAlign: 'left' }}>
+                <th style={{ padding: '4px 10px', width: '40px', color: 'var(--ccj-outline, var(--text-muted))', position: 'sticky', left: 0, zIndex: 3, background: 'var(--ccj-surface-low, var(--bg-surface))' }}>#</th>
+                <th style={{ padding: '4px 12px', minWidth: '180px', position: 'sticky', left: '40px', zIndex: 3, background: 'var(--ccj-surface-low, var(--bg-surface))', borderRight: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>THÍ SINH</th>
+                <th style={{ padding: '4px 12px', width: '110px', textAlign: 'center' }}>TỔNG ĐIỂM</th>
                 {activeContestProblems.map(p => (
-                  <th key={p.id} style={{ padding: '10px 12px', minWidth: '115px', textAlign: 'center' }}>
-                    <span style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                  <th key={p.id} style={{ padding: '4px 10px', minWidth: '110px', textAlign: 'center' }}>
+                    <span className="tabular-nums" style={{ color: 'var(--ccj-secondary, var(--accent-cyan))', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                       [{p.code}]
                     </span>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>
+                    <span className="tabular-nums" style={{ fontSize: '0.68rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>
                       {p.points || 100}đ
                     </span>
                   </th>
                 ))}
-                <th style={{ padding: '10px 14px', width: '160px', textAlign: 'right' }}>THAO TÁC</th>
+                <th style={{ padding: '4px 12px', width: '150px', textAlign: 'right' }}>THAO TÁC</th>
               </tr>
             </thead>
             <tbody>
               {filteredStudents.map((student, sIdx) => {
                 const isLocked = !!lockStates[student.userId]?.isLocked;
+                const rowBg = isLocked ? 'var(--status-wa-bg, rgba(239,68,68,0.06))' : 'var(--ccj-surface-container, var(--bg-card))';
                 return (
-                  <tr 
-                    key={student.userId} 
-                    style={{ 
-                      borderBottom: '1px solid var(--border-subtle)', 
-                      background: isLocked ? 'rgba(239,68,68,0.04)' : 'transparent'
+                  <tr
+                    key={student.userId}
+                    style={{
+                      height: '36px',
+                      borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                      background: rowBg
                     }}
                   >
-                    <td style={{ padding: '8px 12px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                    <td className="tabular-nums" style={{ padding: '4px 10px', color: 'var(--ccj-outline, var(--text-muted))', fontFamily: 'var(--font-mono)', position: 'sticky', left: 0, zIndex: 2, background: rowBg }}>
                       {sIdx + 1}
                     </td>
 
-                    <td style={{ padding: '8px 14px' }}>
+                    <td style={{ padding: '4px 12px', position: 'sticky', left: '40px', zIndex: 2, background: rowBg, borderRight: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{
                           width: '7px',
@@ -2082,8 +2137,8 @@ export const LiveMonitor: React.FC = () => {
                           flexShrink: 0
                         }} />
                         <div>
-                          <div 
-                            style={{ fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer' }}
+                          <div
+                            style={{ fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer' }}
                             onClick={() => openUnifiedInspector(student)}
                             title="Click để soi chi tiết"
                           >
@@ -2092,12 +2147,12 @@ export const LiveMonitor: React.FC = () => {
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                             {student.className || 'Học sinh'} • @{student.userName}
                             {student.warningsCount > 0 && (
-                              <span style={{ color: '#f87171', fontWeight: 700, marginLeft: '6px' }}>
+                              <span style={{ color: '#f87171', fontWeight: 600, marginLeft: '6px' }}>
                                 ⚠️ {student.warningsCount} rời tab
                               </span>
                             )}
                             {student.deviceWarning && (
-                              <span style={{ color: '#f59e0b', fontWeight: 700, marginLeft: '6px' }}>
+                              <span style={{ color: '#f59e0b', fontWeight: 600, marginLeft: '6px' }}>
                                 🖥️ Khác máy
                               </span>
                             )}
@@ -2107,7 +2162,7 @@ export const LiveMonitor: React.FC = () => {
                     </td>
 
                     <td style={{ padding: '8px 14px', textAlign: 'center' }}>
-                      <div style={{ fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: '0.9rem' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: '0.9rem' }}>
                         {student.totalScore}/{student.maxPossibleScore}đ
                       </div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
@@ -2117,8 +2172,8 @@ export const LiveMonitor: React.FC = () => {
 
                     {/* Problem columns: 1-Click mở xem testcase & code */}
                     {student.problems.map(prob => (
-                      <td 
-                        key={prob.problemId} 
+                      <td
+                        key={prob.problemId}
                         style={{ padding: '6px 8px', textAlign: 'center', cursor: prob.submissionCount > 0 ? 'pointer' : 'default' }}
                         onClick={() => {
                           if (prob.submissionCount > 0) openUnifiedInspector(student, prob.problemId);
@@ -2133,7 +2188,7 @@ export const LiveMonitor: React.FC = () => {
                           <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
                             <span style={{
                               fontFamily: 'var(--font-mono)',
-                              fontWeight: 800,
+                              fontWeight: 600,
                               fontSize: '0.84rem',
                               color: prob.finalScore >= prob.points ? 'var(--verdict-ac)' : prob.finalScore > 0 ? '#fbbf24' : '#f87171'
                             }}>
@@ -2159,13 +2214,13 @@ export const LiveMonitor: React.FC = () => {
                         >
                           <Eye size={12} />
                         </button>
-                        
+
                         {isLocked ? (
                           <button
                             type="button"
                             className="btn btn-sm"
                             onClick={() => handleUnlockStudent(student.userId)}
-                            style={{ background: 'var(--verdict-ac)', color: '#fff', fontSize: '0.72rem', padding: '3px 7px', fontWeight: 700 }}
+                            style={{ background: 'var(--verdict-ac)', color: '#fff', fontSize: '0.72rem', padding: '3px 7px', fontWeight: 600 }}
                             title="Mở khóa máy"
                           >
                             <Unlock size={12} />
@@ -2204,15 +2259,15 @@ export const LiveMonitor: React.FC = () => {
       {/* ── UNIFIED STUDENT INSPECTOR (NGĂN KÉO SOI CHI TIẾT 2 CỘT DUY NHẤT) ── */}
       {inspectStudent && (
         <div className="modal-overlay" onClick={() => setInspectStudent(null)}>
-          <div 
-            className="glass-panel" 
-            style={{ 
-              width: '95vw', 
-              maxWidth: '1360px', 
-              height: '92vh', 
-              display: 'flex', 
-              flexDirection: 'column', 
-              padding: '16px 20px', 
+          <div
+            className="glass-panel"
+            style={{
+              width: '95vw',
+              maxWidth: '1360px',
+              height: '92vh',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '16px 20px',
               borderRadius: '14px',
               boxShadow: '0 25px 60px rgba(0,0,0,0.85)',
               overflow: 'hidden'
@@ -2224,7 +2279,7 @@ export const LiveMonitor: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: inspectStudent.isOnline ? 'var(--verdict-ac)' : 'var(--text-muted)' }} />
                 <div>
-                  <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 800 }}>
+                  <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 600 }}>
                     {inspectStudent.fullName}
                   </h3>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -2235,29 +2290,29 @@ export const LiveMonitor: React.FC = () => {
 
               {/* Status Chips */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>ĐIỂM SỐ</span>
-                  <strong style={{ fontSize: '0.95rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
+                <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>ĐIỂM SỐ</span>
+                  <strong className="tabular-nums" style={{ fontSize: '0.95rem', color: 'var(--ccj-secondary, var(--accent-cyan))', fontFamily: 'var(--font-mono)' }}>
                     {inspectStudent.totalScore}/{inspectStudent.maxPossibleScore}đ
                   </strong>
                 </div>
 
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>RỜI TAB</span>
-                  <strong style={{ fontSize: '0.95rem', color: inspectStudent.warningsCount > 0 ? '#f87171' : 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>RỜI TAB</span>
+                  <strong className="tabular-nums" style={{ fontSize: '0.95rem', color: inspectStudent.warningsCount > 0 ? 'var(--ccj-error, #f87171)' : 'var(--ccj-on-surface, var(--text-main))', fontFamily: 'var(--font-mono)' }}>
                     {inspectStudent.warningsCount} lần
                   </strong>
                 </div>
 
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>TRẠNG THÁI</span>
-                  <strong style={{ fontSize: '0.85rem', color: lockStates[inspectStudent.userId]?.isLocked ? '#f87171' : 'var(--accent-emerald)' }}>
-                    {lockStates[inspectStudent.userId]?.isLocked ? '🔒 ĐANG BỊ KHÓA' : '🟢 BÌNH THƯỜNG'}
+                <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>TRẠNG THÁI</span>
+                  <strong style={{ fontSize: '0.85rem', color: lockStates[inspectStudent.userId]?.isLocked ? 'var(--ccj-error, #f87171)' : 'var(--ccj-success, var(--accent-emerald))' }}>
+                    {lockStates[inspectStudent.userId]?.isLocked ? 'ĐANG BỊ KHÓA' : 'BÌNH THƯỜNG'}
                   </strong>
                 </div>
 
-                <button 
-                  className="btn btn-outline btn-sm" 
+                <button
+                  className="btn btn-outline btn-sm"
                   onClick={() => setInspectStudent(null)}
                   style={{ padding: '6px 8px', borderRadius: '6px' }}
                 >
@@ -2275,7 +2330,7 @@ export const LiveMonitor: React.FC = () => {
 
             {/* Body: Layout 2 Cột (Cột Trái 62% Stream + Cột Phải 38% Code & Diff) */}
             <div style={{ flex: 1, display: 'flex', gap: '16px', overflow: 'hidden', marginTop: '12px' }}>
-              
+
               {/* CỘT TRÁI (62%): STREAM 6 FPS HD (960×540 JPEG) + ĐIỀU KHIỂN PHẢN ỨNG NHANH */}
               <div style={{ flex: '1 1 62%', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto' }}>
                 <FocusedScreenViewport userId={inspectStudent.userId} fullName={inspectStudent.fullName} />
@@ -2294,13 +2349,13 @@ export const LiveMonitor: React.FC = () => {
                   fontSize: '0.78rem'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>🖥️ Thiết bị:</span>
+                    <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>Thiết bị:</span>
                     {inspectStudent.deviceWarning ? (
-                      <span style={{ color: '#f59e0b', fontWeight: 700 }}>
-                        ⚠️ {inspectStudent.deviceWarning.message}
+                      <span style={{ color: '#f59e0b', fontWeight: 600 }}>
+                        {inspectStudent.deviceWarning.message}
                       </span>
                     ) : inspectStudent.allowDifferentDevice ? (
-                      <span style={{ color: 'var(--verdict-ac)', fontWeight: 700 }}>
+                      <span style={{ color: 'var(--verdict-ac)', fontWeight: 600 }}>
                         ✓ Đã được giáo viên duyệt đổi máy
                       </span>
                     ) : inspectStudent.deviceRegistered ? (
@@ -2340,8 +2395,8 @@ export const LiveMonitor: React.FC = () => {
 
                 {/* THANH PHẢN ỨNG NHANH (1-CLICK ACTION BAR) */}
                 <div style={{ background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                    ⚡ Phản ứng nhanh từ xa
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    Phản ứng nhanh từ xa
                   </div>
 
                   {/* Hàng 1: Nút nhắc nhở nhanh */}
@@ -2352,30 +2407,30 @@ export const LiveMonitor: React.FC = () => {
                       onClick={() => handleSendQuickAlert(inspectStudent.userId, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
                       style={{ fontSize: '0.74rem', padding: '3px 8px' }}
                     >
-                      ⚠️ Nhắc tập trung
+                      Nhắc tập trung
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
-                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'CẢNH CÁO: Nghiêm cấm chuyển tab hoặc mở ứng dụng ngoài!', 'urgent')}
+                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'CẢNH CÁO: Nghiêm cấm chuyển tab hoặc mở ứng dụng ngoài.', 'urgent')}
                       style={{ fontSize: '0.74rem', padding: '3px 8px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
                     >
-                      🚫 Cấm chuyển tab
+                      Cấm chuyển tab
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
-                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'Nhắc nhở: Không trao đổi trong phòng thi, giữ trật tự!', 'info')}
+                      onClick={() => handleSendQuickAlert(inspectStudent.userId, 'Nhắc nhở: Không trao đổi trong phòng thi, giữ trật tự.', 'info')}
                       style={{ fontSize: '0.74rem', padding: '3px 8px' }}
                     >
-                      🔇 Giữ trật tự
+                      Giữ trật tự
                     </button>
 
                     <div style={{ display: 'flex', flex: 1, minWidth: '180px', gap: '4px' }}>
-                      <input 
+                      <input
                         type="text"
                         className="input-field"
-                        placeholder="Nhập lời nhắc riêng..."
+                        placeholder="Nhập lời nhắc riêng"
                         value={inspectorCustomMsg}
                         onChange={e => setInspectorCustomMsg(e.target.value)}
                         onKeyDown={e => {
@@ -2408,7 +2463,7 @@ export const LiveMonitor: React.FC = () => {
                         type="button"
                         className="btn btn-sm"
                         onClick={() => handleUnlockStudent(inspectStudent.userId)}
-                        style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 700, fontSize: '0.76rem', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                        style={{ background: 'var(--verdict-ac)', color: '#fff', fontWeight: 600, fontSize: '0.76rem', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                       >
                         <Unlock size={13} /> Mở Khóa Cho Làm Tiếp
                       </button>
@@ -2438,7 +2493,7 @@ export const LiveMonitor: React.FC = () => {
 
               {/* CỘT PHẢI (38%): TIẾN ĐỘ BÀI NỘP, TESTCASES & XEM CODE/DIFF TỨC THÌ */}
               <div style={{ flex: '1 1 38%', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '12px', overflow: 'hidden' }}>
-                
+
                 {/* Header: Tab chọn bài tập */}
                 <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
                   {inspectStudent.problems.map(prob => {
@@ -2455,7 +2510,7 @@ export const LiveMonitor: React.FC = () => {
                           padding: '4px 10px',
                           borderRadius: '6px',
                           fontSize: '0.76rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           cursor: 'pointer',
                           background: isSelected ? 'var(--primary)' : 'rgba(255,255,255,0.04)',
                           color: isSelected ? '#fff' : 'var(--text-secondary)',
@@ -2514,7 +2569,7 @@ export const LiveMonitor: React.FC = () => {
                             const color = isAC ? '#10b981' : isWA ? '#ef4444' : isTLE ? '#f59e0b' : '#a855f7';
 
                             return (
-                              <div 
+                              <div
                                 key={tcIdx}
                                 style={{
                                   background: 'var(--bg-app)',
@@ -2526,10 +2581,10 @@ export const LiveMonitor: React.FC = () => {
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                                       Test {String(tc.testIndex || tcIdx + 1).padStart(2, '0')}
                                     </span>
-                                    <span style={{ fontWeight: 800, color, fontFamily: 'var(--font-mono)' }}>
+                                    <span style={{ fontWeight: 600, color, fontFamily: 'var(--font-mono)' }}>
                                       {tc.status}
                                     </span>
                                   </div>
@@ -2615,7 +2670,7 @@ export const LiveMonitor: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Send size={18} color="var(--accent-cyan)" />
-                <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700 }}>
+                <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 600 }}>
                   Nhắn Tin Toàn Bộ Phòng Thi
                 </h3>
               </div>
@@ -2653,7 +2708,7 @@ export const LiveMonitor: React.FC = () => {
                 rows={3}
                 value={broadcastAlertMsg}
                 onChange={e => setBroadcastAlertMsg(e.target.value)}
-                placeholder="Nhập thông điệp gửi tới tất cả máy thí sinh..."
+                placeholder="Nhập thông điệp gửi tới tất cả máy thí sinh"
                 style={{ width: '100%', fontSize: '0.84rem', resize: 'vertical', marginBottom: '14px' }}
                 required
               />
@@ -2671,49 +2726,50 @@ export const LiveMonitor: React.FC = () => {
         </div>
       )}
 
-      {/* ── BROADCAST LOCK DIALOG (KHÓA TOÀN PHÒNG) ── */}
-      {broadcastLockDialog && (
-        <div className="modal-overlay" onClick={() => setBroadcastLockDialog(false)}>
-          <div className="glass-card" style={{ width: '100%', maxWidth: '460px', padding: '20px', border: '1px solid rgba(239,68,68,0.4)' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Lock size={18} color="#f87171" />
-                <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700, color: '#f87171' }}>
-                  Tạm Khóa Toàn Bộ Phòng Thi
-                </h3>
-              </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setBroadcastLockDialog(false)}>
-                <X size={14} />
-              </button>
-            </div>
-
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+      {/* ── BROADCAST LOCK CONFIRMATION (2-STEP GUARD) ── */}
+      <ConfirmModal
+        isOpen={broadcastLockDialog}
+        title="Tạm Khóa Toàn Bộ Phòng Thi"
+        variant="danger"
+        requireConfirmationText="KHOA PHONG"
+        confirmLabel="Khóa Toàn Phòng"
+        cancelLabel="Hủy"
+        onConfirm={() => handleConfirmBroadcastLock()}
+        onCancel={() => setBroadcastLockDialog(false)}
+        description={
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
               Tất cả máy thí sinh sẽ bị chặn làm bài ngay lập tức và hiển thị lý do bên dưới:
             </p>
-
-            <form onSubmit={handleConfirmBroadcastLock}>
-              <textarea
-                className="input-field"
-                rows={3}
-                value={broadcastLockReason}
-                onChange={e => setBroadcastLockReason(e.target.value)}
-                placeholder="Nhập lý do tạm dừng..."
-                style={{ width: '100%', fontSize: '0.84rem', resize: 'vertical', marginBottom: '14px' }}
-                required
-              />
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setBroadcastLockDialog(false)}>
-                  Hủy
-                </button>
-                <button type="submit" className="btn btn-danger btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Lock size={13} /> Khóa Toàn Phòng
-                </button>
-              </div>
-            </form>
+            <textarea
+              className="input-field"
+              rows={3}
+              value={broadcastLockReason}
+              onChange={e => setBroadcastLockReason(e.target.value)}
+              placeholder="Nhập lý do tạm dừng"
+              style={{ width: '100%', fontSize: '0.84rem', resize: 'vertical' }}
+            />
           </div>
-        </div>
-      )}
+        }
+      />
+
+      {/* ── DEVICE RESET CONFIRMATION (2-STEP GUARD) ── */}
+      <ConfirmModal
+        isOpen={Boolean(resetDeviceTarget)}
+        title="Đặt Lại Thiết Bị Thí Sinh"
+        variant="warning"
+        requireConfirmationText="RESET"
+        confirmLabel="Đặt Lại Thiết Bị"
+        cancelLabel="Hủy"
+        isLoading={isResettingDevice}
+        onConfirm={executeResetDevice}
+        onCancel={() => setResetDeviceTarget(null)}
+        description={
+          <span>
+            Xác nhận đặt lại thiết bị cho <strong>{resetDeviceTarget?.fullName}</strong>? Mã phần cứng đã lưu sẽ bị xóa để học sinh đăng ký máy mới.
+          </span>
+        }
+      />
     </div>
   );
 };

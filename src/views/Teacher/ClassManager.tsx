@@ -2,20 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
 import { ClassGroup, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { 
-  Users, 
-  Plus, 
-  Key, 
-  GraduationCap, 
-  Copy, 
-  Check, 
-  School, 
-  Trash2, 
-  RotateCcw, 
-  UserPlus, 
-  Sparkles, 
-  FileSpreadsheet, 
-  X, 
+import { ConfirmModal } from '../../components/ui';
+import {
+  Users,
+  Plus,
+  Key,
+  GraduationCap,
+  Copy,
+  Check,
+  School,
+  Trash2,
+  RotateCcw,
+  UserPlus,
+  Sparkles,
+  FileSpreadsheet,
+  X,
   CheckCircle2,
   Shield,
   Search
@@ -28,6 +29,11 @@ export const ClassManager: React.FC = () => {
   const [newClassName, setNewClassName] = useState('');
   const [newTeacherName, setNewTeacherName] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'resetPassword' | 'deleteStudent';
+    user: User;
+  } | null>(null);
+  const [isConfirmLoading, setIsConfirmLoading] = useState(false);
   const [searchStudent, setSearchStudent] = useState('');
 
   // Selected Class to view / add students
@@ -294,37 +300,43 @@ export const ClassManager: React.FC = () => {
   };
 
   // Reset Student Password
-  const handleResetPassword = async (user: User) => {
-    if (!confirm(`Tạo mật khẩu tạm thời mới cho học sinh "${user.fullName} (@${user.username})"?`)) return;
-
-    try {
-      const res = await apiFetch(`${serverUrl}/api/users/${user.id}/reset-password`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.temporaryPassword) await navigator.clipboard.writeText(data.temporaryPassword);
-        alert(`Mật khẩu tạm thời mới: ${data.temporaryPassword}\nĐã sao chép vào clipboard.`);
-      }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+  const handleResetPassword = (user: User) => {
+    setConfirmAction({ type: 'resetPassword', user });
   };
 
   // Delete Student
-  const handleDeleteStudent = async (user: User) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa tài khoản học sinh "${user.fullName} (@${user.username})"?`)) return;
+  const handleDeleteStudent = (user: User) => {
+    setConfirmAction({ type: 'deleteStudent', user });
+  };
 
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return;
+    const { type, user } = confirmAction;
+    setIsConfirmLoading(true);
     try {
-      const res = await apiFetch(`${serverUrl}/api/users/${user.id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setUsers(prev => prev.filter(u => u.id !== user.id));
-        showNotify(`Đã xóa tài khoản @${user.username}`);
+      if (type === 'resetPassword') {
+        const res = await apiFetch(`${serverUrl}/api/users/${user.id}/reset-password`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.temporaryPassword) await navigator.clipboard.writeText(data.temporaryPassword);
+          showNotify(`Mật khẩu tạm thời mới: ${data.temporaryPassword} (đã sao chép)`);
+        }
+      } else {
+        const res = await apiFetch(`${serverUrl}/api/users/${user.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setUsers(prev => prev.filter(u => u.id !== user.id));
+          showNotify(`Đã xóa tài khoản @${user.username}`);
+        }
       }
+      setConfirmAction(null);
     } catch (e: any) {
       alert('Lỗi: ' + e.message);
+    } finally {
+      setIsConfirmLoading(false);
     }
   };
 
@@ -377,15 +389,15 @@ export const ClassManager: React.FC = () => {
 
         {/* Action Buttons for Students */}
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button 
+          <button
             className="btn btn-primary"
             onClick={() => setShowBatchModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
           >
             <Sparkles size={16} /> Tạo Nhanh Danh Sách (hs01 ➔ hs40)
           </button>
 
-          <button 
+          <button
             className="btn btn-secondary"
             onClick={() => setShowPasteModal(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -393,7 +405,7 @@ export const ClassManager: React.FC = () => {
             <FileSpreadsheet size={16} /> Nạp Danh Sách Từ Excel
           </button>
 
-          <button 
+          <button
             className="btn btn-outline"
             onClick={() => setShowAddSingleModal(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -401,7 +413,7 @@ export const ClassManager: React.FC = () => {
             <UserPlus size={16} /> Thêm 1 Học Sinh
           </button>
 
-          <button 
+          <button
             className="btn btn-outline"
             onClick={() => setShowPromoteModal(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }}
@@ -413,11 +425,11 @@ export const ClassManager: React.FC = () => {
       </div>
 
       {/* Auto-Join Explanation Notice */}
-      <div style={{ 
-        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(168, 85, 247, 0.08))', 
-        border: '1px solid rgba(99, 102, 241, 0.3)', 
-        borderRadius: 'var(--radius-md)', 
-        padding: '14px 18px', 
+      <div style={{
+        background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
+        border: '1px solid rgba(99, 102, 241, 0.3)',
+        borderRadius: 'var(--radius-md)',
+        padding: '14px 18px',
         marginBottom: '24px',
         display: 'flex',
         alignItems: 'center',
@@ -440,7 +452,7 @@ export const ClassManager: React.FC = () => {
 
       {/* Top Section: Create Class Form */}
       <div className="glass-card" style={{ marginBottom: '24px', padding: '18px 22px' }}>
-        <h3 style={{ fontSize: '0.98rem', marginBottom: '12px', fontWeight: 700 }}>Thêm Lớp Học Mới</h3>
+        <h3 style={{ fontSize: '0.98rem', marginBottom: '12px', fontWeight: 600 }}>Thêm Lớp Học Mới</h3>
         <form onSubmit={handleCreateClass} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <input
             type="text"
@@ -478,12 +490,12 @@ export const ClassManager: React.FC = () => {
           const detectedGrade = cls.grade ?? parseInt(cls.name.match(/^(\d+)/)?.[1] || '0', 10);
 
           return (
-            <div 
-              key={cls.id} 
-              className="glass-panel" 
+            <div
+              key={cls.id}
+              className="glass-panel"
               onClick={() => setSelectedClassId(isSelected ? 'all' : cls.id)}
-              style={{ 
-                padding: '16px 20px', 
+              style={{
+                padding: '16px 20px',
                 cursor: 'pointer',
                 border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border-subtle)',
                 background: isSelected ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-surface)'
@@ -493,32 +505,32 @@ export const ClassManager: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <h3 style={{ fontSize: '1.1rem', margin: 0 }}>{cls.name}</h3>
                   {detectedGrade > 0 && (
-                    <span style={{ 
-                      fontSize: '0.72rem', 
-                      background: 'rgba(56, 189, 248, 0.15)', 
-                      color: 'var(--accent-cyan)', 
-                      padding: '2px 6px', 
+                    <span style={{
+                      fontSize: '0.72rem',
+                      background: 'rgba(56, 189, 248, 0.15)',
+                      color: 'var(--accent-cyan)',
+                      padding: '2px 6px',
                       borderRadius: '4px',
-                      fontWeight: 700
+                      fontWeight: 600
                     }}>
                       Khối {detectedGrade}
                     </span>
                   )}
                 </div>
-                <div style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  background: 'rgba(99, 102, 241, 0.1)', 
-                  border: '1px solid rgba(99, 102, 241, 0.25)', 
-                  padding: '3px 8px', 
-                  borderRadius: 'var(--radius-sm)' 
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: 'rgba(99, 102, 241, 0.1)',
+                  border: '1px solid rgba(99, 102, 241, 0.25)',
+                  padding: '3px 8px',
+                  borderRadius: 'var(--radius-sm)'
                 }}>
                   <Key size={12} style={{ color: 'var(--primary-light)' }} />
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary-light)' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--primary-light)' }}>
                     {cls.joinCode}
                   </span>
-                  <button 
+                  <button
                     className="btn btn-outline btn-sm"
                     style={{ padding: '2px', border: 'none', background: 'transparent' }}
                     onClick={(e) => {
@@ -566,7 +578,7 @@ export const ClassManager: React.FC = () => {
             <input
               type="text"
               className="input-field"
-              placeholder="Tìm theo tên hoặc mã HS..."
+              placeholder="Tìm theo tên hoặc mã HS"
               value={searchStudent}
               onChange={e => setSearchStudent(e.target.value)}
               style={{ paddingLeft: '32px', fontSize: '0.82rem' }}
@@ -597,10 +609,10 @@ export const ClassManager: React.FC = () => {
                   const studentClass = classes.find(c => c.id === st.classId);
                   return (
                     <tr key={st.id} style={{ borderBottom: '1px solid var(--border-subtle)' }} className="table-row-hover">
-                      <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-muted)' }}>
                         #{idx + 1}
                       </td>
-                      <td style={{ padding: '12px 14px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                      <td style={{ padding: '12px 14px', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                         @{st.username}
                       </td>
                       <td style={{ padding: '12px 14px', fontWeight: 600 }}>
@@ -646,8 +658,8 @@ export const ClassManager: React.FC = () => {
       {/* ── MODAL: TẠO 1 HỌC SINH ────────────────────────────── */}
       {showAddSingleModal && (
         <div className="modal-overlay" onClick={() => setShowAddSingleModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '440px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -718,7 +730,7 @@ export const ClassManager: React.FC = () => {
                 <button type="button" className="btn btn-outline" onClick={() => setShowAddSingleModal(false)}>
                   Hủy
                 </button>
-                <button type="submit" className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 700 }}>
+                <button type="submit" className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 600 }}>
                   Lưu Học Sinh
                 </button>
               </div>
@@ -730,8 +742,8 @@ export const ClassManager: React.FC = () => {
       {/* ── MODAL: TẠO HÀNG LOẠT (hs01 -> hs40) ───────────────── */}
       {showBatchModal && (
         <div className="modal-overlay" onClick={() => setShowBatchModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '480px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -795,7 +807,7 @@ export const ClassManager: React.FC = () => {
                 <button type="button" className="btn btn-outline" onClick={() => setShowBatchModal(false)}>
                   Hủy
                 </button>
-                <button type="button" className="btn btn-primary" onClick={handleBatchGenerate} style={{ padding: '8px 20px', fontWeight: 700 }}>
+                <button type="button" className="btn btn-primary" onClick={handleBatchGenerate} style={{ padding: '8px 20px', fontWeight: 600 }}>
                   Bắt Đầu Tạo ({batchForm.count} Học Sinh)
                 </button>
               </div>
@@ -807,8 +819,8 @@ export const ClassManager: React.FC = () => {
       {/* ── MODAL: NẠP TỪ DANH SÁCH EXCEL ─────────────────────── */}
       {showPasteModal && (
         <div className="modal-overlay" onClick={() => setShowPasteModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '520px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -860,12 +872,12 @@ export const ClassManager: React.FC = () => {
                 <button type="button" className="btn btn-outline" onClick={() => setShowPasteModal(false)}>
                   Hủy
                 </button>
-                <button 
-                  type="button" 
-                  className="btn btn-primary" 
+                <button
+                  type="button"
+                  className="btn btn-primary"
                   disabled={!pasteText.trim()}
                   onClick={handlePasteGenerate}
-                  style={{ padding: '8px 20px', fontWeight: 700 }}
+                  style={{ padding: '8px 20px', fontWeight: 600 }}
                 >
                   Nạp Vào Lớp Học
                 </button>
@@ -875,83 +887,58 @@ export const ClassManager: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Chuyển Sang Năm Học Mới (Đôn Khối Lên Lớp) */}
-      {showPromoteModal && (
-        <div className="modal-overlay" onClick={() => !isPromoting && setShowPromoteModal(false)}>
-          <div 
-            className="glass-panel" 
-            style={{ width: '100%', maxWidth: '640px', padding: '26px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <RotateCcw size={20} color="var(--accent-amber)" />
-                <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Chuyển Sang Năm Học Mới (Đôn Khối Tự Động)</h3>
+      {/* Promote School Year ConfirmModal */}
+      <ConfirmModal
+        isOpen={showPromoteModal}
+        title="Chuyển Sang Năm Học Mới (Đôn Khối Tự Động)"
+        variant="warning"
+        confirmLabel="Xác Nhận Đôn Khối Năm Học"
+        cancelLabel="Hủy Bỏ"
+        isLoading={isPromoting}
+        onConfirm={handlePromoteSchoolYear}
+        onCancel={() => setShowPromoteModal(false)}
+        description={
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.84rem', lineHeight: 1.55 }}>
+            <p style={{ margin: 0 }}>
+              Tính năng này giúp giáo viên <strong>không phải tạo lại hoặc sắp xếp lớp thủ công</strong> qua mỗi năm:
+            </p>
+            <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '12px 14px', borderRadius: '8px', border: '1px solid var(--ccj-outline-variant, var(--border-medium))', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div>
+                <strong style={{ color: 'var(--ccj-success, var(--accent-emerald))' }}>➔ Lên Khối Mới:</strong> Lớp <strong>10A1, 10C7...</strong> tự động thăng thành <strong>11A1, 11C7...</strong>; lớp <strong>11...</strong> tự động thăng thành <strong>12...</strong>
               </div>
-              <button 
-                className="btn btn-outline btn-sm" 
-                onClick={() => setShowPromoteModal(false)}
-                disabled={isPromoting}
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '20px' }}>
-              <p style={{ margin: '0 0 12px 0' }}>
-                Tính năng này giúp giáo viên <strong>không phải tạo lại hoặc sắp xếp lớp thủ công ("làm chay") qua mỗi năm</strong>:
-              </p>
-
-              <div style={{ background: 'var(--bg-surface)', padding: '14px 16px', borderRadius: '8px', border: '1px solid var(--border-medium)', marginBottom: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
-                  <span style={{ color: 'var(--accent-emerald)', fontWeight: 700 }}>➔ Lên Khối Mới:</span>
-                  <span>Lớp <strong>10A1, 10C7...</strong> tự động thăng thành <strong>11A1, 11C7...</strong>; lớp <strong>11...</strong> tự động thăng thành <strong>12...</strong></span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
-                  <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>➔ Học Sinh Giữ Nguyên:</span>
-                  <span>Toàn bộ học sinh trong lớp tự động được chuyển lên lớp mới, <strong>giữ nguyên điểm số, lịch sử thi và tài khoản</strong>.</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                  <span style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>➔ Lớp 12 Tốt Nghiệp:</span>
-                  <span>Khối 12 sẽ được lưu trữ dưới dạng <strong>[Cựu HS]</strong> để lưu giữ kỷ niệm và bảng điểm, không bị xóa mất dữ liệu.</span>
-                </div>
+              <div>
+                <strong style={{ color: 'var(--ccj-secondary, var(--accent-cyan))' }}>➔ Học Sinh Giữ Nguyên:</strong> Toàn bộ học sinh trong lớp tự động được chuyển lên lớp mới, <strong>giữ nguyên điểm số, lịch sử thi và tài khoản</strong>.
               </div>
-
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Sau khi đôn khối, bạn chỉ cần tạo các lớp Khối 10 (hoặc Khối 6) mới để đón các em học sinh khóa mới nhập học!
+              <div>
+                <strong style={{ color: 'var(--ccj-warning, var(--accent-amber))' }}>➔ Lớp 12 Tốt Nghiệp:</strong> Khối 12 được lưu trữ dưới dạng <strong>[Cựu HS]</strong>, không bị xóa mất dữ liệu.
               </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button 
-                type="button" 
-                className="btn btn-outline" 
-                onClick={() => setShowPromoteModal(false)}
-                disabled={isPromoting}
-              >
-                Hủy Bỏ
-              </button>
-              <button 
-                type="button" 
-                className="btn btn-primary" 
-                onClick={handlePromoteSchoolYear}
-                disabled={isPromoting}
-                style={{ 
-                  background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)', 
-                  border: 'none', 
-                  fontWeight: 700, 
-                  display: 'inline-flex', 
-                  alignItems: 'center', 
-                  gap: '6px' 
-                }}
-              >
-                <RotateCcw size={15} />
-                {isPromoting ? 'Đang Thực Hiện Đôn Khối...' : 'Xác Nhận Đôn Khối Năm Học'}
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        }
+      />
+
+      {/* Reset Password / Delete Student ConfirmModal */}
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.type === 'resetPassword' ? 'Tạo Mật Khẩu Tạm Thời Mới' : 'Xóa Tài Khoản Học Sinh'}
+        variant={confirmAction?.type === 'deleteStudent' ? 'danger' : 'warning'}
+        confirmLabel={confirmAction?.type === 'resetPassword' ? 'Tạo Mật Khẩu' : 'Xóa Tài Khoản'}
+        cancelLabel="Hủy"
+        isLoading={isConfirmLoading}
+        onConfirm={executeConfirmAction}
+        onCancel={() => setConfirmAction(null)}
+        description={
+          confirmAction?.type === 'resetPassword' ? (
+            <span>
+              Tạo mật khẩu tạm thời mới cho học sinh <strong>{confirmAction.user.fullName} (@{confirmAction.user.username})</strong>? Mật khẩu mới sẽ được sao chép vào clipboard.
+            </span>
+          ) : confirmAction ? (
+            <span>
+              Bạn có chắc chắn muốn xóa tài khoản học sinh <strong>{confirmAction.user.fullName} (@{confirmAction.user.username})</strong>? Hành động này không thể hoàn tác.
+            </span>
+          ) : null
+        }
+      />
     </div>
   );
 };

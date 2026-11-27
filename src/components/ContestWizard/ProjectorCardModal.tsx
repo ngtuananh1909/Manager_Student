@@ -204,45 +204,11 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
           flexDirection: 'column',
           justifyContent: 'space-between',
           gap: '20px',
-          background: 'radial-gradient(ellipse at 50% 0%, rgba(99, 102, 241, 0.16) 0%, transparent 62%), var(--bg-card, var(--bg-elevated, #15192a))',
-          border: '2px solid var(--accent-indigo, var(--accent-primary, #6366f1))',
-          boxShadow: '0 24px 72px rgba(0, 0, 0, 0.35)'
+          background: 'var(--ccj-surface-container, var(--bg-card))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          boxShadow: 'var(--shadow-lg)'
         }}
       >
-        {/* Esports Arena Volumetric Dual Spotlights */}
-        <div
-          aria-hidden="true"
-          className="proj-spot-left"
-          style={{
-            position: 'absolute',
-            top: '-30px',
-            left: '12%',
-            width: '260px',
-            height: '380px',
-            background: 'linear-gradient(180deg, rgba(56, 189, 248, 0.24) 0%, rgba(99, 102, 241, 0.06) 55%, transparent 100%)',
-            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
-            filter: 'blur(12px)',
-            pointerEvents: 'none',
-            zIndex: 0
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="proj-spot-right"
-          style={{
-            position: 'absolute',
-            top: '-30px',
-            right: '12%',
-            width: '260px',
-            height: '380px',
-            background: 'linear-gradient(180deg, rgba(251, 191, 36, 0.22) 0%, rgba(16, 185, 129, 0.06) 55%, transparent 100%)',
-            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
-            filter: 'blur(12px)',
-            pointerEvents: 'none',
-            zIndex: 0
-          }}
-        />
-
         {/* Top bar */}
         <div className="proj-esports-stagger" style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <span
@@ -251,7 +217,7 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
               borderRadius: '999px',
               background: 'rgba(99, 102, 241, 0.14)',
               color: 'var(--accent-indigo, var(--accent-primary, #6366f1))',
-              fontWeight: 800,
+              fontWeight: 600,
               fontSize: '0.8rem',
               letterSpacing: '0.06em',
               textTransform: 'uppercase'
@@ -287,8 +253,9 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
             style={{
               margin: 0,
               fontSize: isFullscreen ? '2.55rem' : '1.85rem',
-              fontWeight: 900,
-              color: 'var(--text-primary)',
+              fontWeight: 600,
+              fontFamily: 'var(--font-display)',
+              color: 'var(--ccj-on-surface, var(--text-main))',
               lineHeight: 1.2
             }}
           >
@@ -301,9 +268,9 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
               width: '100%',
               maxWidth: '680px',
               padding: '14px 20px',
-              borderRadius: '15px',
-              background: 'var(--bg-surface)',
-              border: '1.5px solid var(--border-subtle)',
+              borderRadius: '14px',
+              background: 'var(--ccj-surface-low, var(--bg-surface))',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -311,13 +278,13 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
             }}
           >
             <div style={{ textAlign: 'left', overflow: 'hidden' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', display: 'flex', alignItems: 'center', gap: '5px', textTransform: 'uppercase' }}>
                 <Globe size={13} /> Địa chỉ máy chủ phòng thi
               </div>
               <div
                 style={{
                   fontSize: isFullscreen ? '1.55rem' : '1.18rem',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   fontFamily: 'var(--font-mono, monospace)',
                   color: 'var(--accent-indigo, var(--accent-primary, #6366f1))',
                   marginTop: '3px',
@@ -380,7 +347,7 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
                 gap: '14px'
               }}
             >
-            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Lock size={14} /> Mã PIN Vào Phòng Thi
             </div>
 
@@ -443,7 +410,7 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
               gap: '10px'
             }}
           >
-            <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Clock size={14} style={{ color: 'var(--accent-emerald)' }} /> {clockSnapshot.label}
             </div>
             <SplitFlap3D
@@ -466,7 +433,7 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: isFullscreen ? '1.08rem' : '0.9rem',
                 color: 'var(--text-primary)'
               }}
@@ -484,7 +451,7 @@ export const ProjectorCardModal: React.FC<ProjectorCardModalProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: isFullscreen ? '1.08rem' : '0.9rem',
                 color: contest.requireFreopen ? 'var(--accent-rose)' : 'var(--accent-emerald)'
               }}

@@ -243,7 +243,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             {title && (
-              <span style={{ fontSize: '0.71rem', fontWeight: 800, color: accentColor || 'var(--text-main)' }}>
+              <span style={{ fontSize: '0.71rem', fontWeight: 600, color: accentColor || 'var(--text-main)' }}>
                 {title}
               </span>
             )}
@@ -253,7 +253,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
                 style={{
                   fontSize: '0.68rem',
                   fontFamily: 'var(--font-mono)',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   padding: '1px 6px',
                   borderRadius: '999px',
                   background: 'var(--bg-surface)',
@@ -272,7 +272,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
                 style={{
                   fontSize: '0.68rem',
                   fontFamily: 'var(--font-mono)',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   padding: '1px 7px',
                   borderRadius: '999px',
                   background: 'rgba(56, 189, 248, 0.14)',
@@ -291,7 +291,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
               <span
                 style={{
                   fontSize: '0.67rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   padding: '1px 6px',
                   borderRadius: '999px',
                   background: 'rgba(245, 158, 11, 0.14)',
@@ -329,7 +329,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
                     setSearchQuery(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Tìm trong output..."
+                  placeholder="Tìm trong output"
                   style={{
                     width: isModal ? '190px' : '125px',
                     height: '22px',
@@ -445,7 +445,7 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
                 }}
               >
                 <span>
-                  🔢 Chế độ Số Siêu Lớn / Dòng Dài: đang hiển thị ký tự{' '}
+                  Chế độ Số Siêu Lớn / Dòng Dài: đang hiển thị ký tự{' '}
                   <strong>{(hugeLineSlice.startOffset + 1).toLocaleString('vi-VN')}</strong> –{' '}
                   <strong>{hugeLineSlice.endOffset.toLocaleString('vi-VN')}</strong> /{' '}
                   <strong>{stats.charCount.toLocaleString('vi-VN')}</strong>
@@ -648,8 +648,8 @@ export const LargeOutputViewer: React.FC<LargeOutputViewerProps> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                  ⛶ Trình Kiểm Tra Output & Số Siêu Lớn {title ? `— ${title}` : ''}
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                  Trình Kiểm Tra Output & Số Siêu Lớn {title ? `— ${title}` : ''}
                 </h3>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                   Phân trang 200 dòng / 16.000 chữ số siêu mượt (0 lag DOM) • Bấm Esc để đóng

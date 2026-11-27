@@ -439,7 +439,7 @@ export const SubmissionsHistory: React.FC = () => {
       {/* Header Banner */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <h2 style={{ fontSize: '1.45rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Sparkles size={22} color="var(--accent-cyan)" /> Lịch Sử Nộp Bài & Lời Giải Thuật Toán
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '4px 0 0 0' }}>
@@ -460,11 +460,11 @@ export const SubmissionsHistory: React.FC = () => {
       {/* KPI Cards Overview */}
       {(totalCount > 0 || submissions.length > 0) && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-          <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid var(--accent-cyan)' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-secondary, var(--accent-cyan))' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Tổng lượt nộp {hasActiveFilter ? '(theo bộ lọc)' : ''}
             </div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.8rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
               {stats.total.toLocaleString('vi-VN')}
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -472,11 +472,11 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid var(--accent-emerald)' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Accepted (Trang này)
             </div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.8rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
               {stats.acCount} <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-muted)' }}>({stats.acRate}%)</span>
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -484,11 +484,11 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid var(--accent-amber)' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-warning, var(--accent-amber))' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Điểm trung bình
             </div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '4px' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.8rem', fontWeight: 600, color: 'var(--ccj-warning, var(--accent-amber))', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
               {stats.avgScore} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>/ 100</span>
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -496,11 +496,11 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', borderLeft: '4px solid #a855f7' }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-primary, #a855f7)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Thời gian nhanh nhất
             </div>
-            <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#c084fc', marginTop: '4px' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.8rem', fontWeight: 600, color: 'var(--ccj-primary, #c084fc)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
               {stats.bestTime} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>ms</span>
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -511,14 +511,14 @@ export const SubmissionsHistory: React.FC = () => {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
+      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', marginBottom: '18px', flexWrap: 'wrap', gap: '12px', background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
         <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
           <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
             type="text"
             className="input-field"
             data-testid="submissions-search-input"
-            placeholder="Tìm mã bài hoặc tên kỳ thi (VD: SUM)..."
+            placeholder="Tìm mã bài hoặc tên kỳ thi (VD: SUM)"
             value={searchCode}
             onChange={(e) => setSearchCode(e.target.value)}
             style={{ paddingLeft: '34px', fontSize: '0.84rem' }}
@@ -544,9 +544,9 @@ export const SubmissionsHistory: React.FC = () => {
                 borderRadius: 'var(--radius-sm)',
                 padding: '4px 10px',
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out',
               }}
             >
               {st === 'ALL' ? 'Tất cả' : st}
@@ -567,19 +567,19 @@ export const SubmissionsHistory: React.FC = () => {
             : 'Không tìm thấy bài nộp nào phù hợp với bộ lọc.'}
         </div>
       ) : (
-        <div className="glass-panel" style={{ overflow: 'hidden' }}>
+        <div className="glass-panel" style={{ overflow: 'hidden', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderRadius: '12px' }}>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
               <thead>
-                <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                  <th style={{ padding: '14px 18px' }}>MÃ BÀI</th>
-                  <th style={{ padding: '14px 18px' }}>KẾT QUẢ</th>
-                  <th style={{ padding: '14px 18px' }}>ĐIỂM</th>
-                  <th style={{ padding: '14px 18px' }}>TEST PASS</th>
-                  <th style={{ padding: '14px 18px' }}>THỜI GIAN</th>
-                  <th style={{ padding: '14px 18px' }}>BỘ NHỚ</th>
-                  <th style={{ padding: '14px 18px' }}>THỜI ĐIỂM NỘP</th>
-                  <th style={{ padding: '14px 18px', textAlign: 'right' }}>THAO TÁC</th>
+                <tr style={{ height: '44px', background: 'var(--ccj-surface-high, var(--bg-surface-elevated))', borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))', color: 'var(--ccj-on-surface-variant, var(--text-secondary))' }}>
+                  <th style={{ padding: '10px 18px' }}>MÃ BÀI</th>
+                  <th style={{ padding: '10px 18px' }}>KẾT QUẢ</th>
+                  <th style={{ padding: '10px 18px' }}>ĐIỂM</th>
+                  <th style={{ padding: '10px 18px' }}>TEST PASS</th>
+                  <th style={{ padding: '10px 18px' }}>THỜI GIAN</th>
+                  <th style={{ padding: '10px 18px' }}>BỘ NHỚ</th>
+                  <th style={{ padding: '10px 18px' }}>THỜI ĐIỂM NỘP</th>
+                  <th style={{ padding: '10px 18px', textAlign: 'right' }}>THAO TÁC</th>
                 </tr>
               </thead>
               <tbody>
@@ -595,7 +595,7 @@ export const SubmissionsHistory: React.FC = () => {
                     className={`table-row-hover ${isFreshAc ? 'sub-row-ac-shimmer' : ''}`.trim()}
                   >
                     <td style={{ padding: '14px 18px' }}>
-                      <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)', fontSize: '0.92rem' }}>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-cyan)', fontSize: '0.92rem' }}>
                         {sub.problemCode}
                       </div>
                       {sub.contestTitle ? (
@@ -613,7 +613,7 @@ export const SubmissionsHistory: React.FC = () => {
                             fontWeight: 600,
                           }}
                         >
-                          🏆 {sub.contestTitle}
+                          {sub.contestTitle}
                         </div>
                       ) : (
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -624,21 +624,21 @@ export const SubmissionsHistory: React.FC = () => {
                     <td style={{ padding: '14px 18px' }}>
                       <VerdictBadge status={sub.status} size="sm" />
                     </td>
-                    <td style={{ padding: '14px 18px', fontWeight: 700 }}>
-                      <span style={{ color: sub.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
+                    <td className="tabular-nums" style={{ padding: '12px 18px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ color: sub.score === 100 ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-on-surface, var(--text-main))' }}>
                         {sub.score}
                       </span>
                     </td>
-                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                    <td className="tabular-nums" style={{ padding: '12px 18px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                       {sub.passedTests} / {sub.totalTests}
                     </td>
-                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                    <td className="tabular-nums" style={{ padding: '12px 18px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                       {sub.executionTime} ms
                     </td>
-                    <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)' }}>
+                    <td className="tabular-nums" style={{ padding: '12px 18px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                       {sub.memoryUsed} KB
                     </td>
-                    <td style={{ padding: '14px 18px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                    <td className="tabular-nums" style={{ padding: '12px 18px', color: 'var(--text-muted)', fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums' }}>
                       {new Date(sub.submittedAt).toLocaleTimeString()} {new Date(sub.submittedAt).toLocaleDateString()}
                     </td>
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
@@ -683,9 +683,10 @@ export const SubmissionsHistory: React.FC = () => {
                 flexWrap: 'wrap',
                 gap: '12px',
                 padding: '12px 18px',
-                background: 'var(--bg-surface-elevated)',
-                borderTop: '1px solid var(--border-subtle)',
+                background: 'var(--ccj-surface-low, var(--bg-surface-elevated))',
+                borderTop: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
                 fontSize: '0.82rem',
+                fontVariantNumeric: 'tabular-nums',
               }}
             >
               <div style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
@@ -727,7 +728,7 @@ export const SubmissionsHistory: React.FC = () => {
                         border: `1px solid ${page === item ? 'var(--primary)' : 'var(--border-subtle)'}`,
                         background: page === item ? 'var(--primary)' : 'var(--bg-surface)',
                         color: page === item ? '#ffffff' : 'var(--text-main)',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         fontSize: '0.78rem',
                         cursor: 'pointer',
                       }}
@@ -762,7 +763,7 @@ export const SubmissionsHistory: React.FC = () => {
                     setPageSize(Number(e.target.value));
                     setPage(1);
                   }}
-                  style={{ width: 'auto', padding: '4px 10px', fontSize: '0.78rem', fontWeight: 700 }}
+                  style={{ width: 'auto', padding: '4px 10px', fontSize: '0.78rem', fontWeight: 600 }}
                 >
                   <option value={20}>20 / trang</option>
                   <option value={30}>30 / trang</option>
@@ -784,7 +785,16 @@ export const SubmissionsHistory: React.FC = () => {
         >
           <div
             className="glass-panel sub-detail-modal-card"
-            style={{ width: '100%', maxWidth: '820px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
+            style={{
+              width: '100%',
+              maxWidth: '820px',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '24px',
+              background: 'var(--ccj-surface-high, var(--bg-surface-elevated))',
+              border: '1px solid var(--ccj-outline-variant, var(--border-medium))',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -794,12 +804,12 @@ export const SubmissionsHistory: React.FC = () => {
                   <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Chi Tiết Bài Nộp: {selectedSub.problemCode}</h3>
                   {selectedSub.contestTitle && (
                     <span style={{ fontSize: '0.74rem', color: 'var(--accent-amber)', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.25)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-                      🏆 {selectedSub.contestTitle}
+                      {selectedSub.contestTitle}
                     </span>
                   )}
                   <VerdictBadge status={selectedSub.status} size="sm" />
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                <div className="tabular-nums" style={{ fontSize: '0.8rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                   {selectedSub.score} điểm • {selectedSub.executionTime}ms • Nộp lúc: {new Date(selectedSub.submittedAt).toLocaleTimeString()} {new Date(selectedSub.submittedAt).toLocaleDateString()}
                 </div>
               </div>
@@ -871,11 +881,11 @@ export const SubmissionsHistory: React.FC = () => {
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '48px 20px', gap: '10px', color: 'var(--text-secondary)' }}
                 >
                   <RefreshCw size={24} className="animate-spin" style={{ color: 'var(--primary)' }} />
-                  <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Đang nạp mã nguồn gốc & chi tiết từng test từ SQLite...</div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Đang nạp mã nguồn gốc & chi tiết từng test từ SQLite...</div>
                 </div>
               ) : detailError ? (
                 <div style={{ padding: '20px', borderRadius: 'var(--radius-md)', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.35)', textAlign: 'center' }}>
-                  <div style={{ color: 'var(--accent-rose)', fontWeight: 700, marginBottom: '10px' }}>{detailError}</div>
+                  <div style={{ color: 'var(--accent-rose)', fontWeight: 600, marginBottom: '10px' }}>{detailError}</div>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -902,7 +912,7 @@ export const SubmissionsHistory: React.FC = () => {
                 <div>
                   {selectedSub.status === 'CE' && selectedSub.compileError && (
                     <div style={{ marginBottom: '14px', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: 'var(--radius-md)', padding: '12px' }}>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-rose)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-rose)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <AlertCircle size={14} /> LỖI BIÊN DỊCH (COMPILE ERROR):
                       </div>
                       <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: '#fca5a5', whiteSpace: 'pre-wrap' }}>
@@ -940,7 +950,7 @@ export const SubmissionsHistory: React.FC = () => {
                           >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Test #{detail.testIndex}</span>
+                                <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>Test #{detail.testIndex}</span>
                                 <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                                   {detail.time}ms • {detail.memory}KB
                                 </span>
@@ -987,8 +997,8 @@ export const SubmissionsHistory: React.FC = () => {
                               <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
                                 {detail.input !== undefined && (
                                   <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
-                                      📥 DỮ LIỆU VÀO (INPUT):
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
+                                      DỮ LIỆU VÀO (INPUT):
                                     </div>
                                     <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.input || '(Trống)'}
@@ -997,16 +1007,16 @@ export const SubmissionsHistory: React.FC = () => {
                                 )}
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                                   <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                      📤 KẾT QUẢ BÀI LÀM (OUTPUT):
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                                      KẾT QUẢ BÀI LÀM (OUTPUT):
                                     </div>
                                     <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.userOutput || '(Trống)'}
                                     </pre>
                                   </div>
                                   <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
-                                      🎯 ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
+                                      ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
                                     </div>
                                     <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
                                       {detail.expectedOutput || '(Trống)'}
@@ -1015,8 +1025,8 @@ export const SubmissionsHistory: React.FC = () => {
                                 </div>
                                 {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
                                   <div style={{ marginTop: '4px' }}>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '4px' }}>
-                                      🔍 SO SÁNH KHÁC BIỆT (DIFF WA):
+                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
+                                      SO SÁNH KHÁC BIỆT (DIFF WA):
                                     </div>
                                     <DiffViewer
                                       diff={detail.diff || []}
@@ -1062,7 +1072,7 @@ export const SubmissionsHistory: React.FC = () => {
                   <Lightbulb size={20} color="var(--accent-amber)" />
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 800 }}>
+                  <h3 style={{ fontSize: '1.2rem', margin: 0, fontWeight: 600 }}>
                     Hướng Dẫn & Lời Giải: {solutionModal.problemCode}
                   </h3>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -1090,7 +1100,7 @@ export const SubmissionsHistory: React.FC = () => {
                     {solutionModal.error}
                   </p>
                   <div style={{ marginTop: '14px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    💡 Hãy thử tối ưu lại thuật toán và nộp bài để đạt 100 điểm AC trước khi xem lời giải nhé!
+                    Hãy thử tối ưu lại thuật toán và nộp bài để đạt 100 điểm AC trước khi xem lời giải .
                   </div>
                 </div>
               ) : (

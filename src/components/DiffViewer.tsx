@@ -44,12 +44,12 @@ function computeCharDiff(actual: string, expected: string) {
   };
 }
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({ 
-  diff = [], 
-  truncated = false, 
-  userOutput, 
-  expectedOutput, 
-  showRawFallback = true 
+export const DiffViewer: React.FC<DiffViewerProps> = ({
+  diff = [],
+  truncated = false,
+  userOutput,
+  expectedOutput,
+  showRawFallback = true
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
@@ -75,7 +75,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // Determine lines to display
   const displayedLines = useMemo(() => {
     if (!diff || diff.length === 0) return [];
-    
+
     let filtered = diff;
     if (onlyDiffs) {
       filtered = diff.filter(l => l.type !== 'equal');
@@ -102,33 +102,59 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   if (!diff || diff.length === 0) {
     if (showRawFallback && (userOutput !== undefined || expectedOutput !== undefined)) {
       return (
-        <div style={{ marginTop: '10px' }}>
+        <div style={{ marginTop: '10px', fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))" }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div style={{ background: 'rgba(244,63,94,0.06)', border: '1px solid rgba(244,63,94,0.25)', borderRadius: '6px', padding: '10px' }}>
+            <div style={{
+              background: 'var(--ccj-error-container, var(--status-wa-bg))',
+              border: '1px solid var(--ccj-error, var(--status-wa-border))',
+              borderRadius: 'var(--radius-sm, 6px)',
+              padding: '10px'
+            }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#f87171' }}>ĐẦU RA CỦA BẠN:</span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-error, var(--status-wa-text))' }}>ĐẦU RA CỦA BẠN:</span>
                 {userOutput && (
-                  <button onClick={() => copyText(userOutput, 'actual')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#f87171', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem' }}>
+                  <button onClick={() => copyText(userOutput, 'actual')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ccj-error, var(--status-wa-text))', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem' }}>
                     {copiedType === 'actual' ? <Check size={11} /> : <Copy size={11} />}
                     {copiedType === 'actual' ? 'Đã chép' : 'Chép'}
                   </button>
                 )}
               </div>
-              <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: '#fca5a5', whiteSpace: 'pre-wrap', maxHeight: '140px', overflowY: 'auto' }}>
+              <pre style={{
+                margin: 0,
+                fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+                fontSize: '0.8rem',
+                color: 'var(--ccj-on-error-container, var(--status-wa-text))',
+                whiteSpace: 'pre-wrap',
+                maxHeight: '140px',
+                overflowY: 'auto'
+              }}>
                 {userOutput || '(trống)'}
               </pre>
             </div>
-            <div style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: '6px', padding: '10px' }}>
+            <div style={{
+              background: 'var(--ccj-success-container, var(--status-ac-bg))',
+              border: '1px solid var(--ccj-success, var(--status-ac-border))',
+              borderRadius: 'var(--radius-sm, 6px)',
+              padding: '10px'
+            }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#34d399' }}>FILE .OUT MONG ĐỢI:</span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-success, var(--status-ac-text))' }}>FILE .OUT MONG ĐỢI:</span>
                 {expectedOutput && (
-                  <button onClick={() => copyText(expectedOutput, 'expected')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#34d399', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem' }}>
+                  <button onClick={() => copyText(expectedOutput, 'expected')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ccj-success, var(--status-ac-text))', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem' }}>
                     {copiedType === 'expected' ? <Check size={11} /> : <Copy size={11} />}
                     {copiedType === 'expected' ? 'Đã chép' : 'Chép'}
                   </button>
                 )}
               </div>
-              <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: '#6ee7b7', whiteSpace: 'pre-wrap', maxHeight: '140px', overflowY: 'auto' }}>
+              <pre style={{
+                margin: 0,
+                fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+                fontSize: '0.8rem',
+                color: 'var(--ccj-on-success-container, var(--status-ac-text))',
+                whiteSpace: 'pre-wrap',
+                maxHeight: '140px',
+                overflowY: 'auto'
+              }}>
                 {expectedOutput || '(trống)'}
               </pre>
             </div>
@@ -140,38 +166,38 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   }
 
   return (
-    <div style={{ marginTop: '12px', borderRadius: '6px', overflow: 'hidden' }}>
+    <div style={{ marginTop: '12px', borderRadius: 'var(--radius-sm, 6px)', overflow: 'hidden', fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))" }}>
       {/* Diff Controls Header */}
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'space-between', 
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         padding: '6px 10px',
-        background: 'var(--bg-surface-elevated)',
-        border: '1px solid var(--border-subtle)',
+        background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
+        border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
         borderBottom: 'none',
         borderRadius: '6px 6px 0 0',
         fontSize: '0.75rem'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: 'var(--accent-amber)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: 'var(--ccj-warning, var(--status-tle-text))' }}>
             <GitCompare size={14} />
             <span>SO SÁNH KẾT QUẢ (DIFF)</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.7rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>
             <span>|</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: '#f87171' }}></span>
-              <strong style={{ color: '#f87171' }}>+ Dòng thừa / Sai</strong>
+              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: 'var(--ccj-error, var(--status-wa-text))' }}></span>
+              <strong style={{ color: 'var(--ccj-error, var(--status-wa-text))' }}>+ Dòng thừa / Sai</strong>
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: '#34d399' }}></span>
-              <strong style={{ color: '#34d399' }}>- Dòng thiếu (.out)</strong>
+              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: 'var(--ccj-success, var(--status-ac-text))' }}></span>
+              <strong style={{ color: 'var(--ccj-success, var(--status-ac-text))' }}>- Dòng thiếu (.out)</strong>
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: '#fbbf24' }}></span>
-              <strong style={{ color: '#fbbf24' }}>≠ Lệch giá trị</strong>
+              <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: 'var(--ccj-warning, var(--status-tle-text))' }}></span>
+              <strong style={{ color: 'var(--ccj-warning, var(--status-tle-text))' }}>≠ Lệch giá trị</strong>
             </span>
           </div>
         </div>
@@ -181,14 +207,14 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           <button
             onClick={() => setOnlyDiffs(v => !v)}
             title="Lọc chỉ hiển thị các dòng bị lệch"
-            style={{ 
-              background: onlyDiffs ? 'rgba(245,158,11,0.2)' : 'none', 
-              border: '1px solid var(--border-subtle)', 
-              borderRadius: '4px', 
-              padding: '2px 8px', 
-              cursor: 'pointer', 
-              fontSize: '0.7rem', 
-              color: onlyDiffs ? 'var(--accent-amber)' : 'var(--text-secondary)',
+            style={{
+              background: onlyDiffs ? 'var(--ccj-warning-container, var(--status-tle-bg))' : 'transparent',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              borderRadius: 'var(--radius-xs, 4px)',
+              padding: '2px 8px',
+              cursor: 'pointer',
+              fontSize: '0.7rem',
+              color: onlyDiffs ? 'var(--ccj-warning, var(--status-tle-text))' : 'var(--ccj-on-surface-variant, var(--text-secondary))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px'
@@ -199,19 +225,19 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           </button>
 
           {/* Toggle Raw output */}
-          <button 
-            onClick={() => setShowRaw(v => !v)} 
-            style={{ 
-              background: showRaw ? 'var(--bg-app)' : 'none', 
-              border: '1px solid var(--border-subtle)', 
-              borderRadius: '4px', 
-              padding: '2px 8px', 
-              cursor: 'pointer', 
-              fontSize: '0.7rem', 
-              color: 'var(--text-secondary)', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '4px' 
+          <button
+            onClick={() => setShowRaw(v => !v)}
+            style={{
+              background: showRaw ? 'var(--ccj-surface-container-low, var(--bg-app))' : 'transparent',
+              border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              borderRadius: 'var(--radius-xs, 4px)',
+              padding: '2px 8px',
+              cursor: 'pointer',
+              fontSize: '0.7rem',
+              color: 'var(--ccj-on-surface-variant, var(--text-secondary))',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px'
             }}
           >
             {showRaw ? <EyeOff size={11} /> : <Eye size={11} />}
@@ -222,63 +248,63 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
       {showRaw ? (
         /* Raw Side-by-Side Comparison */
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: '1fr 1fr', 
-          gap: '8px', 
-          background: 'var(--bg-app)', 
-          border: '1px solid var(--border-subtle)', 
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '8px',
+          background: 'var(--ccj-surface-container-low, var(--bg-app))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
           padding: '10px',
           borderRadius: '0 0 6px 6px'
         }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f87171' }}>ĐẦU RA CỦA BẠN (ACTUAL):</span>
+              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-error, var(--status-wa-text))' }}>ĐẦU RA CỦA BẠN (ACTUAL):</span>
               {userOutput && (
-                <button onClick={() => copyText(userOutput, 'actual')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#f87171', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem' }}>
+                <button onClick={() => copyText(userOutput, 'actual')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ccj-error, var(--status-wa-text))', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem' }}>
                   {copiedType === 'actual' ? <Check size={11} /> : <Copy size={11} />}
                   {copiedType === 'actual' ? 'Đã sao chép' : 'Sao chép'}
                 </button>
               )}
             </div>
-            <pre style={{ 
-              background: 'rgba(244,63,94,0.06)', 
-              border: '1px solid rgba(244,63,94,0.25)', 
-              borderRadius: '6px', 
-              padding: '8px 10px', 
-              fontFamily: 'var(--font-mono)', 
-              fontSize: '0.78rem', 
-              color: '#fca5a5', 
-              margin: 0, 
-              whiteSpace: 'pre-wrap', 
-              maxHeight: '180px', 
-              overflowY: 'auto' 
+            <pre style={{
+              background: 'var(--ccj-error-container, var(--status-wa-bg))',
+              border: '1px solid var(--ccj-error, var(--status-wa-border))',
+              borderRadius: 'var(--radius-sm, 6px)',
+              padding: '8px 10px',
+              fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+              fontSize: '0.78rem',
+              color: 'var(--ccj-on-error-container, var(--status-wa-text))',
+              margin: 0,
+              whiteSpace: 'pre-wrap',
+              maxHeight: '180px',
+              overflowY: 'auto'
             }}>
               {userOutput ?? '(trống)'}
             </pre>
           </div>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#34d399' }}>FILE .OUT MONG ĐỢI (EXPECTED):</span>
+              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-success, var(--status-ac-text))' }}>FILE .OUT MONG ĐỢI (EXPECTED):</span>
               {expectedOutput && (
-                <button onClick={() => copyText(expectedOutput, 'expected')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#34d399', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem' }}>
+                <button onClick={() => copyText(expectedOutput, 'expected')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ccj-success, var(--status-ac-text))', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem' }}>
                   {copiedType === 'expected' ? <Check size={11} /> : <Copy size={11} />}
                   {copiedType === 'expected' ? 'Đã sao chép' : 'Sao chép'}
                 </button>
               )}
             </div>
-            <pre style={{ 
-              background: 'rgba(16,185,129,0.06)', 
-              border: '1px solid rgba(16,185,129,0.25)', 
-              borderRadius: '6px', 
-              padding: '8px 10px', 
-              fontFamily: 'var(--font-mono)', 
-              fontSize: '0.78rem', 
-              color: '#6ee7b7', 
-              margin: 0, 
-              whiteSpace: 'pre-wrap', 
-              maxHeight: '180px', 
-              overflowY: 'auto' 
+            <pre style={{
+              background: 'var(--ccj-success-container, var(--status-ac-bg))',
+              border: '1px solid var(--ccj-success, var(--status-ac-border))',
+              borderRadius: 'var(--radius-sm, 6px)',
+              padding: '8px 10px',
+              fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+              fontSize: '0.78rem',
+              color: 'var(--ccj-on-success-container, var(--status-ac-text))',
+              margin: 0,
+              whiteSpace: 'pre-wrap',
+              maxHeight: '180px',
+              overflowY: 'auto'
             }}>
               {expectedOutput ?? '(kỳ vọng từ bộ test)'}
             </pre>
@@ -286,29 +312,29 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         </div>
       ) : (
         /* Git-style Unified Diff with Intra-line Character Highlight */
-        <div style={{ 
-          background: 'var(--bg-app)', 
-          border: '1px solid var(--border-subtle)', 
-          borderRadius: '0 0 6px 6px', 
-          overflow: 'hidden', 
-          fontFamily: 'var(--font-mono)', 
-          fontSize: '0.78rem' 
+        <div style={{
+          background: 'var(--ccj-surface-container-low, var(--bg-app))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          borderRadius: '0 0 6px 6px',
+          overflow: 'hidden',
+          fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+          fontSize: '0.78rem'
         }}>
           {displayedLines.map((line, idx) => {
             if (line.type === 'modified') {
               // Intra-line character difference
               const charDiff = computeCharDiff(line.content || '', line.expectedContent || '');
               return (
-                <div key={idx} style={{ borderLeft: '3px solid #fbbf24', background: 'rgba(245,158,11,0.07)', borderBottom: '1px solid rgba(255,255,255,0.04)', padding: '4px 8px' }}>
+                <div key={idx} style={{ borderLeft: '3px solid var(--ccj-warning, var(--status-tle-text))', background: 'var(--ccj-warning-container, var(--status-tle-bg))', borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))', padding: '4px 8px' }}>
                   {/* Expected line (-) */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '20px' }}>
-                    <span style={{ width: '14px', flexShrink: 0, fontWeight: 800, color: '#34d399', userSelect: 'none' }}>-</span>
-                    <span style={{ width: '32px', flexShrink: 0, color: 'var(--text-muted)', fontSize: '0.7rem', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
-                    <span style={{ flex: 1, color: '#a7f3d0', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                    <span style={{ width: '14px', flexShrink: 0, fontWeight: 600, color: 'var(--ccj-success, var(--status-ac-text))', userSelect: 'none' }}>-</span>
+                    <span style={{ width: '32px', flexShrink: 0, color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
+                    <span style={{ flex: 1, color: 'var(--ccj-success, var(--status-ac-text))', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
                       {charDiff.expectedParts.map((part, pIdx) => (
-                        <span key={pIdx} style={{ 
-                          background: part.diff ? 'rgba(16,185,129,0.35)' : 'transparent',
-                          color: part.diff ? '#6ee7b7' : '#a7f3d0',
+                        <span key={pIdx} style={{
+                          background: part.diff ? 'var(--ccj-success-container, var(--status-ac-bg))' : 'transparent',
+                          color: 'var(--ccj-success, var(--status-ac-text))',
                           borderRadius: part.diff ? '2px' : 0,
                           fontWeight: part.diff ? 700 : 400,
                           textDecoration: part.diff ? 'underline' : 'none'
@@ -317,20 +343,20 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                         </span>
                       ))}
                     </span>
-                    <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', background: 'rgba(16,185,129,0.2)', color: '#34d399', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.64rem', fontWeight: 600, padding: '1px 5px', borderRadius: '3px', background: 'var(--ccj-success-container, var(--status-ac-bg))', color: 'var(--ccj-success, var(--status-ac-text))', flexShrink: 0 }}>
                       Kỳ vọng (.out)
                     </span>
                   </div>
 
                   {/* Student actual line (+) */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '20px', marginTop: '2px' }}>
-                    <span style={{ width: '14px', flexShrink: 0, fontWeight: 800, color: '#f87171', userSelect: 'none' }}>+</span>
-                    <span style={{ width: '32px', flexShrink: 0, color: 'var(--text-muted)', fontSize: '0.7rem', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
-                    <span style={{ flex: 1, color: '#fca5a5', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                    <span style={{ width: '14px', flexShrink: 0, fontWeight: 600, color: 'var(--ccj-error, var(--status-wa-text))', userSelect: 'none' }}>+</span>
+                    <span style={{ width: '32px', flexShrink: 0, color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
+                    <span style={{ flex: 1, color: 'var(--ccj-error, var(--status-wa-text))', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
                       {charDiff.actualParts.map((part, pIdx) => (
-                        <span key={pIdx} style={{ 
-                          background: part.diff ? 'rgba(244,63,94,0.35)' : 'transparent',
-                          color: part.diff ? '#fca5a5' : '#f87171',
+                        <span key={pIdx} style={{
+                          background: part.diff ? 'var(--ccj-error-container, var(--status-wa-bg))' : 'transparent',
+                          color: 'var(--ccj-error, var(--status-wa-text))',
                           borderRadius: part.diff ? '2px' : 0,
                           fontWeight: part.diff ? 700 : 400
                         }}>
@@ -338,7 +364,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                         </span>
                       ))}
                     </span>
-                    <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', background: 'rgba(244,63,94,0.2)', color: '#f87171', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.64rem', fontWeight: 600, padding: '1px 5px', borderRadius: '3px', background: 'var(--ccj-error-container, var(--status-wa-bg))', color: 'var(--ccj-error, var(--status-wa-text))', flexShrink: 0 }}>
                       Bạn in ra
                     </span>
                   </div>
@@ -348,39 +374,54 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
             const isAdded = line.type === 'added';
             const isRemoved = line.type === 'removed';
-            const isEqual = line.type === 'equal';
 
-            const bg = isAdded ? 'rgba(244,63,94,0.1)' : isRemoved ? 'rgba(16,185,129,0.1)' : 'transparent';
-            const borderCol = isAdded ? '#f87171' : isRemoved ? '#34d399' : 'transparent';
+            const bg = isAdded
+              ? 'var(--ccj-error-container, var(--status-wa-bg))'
+              : isRemoved
+                ? 'var(--ccj-success-container, var(--status-ac-bg))'
+                : 'transparent';
+            const borderCol = isAdded
+              ? 'var(--ccj-error, var(--status-wa-text))'
+              : isRemoved
+                ? 'var(--ccj-success, var(--status-ac-text))'
+                : 'transparent';
             const prefix = isAdded ? '+' : isRemoved ? '-' : ' ';
-            const prefixCol = isAdded ? '#f87171' : isRemoved ? '#34d399' : 'var(--text-muted)';
-            const textCol = isAdded ? '#fca5a5' : isRemoved ? '#6ee7b7' : 'var(--text-secondary)';
+            const prefixCol = isAdded
+              ? 'var(--ccj-error, var(--status-wa-text))'
+              : isRemoved
+                ? 'var(--ccj-success, var(--status-ac-text))'
+                : 'var(--ccj-on-surface-variant, var(--text-muted))';
+            const textCol = isAdded
+              ? 'var(--ccj-on-error-container, var(--status-wa-text))'
+              : isRemoved
+                ? 'var(--ccj-on-success-container, var(--status-ac-text))'
+                : 'var(--ccj-on-surface-variant, var(--text-secondary))';
 
             return (
-              <div 
-                key={idx} 
-                style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  background: bg, 
-                  borderLeft: `3px solid ${borderCol}`, 
-                  borderBottom: '1px solid rgba(255,255,255,0.03)',
-                  padding: '2px 8px', 
-                  minHeight: '22px', 
-                  gap: '6px' 
+              <div
+                key={idx}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: bg,
+                  borderLeft: `3px solid ${borderCol}`,
+                  borderBottom: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+                  padding: '2px 8px',
+                  minHeight: '22px',
+                  gap: '6px'
                 }}
               >
-                <span style={{ width: '14px', flexShrink: 0, fontWeight: 800, color: prefixCol, userSelect: 'none' }}>{prefix}</span>
-                <span style={{ width: '32px', flexShrink: 0, color: 'var(--text-muted)', fontSize: '0.7rem', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
+                <span style={{ width: '14px', flexShrink: 0, fontWeight: 600, color: prefixCol, userSelect: 'none' }}>{prefix}</span>
+                <span style={{ width: '32px', flexShrink: 0, color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums', textAlign: 'right', userSelect: 'none' }}>L{line.lineNo}</span>
                 <span style={{ flex: 1, color: textCol, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{line.content || '\u00a0'}</span>
-                
+
                 {isAdded && (
-                  <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', background: 'rgba(244,63,94,0.2)', color: '#f87171', flexShrink: 0 }}>
+                  <span style={{ fontSize: '0.64rem', fontWeight: 600, padding: '1px 5px', borderRadius: '3px', background: 'var(--ccj-error-container, var(--status-wa-bg))', color: 'var(--ccj-error, var(--status-wa-text))', flexShrink: 0 }}>
                     Thừa dòng
                   </span>
                 )}
                 {isRemoved && (
-                  <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', background: 'rgba(16,185,129,0.2)', color: '#34d399', flexShrink: 0 }}>
+                  <span style={{ fontSize: '0.64rem', fontWeight: 600, padding: '1px 5px', borderRadius: '3px', background: 'var(--ccj-success-container, var(--status-ac-bg))', color: 'var(--ccj-success, var(--status-ac-text))', flexShrink: 0 }}>
                     Thiếu dòng
                   </span>
                 )}
@@ -390,34 +431,34 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
           {/* Footer toggle for long test cases */}
           {hasMoreLines && (
-            <div style={{ 
-              borderTop: '1px solid var(--border-subtle)', 
-              padding: '8px 12px', 
-              display: 'flex', 
-              alignItems: 'center', 
+            <div style={{
+              borderTop: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+              padding: '8px 12px',
+              display: 'flex',
+              alignItems: 'center',
               justifyContent: 'space-between',
-              background: 'var(--bg-surface-elevated)'
+              background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))'
             }}>
-              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                {expanded 
-                  ? `Đang hiển thị toàn bộ ${displayedLines.length} dòng diff (${diffCount} dòng khác biệt)` 
+              <span style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>
+                {expanded
+                  ? `Đang hiển thị toàn bộ ${displayedLines.length} dòng diff (${diffCount} dòng khác biệt)`
                   : `Đang hiển thị ${displayedLines.length} dòng đầu tiên (còn ${diff.length - displayedLines.length} dòng khác)`}
               </span>
 
-              <button 
-                onClick={() => setExpanded(v => !v)} 
-                style={{ 
-                  background: 'none', 
-                  border: '1px solid var(--primary)', 
-                  borderRadius: '4px', 
-                  padding: '3px 10px', 
-                  cursor: 'pointer', 
-                  fontSize: '0.72rem', 
-                  color: 'var(--primary-light)', 
+              <button
+                onClick={() => setExpanded(v => !v)}
+                style={{
+                  background: 'none',
+                  border: '1px solid var(--ccj-primary, var(--primary))',
+                  borderRadius: 'var(--radius-xs, 4px)',
+                  padding: '3px 10px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  color: 'var(--ccj-primary, var(--primary-light))',
                   fontWeight: 600,
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '4px' 
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
                 }}
               >
                 {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}

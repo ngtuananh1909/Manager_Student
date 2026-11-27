@@ -1419,9 +1419,8 @@ export const RoadmapManager: React.FC = () => {
             border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
             color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
             fontSize: '0.84rem',
-            fontWeight: 700,
+            fontWeight: 600,
             boxShadow: 'var(--shadow-md)',
-            backdropFilter: 'blur(10px)',
             display: 'flex',
             alignItems: 'center',
             gap: '8px'
@@ -1449,11 +1448,11 @@ export const RoadmapManager: React.FC = () => {
             }}>
               <Compass size={22} />
             </div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '1.4rem', fontWeight: 600, fontFamily: 'var(--font-display)', margin: 0, color: 'var(--ccj-on-surface, var(--text-main))' }}>
               Quản Trị Lộ Trình & Giáo Trình Thuật Toán
             </h2>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '4px 0 0 48px' }}>
+          <p style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontSize: '0.86rem', margin: '4px 0 0 48px' }}>
             Biên tập giáo trình 9 giai đoạn, xem trước góc nhìn học sinh, nhân bản bài học, điều tốc theo lớp & theo dõi ma trận cảnh báo.
           </p>
         </div>
@@ -1471,11 +1470,11 @@ export const RoadmapManager: React.FC = () => {
                 gap: '7px',
                 padding: '7px 14px',
                 borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--primary)',
+                border: '1px solid var(--ccj-primary, var(--primary))',
                 background: 'var(--primary-subtle)',
-                color: 'var(--primary)',
+                color: 'var(--ccj-primary, var(--primary))',
                 fontSize: '0.82rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
               title="Xem hoặc trình chiếu video tổng quan Lộ trình Thuật toán C++17"
@@ -1486,19 +1485,19 @@ export const RoadmapManager: React.FC = () => {
           )}
 
           {/* Tab Switcher */}
-          <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', background: 'var(--ccj-surface-low, var(--bg-surface-elevated))', padding: '3px', borderRadius: 'var(--radius-md)', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', flexWrap: 'wrap' }}>
           <button
             onClick={() => setActiveTab('curriculum')}
             style={{
               padding: '6px 14px',
               fontSize: '0.82rem',
-              fontWeight: 700,
+              fontWeight: 600,
               borderRadius: '6px',
               border: 'none',
               cursor: 'pointer',
               background: activeTab === 'curriculum' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'curriculum' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease'
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
             }}
           >
             9 Giai Đoạn & Bài Học
@@ -1511,13 +1510,13 @@ export const RoadmapManager: React.FC = () => {
             style={{
               padding: '6px 14px',
               fontSize: '0.82rem',
-              fontWeight: 700,
+              fontWeight: 600,
               borderRadius: '6px',
               border: 'none',
               cursor: 'pointer',
               background: activeTab === 'matrix' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'matrix' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px'
@@ -1545,13 +1544,13 @@ export const RoadmapManager: React.FC = () => {
             style={{
               padding: '6px 14px',
               fontSize: '0.82rem',
-              fontWeight: 700,
+              fontWeight: 600,
               borderRadius: '6px',
               border: 'none',
               cursor: 'pointer',
               background: activeTab === 'videos' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'videos' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px'
@@ -1574,13 +1573,13 @@ export const RoadmapManager: React.FC = () => {
             style={{
               padding: '6px 14px',
               fontSize: '0.82rem',
-              fontWeight: 700,
+              fontWeight: 600,
               borderRadius: '6px',
               border: 'none',
               cursor: 'pointer',
               background: activeTab === 'topics' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'topics' ? '#fff' : 'var(--text-secondary)',
-              transition: 'all 0.15s ease'
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
             }}
           >
             Chủ Đề Tự Do
@@ -1609,7 +1608,7 @@ export const RoadmapManager: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                   <Pin size={14} /> Điều tốc đang ghim:
                 </span>
                 {pinnedPacingEntries.map(([cid, entry]) => (
@@ -1617,7 +1616,7 @@ export const RoadmapManager: React.FC = () => {
                     key={cid}
                     style={{
                       fontSize: '0.74rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       padding: '2px 9px',
                       borderRadius: '999px',
                       background: 'var(--primary-subtle)',
@@ -1664,18 +1663,18 @@ export const RoadmapManager: React.FC = () => {
                     background: isSelected ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
                     cursor: 'pointer',
                     textAlign: 'left',
-                    transition: 'all 0.15s ease'
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.72rem', color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)', fontWeight: 800 }}>
+                    <span style={{ fontSize: '0.72rem', color: isSelected ? 'var(--accent-cyan)' : 'var(--text-muted)', fontWeight: 600 }}>
                       GIAI ĐOẠN {idx + 1}
                     </span>
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', padding: '1px 6px', borderRadius: '4px' }}>
                       {count} bài
                     </span>
                   </div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: isSelected ? 'var(--text-main)' : 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 600, color: isSelected ? 'var(--text-main)' : 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {stg.title.replace(/^Stage \d+:\s*/, '')}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -1701,7 +1700,7 @@ export const RoadmapManager: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
                 <div style={{ flex: 1, minWidth: '280px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                    <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                       {activeStage.title}
                     </h3>
                     <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
@@ -1750,7 +1749,7 @@ export const RoadmapManager: React.FC = () => {
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={handleOpenCreateLesson}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 700 }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 600 }}
                   >
                     <Plus size={14} /> Thêm Bài Học Mới
                   </button>
@@ -1778,7 +1777,7 @@ export const RoadmapManager: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="Tìm bài học, mã bài tập, kỹ năng..."
+                placeholder="Tìm bài học, mã bài tập, kỹ năng"
                 value={lessonSearch}
                 onChange={(e) => setLessonSearch(e.target.value)}
                 style={{ paddingLeft: '34px', fontSize: '0.82rem' }}
@@ -1798,7 +1797,7 @@ export const RoadmapManager: React.FC = () => {
                     borderRadius: '6px',
                     padding: '3px 9px',
                     fontSize: '0.74rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     cursor: 'pointer'
                   }}
                 >
@@ -1815,7 +1814,7 @@ export const RoadmapManager: React.FC = () => {
                       borderRadius: '6px',
                       padding: '3px 9px',
                       fontSize: '0.74rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer'
                     }}
                   >
@@ -1842,7 +1841,7 @@ export const RoadmapManager: React.FC = () => {
                       borderRadius: '6px',
                       padding: '3px 9px',
                       fontSize: '0.74rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer'
                     }}
                   >
@@ -1885,12 +1884,12 @@ export const RoadmapManager: React.FC = () => {
                       onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-surface-hover)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                     >
-                      <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-muted)' }}>
                         {l.order || idx + 1}
                       </td>
 
                       <td style={{ padding: '12px 14px' }}>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--accent-cyan)', fontWeight: 700 }}>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--accent-cyan)', fontWeight: 600 }}>
                           {l.id}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -1899,7 +1898,7 @@ export const RoadmapManager: React.FC = () => {
                       </td>
 
                       <td style={{ padding: '12px 14px' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                           {l.title}
                         </div>
                         {l.newSkills && l.newSkills.length > 0 && (
@@ -1945,7 +1944,7 @@ export const RoadmapManager: React.FC = () => {
                                 style={{
                                   fontFamily: 'var(--font-mono)',
                                   fontSize: '0.74rem',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   color: 'var(--status-ac-text)',
                                   background: 'var(--status-ac-bg)',
                                   padding: '2px 6px',
@@ -2052,7 +2051,7 @@ export const RoadmapManager: React.FC = () => {
                   <Pin size={16} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     Điều Tốc Theo Lớp (Class Pacing)
                   </h3>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
@@ -2064,7 +2063,7 @@ export const RoadmapManager: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 210px) minmax(120px, 145px) 1fr auto', gap: '10px', alignItems: 'end' }}>
               <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   Chọn lớp học
                 </label>
                 <select
@@ -2083,7 +2082,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   Tuần mục tiêu
                 </label>
                 <select
@@ -2099,7 +2098,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   Ghi chú nhắc nhở (tùy chọn)
                 </label>
                 <input
@@ -2107,7 +2106,7 @@ export const RoadmapManager: React.FC = () => {
                   className="input-field"
                   value={pacingNote}
                   onChange={e => setPacingNote(e.target.value)}
-                  placeholder="VD: Hoàn thành bài tập vòng lặp trước thứ 6..."
+                  placeholder="VD: Hoàn thành bài tập vòng lặp trước thứ 6"
                   style={{ width: '100%', fontSize: '0.82rem' }}
                 />
               </div>
@@ -2117,7 +2116,7 @@ export const RoadmapManager: React.FC = () => {
                   className="btn btn-primary btn-sm"
                   onClick={() => handleSaveClassPacing(false)}
                   disabled={savingPacing || !pacingClassId}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, whiteSpace: 'nowrap' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, whiteSpace: 'nowrap' }}
                 >
                   <Pin size={13} /> {savingPacing ? 'Đang lưu...' : 'Ghim mục tiêu'}
                 </button>
@@ -2138,7 +2137,7 @@ export const RoadmapManager: React.FC = () => {
             {/* Active pinned pacing chips */}
             {pinnedPacingEntries.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Đang áp dụng:</span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Đang áp dụng:</span>
                 {pinnedPacingEntries.map(([cid, entry]) => {
                   const clsName = classById.get(cid)?.name || cid;
                   const isActiveFilter = filterClassId === cid;
@@ -2157,7 +2156,7 @@ export const RoadmapManager: React.FC = () => {
                         padding: '3px 10px',
                         borderRadius: '999px',
                         fontSize: '0.75rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer',
                         border: isActiveFilter ? '1.5px solid var(--primary)' : '1px solid var(--border-medium)',
                         background: isActiveFilter ? 'var(--primary-subtle)' : 'var(--bg-surface-elevated)',
@@ -2182,26 +2181,26 @@ export const RoadmapManager: React.FC = () => {
           {/* Summary KPI Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
             <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Học sinh trong bộ lọc</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Học sinh trong bộ lọc</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={18} color="var(--accent-cyan)" /> {matrixSummary.total}
               </div>
             </div>
             <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Tiến độ trung bình</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Tiến độ trung bình</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '4px' }}>
                 {matrixSummary.avg}%
               </div>
             </div>
             <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: `1px solid ${matrixSummary.stuckCount > 0 ? 'var(--status-tle-border)' : 'var(--border-subtle)'}` }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Chậm / Kẹt tiến độ</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: matrixSummary.stuckCount > 0 ? 'var(--status-tle-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Chậm / Kẹt tiến độ</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 600, color: matrixSummary.stuckCount > 0 ? 'var(--status-tle-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <AlertTriangle size={18} /> {matrixSummary.stuckCount}
               </div>
             </div>
             <div className="glass-card" style={{ padding: '14px 16px', background: 'var(--bg-surface)', border: `1px solid ${matrixSummary.totalOpenFlags > 0 ? 'var(--status-wa-border)' : 'var(--border-subtle)'}` }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Cờ Anti-Rote đang mở</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: matrixSummary.totalOpenFlags > 0 ? 'var(--status-wa-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Cờ Anti-Rote đang mở</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 600, color: matrixSummary.totalOpenFlags > 0 ? 'var(--status-wa-text)' : 'var(--text-main)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Flag size={18} /> {matrixSummary.totalOpenFlags}
                 {matrixSummary.flaggedStudentsCount > 0 && (
                   <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -2233,7 +2232,7 @@ export const RoadmapManager: React.FC = () => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Tìm học sinh..."
+                  placeholder="Tìm học sinh"
                   value={matrixSearch}
                   onChange={e => setMatrixSearch(e.target.value)}
                   style={{ width: '100%', paddingLeft: '30px', fontSize: '0.8rem' }}
@@ -2242,7 +2241,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Grade Filter */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Khối:</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Khối:</label>
                 <select
                   className="input-field"
                   value={filterGrade}
@@ -2258,7 +2257,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Class Filter */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Lớp:</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Lớp:</label>
                 <select
                   className="input-field"
                   value={filterClassId}
@@ -2288,7 +2287,7 @@ export const RoadmapManager: React.FC = () => {
                       padding: '4px 10px',
                       borderRadius: '6px',
                       fontSize: '0.74rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer',
                       border: '1px solid var(--border-subtle)',
                       background: matrixAlertFilter === item.key ? 'var(--primary)' : 'var(--bg-surface-elevated)',
@@ -2306,7 +2305,7 @@ export const RoadmapManager: React.FC = () => {
                 className="btn btn-primary btn-sm"
                 onClick={handleExportMatrixCsv}
                 disabled={filteredMatrixRows.length === 0}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '0.78rem' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.78rem' }}
               >
                 <Download size={14} /> Xuất Excel / CSV
               </button>
@@ -2359,7 +2358,7 @@ export const RoadmapManager: React.FC = () => {
                         }}
                       >
                         <td style={{ padding: '12px 14px' }}>
-                          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                             {st.fullName || st.username}
                           </div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
@@ -2374,7 +2373,7 @@ export const RoadmapManager: React.FC = () => {
                                 key={cn}
                                 style={{
                                   fontSize: '0.73rem',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   color: 'var(--accent-cyan)',
                                   background: 'var(--primary-subtle)',
                                   padding: '2px 7px',
@@ -2401,14 +2400,14 @@ export const RoadmapManager: React.FC = () => {
                           <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
                             Đang ở: <strong>Tuần {row.effectiveWeek}</strong>
                             {row.targetWeek !== null && (
-                              <span style={{ color: row.isBehindPacing ? 'var(--status-wa-text)' : 'var(--status-ac-text)', marginLeft: '6px', fontWeight: 700 }}>
+                              <span style={{ color: row.isBehindPacing ? 'var(--status-wa-text)' : 'var(--status-ac-text)', marginLeft: '6px', fontWeight: 600 }}>
                                 / Mục tiêu T{row.targetWeek}
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-main)' }}>
+                        <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-main)' }}>
                           {st.completedLessonsCount}
                           <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
                             {' '}/ {st.totalLessonsCount || lessons.length || 0}
@@ -2427,7 +2426,7 @@ export const RoadmapManager: React.FC = () => {
                                 }}
                               />
                             </div>
-                            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: row.isStuck ? 'var(--status-tle-text)' : 'var(--status-ac-text)' }}>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: row.isStuck ? 'var(--status-tle-text)' : 'var(--status-ac-text)' }}>
                               {st.overallProgressPercent || 0}%
                             </span>
                           </div>
@@ -2436,7 +2435,7 @@ export const RoadmapManager: React.FC = () => {
                         <td style={{ padding: '12px 14px' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             {!row.needsAttention && (
-                              <span style={{ fontSize: '0.74rem', color: 'var(--status-ac-text)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ fontSize: '0.74rem', color: 'var(--status-ac-text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <CheckCircle2 size={13} /> Đúng tiến độ
                               </span>
                             )}
@@ -2448,7 +2447,7 @@ export const RoadmapManager: React.FC = () => {
                                   alignItems: 'center',
                                   gap: '5px',
                                   fontSize: '0.72rem',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   padding: '2px 8px',
                                   borderRadius: '4px',
                                   width: 'fit-content',
@@ -2469,7 +2468,7 @@ export const RoadmapManager: React.FC = () => {
                                   alignItems: 'center',
                                   gap: '5px',
                                   fontSize: '0.72rem',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   padding: '2px 8px',
                                   borderRadius: '4px',
                                   width: 'fit-content',
@@ -2498,7 +2497,7 @@ export const RoadmapManager: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <div>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                 Quản Lý Chủ Đề Tự Do (Legacy Topics)
               </h3>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
@@ -2537,11 +2536,11 @@ export const RoadmapManager: React.FC = () => {
               <tbody>
                 {legacyTopics.map((t, idx) => (
                   <tr key={t.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--text-muted)' }}>
                       {t.order || idx + 1}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{t.title}</div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{t.title}</div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{t.description}</div>
                     </td>
                     <td style={{ padding: '12px 16px' }}>
@@ -2598,7 +2597,7 @@ export const RoadmapManager: React.FC = () => {
           {/* Header Row */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
             <div>
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                 Thư Viện Video Hướng Dẫn Lộ Trình
               </h3>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '3px 0 0 0' }}>
@@ -2620,7 +2619,7 @@ export const RoadmapManager: React.FC = () => {
                 data-testid="btn-add-roadmap-video"
                 className="btn btn-primary btn-sm"
                 onClick={() => openAddVideoModal('upload')}
-                style={{ fontWeight: 700 }}
+                style={{ fontWeight: 600 }}
               >
                 <Upload size={14} /> Thêm Video Mới
               </button>
@@ -2678,7 +2677,7 @@ export const RoadmapManager: React.FC = () => {
                   gap: '8px'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)' }}>
                   <FolderOpen size={15} />
                   <span>
                     Phát hiện {unregisteredVideoFiles.length} file video sẵn có trong thư mục máy chủ chưa được gắn vào lộ trình:
@@ -2701,7 +2700,7 @@ export const RoadmapManager: React.FC = () => {
                         background: 'var(--bg-surface)',
                         color: 'var(--text-main)',
                         fontSize: '0.78rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer'
                       }}
                       title="Bấm để gắn file này vào Tổng quan, Tuần, Giai đoạn hoặc Bài học mà không cần tải lại"
@@ -2743,7 +2742,7 @@ export const RoadmapManager: React.FC = () => {
                       background: active ? 'var(--primary)' : 'var(--bg-surface)',
                       color: active ? '#fff' : 'var(--text-secondary)',
                       fontSize: '0.78rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer'
                     }}
                   >
@@ -2758,7 +2757,7 @@ export const RoadmapManager: React.FC = () => {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Tìm theo tên video, tuần, file..."
+                placeholder="Tìm theo tên video, tuần, file"
                 value={videoSearch}
                 onChange={(e) => setVideoSearch(e.target.value)}
                 style={{ width: '100%', padding: '6px 12px 6px 34px', fontSize: '0.82rem', height: '36px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)' }}
@@ -2783,7 +2782,7 @@ export const RoadmapManager: React.FC = () => {
               }}
             >
               <Film size={32} color="var(--text-muted)" style={{ marginBottom: '10px' }} />
-              <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>
+              <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
                 {roadmapVideos.length === 0 ? 'Chưa có video nào trong thư viện lộ trình' : 'Không tìm thấy video phù hợp với bộ lọc'}
               </div>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>
@@ -2823,7 +2822,7 @@ export const RoadmapManager: React.FC = () => {
                         <span
                           style={{
                             fontSize: '0.72rem',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             padding: '3px 9px',
                             borderRadius: '999px',
                             background: badge.bg,
@@ -2838,7 +2837,7 @@ export const RoadmapManager: React.FC = () => {
                         </span>
                       </div>
 
-                      <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.35, marginBottom: '4px' }}>
+                      <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-main)', lineHeight: 1.35, marginBottom: '4px' }}>
                         {vid.title}
                       </div>
 
@@ -2853,7 +2852,7 @@ export const RoadmapManager: React.FC = () => {
                       </div>
 
                       {isMissing && (
-                        <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--status-wa-text, #f59e0b)' }}>
+                        <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--status-wa-text, #f59e0b)' }}>
                           <AlertTriangle size={13} /> Không tìm thấy file gốc trên ổ cứng máy chủ
                         </div>
                       )}
@@ -2875,7 +2874,7 @@ export const RoadmapManager: React.FC = () => {
                           background: isMissing ? 'var(--bg-surface-elevated)' : 'var(--primary-subtle)',
                           color: isMissing ? 'var(--text-muted)' : 'var(--primary)',
                           fontSize: '0.78rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: isMissing ? 'not-allowed' : 'pointer'
                         }}
                       >
@@ -2921,7 +2920,6 @@ export const RoadmapManager: React.FC = () => {
             position: 'fixed',
             inset: 0,
             background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
-            backdropFilter: 'blur(5px)',
             zIndex: 1100,
             display: 'flex',
             alignItems: 'center',
@@ -2955,7 +2953,7 @@ export const RoadmapManager: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               fontSize: '0.76rem',
-              fontWeight: 800,
+              fontWeight: 600,
               color: 'var(--accent-cyan)'
             }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -2990,7 +2988,7 @@ export const RoadmapManager: React.FC = () => {
                     <Clock size={12} /> {previewLesson.estimatedMinutes || 45} phút
                   </span>
                 </div>
-                <h3 style={{ fontSize: '1.18rem', fontWeight: 800, margin: '6px 0 0 0', color: 'var(--text-main)' }}>
+                <h3 style={{ fontSize: '1.18rem', fontWeight: 600, margin: '6px 0 0 0', color: 'var(--text-main)' }}>
                   {previewLesson.title || '(Chưa đặt tiêu đề bài học)'}
                 </h3>
               </div>
@@ -3012,7 +3010,7 @@ export const RoadmapManager: React.FC = () => {
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {previewLesson.prerequisiteIds && previewLesson.prerequisiteIds.length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                         <GitBranch size={12} /> Tiên quyết:
                       </span>
                       {previewLesson.prerequisiteIds.map(pid => (
@@ -3036,7 +3034,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Theory */}
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 800, fontSize: '0.92rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-cyan)', fontWeight: 600, fontSize: '0.92rem' }}>
                   <BookOpen size={17} /> Lý Thuyết Trọng Tâm
                 </div>
                 <div style={{
@@ -3059,7 +3057,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Worked Example */}
               {previewLesson.workedExample && (previewLesson.workedExample.statement || previewLesson.workedExample.solutionCode) && (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-emerald)', fontWeight: 800, fontSize: '0.92rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-emerald)', fontWeight: 600, fontSize: '0.92rem' }}>
                     <Code2 size={17} /> Ví Dụ Mẫu & Lời Giải Hoàn Chỉnh
                   </div>
                   <div style={{
@@ -3083,7 +3081,7 @@ export const RoadmapManager: React.FC = () => {
                     {(previewLesson.workedExample.sampleInput || previewLesson.workedExample.sampleOutput) && (
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                         <div>
-                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>INPUT MẪU:</span>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>INPUT MẪU:</span>
                           <pre style={{
                             background: 'var(--bg-code, var(--bg-surface-elevated))',
                             border: '1px solid var(--border-subtle)',
@@ -3099,7 +3097,7 @@ export const RoadmapManager: React.FC = () => {
                           </pre>
                         </div>
                         <div>
-                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>OUTPUT MẪU:</span>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>OUTPUT MẪU:</span>
                           <pre style={{
                             background: 'var(--bg-code, var(--bg-surface-elevated))',
                             border: '1px solid var(--border-subtle)',
@@ -3119,7 +3117,7 @@ export const RoadmapManager: React.FC = () => {
 
                     {previewLesson.workedExample.solutionCode && (
                       <div>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>MÃ NGUỒN C++17 CHUẨN:</span>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>MÃ NGUỒN C++17 CHUẨN:</span>
                         <pre style={{
                           background: 'var(--bg-code, var(--bg-surface-elevated))',
                           border: '1px solid var(--border-medium)',
@@ -3139,11 +3137,11 @@ export const RoadmapManager: React.FC = () => {
 
                     {previewLesson.workedExample.explanationSteps && previewLesson.workedExample.explanationSteps.length > 0 && (
                       <div>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>CÁC BƯỚC TƯ DUY GIẢI THUẬT:</span>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>CÁC BƯỚC TƯ DUY GIẢI THUẬT:</span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
                           {previewLesson.workedExample.explanationSteps.map((step, sIdx) => (
                             <div key={sIdx} style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 800 }}>•</span>
+                              <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>•</span>
                               <MathText content={step} style={{ display: 'inline', flex: 1 }} />
                             </div>
                           ))}
@@ -3157,7 +3155,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Hints */}
               {previewLesson.hints && previewLesson.hints.length > 0 && (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-amber)', fontWeight: 800, fontSize: '0.88rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.88rem' }}>
                     <HelpCircle size={16} /> Gợi Ý Tư Duy Làm Bài
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -3184,7 +3182,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Attached Practice Exercises */}
               {previewLesson.problemIds && previewLesson.problemIds.length > 0 && (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--text-main)', fontWeight: 800, fontSize: '0.88rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--text-main)', fontWeight: 600, fontSize: '0.88rem' }}>
                     <Layers size={16} color="var(--accent-cyan)" /> Bài Tập Thực Hành Đính Kèm ({previewLesson.problemIds.length})
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
@@ -3197,7 +3195,7 @@ export const RoadmapManager: React.FC = () => {
                           background: 'var(--bg-app)',
                           border: '1px solid var(--border-subtle)'
                         }}>
-                          <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>{pid}</div>
+                          <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>{pid}</div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>{prob?.title || 'Bài tập kho đề'}</div>
                         </div>
                       );
@@ -3228,13 +3226,13 @@ export const RoadmapManager: React.FC = () => {
         <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.7))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="glass-panel" style={{ width: '640px', maxWidth: '95vw', maxHeight: '90vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>Chỉnh Sửa Giai Đoạn</h3>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-main)' }}>Chỉnh Sửa Giai Đoạn</h3>
               <button onClick={() => setIsStageModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
             </div>
 
             <form onSubmit={handleSaveStage} style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tiêu Đề Giai Đoạn</label>
+                <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Tiêu Đề Giai Đoạn</label>
                 <input
                   type="text"
                   className="input-field"
@@ -3246,7 +3244,7 @@ export const RoadmapManager: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Phạm Vi Tuần</label>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Phạm Vi Tuần</label>
                   <input
                     type="text"
                     className="input-field"
@@ -3257,7 +3255,7 @@ export const RoadmapManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tháng</label>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Tháng</label>
                   <input
                     type="text"
                     className="input-field"
@@ -3268,7 +3266,7 @@ export const RoadmapManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Điểm Chuẩn Vượt (%)</label>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Điểm Chuẩn Vượt (%)</label>
                   <input
                     type="number"
                     className="input-field"
@@ -3280,7 +3278,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mục Tiêu Giai Đoạn</label>
+                <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Mục Tiêu Giai Đoạn</label>
                 <textarea
                   className="input-field"
                   rows={3}
@@ -3291,7 +3289,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Chuẩn Kỹ Năng Đầu Ra</label>
+                <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Chuẩn Kỹ Năng Đầu Ra</label>
                 <textarea
                   className="input-field"
                   rows={2}
@@ -3303,7 +3301,7 @@ export const RoadmapManager: React.FC = () => {
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsStageModalOpen(false)}>Hủy</button>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 700 }}>Lưu Thay Đổi</button>
+                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 600 }}>Lưu Thay Đổi</button>
               </div>
             </form>
           </div>
@@ -3315,7 +3313,7 @@ export const RoadmapManager: React.FC = () => {
         <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.75))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="glass-panel" style={{ width: '880px', maxWidth: '95vw', maxHeight: '92vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 {lessons.some(l => l.id === lessonForm.id) ? `Chỉnh Sửa Bài Học [${lessonForm.id}]` : 'Thêm Bài Học Mới'}
               </h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -3335,7 +3333,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Row 1: ID, Title, Stage, Week */}
               <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 140px 90px', gap: '10px' }}>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mã Bài Học</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Mã Bài Học</label>
                   <input
                     type="text"
                     className="input-field"
@@ -3345,7 +3343,7 @@ export const RoadmapManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tiêu Đề Bài Học *</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Tiêu Đề Bài Học *</label>
                   <input
                     type="text"
                     className="input-field"
@@ -3357,7 +3355,7 @@ export const RoadmapManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Giai Đoạn</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Giai Đoạn</label>
                   <select
                     className="input-field"
                     value={lessonForm.stageId || 'stage-1'}
@@ -3370,7 +3368,7 @@ export const RoadmapManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tuần</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Tuần</label>
                   <input
                     type="number"
                     className="input-field"
@@ -3384,7 +3382,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Row 2: Priority, Difficulty, Estimated Minutes, Order */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Độ Ưu Tiên</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Độ Ưu Tiên</label>
                   <select
                     className="input-field"
                     value={lessonForm.priority || 'MUST'}
@@ -3396,7 +3394,7 @@ export const RoadmapManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Độ Khó</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Độ Khó</label>
                   <select
                     className="input-field"
                     value={lessonForm.difficulty || 'Dễ'}
@@ -3409,7 +3407,7 @@ export const RoadmapManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thời Lượng (Phút)</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Thời Lượng (Phút)</label>
                   <input
                     type="number"
                     className="input-field"
@@ -3419,7 +3417,7 @@ export const RoadmapManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thứ Tự Bài</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Thứ Tự Bài</label>
                   <input
                     type="number"
                     className="input-field"
@@ -3432,7 +3430,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Theory Note */}
               <div>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <BookOpen size={14} /> Tóm Tắt Lý Thuyết Trọng Tâm (Markdown & C++ Code)
                 </label>
                 <textarea
@@ -3441,11 +3439,11 @@ export const RoadmapManager: React.FC = () => {
                   value={lessonForm.theoryNote || lessonForm.shortTheoryNote || ''}
                   onChange={e => setLessonForm({ ...lessonForm, theoryNote: e.target.value, shortTheoryNote: e.target.value })}
                   style={{ width: '100%', marginTop: '4px', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', resize: 'vertical' }}
-                  placeholder="### Kiến thức trọng tâm&#10;Giải thích ngắn gọn lý thuyết và đoạn code mẫu..."
+                  placeholder="### Kiến thức trọng tâm&#10;Giải thích ngắn gọn lý thuyết và đoạn code mẫu"
                 />
                 {(lessonForm.theoryNote || lessonForm.shortTheoryNote) && (
                   <div style={{ marginTop: '8px', padding: '10px 14px', background: 'var(--bg-app)', borderRadius: '6px', border: '1px dashed var(--border-medium)', fontSize: '0.82rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '4px' }}>XEM TRƯỚC HIỂN THỊ CÔNG THỨC TOÁN (KATEX):</div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '4px' }}>XEM TRƯỚC HIỂN THỊ CÔNG THỨC TOÁN (KATEX):</div>
                     <MathText content={lessonForm.theoryNote || lessonForm.shortTheoryNote} />
                   </div>
                 )}
@@ -3453,12 +3451,12 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Worked Example */}
               <div style={{ background: 'var(--bg-app)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--accent-emerald)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Code2 size={16} /> Ví Dụ Minh Họa & Lời Giải Mẫu C++17
                 </div>
 
                 <div style={{ marginBottom: '10px' }}>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Đề Bài Ví Dụ Minh Họa</label>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Đề Bài Ví Dụ Minh Họa</label>
                   <input
                     type="text"
                     className="input-field"
@@ -3470,14 +3468,14 @@ export const RoadmapManager: React.FC = () => {
                         statement: e.target.value
                       }
                     })}
-                    placeholder="VD: Cho hai số A và B. Tính và in ra tổng A + B..."
+                    placeholder="VD: Cho hai số A và B. Tính và in ra tổng A + B"
                     style={{ width: '100%', marginTop: '3px' }}
                   />
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Input Mẫu</label>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Input Mẫu</label>
                     <textarea
                       className="input-field"
                       rows={2}
@@ -3493,7 +3491,7 @@ export const RoadmapManager: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Output Mẫu</label>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Output Mẫu</label>
                     <textarea
                       className="input-field"
                       rows={2}
@@ -3511,7 +3509,7 @@ export const RoadmapManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mã Nguồn C++17 Giải Mẫu</label>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Mã Nguồn C++17 Giải Mẫu</label>
                   <textarea
                     className="input-field"
                     rows={6}
@@ -3529,14 +3527,14 @@ export const RoadmapManager: React.FC = () => {
 
                 {/* Explanation Steps quick add */}
                 <div style={{ marginTop: '10px' }}>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Các bước giải thích thuật toán</label>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Các bước giải thích thuật toán</label>
                   <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
                     <input
                       type="text"
                       className="input-field"
                       value={explanationStepInput}
                       onChange={e => setExplanationStepInput(e.target.value)}
-                      placeholder="Thêm bước giải thích..."
+                      placeholder="Thêm bước giải thích"
                       style={{ flex: 1, fontSize: '0.8rem' }}
                     />
                     <button
@@ -3585,14 +3583,14 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Hints quick add */}
               <div>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-amber)' }}>Gợi Ý Tư Duy (Hints)</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--accent-amber)' }}>Gợi Ý Tư Duy (Hints)</label>
                 <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
                   <input
                     type="text"
                     className="input-field"
                     value={hintInput}
                     onChange={e => setHintInput(e.target.value)}
-                    placeholder="Thêm gợi ý ngắn cho học sinh..."
+                    placeholder="Thêm gợi ý ngắn cho học sinh"
                     style={{ flex: 1, fontSize: '0.8rem' }}
                   />
                   <button
@@ -3627,7 +3625,7 @@ export const RoadmapManager: React.FC = () => {
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsLessonModalOpen(false)}>Hủy</button>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 700 }}>Lưu Bài Học</button>
+                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 600 }}>Lưu Bài Học</button>
               </div>
             </form>
           </div>
@@ -3639,14 +3637,14 @@ export const RoadmapManager: React.FC = () => {
         <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-overlay, rgba(0,0,0,0.75))', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="glass-panel" style={{ width: '580px', maxWidth: '95vw', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-medium)', overflow: 'hidden' }}>
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 {currentTopic.id ? 'Chỉnh Sửa Chủ Đề Tự Do' : 'Thêm Chủ Đề Tự Do Mới'}
               </h3>
               <button onClick={() => setIsTopicModalOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={18} /></button>
             </div>
             <form onSubmit={handleSaveTopic} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Tên Chủ Đề *</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Tên Chủ Đề *</label>
                 <input
                   type="text"
                   className="input-field"
@@ -3658,7 +3656,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: '10px' }}>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Cấp Độ</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Cấp Độ</label>
                   <select
                     className="input-field"
                     value={currentTopic.level || 'Cơ bản'}
@@ -3671,7 +3669,7 @@ export const RoadmapManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Thứ Tự</label>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Thứ Tự</label>
                   <input
                     type="number"
                     className="input-field"
@@ -3682,7 +3680,7 @@ export const RoadmapManager: React.FC = () => {
                 </div>
               </div>
               <div>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Mô Tả Ngắn</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Mô Tả Ngắn</label>
                 <textarea
                   className="input-field"
                   rows={2}
@@ -3692,7 +3690,7 @@ export const RoadmapManager: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Hướng Dẫn / Lý Thuyết</label>
+                <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Hướng Dẫn / Lý Thuyết</label>
                 <textarea
                   className="input-field"
                   rows={4}
@@ -3703,7 +3701,7 @@ export const RoadmapManager: React.FC = () => {
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsTopicModalOpen(false)}>Hủy</button>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 700 }}>Lưu Chủ Đề</button>
+                <button type="submit" className="btn btn-primary btn-sm" style={{ fontWeight: 600 }}>Lưu Chủ Đề</button>
               </div>
             </form>
           </div>
@@ -3716,10 +3714,10 @@ export const RoadmapManager: React.FC = () => {
           <div className="glass-panel" style={{ width: '720px', maxWidth: '95vw', maxHeight: '88vh', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--border-medium)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-surface)' }}>
               <div>
-                <span style={{ fontSize: '0.74rem', color: 'var(--accent-cyan)', fontWeight: 800, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '0.74rem', color: 'var(--accent-cyan)', fontWeight: 600, textTransform: 'uppercase' }}>
                   GÁN BÀI TẬP VÀO:
                 </span>
-                <h3 style={{ margin: '2px 0 0 0', fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <h3 style={{ margin: '2px 0 0 0', fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {assignTarget.title}
                 </h3>
               </div>
@@ -3732,13 +3730,13 @@ export const RoadmapManager: React.FC = () => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Tìm mã hoặc tên bài tập trong kho..."
+                  placeholder="Tìm mã hoặc tên bài tập trong kho"
                   value={problemSearchQuery}
                   onChange={e => setProblemSearchQuery(e.target.value)}
                   style={{ width: '100%', paddingLeft: '32px', fontSize: '0.82rem' }}
                 />
               </div>
-              <span style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', fontWeight: 700 }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>
                 Đã chọn: {selectedProblemCodes.length} bài
               </span>
             </div>
@@ -3765,12 +3763,12 @@ export const RoadmapManager: React.FC = () => {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        transition: 'all 0.15s ease'
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                       }}
                     >
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.82rem', color: isChecked ? 'var(--status-ac-text)' : 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.82rem', color: isChecked ? 'var(--status-ac-text)' : 'var(--accent-cyan)' }}>
                             {p.code}
                           </span>
                           <span className={`badge ${p.difficulty === 'Dễ' ? 'diff-tag-easy' : p.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'}`} style={{ fontSize: '0.64rem', padding: '1px 5px' }}>
@@ -3792,7 +3790,7 @@ export const RoadmapManager: React.FC = () => {
 
             <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: 'var(--bg-surface)' }}>
               <button className="btn btn-secondary btn-sm" onClick={() => setAssignTarget(null)}>Hủy</button>
-              <button className="btn btn-primary btn-sm" onClick={handleSaveAssignedProblems} style={{ fontWeight: 700 }}>
+              <button className="btn btn-primary btn-sm" onClick={handleSaveAssignedProblems} style={{ fontWeight: 600 }}>
                 Lưu Danh Sách Bài Tập
               </button>
             </div>
@@ -3808,7 +3806,6 @@ export const RoadmapManager: React.FC = () => {
             position: 'fixed',
             inset: 0,
             background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
-            backdropFilter: 'blur(5px)',
             zIndex: 1300,
             display: 'flex',
             alignItems: 'center',
@@ -3840,7 +3837,7 @@ export const RoadmapManager: React.FC = () => {
                   <Film size={18} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     {videoModalMode === 'edit' ? 'Chỉnh Sửa Thông Tin Video' : 'Thêm Video Vào Lộ Trình'}
                   </h3>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
@@ -3874,7 +3871,7 @@ export const RoadmapManager: React.FC = () => {
                       borderRadius: '7px',
                       border: 'none',
                       fontSize: '0.8rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -3896,7 +3893,7 @@ export const RoadmapManager: React.FC = () => {
                       borderRadius: '7px',
                       border: 'none',
                       fontSize: '0.8rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -3941,13 +3938,13 @@ export const RoadmapManager: React.FC = () => {
                       background: videoDragActive ? 'var(--primary-subtle)' : 'var(--bg-surface)',
                       textAlign: 'center',
                       cursor: videoSaving ? 'not-allowed' : 'pointer',
-                      transition: 'all 0.15s ease'
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                     }}
                   >
                     {videoSelectedFile ? (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
                         <CheckCircle2 size={24} color="var(--accent-emerald)" />
-                        <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-main)', wordBreak: 'break-all' }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)', wordBreak: 'break-all' }}>
                           {videoSelectedFile.name}
                         </div>
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
@@ -3957,7 +3954,7 @@ export const RoadmapManager: React.FC = () => {
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
                         <Upload size={24} color="var(--primary)" />
-                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>
                           Kéo thả file video vào đây hoặc bấm để chọn từ máy tính
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -3972,7 +3969,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Local File Picker */}
               {videoModalMode === 'local' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                     Chọn file có sẵn trong thư mục video/ của máy chủ
                   </label>
                   {unregisteredVideoFiles.length === 0 ? (
@@ -4005,7 +4002,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Title */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '5px' }}>
                   Tiêu đề hiển thị *
                 </label>
                 <input
@@ -4022,7 +4019,7 @@ export const RoadmapManager: React.FC = () => {
 
               {/* Description */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '5px' }}>
                   Mô tả ngắn (tùy chọn)
                 </label>
                 <textarea
@@ -4032,14 +4029,14 @@ export const RoadmapManager: React.FC = () => {
                   value={videoDescInput}
                   disabled={videoSaving}
                   onChange={(e) => setVideoDescInput(e.target.value)}
-                  placeholder="Tóm tắt nội dung chính học sinh sẽ nắm được sau khi xem video này..."
+                  placeholder="Tóm tắt nội dung chính học sinh sẽ nắm được sau khi xem video này"
                   style={{ width: '100%', fontSize: '0.83rem', resize: 'vertical', padding: '9px 12px', borderRadius: '9px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', lineHeight: 1.45 }}
                 />
               </div>
 
               {/* Scope Selector */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Vị trí hiển thị trong Lộ trình *
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
@@ -4066,7 +4063,7 @@ export const RoadmapManager: React.FC = () => {
                           background: active ? 'var(--primary-subtle)' : 'var(--bg-surface)',
                           color: active ? 'var(--primary)' : 'var(--text-secondary)',
                           fontSize: '0.8rem',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                       >
@@ -4080,7 +4077,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Dynamic Scope Target */}
               {videoScopeInput === 'week' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '5px' }}>
                     Chọn Tuần học (1 → {maxVideoWeek})
                   </label>
                   <select
@@ -4108,7 +4105,7 @@ export const RoadmapManager: React.FC = () => {
 
               {videoScopeInput === 'stage' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '5px' }}>
                     Chọn Giai đoạn
                   </label>
                   <select
@@ -4130,7 +4127,7 @@ export const RoadmapManager: React.FC = () => {
 
               {videoScopeInput === 'lesson' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '5px' }}>
                     Chọn Bài học cụ thể
                   </label>
                   <select
@@ -4153,7 +4150,7 @@ export const RoadmapManager: React.FC = () => {
               {/* Upload Progress Bar */}
               {videoUploadProgress && (
                 <div style={{ padding: '12px 14px', borderRadius: '9px', background: 'var(--bg-surface)', border: '1px solid var(--primary)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: 600, marginBottom: '6px' }}>
                     <span style={{ color: 'var(--primary)' }}>
                       Đang tải video lên máy chủ... {videoUploadProgress.percent}%
                     </span>
@@ -4192,7 +4189,7 @@ export const RoadmapManager: React.FC = () => {
                 className="btn btn-primary btn-sm"
                 disabled={videoSaving}
                 onClick={() => void handleSubmitVideoModal()}
-                style={{ fontWeight: 700 }}
+                style={{ fontWeight: 600 }}
               >
                 {videoSaving
                   ? 'Đang xử lý...'
@@ -4215,7 +4212,6 @@ export const RoadmapManager: React.FC = () => {
             position: 'fixed',
             inset: 0,
             background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
-            backdropFilter: 'blur(4px)',
             zIndex: 1350,
             display: 'flex',
             alignItems: 'center',
@@ -4239,7 +4235,7 @@ export const RoadmapManager: React.FC = () => {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
               <AlertTriangle size={20} color="#ef4444" />
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Gỡ Video Khỏi Lộ Trình?
               </h3>
             </div>
@@ -4270,7 +4266,7 @@ export const RoadmapManager: React.FC = () => {
                 className="btn btn-sm"
                 disabled={deletingVideo}
                 onClick={() => void handleConfirmDeleteVideo()}
-                style={{ background: '#ef4444', color: '#fff', border: 'none', fontWeight: 700 }}
+                style={{ background: '#ef4444', color: '#fff', border: 'none', fontWeight: 600 }}
               >
                 {deletingVideo ? 'Đang xóa...' : 'Xác Nhận Xóa'}
               </button>

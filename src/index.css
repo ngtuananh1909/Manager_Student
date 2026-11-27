@@ -83,7 +83,7 @@
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28);
   --shadow-md: 0 8px 20px -4px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 20px 40px -8px rgba(0, 0, 0, 0.65);
-  --shadow-glow: 0 0 0 1px rgba(99, 102, 241, 0.3), 0 4px 16px rgba(79, 70, 229, 0.2);
+  --shadow-glow: 0 0 0 1px rgba(148, 163, 184, 0.28), 0 2px 6px rgba(0, 0, 0, 0.2);
 
   /* Radii (Linear-inspired sharp precision) */
   --radius-xs: 4px;
@@ -175,7 +175,7 @@
   --shadow-sm: 0 2px 5px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 8px 20px -4px rgba(15, 23, 42, 0.1);
   --shadow-lg: 0 20px 38px -8px rgba(15, 23, 42, 0.16);
-  --shadow-glow: 0 0 0 1px rgba(79, 70, 229, 0.25), 0 4px 12px rgba(79, 70, 229, 0.1);
+  --shadow-glow: 0 0 0 1px rgba(148, 163, 184, 0.25), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   color-scheme: light;
 }
@@ -353,7 +353,6 @@ code, pre, .font-mono {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
-  box-shadow: 0 3px 10px var(--primary-glow);
 }
 
 .btn-secondary {
@@ -1115,7 +1114,6 @@ input[type="radio"] {
 }
 
 .rail-brand-icon:hover {
-  transform: scale(1.04);
   border-color: var(--primary-light);
 }
 
@@ -1374,7 +1372,7 @@ input[type="radio"] {
   border: none;
   border-radius: 5px;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
   font-family: var(--font-sans);
 }
 
@@ -1770,7 +1768,6 @@ button.status-bar-item:hover {
 
 .status-dot.dot-green {
   background: var(--accent-emerald);
-  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
 }
 
 .status-dot.dot-red {

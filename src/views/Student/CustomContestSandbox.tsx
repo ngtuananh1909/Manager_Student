@@ -991,14 +991,14 @@ export const CustomContestSandbox: React.FC = () => {
             </button>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <span style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {activeContest.title}
                 </span>
                 <span
                   className="badge"
                   style={{
                     fontSize: '0.68rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     background: 'rgba(16, 185, 129, 0.14)',
                     color: 'var(--status-ac-text, var(--accent-emerald))',
                     border: '1px solid rgba(16, 185, 129, 0.3)',
@@ -1029,7 +1029,7 @@ export const CustomContestSandbox: React.FC = () => {
                 background: isUrgent ? 'rgba(244, 63, 94, 0.16)' : 'var(--bg-surface)',
                 border: `1.5px solid ${isUrgent ? 'var(--accent-rose)' : 'var(--border-medium)'}`,
                 fontFamily: 'var(--font-mono)',
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: '1.05rem',
                 color: isUrgent ? 'var(--accent-rose)' : 'var(--text-main)'
               }}
@@ -1069,7 +1069,7 @@ export const CustomContestSandbox: React.FC = () => {
                 background: 'rgba(99, 102, 241, 0.12)',
                 border: '1px solid rgba(99, 102, 241, 0.35)',
                 fontSize: '0.84rem',
-                fontWeight: 800,
+                fontWeight: 600,
                 color: 'var(--primary)',
                 fontFamily: 'var(--font-mono)'
               }}
@@ -1082,7 +1082,7 @@ export const CustomContestSandbox: React.FC = () => {
               data-testid="btn-finish-contest"
               className="btn btn-secondary btn-sm pcs-pressable"
               onClick={handleFinishPersonalContest}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}
             >
               <Flag size={13} /> Kết Thúc &amp; Tổng Kết
             </button>
@@ -1135,7 +1135,7 @@ export const CustomContestSandbox: React.FC = () => {
                   background: isSelected ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface-elevated)',
                   color: isSelected ? 'var(--primary)' : 'var(--text-main)',
                   fontSize: '0.8rem',
-                  fontWeight: 800,
+                  fontWeight: 600,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap'
                 }}
@@ -1179,10 +1179,10 @@ export const CustomContestSandbox: React.FC = () => {
             <div className="glass-card" style={{ padding: '16px 18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 900, fontSize: '0.9rem', color: 'var(--primary)', background: 'rgba(99, 102, 241, 0.12)', padding: '2px 8px', borderRadius: '6px' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.9rem', color: 'var(--primary)', background: 'rgba(99, 102, 241, 0.12)', padding: '2px 8px', borderRadius: '6px' }}>
                     {activeProblem.code}
                   </span>
-                  <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     {activeProblem.title}
                   </h3>
                 </div>
@@ -1190,23 +1190,23 @@ export const CustomContestSandbox: React.FC = () => {
                   className="badge"
                   style={{
                     fontSize: '0.72rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     background: isServerBankProblem ? 'rgba(56, 189, 248, 0.14)' : 'rgba(168, 85, 247, 0.14)',
                     color: isServerBankProblem ? 'var(--accent-cyan)' : '#a855f7',
                     border: `1px solid ${isServerBankProblem ? 'rgba(56, 189, 248, 0.35)' : 'rgba(168, 85, 247, 0.35)'}`
                   }}
                 >
-                  {isServerBankProblem ? '🔒 Chấm bộ test chuẩn máy chủ' : `🧪 ${activeProblem.testCases.length} test tự tạo`}
+                  {isServerBankProblem ? 'Chấm bộ test chuẩn máy chủ' : `${activeProblem.testCases.length} test tự tạo`}
                 </span>
               </div>
 
               <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '0.76rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', marginBottom: '12px' }}>
                 <span>⏱ {activeProblem.timeLimit}ms</span>
-                <span>💾 {activeProblem.memoryLimit}MB</span>
-                <span>🏆 {activeProblem.points} điểm</span>
+                <span>{activeProblem.memoryLimit}MB</span>
+                <span>{activeProblem.points} điểm</span>
                 {activeProblem.ioMode === 'freopen' && (
-                  <span style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>
-                    📁 freopen: {activeProblem.inputFile || `${activeProblem.code}.INP`} / {activeProblem.outputFile || `${activeProblem.code}.OUT`}
+                  <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>
+                    freopen: {activeProblem.inputFile || `${activeProblem.code}.INP`} / {activeProblem.outputFile || `${activeProblem.code}.OUT`}
                   </span>
                 )}
               </div>
@@ -1225,15 +1225,15 @@ export const CustomContestSandbox: React.FC = () => {
 
               {activeProblem.samples.length > 0 && (
                 <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>VÍ DỤ MẪU (SAMPLES):</div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>VÍ DỤ MẪU (SAMPLES):</div>
                   {activeProblem.samples.map((s, idx) => (
                     <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', padding: '10px', borderRadius: '8px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
                       <div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '3px' }}>INPUT #{idx + 1}</div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>INPUT #{idx + 1}</div>
                         <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{s.input}</pre>
                       </div>
                       <div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '3px' }}>OUTPUT #{idx + 1}</div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>OUTPUT #{idx + 1}</div>
                         <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{s.output}</pre>
                       </div>
                     </div>
@@ -1255,7 +1255,7 @@ export const CustomContestSandbox: React.FC = () => {
                   overflow: 'hidden'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 800, fontSize: '0.86rem', color: 'var(--accent-cyan)', marginBottom: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 600, fontSize: '0.86rem', color: 'var(--accent-cyan)', marginBottom: '8px' }}>
                   <Zap size={16} /> CYBER LAB 3D • ĐANG BIÊN DỊCH &amp; CHẤM BỘ TEST...
                 </div>
                 <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(148, 163, 184, 0.2)', overflow: 'hidden', position: 'relative' }}>
@@ -1285,7 +1285,7 @@ export const CustomContestSandbox: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <VerdictBadge status={runResult.status} size="md" />
                     <div>
-                      <div style={{ fontSize: '1.12rem', fontWeight: 900, color: runResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
+                      <div style={{ fontSize: '1.12rem', fontWeight: 600, color: runResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
                         {runResult.score} / {activeProblem.points} Điểm
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
@@ -1297,7 +1297,7 @@ export const CustomContestSandbox: React.FC = () => {
 
                 {runResult.status === 'CE' && runResult.compileError && (
                   <div style={{ marginTop: '10px', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: '8px', padding: '10px' }}>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--accent-rose)', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-rose)', marginBottom: '4px' }}>
                       LỖI BIÊN DỊCH (COMPILE ERROR):
                     </div>
                     <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--status-wa-text, #fca5a5)', whiteSpace: 'pre-wrap' }}>
@@ -1310,14 +1310,14 @@ export const CustomContestSandbox: React.FC = () => {
 
             {/* 3D Flip Testcase Cards Grid */}
             <div>
-              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Layers size={15} style={{ color: 'var(--accent-cyan)' }} />
                 Chi Tiết Test Cases {renderedTestRows.length > 0 ? `(${renderedTestRows.length})` : ''}
               </div>
 
               {renderedTestRows.length === 0 ? (
                 <div className="glass-card" style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                  💡 Bấm <strong>"Chạy &amp; Chấm Bài"</strong> ở bên phải để chấm code C++ của bạn bằng bộ test {isServerBankProblem ? 'chuẩn máy chủ (ẩn nội dung test)' : 'cá nhân'}!
+                  Bấm <strong>"Chạy &amp; Chấm Bài"</strong> ở bên phải để chấm code C++ của bạn bằng bộ test {isServerBankProblem ? 'chuẩn máy chủ (ẩn nội dung test)' : 'cá nhân'}!
                 </div>
               ) : (
                 <div
@@ -1348,7 +1348,7 @@ export const CustomContestSandbox: React.FC = () => {
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.78rem', color: 'var(--text-main)' }}>
+                            <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.78rem', color: 'var(--text-main)' }}>
                               #{idx + 1} {row.name}
                             </div>
                             {detail && (
@@ -1414,7 +1414,7 @@ export const CustomContestSandbox: React.FC = () => {
                 borderBottom: '1px solid var(--border-medium)'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
                 <Code size={15} /> {activeProblem.code}.cpp
                 <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>• C++17 (g++ O2)</span>
               </div>
@@ -1434,7 +1434,7 @@ export const CustomContestSandbox: React.FC = () => {
                   className="btn btn-primary btn-sm pcs-pressable"
                   onClick={handleRunActiveProblem}
                   disabled={grading}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', fontWeight: 800 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', fontWeight: 600 }}
                 >
                   <Play size={14} fill={grading ? 'none' : 'currentColor'} />
                   {grading ? 'Đang Chấm...' : 'Chạy & Chấm Bài'}
@@ -1495,7 +1495,7 @@ export const CustomContestSandbox: React.FC = () => {
               <div style={{ width: '60px', height: '60px', borderRadius: '50%', margin: '0 auto 12px', background: 'rgba(16, 185, 129, 0.16)', color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Trophy size={30} />
               </div>
-              <h2 style={{ margin: '0 0 6px 0', fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-main)' }}>
+              <h2 style={{ margin: '0 0 6px 0', fontSize: '1.45rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Tổng Kết Kỳ Thi Cá Nhân
               </h2>
               <p style={{ margin: '0 0 18px 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
@@ -1504,14 +1504,14 @@ export const CustomContestSandbox: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '18px' }}>
                 <div className="glass-card" style={{ padding: '14px' }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>TỔNG ĐIỂM ĐẠT ĐƯỢC</div>
-                  <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>TỔNG ĐIỂM ĐẠT ĐƯỢC</div>
+                  <div style={{ fontSize: '1.55rem', fontWeight: 600, color: 'var(--accent-emerald)', fontFamily: 'var(--font-mono)' }}>
                     {summary.earnedPoints} / {summary.maxPoints}
                   </div>
                 </div>
                 <div className="glass-card" style={{ padding: '14px' }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>THỜI GIAN CÒN LẠI</div>
-                  <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>THỜI GIAN CÒN LẠI</div>
+                  <div style={{ fontSize: '1.55rem', fontWeight: 600, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
                     {formatTimerClock(remainingSeconds)}
                   </div>
                 </div>
@@ -1532,14 +1532,14 @@ export const CustomContestSandbox: React.FC = () => {
                     }}
                   >
                     <div>
-                      <span style={{ fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-mono)', marginRight: '8px' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--primary)', fontFamily: 'var(--font-mono)', marginRight: '8px' }}>
                         #{idx + 1} {p.code}
                       </span>
-                      <span style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.86rem' }}>{p.title}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.86rem' }}>{p.title}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       {p.bestStatus && <VerdictBadge status={p.bestStatus as any} size="sm" />}
-                      <span style={{ fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--text-main)', fontSize: '0.84rem' }}>
+                      <span style={{ fontWeight: 600, fontFamily: 'var(--font-mono)', color: 'var(--text-main)', fontSize: '0.84rem' }}>
                         {p.bestScore || 0}/{p.points}đ
                       </span>
                     </div>
@@ -1599,7 +1599,7 @@ export const CustomContestSandbox: React.FC = () => {
           padding: '20px 24px',
           marginBottom: '22px',
           borderLeft: '4px solid var(--accent-emerald)',
-          background: 'radial-gradient(circle at 95% 0%, rgba(16, 185, 129, 0.14), transparent 55%), var(--bg-surface)',
+          background: 'var(--ccj-surface-container, var(--bg-surface))',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -1620,17 +1620,17 @@ export const CustomContestSandbox: React.FC = () => {
               color: 'var(--status-ac-text, var(--accent-emerald))',
               border: '1px solid rgba(16, 185, 129, 0.35)',
               fontSize: '0.74rem',
-              fontWeight: 800,
+              fontWeight: 600,
               marginBottom: '8px'
             }}
           >
-            <Lock size={13} /> 🔒 Phòng Tự Luyện Cá Nhân — Riêng Tư 100% (Chỉ mình bạn thấy)
+            <Lock size={13} /> Phòng Tự Luyện Cá Nhân — Riêng Tư 100% (Chỉ mình bạn thấy)
           </div>
-          <h2 style={{ fontSize: '1.48rem', fontWeight: 900, margin: 0, display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-main)' }}>
+          <h2 style={{ fontSize: '1.48rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-main)' }}>
             <FlaskConical size={24} style={{ color: 'var(--primary)' }} /> Personal Contest Studio
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '4px 0 0 0' }}>
-            Tự dựng đề thi thử nhiều bài cho riêng bạn: ghép bài từ Kho công khai, nhập file .docx/.pdf hoặc tự tạo bộ test riêng, bấm giờ &amp; chấm bằng máy chấm thật!
+            Tự dựng đề thi thử nhiều bài cho riêng bạn: ghép bài từ Kho công khai, nhập file .docx/.pdf hoặc tự tạo bộ test riêng, bấm giờ &amp; chấm bằng máy chấm thật.
           </p>
         </div>
 
@@ -1639,7 +1639,7 @@ export const CustomContestSandbox: React.FC = () => {
           data-testid="btn-create-private-contest"
           className="btn btn-primary pcs-pressable"
           onClick={openCreateWizard}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontWeight: 800 }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontWeight: 600 }}
         >
           <Plus size={18} /> Tạo Kỳ Thi Cá Nhân Mới
         </button>
@@ -1647,21 +1647,21 @@ export const CustomContestSandbox: React.FC = () => {
 
       {/* KPI Summary Strip */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-        <div className="glass-card" style={{ padding: '14px 18px', borderLeft: '4px solid var(--primary)' }}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>KỲ THI CÁ NHÂN CỦA BẠN</div>
-          <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-primary-container, var(--primary))' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>KỲ THI CÁ NHÂN CỦA BẠN</div>
+          <div className="tabular-nums" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '2px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
             {contests.length}
           </div>
         </div>
-        <div className="glass-card" style={{ padding: '14px 18px', borderLeft: '4px solid var(--accent-emerald)' }}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>BÀI ĐÃ GIẢI AC 100%</div>
-          <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--accent-emerald)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>BÀI ĐÃ GIẢI AC 100%</div>
+          <div className="tabular-nums" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '2px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
             {totalAcProblems} / {totalProblemsAll}
           </div>
         </div>
-        <div className="glass-card" style={{ padding: '14px 18px', borderLeft: '4px solid var(--accent-cyan)' }}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>QUYỀN RIÊNG TƯ</div>
-          <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--accent-cyan)', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-secondary, var(--accent-cyan))' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>QUYỀN RIÊNG TƯ</div>
+          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ShieldCheck size={16} /> Cách ly tuyệt đối theo tài khoản
           </div>
         </div>
@@ -1675,17 +1675,17 @@ export const CustomContestSandbox: React.FC = () => {
       ) : contests.length === 0 ? (
         <div className="glass-card" style={{ padding: '54px 28px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
           <FlaskConical size={44} style={{ color: 'var(--primary)', opacity: 0.7 }} />
-          <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)' }}>
+          <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-main)' }}>
             Chưa có kỳ thi tự luyện cá nhân nào
           </h3>
           <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: '480px' }}>
-            Tạo kỳ thi đầu tiên của riêng bạn trong 3 bước: chọn thời lượng, ghép bài tập từ Kho Công Khai hoặc tự thêm test riêng rồi bấm giờ thi thử ngay!
+            Tạo kỳ thi đầu tiên của riêng bạn trong 3 bước: chọn thời lượng, ghép bài tập từ Kho Công Khai hoặc tự thêm test riêng rồi bấm giờ thi thử ngay.
           </p>
           <button
             type="button"
             className="btn btn-primary pcs-pressable"
             onClick={openCreateWizard}
-            style={{ marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800 }}
+            style={{ marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
           >
             <Sparkles size={16} /> Bắt Đầu Tạo Kỳ Thi Đầu Tiên
           </button>
@@ -1720,10 +1720,10 @@ export const CustomContestSandbox: React.FC = () => {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="badge" style={{ background: statusMeta.bg, color: statusMeta.color, fontWeight: 800, fontSize: '0.72rem' }}>
+                      <span className="badge" style={{ background: statusMeta.bg, color: statusMeta.color, fontWeight: 600, fontSize: '0.72rem' }}>
                         {statusMeta.label}
                       </span>
-                      <span className="badge badge-secondary" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                      <span className="badge badge-secondary" style={{ fontSize: '0.7rem', fontWeight: 600 }}>
                         {c.scoringMode}
                       </span>
                       {c.requireFreopen && (
@@ -1737,7 +1737,7 @@ export const CustomContestSandbox: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 style={{ margin: '0 0 6px 0', fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: '0 0 6px 0', fontSize: '1.08rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     {c.title}
                   </h3>
                   {c.description && (
@@ -1760,14 +1760,14 @@ export const CustomContestSandbox: React.FC = () => {
 
                   {/* Best Total Score Bar */}
                   <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 700, marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 600, marginBottom: '6px' }}>
                       <span style={{ color: 'var(--text-secondary)' }}>Điểm cao nhất</span>
                       <span style={{ color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
                         {sum.earnedPoints} / {sum.maxPoints}đ ({pct}%)
                       </span>
                     </div>
                     <div style={{ height: '6px', borderRadius: '999px', background: 'var(--border-subtle)', overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, var(--primary), var(--accent-emerald))', borderRadius: '999px' }} />
+                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--ccj-primary-container, var(--primary))', borderRadius: '999px' }} />
                     </div>
                   </div>
                 </div>
@@ -1777,7 +1777,7 @@ export const CustomContestSandbox: React.FC = () => {
                     type="button"
                     data-testid={`btn-enter-contest-${c.id}`}
                     className="btn btn-primary btn-sm pcs-pressable"
-                    style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 800 }}
+                    style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}
                     onClick={() => enterPersonalArena(c, false)}
                   >
                     <Play size={14} fill="currentColor" /> Vào Làm Bài
@@ -1836,11 +1836,11 @@ export const CustomContestSandbox: React.FC = () => {
             <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-medium)', background: 'var(--bg-surface-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h3 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     {wizardDraft.id ? 'Chỉnh Sửa Kỳ Thi Cá Nhân' : 'Tạo Kỳ Thi Cá Nhân Mới'}
                   </h3>
-                  <span className="badge" style={{ fontSize: '0.68rem', background: 'rgba(16, 185, 129, 0.14)', color: 'var(--accent-emerald)', fontWeight: 800 }}>
-                    🔒 Riêng tư 100%
+                  <span className="badge" style={{ fontSize: '0.68rem', background: 'rgba(16, 185, 129, 0.14)', color: 'var(--accent-emerald)', fontWeight: 600 }}>
+                    Riêng tư 100%
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
@@ -1859,7 +1859,7 @@ export const CustomContestSandbox: React.FC = () => {
                         padding: '5px 12px',
                         borderRadius: '999px',
                         fontSize: '0.76rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         cursor: 'pointer',
                         border: `1.5px solid ${wizardStep === s.step ? 'var(--primary)' : 'var(--border-subtle)'}`,
                         background: wizardStep === s.step ? 'var(--primary)' : 'var(--bg-surface)',
@@ -1889,8 +1889,8 @@ export const CustomContestSandbox: React.FC = () => {
               {wizardStep === 1 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                   <div>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase' }}>
-                      ⚡ Chọn nhanh mẫu kỳ thi (1-Click Presets)
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'none' }}>
+                      Chọn nhanh mẫu kỳ thi (1-Click Presets)
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
                       <button
@@ -1900,7 +1900,7 @@ export const CustomContestSandbox: React.FC = () => {
                         onClick={() => applyWizardPreset('blitz')}
                         style={{ padding: '12px 14px', textAlign: 'left', cursor: 'pointer', border: '1px solid var(--border-medium)' }}
                       >
-                        <div style={{ fontWeight: 800, color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>⚡ Tốc Chiến 15p · 1 bài</div>
+                        <div style={{ fontWeight: 600, color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>Tốc Chiến 15p · 1 bài</div>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px' }}>Khởi động nhanh, chấm IOI, stdin/stdout</div>
                       </button>
                       <button
@@ -1910,7 +1910,7 @@ export const CustomContestSandbox: React.FC = () => {
                         onClick={() => applyWizardPreset('practice')}
                         style={{ padding: '12px 14px', textAlign: 'left', cursor: 'pointer', border: '1px solid var(--border-medium)' }}
                       >
-                        <div style={{ fontWeight: 800, color: 'var(--primary)', fontSize: '0.88rem' }}>🎯 Luyện Tập 45p · 2 bài</div>
+                        <div style={{ fontWeight: 600, color: 'var(--primary)', fontSize: '0.88rem' }}>Luyện Tập 45p · 2 bài</div>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px' }}>Chuẩn bài kiểm tra 1 tiết trên lớp</div>
                       </button>
                       <button
@@ -1920,7 +1920,7 @@ export const CustomContestSandbox: React.FC = () => {
                         onClick={() => applyWizardPreset('hsg')}
                         style={{ padding: '12px 14px', textAlign: 'left', cursor: 'pointer', border: '1px solid var(--border-medium)' }}
                       >
-                        <div style={{ fontWeight: 800, color: 'var(--accent-amber)', fontSize: '0.88rem' }}>🏆 Mô Phỏng HSG 90p · 3 bài</div>
+                        <div style={{ fontWeight: 600, color: 'var(--accent-amber)', fontSize: '0.88rem' }}>Mô Phỏng HSG 90p · 3 bài</div>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px' }}>Chuẩn đội tuyển HSG với freopen .INP/.OUT</div>
                       </button>
                     </div>
@@ -1928,7 +1928,7 @@ export const CustomContestSandbox: React.FC = () => {
 
                   <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '14px' }}>
                     <div>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                         TÊN KỲ THI CÁ NHÂN *
                       </label>
                       <input
@@ -1942,7 +1942,7 @@ export const CustomContestSandbox: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                         THỜI LƯỢNG (PHÚT)
                       </label>
                       <input
@@ -1958,14 +1958,14 @@ export const CustomContestSandbox: React.FC = () => {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                       MÔ TẢ / MỤC TIÊU ÔN TẬP
                     </label>
                     <textarea
                       className="input-field"
                       rows={2}
                       style={{ width: '100%', resize: 'vertical' }}
-                      placeholder="Ghi chú phạm vi kiến thức hoặc mục tiêu điểm..."
+                      placeholder="Ghi chú phạm vi kiến thức hoặc mục tiêu điểm"
                       value={wizardDraft.description}
                       onChange={e => setWizardDraft(prev => ({ ...prev, description: e.target.value }))}
                     />
@@ -1973,7 +1973,7 @@ export const CustomContestSandbox: React.FC = () => {
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                     <div>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                         CHẾ ĐỘ CHẤM ĐIỂM
                       </label>
                       <select
@@ -1988,7 +1988,7 @@ export const CustomContestSandbox: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                         PHƯƠNG THỨC NHẬP / XUẤT (I/O)
                       </label>
                       <select
@@ -2010,7 +2010,7 @@ export const CustomContestSandbox: React.FC = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                   {/* Selected Problems Tray */}
                   <div className="glass-card" style={{ padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <span>📋 Đề Thi Của Bạn Hiện Có ({wizardDraft.problems.length} bài)</span>
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                         Tổng điểm: {wizardDraft.problems.reduce((s, p) => s + (Number(p.points) || 100), 0)}đ
@@ -2039,10 +2039,10 @@ export const CustomContestSandbox: React.FC = () => {
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 900, fontSize: '0.78rem', color: 'var(--primary)' }}>
+                              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.78rem', color: 'var(--primary)' }}>
                                 #{idx + 1} {p.code}
                               </span>
-                              <span style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-main)' }}>{p.title}</span>
+                              <span style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}>{p.title}</span>
                               <span className="badge" style={{ fontSize: '0.68rem', background: p.sourceProblemId ? 'rgba(56,189,248,0.14)' : 'rgba(168,85,247,0.14)', color: p.sourceProblemId ? 'var(--accent-cyan)' : '#a855f7' }}>
                                 {p.sourceProblemId ? 'Kho công khai' : `${p.testCases.length} test tự tạo`}
                               </span>
@@ -2102,7 +2102,7 @@ export const CustomContestSandbox: React.FC = () => {
                       data-testid="wizard-tab-bank"
                       className={`btn btn-sm pcs-pressable ${wizardSubTab === 'bank' ? 'btn-primary' : 'btn-outline'}`}
                       onClick={() => setWizardSubTab('bank')}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                     >
                       <BookOpen size={14} /> Chọn từ Kho Bài Tập Công Khai ({bankProblems.length})
                     </button>
@@ -2111,7 +2111,7 @@ export const CustomContestSandbox: React.FC = () => {
                       data-testid="wizard-tab-custom"
                       className={`btn btn-sm pcs-pressable ${wizardSubTab === 'custom' ? 'btn-primary' : 'btn-outline'}`}
                       onClick={() => setWizardSubTab('custom')}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                     >
                       <Sliders size={14} /> Tự Tạo Bài &amp; Testcase Riêng / Import .docx/.pdf
                     </button>
@@ -2127,7 +2127,7 @@ export const CustomContestSandbox: React.FC = () => {
                             type="text"
                             className="input-field"
                             style={{ width: '100%', paddingLeft: '32px' }}
-                            placeholder="Tìm theo mã bài, tên bài hoặc tag..."
+                            placeholder="Tìm theo mã bài, tên bài hoặc tag"
                             value={bankSearch}
                             onChange={e => setBankSearch(e.target.value)}
                           />
@@ -2172,14 +2172,14 @@ export const CustomContestSandbox: React.FC = () => {
                               >
                                 <div>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '0.78rem', color: 'var(--primary)' }}>
+                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.78rem', color: 'var(--primary)' }}>
                                       {p.code}
                                     </span>
-                                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'none', fontWeight: 600 }}>
                                       {p.difficulty || 'easy'} • {p.points || 100}đ
                                     </span>
                                   </div>
-                                  <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-main)', marginTop: '3px' }}>
+                                  <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)', marginTop: '3px' }}>
                                     {p.title}
                                   </div>
                                 </div>
@@ -2189,7 +2189,7 @@ export const CustomContestSandbox: React.FC = () => {
                                   disabled={added}
                                   className={`btn btn-sm pcs-pressable ${added ? 'btn-outline' : 'btn-primary'}`}
                                   onClick={() => handleAddBankProblem(p)}
-                                  style={{ width: '100%', fontSize: '0.76rem', fontWeight: 700 }}
+                                  style={{ width: '100%', fontSize: '0.76rem', fontWeight: 600 }}
                                 >
                                   {added ? '✓ Đã thêm vào đề' : '+ Thêm vào đề'}
                                 </button>
@@ -2207,14 +2207,14 @@ export const CustomContestSandbox: React.FC = () => {
                       {/* DOCX / PDF Private Parser */}
                       <div className="glass-card" style={{ padding: '14px 16px', borderLeft: '4px solid var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                         <div>
-                          <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <FileText size={15} style={{ color: 'var(--accent-cyan)' }} /> Import Nhanh Từ File Đề (.docx / .pdf)
                           </div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                             Hệ thống tự tách bài &amp; ví dụ mẫu vào kỳ thi cá nhân riêng tư (không ghi vào kho bài tập chung của trường).
                           </div>
                           {parseFeedback && (
-                            <div style={{ marginTop: '6px', fontSize: '0.76rem', fontWeight: 700, color: parseFeedback.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
+                            <div style={{ marginTop: '6px', fontSize: '0.76rem', fontWeight: 600, color: parseFeedback.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
                               {parseFeedback.text}
                             </div>
                           )}
@@ -2236,7 +2236,7 @@ export const CustomContestSandbox: React.FC = () => {
                             className="btn btn-outline btn-sm pcs-pressable"
                             disabled={parsingExam}
                             onClick={() => fileInputRef.current?.click()}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                           >
                             <Upload size={14} /> {parsingExam ? 'Đang tách đề...' : 'Chọn file .docx / .pdf'}
                           </button>
@@ -2245,13 +2245,13 @@ export const CustomContestSandbox: React.FC = () => {
 
                       {/* Custom Problem Form */}
                       <div className="glass-card" style={{ padding: '16px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-main)', marginBottom: '12px' }}>
-                          {editingProblemIdx !== null ? `✏️ Sửa Bài Tự Tạo #${editingProblemIdx + 1}` : '🧪 Soạn Bài Tập & Bộ Test Tự Tạo'}
+                        <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-main)', marginBottom: '12px' }}>
+                          {editingProblemIdx !== null ? `Sửa Bài Tự Tạo #${editingProblemIdx + 1}` : 'Soạn Bài Tập & Bộ Test Tự Tạo'}
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr 90px 110px', gap: '10px', marginBottom: '10px' }}>
                           <div>
-                            <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>MÃ BÀI</label>
+                            <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>MÃ BÀI</label>
                             <input
                               type="text"
                               className="input-field"
@@ -2261,7 +2261,7 @@ export const CustomContestSandbox: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>TÊN BÀI TẬP *</label>
+                            <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>TÊN BÀI TẬP *</label>
                             <input
                               type="text"
                               data-testid="custom-problem-title"
@@ -2272,7 +2272,7 @@ export const CustomContestSandbox: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>ĐIỂM</label>
+                            <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>ĐIỂM</label>
                             <input
                               type="number"
                               className="input-field"
@@ -2282,7 +2282,7 @@ export const CustomContestSandbox: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>TIME (MS)</label>
+                            <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>TIME (MS)</label>
                             <input
                               type="number"
                               className="input-field"
@@ -2294,7 +2294,7 @@ export const CustomContestSandbox: React.FC = () => {
                         </div>
 
                         <div style={{ marginBottom: '12px' }}>
-                          <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>ĐỀ BÀI / GHI CHÚ</label>
+                          <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>ĐỀ BÀI / GHI CHÚ</label>
                           <textarea
                             className="input-field"
                             rows={2}
@@ -2305,7 +2305,7 @@ export const CustomContestSandbox: React.FC = () => {
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                          <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                             BỘ TEST CHẤM ({customForm.testCases.length})
                           </span>
                           <button
@@ -2338,7 +2338,7 @@ export const CustomContestSandbox: React.FC = () => {
                                 className="input-field"
                                 rows={2}
                                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}
-                                placeholder="Input..."
+                                placeholder="Input"
                                 value={tc.input}
                                 onChange={e =>
                                   setCustomForm(prev => {
@@ -2352,7 +2352,7 @@ export const CustomContestSandbox: React.FC = () => {
                                 className="input-field"
                                 rows={2}
                                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}
-                                placeholder="Expected Output..."
+                                placeholder="Expected Output"
                                 value={tc.expectedOutput}
                                 onChange={e =>
                                   setCustomForm(prev => {
@@ -2398,7 +2398,7 @@ export const CustomContestSandbox: React.FC = () => {
                           data-testid="btn-add-custom-problem"
                           className="btn btn-primary btn-sm pcs-pressable"
                           onClick={handleSaveCustomProblemToDraft}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800 }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                         >
                           <Plus size={14} /> {editingProblemIdx !== null ? 'Cập Nhật Bài Này' : 'Thêm Bài Tự Tạo Vào Đề'}
                         </button>
@@ -2412,10 +2412,10 @@ export const CustomContestSandbox: React.FC = () => {
               {wizardStep === 3 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-emerald)' }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
-                      🔒 XÁC NHẬN PHÒNG THI CÁ NHÂN RIÊNG TƯ
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
+                      XÁC NHẬN PHÒNG THI CÁ NHÂN RIÊNG TƯ
                     </div>
-                    <h3 style={{ margin: '0 0 6px 0', fontSize: '1.2rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                    <h3 style={{ margin: '0 0 6px 0', fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-main)' }}>
                       {wizardDraft.title || '(Chưa đặt tên kỳ thi)'}
                     </h3>
                     <div style={{ display: 'flex', gap: '14px', fontSize: '0.82rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
@@ -2430,13 +2430,13 @@ export const CustomContestSandbox: React.FC = () => {
                     {(wizardDraft.problems.length > 0 ? wizardDraft.problems : [makeDefaultCustomProblem(0, wizardDraft.requireFreopen)]).map((p, idx) => (
                       <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderRadius: '10px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
                         <div>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 900, color: 'var(--primary)', marginRight: '8px' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--primary)', marginRight: '8px' }}>
                             Bài {idx + 1}: {p.code}
                           </span>
-                          <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>{p.title}</span>
+                          <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{p.title}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                          <span>{p.sourceProblemId ? '🔒 Test chuẩn máy chủ' : `🧪 ${p.testCases.length} test tự tạo`}</span>
+                          <span>{p.sourceProblemId ? 'Test chuẩn máy chủ' : `${p.testCases.length} test tự tạo`}</span>
                           <strong style={{ color: 'var(--primary)' }}>{p.points}đ</strong>
                         </div>
                       </div>
@@ -2467,7 +2467,7 @@ export const CustomContestSandbox: React.FC = () => {
                     data-testid="wizard-next-step"
                     className="btn btn-primary pcs-pressable"
                     onClick={() => setWizardStep((wizardStep + 1) as 2 | 3)}
-                    style={{ fontWeight: 800 }}
+                    style={{ fontWeight: 600 }}
                   >
                     Tiếp Tục Bước {wizardStep + 1} →
                   </button>
@@ -2488,7 +2488,7 @@ export const CustomContestSandbox: React.FC = () => {
                       className="btn btn-primary pcs-pressable"
                       disabled={savingWizard}
                       onClick={() => handlePersistWizard(true)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800 }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                     >
                       <Play size={15} fill="currentColor" />
                       {savingWizard ? 'Đang tạo...' : 'Lưu & Bắt Đầu Thi Thử Ngay'}

@@ -2,22 +2,27 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
 import { apiFetch } from '../lib/api';
-import { 
-  User, 
-  Key, 
-  Globe, 
-  Wifi, 
-  ArrowRight, 
-  AlertCircle, 
+import {
+  User,
+  Key,
+  Globe,
+  Wifi,
+  ArrowRight,
+  AlertCircle,
   RefreshCw,
   SlidersHorizontal,
   Users,
-  Download
+  Download,
+  Lightbulb,
+  ShieldCheck,
+  GraduationCap,
+  Monitor
 } from 'lucide-react';
 import { isElectron } from '../lib/api';
 import { LANDiscoveryModal } from '../components/LANDiscoveryModal';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { Tilt3DCard } from '../components/Tilt3DCard';
+import { StatusBanner } from '../components/ui';
 import { useTheme, isReducedMotionActive } from '../context/ThemeContext';
 import { resetDeviceRole } from './DeviceRoleSetup';
 
@@ -279,12 +284,12 @@ export const LoginView: React.FC = () => {
     setErrorMsg('');
 
     const res = mode === 'register'
-      ? await register({ 
-          username, 
-          password, 
-          fullName, 
-          className: className.trim(), 
-          joinCode: className.trim() 
+      ? await register({
+          username,
+          password,
+          fullName,
+          className: className.trim(),
+          joinCode: className.trim()
         })
       : await login(username, password);
     setIsSubmitting(false);
@@ -297,13 +302,13 @@ export const LoginView: React.FC = () => {
   return (
     <div
       onMouseMove={handleBackdropPointer}
-      style={{ 
-      flex: 1, 
-      display: 'flex', 
-      flexDirection: 'column', 
-      alignItems: 'center', 
-      justifyContent: 'center', 
-      padding: '24px', 
+      style={{
+      flex: 1,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '24px',
       overflowY: 'auto',
       position: 'relative',
       zIndex: 1
@@ -331,25 +336,13 @@ export const LoginView: React.FC = () => {
         <div className="auth3d-shape auth3d-cube" style={{ bottom: '16%', right: '12%', width: '58px', height: '58px', animationDelay: '-3s' }} />
       </div>
 
-      {/* Ambient Radial Spotlight */}
-      <div className="cozy-spotlight-glow" style={{
-        position: 'absolute',
-        width: '500px',
-        height: '500px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, rgba(6, 182, 212, 0.05) 50%, transparent 70%)',
-        filter: 'blur(50px)',
-        pointerEvents: 'none',
-        zIndex: 0
-      }} />
-
       {/* Login Card with Magnetic 3D Tilt & Specular Glare */}
       <Tilt3DCard
         maxTilt={4.5}
-        className="glass-panel animate-scale-in" 
-        style={{ 
-          width: '100%', 
-          maxWidth: '430px', 
+        className="glass-panel animate-scale-in"
+        style={{
+          width: '100%',
+          maxWidth: '430px',
           padding: '38px 34px',
           position: 'relative',
           zIndex: 1
@@ -357,29 +350,29 @@ export const LoginView: React.FC = () => {
       >
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '26px' }}>
-          <div className="brand-logo-box" style={{ 
-            width: '68px', 
-            height: '68px', 
-            borderRadius: '16px', 
+          <div className="brand-logo-box" style={{
+            width: '68px',
+            height: '68px',
+            borderRadius: '16px',
             marginBottom: '14px',
             padding: '4px',
             boxShadow: 'var(--shadow-md)'
           }}>
             <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
           </div>
-          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--primary-light)', letterSpacing: '0.04em', marginBottom: '4px' }}>
-            TRƯỜNG THPT TRÍ ĐỨC
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-primary, var(--primary-light))', marginBottom: '4px' }}>
+            Trường THPT Trí Đức
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '6px' }}>
-            <h2 style={{ fontSize: '1.45rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '1.45rem', fontWeight: 600, fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))' }}>
               {mode === 'login' ? 'Đăng nhập SchoolJudge' : 'Đăng ký học sinh'}
             </h2>
-            <span style={{ 
-              fontSize: '0.68rem', 
-              padding: '2px 7px', 
-              borderRadius: '5px', 
-              fontWeight: 700,
+            <span style={{
+              fontSize: '0.68rem',
+              padding: '2px 7px',
+              borderRadius: '5px',
+              fontWeight: 600,
               background: 'rgba(6, 182, 212, 0.15)',
               color: 'var(--accent-cyan)',
               border: '1px solid rgba(6, 182, 212, 0.3)',
@@ -395,10 +388,10 @@ export const LoginView: React.FC = () => {
         </div>
 
         {/* Network Mode Status Pill */}
-        <div 
+        <div
           onClick={() => setShowNetworkModal(true)}
           className="glass-card login-network-pill"
-          style={{ 
+          style={{
             padding: '9px 12px',
             display: 'flex',
             alignItems: 'center',
@@ -413,9 +406,9 @@ export const LoginView: React.FC = () => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {networkMode === 'lan' ? (
-              <Wifi size={14} style={{ color: 'var(--accent-emerald)' }} className={isConnected ? "animate-pulse-subtle" : ""} />
+              <Wifi size={14} style={{ color: 'var(--accent-emerald)' }} />
             ) : (
-              <Globe size={14} style={{ color: 'var(--accent-cyan)' }} className={isConnected ? "animate-pulse-subtle" : ""} />
+              <Globe size={14} style={{ color: 'var(--accent-cyan)' }} />
             )}
             <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
               {networkMode === 'lan' ? 'Mạng LAN phòng máy' : 'Internet từ xa'}
@@ -423,37 +416,36 @@ export const LoginView: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ 
-              width: '7px', 
-              height: '7px', 
-              borderRadius: '50%', 
+            <span style={{
+              width: '7px',
+              height: '7px',
+              borderRadius: '50%',
               background: isConnected ? 'var(--accent-emerald)' : 'var(--accent-rose)',
               boxShadow: isConnected ? '0 0 8px rgba(16, 185, 129, 0.6)' : 'none'
             }} />
-            <span style={{ color: isConnected ? 'var(--accent-emerald)' : 'var(--accent-rose)', fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
+            <span style={{ color: isConnected ? 'var(--ccj-success, var(--accent-emerald))' : 'var(--ccj-error, var(--accent-rose))', fontWeight: 600, fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>
               {isConnected ? (latency !== null ? `${latency}ms` : 'Online') : 'Offline'}
             </span>
           </div>
         </div>
 
+        {/* Offline / Server Unreachable Banner */}
+        {!isConnected && (
+          <div style={{ marginBottom: '16px' }}>
+            <StatusBanner
+              variant="warning"
+              title="Chưa kết nối được máy chủ"
+              message={`Không thể liên hệ ${serverUrl || 'máy chủ'}. Kiểm tra địa chỉ LAN hoặc chế độ Internet.`}
+              actionLabel="Cấu hình mạng"
+              onAction={() => setShowNetworkModal(true)}
+            />
+          </div>
+        )}
+
         {/* Error Alert */}
         {errorMsg && (
-          <div 
-            className="animate-slide-down"
-            style={{ 
-              background: 'rgba(244, 63, 94, 0.1)', 
-              border: '1px solid rgba(244, 63, 94, 0.3)', 
-              padding: '10px 14px', 
-              borderRadius: 'var(--radius-md)',
-              color: 'var(--accent-rose)',
-              fontSize: '0.82rem',
-              marginBottom: '18px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <AlertCircle size={16} /> {errorMsg}
+          <div style={{ marginBottom: '18px' }}>
+            <StatusBanner variant="error" title="Đăng nhập không thành công" message={errorMsg} />
           </div>
         )}
 
@@ -475,8 +467,8 @@ export const LoginView: React.FC = () => {
             </div>
           )}
           <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-muted)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>
-              Tên Đăng Nhập / Mã Thí Sinh
+            <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))', display: 'block', marginBottom: '6px' }}>
+              Tên đăng nhập / Mã thí sinh
             </label>
             <div style={{ position: 'relative' }}>
               <User size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
@@ -493,8 +485,8 @@ export const LoginView: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-muted)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>
-              Mật Khẩu
+            <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))', display: 'block', marginBottom: '6px' }}>
+              Mật khẩu
             </label>
             <div style={{ position: 'relative' }}>
               <Key size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
@@ -535,14 +527,15 @@ export const LoginView: React.FC = () => {
                   ))}
                 </datalist>
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.4 }}>
-                💡 Nhập đúng tên lớp của bạn để được phân loại tham gia các kỳ thi dành cho lớp mình.
+              <div style={{ fontSize: '0.74rem', color: 'var(--ccj-outline, var(--text-muted))', marginTop: '4px', lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Lightbulb size={16} style={{ flexShrink: 0, color: 'var(--ccj-warning, var(--accent-amber))' }} />
+                <span>Nhập đúng tên lớp của bạn để được phân loại tham gia các kỳ thi dành cho lớp mình.</span>
               </div>
             </div>
           )}
 
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '6px', padding: '12px', fontSize: '0.92rem' }}
             disabled={isSubmitting}
@@ -571,7 +564,7 @@ export const LoginView: React.FC = () => {
           >
             {mode === 'login' ? 'Đăng ký bằng mã tham gia lớp' : 'Đã có tài khoản? Đăng nhập'}
           </button>
-          <button 
+          <button
             className="btn btn-outline btn-sm"
             style={{ fontSize: '0.78rem', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
             onClick={() => setShowNetworkModal(true)}
@@ -594,11 +587,22 @@ export const LoginView: React.FC = () => {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ color: 'var(--text-muted)' }}>Cấu hình máy:</span>
-              <span style={{ 
-                fontWeight: 700, 
-                color: localStorage.getItem('schooljudge_device_role') === 'host' ? 'var(--primary-light)' : 'var(--accent-emerald)' 
+              <span style={{
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                color: localStorage.getItem('schooljudge_device_role') === 'host' ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-success, var(--accent-emerald))'
               }}>
-                {localStorage.getItem('schooljudge_device_role') === 'host' ? '👨‍🏫 Máy Chủ Giáo Viên' : '🎓 Máy Trạm Học Sinh'}
+                {localStorage.getItem('schooljudge_device_role') === 'host' ? (
+                  <>
+                    <ShieldCheck size={16} /> Máy Chủ Giáo Viên
+                  </>
+                ) : (
+                  <>
+                    <GraduationCap size={16} /> Máy Trạm Học Sinh
+                  </>
+                )}
               </span>
             </div>
             <button
@@ -621,13 +625,14 @@ export const LoginView: React.FC = () => {
           <div className="login-download-banner" style={{
             marginTop: '16px',
             padding: '14px 16px',
-            background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(6, 182, 212, 0.12))',
-            border: '1px solid rgba(59, 130, 246, 0.35)',
+            background: 'var(--ccj-surface-low, var(--bg-surface))',
+            border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
             borderRadius: 'var(--radius-md)',
             textAlign: 'center'
           }}>
-            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '8px' }}>
-              💻 Bạn đang truy cập trên trình duyệt Web?
+            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginBottom: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Monitor size={16} />
+              <span>Bạn đang truy cập trên trình duyệt Web?</span>
             </div>
             <a
               href={`${serverUrl || ''}/api/update/download`}
@@ -640,12 +645,11 @@ export const LoginView: React.FC = () => {
                 gap: '8px',
                 width: '100%',
                 textDecoration: 'none',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: '0.84rem',
                 padding: '9px 16px',
-                background: 'linear-gradient(135deg, #2563eb, #0284c7)',
-                color: '#ffffff',
-                boxShadow: '0 2px 10px rgba(37, 99, 235, 0.35)'
+                background: 'var(--ccj-primary-container, var(--primary))',
+                color: 'var(--ccj-on-primary-container, #ffffff)'
               }}
               title="Tải ứng dụng cài đặt ChauCaoJudge Desktop cho máy tính Windows (.exe)"
             >

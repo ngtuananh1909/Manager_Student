@@ -18,17 +18,17 @@ import { VfxStudioModal, type VfxCosmeticCategory } from './VfxStudio/VfxStudioM
 import { VFX_OPEN_STUDIO_EVENT, loadVfxSettings } from './VfxStudio/vfxConfig';
 import '../styles/ide-studio.css';
 import { prefetchTab } from '../lib/prefetcher';
-import { 
-  Code2, 
-  Trophy, 
-  BarChart3, 
-  Layers, 
-  Sparkles, 
-  Users, 
-  Activity, 
-  ShieldAlert, 
-  School, 
-  Settings, 
+import {
+  Code2,
+  Trophy,
+  BarChart3,
+  Layers,
+  Sparkles,
+  Users,
+  Activity,
+  ShieldAlert,
+  School,
+  Settings,
   LogOut,
   LineChart,
   ChevronRight,
@@ -66,6 +66,14 @@ interface NavItem {
   badge?: string;
 }
 
+interface UserCosmeticsFields {
+  equippedCosmetics?: unknown;
+  avatarUrl?: string | null;
+}
+
+const SIDEBAR_STORAGE_KEY = 'schooljudge_sidebar_expanded';
+const COMPACT_VIEWPORT_BREAKPOINT = 1280;
+
 export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, children }) => {
   const { role, user, logout } = useAuth();
   const { theme, setTheme, openThemeStudio, isCustomThemeAllowed, ui3dLevel, cycleUi3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
@@ -76,9 +84,10 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const [vfxOwnedIds, setVfxOwnedIds] = useState<string[]>([...DEFAULT_FREE_ITEM_IDS]);
   const [localEquippedOverride, setLocalEquippedOverride] = useState<EquippedCosmetics | null>(null);
 
+  const userCosmetics = user as (typeof user & UserCosmeticsFields) | null;
   const equipped = useMemo(
-    () => normalizeEquippedCosmetics(localEquippedOverride ?? (user as any)?.equippedCosmetics),
-    [localEquippedOverride, (user as any)?.equippedCosmetics]
+    () => normalizeEquippedCosmetics(localEquippedOverride ?? userCosmetics?.equippedCosmetics),
+    [localEquippedOverride, userCosmetics?.equippedCosmetics]
   );
 
   useEffect(() => {
@@ -147,7 +156,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       setLocalEquippedOverride(nextEquipped);
       window.dispatchEvent(
         new CustomEvent('schooljudge:profile-cosmetics-updated', {
-          detail: { userId: user.id, avatarUrl: data?.avatarUrl ?? (user as any)?.avatarUrl, equipped: nextEquipped },
+          detail: { userId: user.id, avatarUrl: data?.avatarUrl ?? userCosmetics?.avatarUrl, equipped: nextEquipped },
         })
       );
     } catch {
@@ -199,11 +208,22 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     visible: false,
   });
 
-  // Persistent Sidebar Expanded State
+  // Persistent Sidebar Expanded State (auto-compacts on <=1280px unless explicitly pinned)
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
-    const saved = localStorage.getItem('schooljudge_sidebar_expanded');
-    return saved !== null ? saved === 'true' : true;
+    const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved !== null) return saved === 'true';
+    return typeof window !== 'undefined' ? window.innerWidth > COMPACT_VIEWPORT_BREAKPOINT : true;
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleViewportResize = () => {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) !== null) return;
+      setIsSidebarExpanded(window.innerWidth > COMPACT_VIEWPORT_BREAKPOINT);
+    };
+    window.addEventListener('resize', handleViewportResize);
+    return () => window.removeEventListener('resize', handleViewportResize);
+  }, []);
 
   // Reactive Full-Viewport IDE Mode (synced with document.documentElement[data-ide-fullscreen="true"])
   const [isIdeFullscreen, setIsIdeFullscreen] = useState<boolean>(() => {
@@ -245,7 +265,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const toggleSidebar = () => {
     setIsSidebarExpanded(prev => {
       const next = !prev;
-      localStorage.setItem('schooljudge_sidebar_expanded', String(next));
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
       setTimeout(() => window.dispatchEvent(new Event('resize')), 190);
       return next;
     });
@@ -290,8 +310,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     return false;
   });
 
-  const activeTitle = activeItem 
-    ? activeItem.label 
+  const activeTitle = activeItem
+    ? activeItem.label
     : (currentPath.includes('/problem') || activeTab === 'problem-detail' ? 'Môi Trường Làm Bài Thi' : 'Không gian làm việc');
 
   // GPU-composited sliding active indicator for sidebar navigation
@@ -529,8 +549,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       <aside className={`activity-rail ${isSidebarExpanded ? 'expanded' : ''}`} aria-label="Activity Rail">
         <div className="rail-top">
           {/* Top App Brand with THPT Trí Đức Logo */}
-          <div 
-            className="rail-brand-wrap" 
+          <div
+            className="rail-brand-wrap"
             title="ChauCaoJudge LAN — Trường THPT Trí Đức"
             onClick={handleBrandClick}
             style={{ cursor: 'pointer' }}
@@ -540,7 +560,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             </div>
             {isSidebarExpanded && (
               <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-main)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   ChauCao<span style={{ color: 'var(--primary-light)' }}>Judge</span>
                 </div>
                 <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -616,18 +636,18 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               style={{ width: isSidebarExpanded ? '100%' : '38px', justifyContent: isSidebarExpanded ? 'flex-start' : 'center', padding: isSidebarExpanded ? '0 8px' : 0 }}
             >
               <UserAvatar3D
-                avatarUrl={(user as any)?.avatarUrl}
-                frameId={(user as any)?.equippedCosmetics?.avatar_frame}
+                avatarUrl={userCosmetics?.avatarUrl ?? undefined}
+                frameId={equipped.avatar_frame}
                 name={user?.fullName || user?.username || 'U'}
                 serverUrl={serverUrl}
                 size="sm"
               />
               {isSidebarExpanded && (
                 <div style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     <CodeforcesNameplate
                       name={user?.fullName || user?.username || ''}
-                      nameplateId={(user as any)?.equippedCosmetics?.nameplate}
+                      nameplateId={equipped.nameplate}
                     />
                   </div>
                   <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>
@@ -644,7 +664,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   <div className="rail-user-fullname">
                     <CodeforcesNameplate
                       name={user?.fullName || user?.username || ''}
-                      nameplateId={(user as any)?.equippedCosmetics?.nameplate}
+                      nameplateId={equipped.nameplate}
                     />
                   </div>
                   <div className="rail-user-role-label">
@@ -681,7 +701,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         {/* Sub-header / Window Top Context Bar */}
         <header className="desktop-view-header">
           <div className="view-header-title-group">
-            <span className="view-header-crumb" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--primary-light)' }}>
+            <span className="view-header-crumb" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--primary-light)' }}>
               <img src="./logo.jpg" alt="" style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'contain', background: '#fff' }} />
               ChauCaoJudge
             </span>
@@ -701,7 +721,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   gap: '6px',
                   textDecoration: 'none',
                   fontSize: '0.78rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   padding: '4px 10px'
                 }}
                 title="Tải ứng dụng ChauCaoJudge Desktop cho máy tính (.exe)"
@@ -741,7 +761,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px',
-                fontWeight: 700,
+                fontWeight: 600,
               }}
               title="Mở VFX & Custom Studio (Hiệu ứng Phủ Kín Màn Hình, Viền 4 góc, Vệt chuột, Power Mode)"
             >
@@ -786,7 +806,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 ref={cmdInputRef}
                 type="text"
                 className="cmdk-input"
-                placeholder="Nhập tên màn hình hoặc lệnh nhanh (ví dụ: Kỳ thi, Pastel Bento, Giao diện Sáng)..."
+                placeholder="Tìm màn hình hoặc lệnh nhanh"
                 value={cmdQuery}
                 onChange={e => {
                   setCmdQuery(e.target.value);

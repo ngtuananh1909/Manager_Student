@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../lib/api';
 import { useNetwork } from '../../context/NetworkContext';
+import { StatusBanner } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
@@ -10,20 +11,20 @@ import { getRatingTier } from '../../lib/rating';
 import type { EquippedCosmetics } from '../../types/cosmetics';
 import Editor from '@monaco-editor/react';
 import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
-import { 
-  Swords, 
-  Flame, 
-  Trophy, 
-  Clock, 
-  Shield, 
-  Zap, 
-  Play, 
-  X, 
-  CheckCircle2, 
-  AlertCircle, 
-  Code2, 
-  RotateCw, 
-  Search, 
+import {
+  Swords,
+  Flame,
+  Trophy,
+  Clock,
+  Shield,
+  Zap,
+  Play,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Code2,
+  RotateCw,
+  Search,
   Award,
   ChevronRight,
   Sparkles,
@@ -121,9 +122,9 @@ using namespace std;
 int main() {
     ios_base::sync_with_stdio(false);
     cin.tie(NULL);
-    
+
     // Viết code thi đấu tốc độ ở đây!
-    
+
     return 0;
 }
 `;
@@ -458,12 +459,12 @@ const AnimatedEloSurge: React.FC<{ startRating: number; delta: number }> = ({ st
   return (
     <div data-testid="arena-elo-surge" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontFamily: 'var(--font-mono)' }}>
-        <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)', fontWeight: 700 }}>{startRating}</span>
+        <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)', fontWeight: 600 }}>{startRating}</span>
         <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>→</span>
         <span
           style={{
             fontSize: '1.65rem',
-            fontWeight: 900,
+            fontWeight: 600,
             color: tier.color,
             textShadow: isGain ? `0 0 18px ${tier.color}66` : 'none',
             fontVariantNumeric: 'tabular-nums'
@@ -474,7 +475,7 @@ const AnimatedEloSurge: React.FC<{ startRating: number; delta: number }> = ({ st
         <span
           style={{
             fontSize: '0.88rem',
-            fontWeight: 900,
+            fontWeight: 600,
             padding: '2px 8px',
             borderRadius: '999px',
             background: isGain ? 'rgba(16, 185, 129, 0.16)' : isLoss ? 'rgba(244, 63, 94, 0.16)' : 'rgba(245, 158, 11, 0.16)',
@@ -491,7 +492,7 @@ const AnimatedEloSurge: React.FC<{ startRating: number; delta: number }> = ({ st
           color: tier.color,
           border: `1px solid ${tier.border}`,
           fontSize: '0.7rem',
-          fontWeight: 800
+          fontWeight: 600
         }}
       >
         {tier.name}
@@ -516,6 +517,8 @@ export const ArenaTournamentView: React.FC = () => {
     winRate: 0
   });
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [arenaLoading, setArenaLoading] = useState(true);
+  const [arenaError, setArenaError] = useState<string | null>(null);
   const [inQueue, setInQueue] = useState(false);
   const [queueTime, setQueueTime] = useState(0);
 
@@ -558,10 +561,20 @@ export const ArenaTournamentView: React.FC = () => {
   // Timer Ref
   const queueTimerRef = useRef<any>(null);
 
+  const loadArenaData = async () => {
+    setArenaLoading(true);
+    setArenaError(null);
+    try {
+      await Promise.all([fetchProfile(), fetchLeaderboard(), checkActiveMatch()]);
+    } catch (err: any) {
+      setArenaError(err?.message || 'Không thể kết nối máy chủ Đấu trường LAN.');
+    } finally {
+      setArenaLoading(false);
+    }
+  };
+
   useEffect(() => {
-    fetchProfile();
-    fetchLeaderboard();
-    checkActiveMatch();
+    void loadArenaData();
   }, [serverUrl]);
 
   useEffect(() => {
@@ -717,30 +730,25 @@ export const ArenaTournamentView: React.FC = () => {
   }, [socket]);
 
   const fetchProfile = async () => {
-    try {
-      const res = await apiFetch(`${serverUrl}/api/arena/profile`);
-      if (res.ok) setProfile(await res.json());
-    } catch (e) {}
+    const res = await apiFetch(`${serverUrl}/api/arena/profile`);
+    if (!res.ok) throw new Error(`Lỗi tải hồ sơ đấu trường (${res.status})`);
+    setProfile(await res.json());
   };
 
   const fetchLeaderboard = async () => {
-    try {
-      const res = await apiFetch(`${serverUrl}/api/arena/leaderboard`);
-      if (res.ok) setLeaderboard(await res.json());
-    } catch (e) {}
+    const res = await apiFetch(`${serverUrl}/api/arena/leaderboard`);
+    if (!res.ok) throw new Error(`Lỗi tải bảng xếp hạng đấu trường (${res.status})`);
+    setLeaderboard(await res.json());
   };
 
   const checkActiveMatch = async () => {
-    try {
-      const res = await apiFetch(`${serverUrl}/api/arena/active-match`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.hasActiveMatch && data.match) {
-          setMatch(data.match);
-          triggerVsClashIntro(data.match);
-        }
-      }
-    } catch (e) {}
+    const res = await apiFetch(`${serverUrl}/api/arena/active-match`);
+    if (!res.ok) throw new Error(`Lỗi kiểm tra trận đấu hiện tại (${res.status})`);
+    const data = await res.json();
+    if (data.hasActiveMatch && data.match) {
+      setMatch(data.match);
+      triggerVsClashIntro(data.match);
+    }
   };
 
   const handleJoinQueue = () => {
@@ -891,11 +899,11 @@ export const ArenaTournamentView: React.FC = () => {
                   background: 'rgba(2, 6, 23, 0.62)',
                   border: '1.5px solid rgba(56, 189, 248, 0.55)',
                   boxShadow: '0 20px 50px rgba(2, 132, 199, 0.45)',
-                  backdropFilter: 'blur(8px)'
+                  backdropFilter: 'none'
                 }}
               >
-                <span style={{ fontSize: '0.74rem', fontWeight: 900, letterSpacing: '0.16em', color: '#38bdf8', textTransform: 'uppercase' }}>
-                  ⚡ CHALLENGER • PLAYER 1
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, letterSpacing: '0.16em', color: '#38bdf8', textTransform: 'none' }}>
+                  CHALLENGER • PLAYER 1
                 </span>
                 <UserAvatar3D
                   size="lg"
@@ -904,7 +912,7 @@ export const ArenaTournamentView: React.FC = () => {
                   name={clashIntro.p1}
                   serverUrl={serverUrl}
                 />
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#f8fafc' }}>
+                <div style={{ fontSize: '1.35rem', fontWeight: 600, color: '#f8fafc' }}>
                   {clashIntro.p1Nameplate ? (
                     <CodeforcesNameplate name={clashIntro.p1} nameplateId={clashIntro.p1Nameplate} style={{ fontSize: '1.35rem' }} />
                   ) : (
@@ -919,7 +927,7 @@ export const ArenaTournamentView: React.FC = () => {
                       color: '#bae6fd',
                       border: '1px solid rgba(56, 189, 248, 0.65)',
                       fontFamily: 'var(--font-mono)',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       fontSize: '0.84rem',
                       padding: '4px 14px'
                     }}
@@ -958,10 +966,10 @@ export const ArenaTournamentView: React.FC = () => {
                   background: 'rgba(15, 5, 10, 0.64)',
                   border: '1.5px solid rgba(251, 113, 133, 0.6)',
                   boxShadow: '0 20px 50px rgba(225, 29, 72, 0.45)',
-                  backdropFilter: 'blur(8px)'
+                  backdropFilter: 'none'
                 }}
               >
-                <span style={{ fontSize: '0.74rem', fontWeight: 900, letterSpacing: '0.16em', color: '#fda4af', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, letterSpacing: '0.16em', color: '#fda4af', textTransform: 'none' }}>
                   🔥 OPPONENT • PLAYER 2
                 </span>
                 <UserAvatar3D
@@ -971,7 +979,7 @@ export const ArenaTournamentView: React.FC = () => {
                   name={clashIntro.p2}
                   serverUrl={serverUrl}
                 />
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#f8fafc' }}>
+                <div style={{ fontSize: '1.35rem', fontWeight: 600, color: '#f8fafc' }}>
                   {clashIntro.p2Nameplate ? (
                     <CodeforcesNameplate name={clashIntro.p2} nameplateId={clashIntro.p2Nameplate} style={{ fontSize: '1.35rem' }} />
                   ) : (
@@ -986,7 +994,7 @@ export const ArenaTournamentView: React.FC = () => {
                       color: '#fde68a',
                       border: '1px solid rgba(251, 191, 36, 0.65)',
                       fontFamily: 'var(--font-mono)',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       fontSize: '0.84rem',
                       padding: '4px 14px'
                     }}
@@ -1024,17 +1032,17 @@ export const ArenaTournamentView: React.FC = () => {
               <span
                 style={{
                   fontSize: '3.1rem',
-                  fontWeight: 900,
+                  fontWeight: 600,
                   fontStyle: 'italic',
                   lineHeight: 1,
                   color: '#0f172a',
                   textShadow: '0 2px 0 rgba(255,255,255,0.75), 0 6px 16px rgba(0,0,0,0.45)',
-                  letterSpacing: '-0.04em'
+                  letterSpacing: '0em'
                 }}
               >
                 VS
               </span>
-              <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.18em', color: '#451a03', marginTop: '2px' }}>
+              <span style={{ fontSize: '0.6rem', fontWeight: 600, letterSpacing: '0.18em', color: '#451a03', marginTop: '2px' }}>
                 1V1 DUEL
               </span>
             </div>
@@ -1047,7 +1055,7 @@ export const ArenaTournamentView: React.FC = () => {
                 transform: 'translateX(-50%)',
                 zIndex: 9,
                 fontSize: '0.76rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 color: 'rgba(248, 250, 252, 0.78)',
                 background: 'rgba(2, 6, 23, 0.6)',
                 padding: '5px 14px',
@@ -1060,12 +1068,12 @@ export const ArenaTournamentView: React.FC = () => {
           </div>
         )}
         {/* Battle Duel Header Bar */}
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'space-between', 
-          padding: '10px 24px', 
-          background: 'linear-gradient(90deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.95) 100%)', 
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '10px 24px',
+          background: 'linear-gradient(90deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.95) 100%)',
           borderBottom: '1px solid var(--border-medium)',
           boxShadow: '0 4px 20px rgba(0, 0, 0, 0.3)'
         }}>
@@ -1079,7 +1087,7 @@ export const ArenaTournamentView: React.FC = () => {
               serverUrl={serverUrl}
             />
             <div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 {(match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
                   <CodeforcesNameplate
                     name={user?.fullName || user?.username || 'Bạn'}
@@ -1090,7 +1098,7 @@ export const ArenaTournamentView: React.FC = () => {
                 )}
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '0.78rem', marginTop: '2px' }}>
-                <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>Điểm: {match.me.score}đ</span>
+                <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>Điểm: {match.me.score}đ</span>
                 <span style={{ color: 'var(--text-muted)' }}>• Nộp: {match.me.submissionsCount}</span>
                 {match.me.bestStatus && <VerdictBadge status={match.me.bestStatus as any} size="sm" />}
               </div>
@@ -1099,10 +1107,10 @@ export const ArenaTournamentView: React.FC = () => {
 
           {/* Center Cyber Timer */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div style={{ 
-              fontSize: '1.6rem', 
-              fontWeight: 900, 
-              fontFamily: 'var(--font-mono)', 
+            <div style={{
+              fontSize: '1.6rem',
+              fontWeight: 600,
+              fontFamily: 'var(--font-mono)',
               color: isUrgent ? 'var(--accent-rose)' : 'var(--accent-amber)',
               textShadow: isUrgent ? '0 0 12px rgba(244, 63, 94, 0.6)' : '0 0 10px rgba(245, 158, 11, 0.4)',
               display: 'flex',
@@ -1111,15 +1119,15 @@ export const ArenaTournamentView: React.FC = () => {
             }}>
               <Clock size={20} /> {formatSeconds(match.remainingSeconds)}
             </div>
-            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              ⚡ FIRST AC HOẶC ĐIỂM CAO HƠN THẮNG
+            <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em' }}>
+              FIRST AC HOẶC ĐIỂM CAO HƠN THẮNG
             </div>
           </div>
 
           {/* Player 2 (Opponent) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'right' }}>
             <div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 800, color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
                 {match.opponent.isBot && <Bot size={16} />}
                 {match.opponent.equippedCosmetics?.nameplate ? (
                   <CodeforcesNameplate
@@ -1133,7 +1141,7 @@ export const ArenaTournamentView: React.FC = () => {
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'flex-end', fontSize: '0.78rem', marginTop: '2px' }}>
                 {match.opponent.bestStatus && <VerdictBadge status={match.opponent.bestStatus as any} size="sm" />}
                 <span style={{ color: 'var(--text-muted)' }}>Nộp: {match.opponent.submissionsCount} •</span>
-                <span style={{ color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', fontWeight: 700 }}>Điểm: {match.opponent.score}đ</span>
+                <span style={{ color: match.opponent.isBot ? 'var(--accent-cyan)' : 'var(--accent-rose)', fontWeight: 600 }}>Điểm: {match.opponent.score}đ</span>
               </div>
             </div>
             <UserAvatar3D
@@ -1220,10 +1228,10 @@ export const ArenaTournamentView: React.FC = () => {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '1rem', color: 'var(--accent-cyan)', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '1rem', color: 'var(--accent-cyan)', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
                     [{match.problem.code}]
                   </span>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                  <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                     {match.problem.title}
                   </h3>
                 </div>
@@ -1234,7 +1242,7 @@ export const ArenaTournamentView: React.FC = () => {
                     alignItems: 'center',
                     gap: '5px',
                     fontSize: '0.74rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     background: 'rgba(236, 72, 153, 0.12)',
                     border: '1px solid rgba(236, 72, 153, 0.35)',
                     color: '#f472b6',
@@ -1276,7 +1284,7 @@ export const ArenaTournamentView: React.FC = () => {
                 />
               </div>
             ) : match.problem.statementHtml ? (
-              <div 
+              <div
                 className="problem-statement-html"
                 style={{ fontSize: '0.92rem', lineHeight: 1.7, color: 'var(--text-main)', padding: '4px' }}
                 dangerouslySetInnerHTML={{ __html: match.problem.statementHtml }}
@@ -1290,12 +1298,12 @@ export const ArenaTournamentView: React.FC = () => {
             {/* Samples */}
             {match.problem.samples && match.problem.samples.length > 0 && (
               <div style={{ marginTop: '8px' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Code2 size={13} style={{ color: 'var(--accent-amber)' }} /> TEST MẪU (SAMPLES):
                 </div>
                 {match.problem.samples.map((s, idx) => (
                   <div key={idx} style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '10px 12px', marginBottom: '10px' }}>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
                       {s.name || `Ví dụ #${idx + 1}`}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -1321,12 +1329,12 @@ export const ArenaTournamentView: React.FC = () => {
           {/* Right: Code Editor & Submission Action */}
           <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-code)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#252526', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#9cdcfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#9cdcfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Code2 size={14} /> duel_solution.cpp
               </div>
 
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button 
+                <button
                   className="btn btn-outline btn-sm"
                   onClick={handleSurrender}
                   style={{ color: 'var(--accent-rose)', borderColor: 'rgba(244,63,94,0.3)', padding: '4px 10px', fontSize: '0.76rem' }}
@@ -1335,11 +1343,11 @@ export const ArenaTournamentView: React.FC = () => {
                   <Flag size={12} /> Đầu Hàng
                 </button>
 
-                <button 
+                <button
                   className="btn btn-primary"
                   onClick={handleSubmitCode}
                   disabled={submitting}
-                  style={{ padding: '6px 20px', fontWeight: 800, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  style={{ padding: '6px 20px', fontWeight: 600, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Play size={14} fill={submitting ? 'none' : 'currentColor'} />
                   {submitting ? 'Đang Chấm...' : 'Nộp Bài Chấm'}
@@ -1393,9 +1401,9 @@ export const ArenaTournamentView: React.FC = () => {
 
             {/* Quick Result Feedback Banner */}
             {submitFeedback && (
-              <div style={{ 
-                padding: '12px 18px', 
-                background: submitFeedback.score === 100 ? 'rgba(34, 197, 94, 0.18)' : 'rgba(30, 41, 59, 0.95)', 
+              <div style={{
+                padding: '12px 18px',
+                background: submitFeedback.score === 100 ? 'rgba(34, 197, 94, 0.18)' : 'rgba(30, 41, 59, 0.95)',
                 borderTop: '1px solid var(--border-medium)',
                 display: 'flex',
                 alignItems: 'center',
@@ -1403,7 +1411,7 @@ export const ArenaTournamentView: React.FC = () => {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <VerdictBadge status={submitFeedback.status} size="sm" />
-                  <span style={{ fontSize: '0.9rem', fontWeight: 800, color: submitFeedback.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
+                  <span style={{ fontSize: '0.9rem', fontWeight: 600, color: submitFeedback.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
                     {submitFeedback.score} / 100 Điểm
                   </span>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
@@ -1412,7 +1420,7 @@ export const ArenaTournamentView: React.FC = () => {
                 </div>
 
                 {submitFeedback.score === 100 && (
-                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Sparkles size={14} /> KNOCKOUT VICTORY!
                   </span>
                 )}
@@ -1489,14 +1497,14 @@ export const ArenaTournamentView: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ fontSize: '0.72rem', fontWeight: 900, letterSpacing: '0.18em', textTransform: 'uppercase', color: accentColor, marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.18em', textTransform: 'none', color: accentColor, marginBottom: '4px' }}>
                   {isVictory ? '★ ARENA CHAMPION ★' : isDraw ? '⚔️ BALANCED CLASH ⚔️' : '🛡️ MATCH CONCLUDED 🛡️'}
                 </div>
 
                 <h2
                   style={{
                     fontSize: '1.9rem',
-                    fontWeight: 900,
+                    fontWeight: 600,
                     margin: '0 0 6px 0',
                     color: accentColor,
                     textShadow: isVictory ? '0 0 20px rgba(16, 185, 129, 0.35)' : 'none'
@@ -1521,7 +1529,7 @@ export const ArenaTournamentView: React.FC = () => {
                       name={user?.fullName || user?.username || 'Bạn'}
                       serverUrl={serverUrl}
                     />
-                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>
                       {(match.me.equippedCosmetics?.nameplate ?? profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
                         <CodeforcesNameplate
                           name={user?.fullName || user?.username || 'Bạn'}
@@ -1531,10 +1539,10 @@ export const ArenaTournamentView: React.FC = () => {
                         user?.fullName || user?.username
                       )}
                     </div>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 900, color: 'var(--accent-cyan)' }}>{match.me.score}đ</span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>{match.me.score}đ</span>
                   </div>
 
-                  <div style={{ fontWeight: 900, fontSize: '1.05rem', color: 'var(--accent-amber)', fontStyle: 'italic' }}>VS</div>
+                  <div style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--accent-amber)', fontStyle: 'italic' }}>VS</div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', minWidth: '130px' }}>
                     <UserAvatar3D
@@ -1544,7 +1552,7 @@ export const ArenaTournamentView: React.FC = () => {
                       name={match.opponent.fullName || match.opponent.username}
                       serverUrl={serverUrl}
                     />
-                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>
                       {match.opponent.equippedCosmetics?.nameplate ? (
                         <CodeforcesNameplate
                           name={match.opponent.fullName || match.opponent.username}
@@ -1554,14 +1562,14 @@ export const ArenaTournamentView: React.FC = () => {
                         match.opponent.fullName
                       )}
                     </div>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 900, color: 'var(--accent-rose)' }}>{match.opponent.score}đ</span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-rose)' }}>{match.opponent.score}đ</span>
                   </div>
                 </div>
 
                 {/* Animated ELO Rating Surge + Achievement Points */}
                 <div className="glass-card" style={{ padding: '16px 18px', marginBottom: '22px', display: 'flex', justifyContent: 'space-around', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0em', marginBottom: '4px' }}>
                       BIẾN ĐỘNG ELO RATING
                     </div>
                     <AnimatedEloSurge startRating={baseRating} delta={eloDelta} />
@@ -1570,10 +1578,10 @@ export const ArenaTournamentView: React.FC = () => {
                   <div style={{ width: '1px', height: '48px', background: 'var(--border-subtle)' }} />
 
                   <div>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0em', marginBottom: '4px' }}>
                       ĐIỂM TÍCH LŨY
                     </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--accent-amber)', marginTop: '4px' }}>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--accent-amber)', marginTop: '4px' }}>
                       {isVictory ? '+30 Điểm' : '+10 Điểm'}
                     </div>
                   </div>
@@ -1586,7 +1594,7 @@ export const ArenaTournamentView: React.FC = () => {
                     data-testid="arena-rematch-btn"
                     style={{
                       padding: '10px 22px',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '8px',
@@ -1605,7 +1613,7 @@ export const ArenaTournamentView: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-outline"
-                    style={{ padding: '10px 20px', fontWeight: 700 }}
+                    style={{ padding: '10px 20px', fontWeight: 600 }}
                     onClick={() => {
                       setMatch(null);
                       setGameOver(null);
@@ -1628,32 +1636,55 @@ export const ArenaTournamentView: React.FC = () => {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <h2 style={{ fontSize: '1.45rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Swords size={24} color="var(--accent-rose)" /> Đấu Trường 1v1 - Swiss Tournament Arena
           </h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '4px 0 0 0' }}>
+          <p style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontSize: '0.88rem', margin: '4px 0 0 0' }}>
             Chế độ giải trí thi đấu trực tiếp 15 phút. Người đầu tiên đạt AC hoặc người có điểm cao nhất khi hết giờ sẽ giành chiến thắng!
           </p>
         </div>
       </div>
 
+      {arenaError && (
+        <div style={{ marginBottom: '20px' }}>
+          <StatusBanner
+            variant="error"
+            title="Không thể tải dữ liệu Đấu trường"
+            message={arenaError}
+            actionLabel="Thử lại"
+            onAction={() => void loadArenaData()}
+            isRetrying={arenaLoading}
+          />
+        </div>
+      )}
+
+      {arenaLoading && !arenaError && (
+        <div style={{ marginBottom: '20px' }}>
+          <StatusBanner
+            variant="info"
+            title="Đang tải dữ liệu Đấu trường..."
+            message="Đang đồng bộ hồ sơ thi đấu và bảng xếp hạng từ máy chủ LAN."
+          />
+        </div>
+      )}
+
       {/* Duelist Profile & Matchmaking Hero */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '20px', marginBottom: '28px' }}>
         {/* Matchmaking Action Card */}
-        <div className="glass-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.95) 100%)', border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+        <div className="glass-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid rgba(244, 63, 94, 0.3)' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
               <Flame size={20} color="var(--accent-rose)" />
-              <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--accent-rose)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-rose)', textTransform: 'none', letterSpacing: '0em' }}>
                 MATCHMAKING BATTLEGROUND
               </span>
             </div>
 
-            <h3 style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--text-main)', margin: '0 0 8px 0' }}>
+            <h3 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 8px 0' }}>
               Thách Đấu Thuật Toán 15 Phút
             </h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-              Hệ thống sẽ bốc ngẫu nhiên 1 bài tập từ kho đề và ghép cặp bạn với đối thủ cùng trình độ. First AC (100đ) kết liễu trận đấu ngay lập tức!
+              Hệ thống sẽ bốc ngẫu nhiên 1 bài tập từ kho đề và ghép cặp bạn với đối thủ cùng trình độ. First AC (100đ) kết liễu trận đấu ngay lập tức.
             </p>
           </div>
 
@@ -1663,7 +1694,7 @@ export const ArenaTournamentView: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid var(--accent-cyan)', padding: '12px 18px', borderRadius: 'var(--radius-sm)' }}>
                   <RotateCw size={18} className="animate-spin" color="var(--accent-cyan)" />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                       Đang tìm kiếm đối thủ...
                     </div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
@@ -1672,7 +1703,7 @@ export const ArenaTournamentView: React.FC = () => {
                   </div>
                 </div>
 
-                <button 
+                <button
                   className="btn btn-outline"
                   onClick={handleLeaveQueue}
                   style={{ width: '100%', borderColor: 'rgba(239, 68, 68, 0.3)', color: 'var(--accent-rose)' }}
@@ -1681,21 +1712,21 @@ export const ArenaTournamentView: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <button 
+              <button
                 className="btn btn-primary"
                 onClick={handleJoinQueue}
-                style={{ 
-                  width: '100%', 
-                  padding: '14px', 
-                  fontSize: '1.05rem', 
-                  fontWeight: 900, 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center', 
+                style={{
+                  width: '100%',
+                  padding: '14px',
+                  fontSize: '1.05rem',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   gap: '10px',
-                  background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                  background: 'var(--ccj-error, var(--accent-rose))',
                   border: 'none',
-                  boxShadow: '0 4px 15px rgba(244, 63, 94, 0.4)'
+                  boxShadow: 'none'
                 }}
               >
                 <Swords size={20} /> TÌM ĐỐI THỦ THI ĐẤU NGAY
@@ -1707,7 +1738,7 @@ export const ArenaTournamentView: React.FC = () => {
         {/* User Arena Profile Card */}
         <div className="glass-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'none' }}>
               HỒ SƠ ĐẤU THỦ CỦA BẠN
             </div>
 
@@ -1722,7 +1753,7 @@ export const ArenaTournamentView: React.FC = () => {
                 title="Nhấn để đổi Avatar & Khung 3D"
               />
               <div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {(profile.equippedCosmetics?.nameplate ?? (user as any)?.equippedCosmetics?.nameplate) ? (
                     <CodeforcesNameplate
                       name={profile.fullName || user?.fullName || user?.username || ''}
@@ -1732,7 +1763,7 @@ export const ArenaTournamentView: React.FC = () => {
                     profile.fullName || user?.fullName
                   )}
                 </div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: myRank.color, marginTop: '2px' }}>
+                <div style={{ fontSize: '0.84rem', fontWeight: 600, color: myRank.color, marginTop: '2px' }}>
                   {myRank.name} • {profile.points || 0} Điểm Thành Tựu
                 </div>
               </div>
@@ -1741,15 +1772,15 @@ export const ArenaTournamentView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginTop: '20px' }}>
               <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>THẮNG</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '2px' }}>{profile.wins}</div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '2px' }}>{profile.wins}</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>HÒA</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px' }}>{profile.draws}</div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--accent-amber)', marginTop: '2px' }}>{profile.draws}</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>THUA</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-rose)', marginTop: '2px' }}>{profile.losses}</div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--accent-rose)', marginTop: '2px' }}>{profile.losses}</div>
               </div>
             </div>
           </div>
@@ -1766,7 +1797,7 @@ export const ArenaTournamentView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Bot size={20} color="var(--accent-cyan)" />
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>
               Luyện Tập Đấu Máy (PvE Bot AI - 3 Cấp Độ)
             </h3>
           </div>
@@ -1785,11 +1816,11 @@ export const ArenaTournamentView: React.FC = () => {
                     <Bot size={20} color="var(--accent-emerald)" />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--accent-emerald)' }}>DỄ (TẬP SỰ)</div>
+                    <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--accent-emerald)' }}>DỄ (TẬP SỰ)</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Bot_TapSu</div>
                   </div>
                 </div>
-                <span className="badge" style={{ background: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent-emerald)', border: '1px solid rgba(34, 197, 94, 0.3)', fontWeight: 800, fontSize: '0.75rem' }}>
+                <span className="badge" style={{ background: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent-emerald)', border: '1px solid rgba(34, 197, 94, 0.3)', fontWeight: 600, fontSize: '0.75rem' }}>
                   +30 Điểm Thưởng
                 </span>
               </div>
@@ -1814,10 +1845,10 @@ export const ArenaTournamentView: React.FC = () => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-outline"
               onClick={() => handleStartBot('easy')}
-              style={{ width: '100%', borderColor: 'rgba(34, 197, 94, 0.5)', color: 'var(--accent-emerald)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              style={{ width: '100%', borderColor: 'rgba(34, 197, 94, 0.5)', color: 'var(--accent-emerald)', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
             >
               <Bot size={16} /> Đấu Bot Dễ
             </button>
@@ -1832,11 +1863,11 @@ export const ArenaTournamentView: React.FC = () => {
                     <Bot size={20} color="var(--accent-amber)" />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--accent-amber)' }}>VỪA (CHIẾN BINH)</div>
+                    <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--accent-amber)' }}>VỪA (CHIẾN BINH)</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Bot_ChienBinh</div>
                   </div>
                 </div>
-                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', border: '1px solid rgba(245, 158, 11, 0.3)', fontWeight: 800, fontSize: '0.75rem' }}>
+                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', border: '1px solid rgba(245, 158, 11, 0.3)', fontWeight: 600, fontSize: '0.75rem' }}>
                   1350 Elo
                 </span>
               </div>
@@ -1861,10 +1892,10 @@ export const ArenaTournamentView: React.FC = () => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-outline"
               onClick={() => handleStartBot('medium')}
-              style={{ width: '100%', borderColor: 'rgba(245, 158, 11, 0.5)', color: 'var(--accent-amber)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              style={{ width: '100%', borderColor: 'rgba(245, 158, 11, 0.5)', color: 'var(--accent-amber)', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
             >
               <Bot size={16} /> Đấu Bot Vừa
             </button>
@@ -1879,11 +1910,11 @@ export const ArenaTournamentView: React.FC = () => {
                     <Bot size={20} color="var(--accent-rose)" />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--accent-rose)' }}>KHÓ (ĐẠI CAO THỦ)</div>
+                    <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--accent-rose)' }}>KHÓ (ĐẠI CAO THỦ)</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Bot_DaiCaoThu</div>
                   </div>
                 </div>
-                <span className="badge" style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', border: '1px solid rgba(244, 63, 94, 0.3)', fontWeight: 800, fontSize: '0.75rem' }}>
+                <span className="badge" style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', border: '1px solid rgba(244, 63, 94, 0.3)', fontWeight: 600, fontSize: '0.75rem' }}>
                   1850 Elo
                 </span>
               </div>
@@ -1908,10 +1939,10 @@ export const ArenaTournamentView: React.FC = () => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-outline"
               onClick={() => handleStartBot('hard')}
-              style={{ width: '100%', borderColor: 'rgba(244, 63, 94, 0.5)', color: 'var(--accent-rose)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              style={{ width: '100%', borderColor: 'rgba(244, 63, 94, 0.5)', color: 'var(--accent-rose)', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
             >
               <Bot size={16} /> Thách Đấu Cao Thủ
             </button>
@@ -1923,7 +1954,7 @@ export const ArenaTournamentView: React.FC = () => {
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
           <Trophy size={18} color="var(--accent-amber)" />
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
+          <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>
             Bảng Xếp Hạng Đấu Sĩ Toàn Trường (Điểm Thành Tựu)
           </h3>
         </div>
@@ -1949,14 +1980,14 @@ export const ArenaTournamentView: React.FC = () => {
                   const rank = idx + 1;
                   const isTop3 = rank <= 3;
                   return (
-                    <tr 
-                      key={u.id} 
+                    <tr
+                      key={u.id}
                       style={{ borderBottom: '1px solid var(--border-subtle)', background: u.id === user?.id ? 'rgba(56, 189, 248, 0.08)' : 'transparent' }}
                       className="table-row-hover"
                     >
-                      <td style={{ padding: '14px 18px', fontWeight: 800 }}>
+                      <td style={{ padding: '14px 18px', fontWeight: 600 }}>
                         {isTop3 ? (
-                          <span style={{ 
+                          <span style={{
                             color: rank === 1 ? 'var(--medal-gold-text)' : rank === 2 ? 'var(--medal-silver-text)' : 'var(--medal-bronze-text)',
                             fontSize: '1rem',
                             display: 'flex',
@@ -1968,7 +1999,7 @@ export const ArenaTournamentView: React.FC = () => {
                         ) : `#${rank}`}
                       </td>
                       <td style={{ padding: '14px 18px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, color: 'var(--text-main)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 600, color: 'var(--text-main)' }}>
                           <UserAvatar3D
                             size="sm"
                             avatarUrl={u.avatarUrl ?? (u.id === user?.id ? user?.avatarUrl : null)}
@@ -1989,13 +2020,13 @@ export const ArenaTournamentView: React.FC = () => {
                           </div>
                         </div>
                       </td>
-                      <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-amber)' }}>
+                      <td style={{ padding: '14px 18px', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-amber)' }}>
                         {u.points || 0} điểm
                       </td>
                       <td style={{ padding: '14px 18px' }}>
-                        <span style={{ color: 'var(--accent-emerald)', fontWeight: 700 }}>{u.wins}W</span> - <span style={{ color: 'var(--accent-rose)' }}>{u.losses}L</span>
+                        <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>{u.wins}W</span> - <span style={{ color: 'var(--accent-rose)' }}>{u.losses}L</span>
                       </td>
-                      <td style={{ padding: '14px 18px', fontWeight: 700 }}>
+                      <td style={{ padding: '14px 18px', fontWeight: 600 }}>
                         {u.winRate}%
                       </td>
                     </tr>

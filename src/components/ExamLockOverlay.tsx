@@ -74,126 +74,167 @@ export const ExamLockOverlay: React.FC<ExamLockOverlayProps> = ({
   const formattedTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
   return (
-    <div 
+    <div
       className="exam-lock-overlay"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 99999,
-        backgroundColor: 'rgba(8, 11, 18, 0.94)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        backgroundColor: 'var(--ccj-overlay, var(--bg-overlay, rgba(11, 19, 38, 0.88)))',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px',
         userSelect: 'none',
-        animation: 'fadeIn 0.25s ease-out'
+        fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))",
+        animation: 'fadeIn 0.2s ease-out'
       }}
     >
-      <div 
-        className="glass-panel"
+      <div
         style={{
-          maxWidth: '560px',
+          maxWidth: '520px',
           width: '100%',
-          padding: '36px 32px',
-          borderRadius: '20px',
-          border: '1px solid rgba(239, 68, 68, 0.35)',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 40px rgba(239, 68, 68, 0.2)',
+          padding: '32px 28px',
+          borderRadius: 'var(--radius-lg, 12px)',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          boxShadow: 'var(--shadow-lg)',
           textAlign: 'center',
-          background: 'linear-gradient(180deg, rgba(24, 18, 28, 0.95) 0%, rgba(15, 12, 20, 0.98) 100%)',
-          color: 'var(--text-main)'
+          background: 'var(--ccj-surface-container, var(--bg-surface-elevated))',
+          color: 'var(--ccj-on-surface, var(--text-main))'
         }}
       >
-        {/* Pulsing Lock Icon */}
-        <div style={{ position: 'relative', width: '80px', height: '80px', margin: '0 auto 20px' }}>
-          <div 
-            style={{ 
-              position: 'absolute', 
-              inset: 0, 
-              borderRadius: '50%', 
-              background: 'rgba(239, 68, 68, 0.2)', 
-              animation: 'ping 2s cubic-bezier(0, 0, 0.2, 1) infinite' 
-            }} 
-          />
-          <div 
-            style={{
-              position: 'relative',
-              width: '100%',
-              height: '100%',
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 8px 24px rgba(239, 68, 68, 0.45)'
-            }}
-          >
-            <Lock size={38} color="#fff" />
-          </div>
+        {/* Calm, high-contrast lock badge */}
+        <div
+          style={{
+            width: '64px',
+            height: '64px',
+            margin: '0 auto 18px',
+            borderRadius: '50%',
+            background: 'var(--ccj-error-container, var(--status-wa-bg))',
+            border: '1px solid var(--ccj-error, var(--status-wa-border))',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--ccj-error, var(--status-wa-text))'
+          }}
+        >
+          <Lock size={28} />
         </div>
 
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#f87171', letterSpacing: '-0.02em', marginBottom: '8px' }}>
+        <h2 style={{
+          fontFamily: "var(--ccj-font-display, 'Red Hat Text', var(--font-sans))",
+          fontSize: '1.35rem',
+          fontWeight: 600,
+          color: 'var(--ccj-error, var(--status-wa-text))',
+          marginBottom: '8px'
+        }}>
           BÀI LÀM ĐANG TẠM KHÓA
         </h2>
-        
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginBottom: '20px' }}>
+
+        <p style={{
+          color: 'var(--ccj-on-surface-variant, var(--text-secondary))',
+          fontSize: '0.9rem',
+          lineHeight: 1.5,
+          marginBottom: '20px'
+        }}>
           Giám thị đã tạm dừng quyền làm bài của bạn trên hệ thống. Mọi thao tác chỉnh sửa mã nguồn và nộp bài đều bị vô hiệu hóa.
         </p>
 
         {/* Reason Box */}
-        <div 
+        <div
           style={{
-            background: 'rgba(239, 68, 68, 0.08)',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            borderRadius: '12px',
-            padding: '14px 16px',
-            marginBottom: '20px',
+            background: 'var(--ccj-surface-container-low, var(--bg-surface))',
+            border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+            borderLeft: '3px solid var(--ccj-error, var(--status-wa-text))',
+            borderRadius: 'var(--radius-md, 8px)',
+            padding: '12px 14px',
+            marginBottom: '18px',
             textAlign: 'left',
             display: 'flex',
             alignItems: 'flex-start',
-            gap: '12px'
+            gap: '10px'
           }}
         >
-          <ShieldAlert size={22} color="#f87171" style={{ flexShrink: 0, marginTop: '2px' }} />
+          <ShieldAlert size={18} style={{ color: 'var(--ccj-error, var(--status-wa-text))', flexShrink: 0, marginTop: '2px' }} />
           <div>
-            <div style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#fca5a5', fontWeight: 700, marginBottom: '2px' }}>
-              Lý do từ Giám Thị:
+            <div style={{
+              fontSize: '0.75rem',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              color: 'var(--ccj-error, var(--status-wa-text))',
+              fontWeight: 600,
+              marginBottom: '3px'
+            }}>
+              Lý do từ Giám Thị
             </div>
-            <div style={{ fontSize: '0.92rem', color: '#fee2e2', fontWeight: 500, lineHeight: 1.4 }}>
+            <div style={{
+              fontSize: '0.9rem',
+              color: 'var(--ccj-on-surface, var(--text-main))',
+              fontWeight: 500,
+              lineHeight: 1.45
+            }}>
               {reason}
             </div>
           </div>
         </div>
 
         {/* Elapsed Timer */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', borderRadius: '20px', background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.1)', fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '24px' }}>
-          <AlertOctagon size={15} color="#f59e0b" />
-          <span>Thời gian bị khóa: <strong style={{ color: '#fbbf24', fontFamily: 'var(--font-mono)' }}>{formattedTime}</strong></span>
+        <div style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '6px 14px',
+          borderRadius: '9999px',
+          background: 'var(--ccj-surface-container-high, var(--bg-surface-hover))',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+          fontSize: '0.82rem',
+          color: 'var(--ccj-on-surface-variant, var(--text-secondary))',
+          marginBottom: '22px'
+        }}>
+          <AlertOctagon size={14} style={{ color: 'var(--ccj-warning, var(--status-tle-text))' }} />
+          <span>
+            Thời gian bị khóa:{' '}
+            <strong style={{
+              color: 'var(--ccj-warning, var(--status-tle-text))',
+              fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+              fontVariantNumeric: 'tabular-nums'
+            }}>
+              {formattedTime}
+            </strong>
+          </span>
         </div>
 
         {/* Ping Teacher Form */}
-        <form onSubmit={handleSendPing} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '20px' }}>
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+        <form onSubmit={handleSendPing} style={{ borderTop: '1px solid var(--ccj-outline-variant, var(--border-subtle))', paddingTop: '18px' }}>
+          <div style={{
+            fontSize: '0.82rem',
+            color: 'var(--ccj-on-surface-variant, var(--text-secondary))',
+            marginBottom: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}>
             <MessageSquare size={14} />
             <span>Gửi lời nhắn xin mở khóa tới Giám Thị</span>
           </div>
 
           <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-            <input 
+            <input
               type="text"
               value={pingMessage}
               onChange={(e) => setPingMessage(e.target.value)}
-              placeholder="Nhập nội dung nhắn đến giám thị..."
+              placeholder="Nhập nội dung nhắn đến giám thị"
               maxLength={120}
               style={{
                 flex: 1,
-                background: 'rgba(0, 0, 0, 0.4)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                borderRadius: '10px',
-                padding: '10px 14px',
-                color: '#fff',
-                fontSize: '0.88rem',
+                background: 'var(--ccj-surface-container-lowest, var(--bg-app))',
+                border: '1px solid var(--ccj-outline-variant, var(--border-medium))',
+                borderRadius: 'var(--radius-md, 8px)',
+                padding: '9px 12px',
+                color: 'var(--ccj-on-surface, var(--text-main))',
+                fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))",
+                fontSize: '0.86rem',
                 outline: 'none'
               }}
             />
@@ -205,15 +246,17 @@ export const ExamLockOverlay: React.FC<ExamLockOverlayProps> = ({
                 alignItems: 'center',
                 gap: '6px',
                 padding: '0 16px',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md, 8px)',
                 border: 'none',
-                background: hasSentPing ? 'var(--verdict-ac)' : 'var(--primary)',
-                color: '#fff',
+                background: hasSentPing
+                  ? 'var(--ccj-success, var(--status-ac-text))'
+                  : 'var(--ccj-primary-container, var(--primary))',
+                color: 'var(--ccj-on-primary-container, #ffffff)',
                 fontWeight: 600,
-                fontSize: '0.88rem',
-                cursor: hasSentPing ? 'default' : 'pointer',
-                transition: 'all 0.2s ease',
-                opacity: hasSentPing || !pingMessage.trim() ? 0.7 : 1
+                fontSize: '0.86rem',
+                cursor: hasSentPing || !pingMessage.trim() ? 'default' : 'pointer',
+                transition: 'opacity 0.15s ease',
+                opacity: hasSentPing || !pingMessage.trim() ? 0.65 : 1
               }}
             >
               {hasSentPing ? <CheckCircle2 size={16} /> : <Send size={16} />}
@@ -222,7 +265,7 @@ export const ExamLockOverlay: React.FC<ExamLockOverlayProps> = ({
           </div>
 
           {hasSentPing && (
-            <div style={{ fontSize: '0.8rem', color: 'var(--verdict-ac)', animation: 'fadeIn 0.2s ease-in' }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--ccj-success, var(--status-ac-text))', animation: 'fadeIn 0.2s ease-in' }}>
               ✓ Đã thông báo tới giám thị. Hãy ngồi yên và chờ giám thị kiểm tra mở khóa.
             </div>
           )}

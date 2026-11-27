@@ -4,17 +4,17 @@ import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, TestCase, ProblemSample } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
-import { 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  Save, 
-  X, 
-  Clock, 
-  Cpu, 
-  FolderUp, 
-  CheckCircle2, 
-  AlertCircle, 
+import {
+  Plus,
+  Trash2,
+  Edit3,
+  Save,
+  X,
+  Clock,
+  Cpu,
+  FolderUp,
+  CheckCircle2,
+  AlertCircle,
   FileText,
   Upload,
   ExternalLink,
@@ -793,7 +793,7 @@ export const ProblemManager: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button 
+          <button
             className="btn btn-secondary"
             onClick={openSampleModal}
             title="Nhập nhanh các bài tập mẫu từ thư mục TEST có sẵn (LUCKY, PLAN, TEAM...)"
@@ -801,7 +801,7 @@ export const ProblemManager: React.FC = () => {
             <FolderDown size={16} /> Import Từ Thư Mục TEST
           </button>
 
-          <button 
+          <button
             className="btn btn-outline"
             onClick={() => { setLoading(true); void fetchProblems(true); }}
             disabled={loading}
@@ -811,7 +811,7 @@ export const ProblemManager: React.FC = () => {
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm Mới
           </button>
 
-          <button 
+          <button
             className="btn btn-primary"
             onClick={() => {
               setCurrentProb({
@@ -863,7 +863,7 @@ export const ProblemManager: React.FC = () => {
           <input
             type="text"
             className="input-field"
-            placeholder="🔍 Tìm kiếm mã bài, tên bài, nội dung..."
+            placeholder="🔍 Tìm kiếm mã bài, tên bài, nội dung"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             style={{ paddingLeft: '36px', width: '100%' }}
@@ -932,7 +932,7 @@ export const ProblemManager: React.FC = () => {
             {problems.length === 0 ? 'Chưa Có Bài Tập Nào' : 'Không Tìm Thấy Bài Tập Nào Phù Hợp'}
           </h3>
           <p style={{ fontSize: '0.85rem', maxWidth: '440px', margin: '0 auto 18px auto' }}>
-            {problems.length === 0 
+            {problems.length === 0
               ? 'Hệ thống đang ở trạng thái trống. Bạn có thể tự tạo bài mới hoặc nhập nhanh các bài mẫu từ thư mục TEST/ có sẵn!'
               : 'Hãy thử đổi từ khóa tìm kiếm hoặc bỏ chọn bộ lọc kỳ thi/độ khó.'}
           </p>
@@ -945,7 +945,14 @@ export const ProblemManager: React.FC = () => {
           )}
         </div>
       ) : (
-        <div className="arena-problem-table-container">
+        <div
+          className="arena-problem-table-container ccj-hairline"
+          style={{
+            background: 'var(--ccj-surface-container, var(--bg-card))',
+            borderRadius: '12px',
+            overflow: 'hidden'
+          }}
+        >
           <table className="desktop-data-table">
             <thead>
               <tr>
@@ -965,7 +972,7 @@ export const ProblemManager: React.FC = () => {
                 const assignedContests = contests.filter(c => c.problemIds?.includes(prob.id));
                 return (
                 <tr key={prob.id} className="data-table-row">
-                  <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>{idx + 1}</td>
+                  <td className="tabular-nums" style={{ textAlign: 'center', color: 'var(--ccj-outline, var(--text-muted))', fontWeight: 600 }}>{idx + 1}</td>
                   <td>
                     <span className="code-pill">{prob.code}</span>
                   </td>
@@ -995,19 +1002,19 @@ export const ProblemManager: React.FC = () => {
                   </td>
                   <td>
                     <span className={`badge ${
-                      prob.difficulty === 'Dễ' ? 'diff-tag-easy' : 
+                      prob.difficulty === 'Dễ' ? 'diff-tag-easy' :
                       prob.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'
                     }`}>
                       {prob.difficulty}
                     </span>
                   </td>
-                  <td style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}>
+                  <td className="tabular-nums" style={{ color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontSize: '0.78rem', fontFamily: 'var(--font-mono)' }}>
                     {prob.timeLimit}ms • {prob.memoryLimit || 256}MB
                   </td>
                   <td>
-                    <button 
+                    <button
                       type="button"
-                      className="btn btn-outline btn-sm"
+                      className="btn btn-outline btn-sm tabular-nums"
                       style={{ padding: '2px 8px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       onClick={() => openTestCaseManager(prob)}
                       title="Mở bảng quản lý test case"
@@ -1015,13 +1022,13 @@ export const ProblemManager: React.FC = () => {
                       <Layers size={11} /> {((prob.testCount !== undefined ? prob.testCount : prob.testCases?.length) || 0)} tests
                     </button>
                   </td>
-                  <td style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.82rem' }}>
+                  <td className="tabular-nums" style={{ fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', fontSize: '0.82rem' }}>
                     {prob.points}đ
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
                       {prob.pdfUrl && (
-                        <button 
+                        <button
                           type="button"
                           className="btn btn-outline btn-sm"
                           style={{ padding: '3px 7px', color: 'var(--accent-rose)' }}
@@ -1031,7 +1038,7 @@ export const ProblemManager: React.FC = () => {
                           <Eye size={13} />
                         </button>
                       )}
-                      <button 
+                      <button
                         type="button"
                         className="btn btn-secondary btn-sm"
                         style={{ padding: '3px 7px' }}
@@ -1058,7 +1065,7 @@ export const ProblemManager: React.FC = () => {
                       >
                         <Edit3 size={13} />
                       </button>
-                      <button 
+                      <button
                         type="button"
                         className="btn btn-danger btn-sm"
                         style={{ padding: '3px 7px' }}
@@ -1099,7 +1106,7 @@ export const ProblemManager: React.FC = () => {
             <form onSubmit={handleSave}>
               {/* REFORM AUTO-FILL TOOLBAR */}
               <div style={{
-                background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(99, 102, 241, 0.08))',
+                background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
                 border: '1px solid rgba(99, 102, 241, 0.3)',
                 borderRadius: 'var(--radius-md)',
                 padding: '12px 16px',
@@ -1111,7 +1118,7 @@ export const ProblemManager: React.FC = () => {
                 flexWrap: 'wrap'
               }}>
                 <div>
-                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--primary-light)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--primary-light)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Sparkles size={16} color="var(--primary-light)" />
                     TỰ ĐỘNG ĐIỀN TỪ ĐỀ THI (REFORM TỪ WORD / PDF / TEXT)
                   </div>
@@ -1121,10 +1128,10 @@ export const ProblemManager: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input 
-                    type="file" 
-                    ref={reformFileInputRef} 
-                    accept=".pdf,.docx,.doc,.txt,.md" 
+                  <input
+                    type="file"
+                    ref={reformFileInputRef}
+                    accept=".pdf,.docx,.doc,.txt,.md"
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -1137,12 +1144,12 @@ export const ProblemManager: React.FC = () => {
                     className="btn btn-outline btn-sm"
                     onClick={() => reformFileInputRef.current?.click()}
                     disabled={isReforming}
-                    style={{ 
-                      display: 'inline-flex', 
-                      alignItems: 'center', 
-                      gap: '6px', 
-                      fontSize: '0.78rem', 
-                      borderColor: 'var(--primary-light)', 
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '0.78rem',
+                      borderColor: 'var(--primary-light)',
                       color: 'var(--primary-light)',
                       background: 'rgba(99, 102, 241, 0.1)'
                     }}
@@ -1185,26 +1192,26 @@ export const ProblemManager: React.FC = () => {
               <div style={{ marginBottom: '22px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 2.5fr', gap: '14px', marginBottom: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       MÃ BÀI (CODE) *
                     </label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="VD: BAI1, SUM, LUCKY" 
+                    <input
+                      type="text"
+                      className="input-field"
+                      placeholder="VD: BAI1, SUM, LUCKY"
                       value={currentProb.code || ''}
                       onChange={(e) => setCurrentProb({ ...currentProb, code: e.target.value.toUpperCase() })}
                       required
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       TÊN BÀI TOÁN *
                     </label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="VD: Bài 1 - Tổng của hai số" 
+                    <input
+                      type="text"
+                      className="input-field"
+                      placeholder="VD: Bài 1 - Tổng của hai số"
                       value={currentProb.title || ''}
                       onChange={(e) => setCurrentProb({ ...currentProb, title: e.target.value })}
                       required
@@ -1214,11 +1221,11 @@ export const ProblemManager: React.FC = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       ĐỘ KHÓ
                     </label>
-                    <select 
-                      className="input-field" 
+                    <select
+                      className="input-field"
                       value={currentProb.difficulty || 'Dễ'}
                       onChange={(e: any) => setCurrentProb({ ...currentProb, difficulty: e.target.value })}
                     >
@@ -1228,35 +1235,35 @@ export const ProblemManager: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       TỔNG ĐIỂM
                     </label>
-                    <input 
-                      type="number" 
-                      className="input-field" 
+                    <input
+                      type="number"
+                      className="input-field"
                       value={currentProb.points || 100}
                       onChange={(e) => setCurrentProb({ ...currentProb, points: Number(e.target.value) })}
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       TIME LIMIT (MS)
                     </label>
-                    <input 
-                      type="number" 
+                    <input
+                      type="number"
                       step="100"
-                      className="input-field" 
+                      className="input-field"
                       value={currentProb.timeLimit || 1000}
                       onChange={(e) => setCurrentProb({ ...currentProb, timeLimit: Number(e.target.value) })}
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       RAM LIMIT (MB)
                     </label>
-                    <input 
-                      type="number" 
-                      className="input-field" 
+                    <input
+                      type="number"
+                      className="input-field"
                       value={currentProb.memoryLimit || 256}
                       onChange={(e) => setCurrentProb({ ...currentProb, memoryLimit: Number(e.target.value) })}
                     />
@@ -1272,14 +1279,14 @@ export const ProblemManager: React.FC = () => {
                 borderRadius: 'var(--radius-md)',
                 padding: '16px'
               }}>
-                <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
                   <Sparkles size={17} color="var(--accent-primary)" />
                   🏷️ CẤU HÌNH LỘ TRÌNH & PHÒNG CHỐNG HỌC VẸT (ANTI-ROTE)
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '12px', marginBottom: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       CHỦ ĐỀ LỘ TRÌNH (TOPIC ID)
                     </label>
                     <select
@@ -1294,7 +1301,7 @@ export const ProblemManager: React.FC = () => {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       LOẠI BÀI TẬP (LOẠI BÀI)
                     </label>
                     <select
@@ -1314,7 +1321,7 @@ export const ProblemManager: React.FC = () => {
                 {/* Khi loai_bai là bien_the, tim_loi hoặc dem -> Cho chọn bài gốc liên kết (bai_goc_id) */}
                 {['bien_the', 'tim_loi', 'dem'].includes(currentProb.loai_bai || currentProb.loaiBai || '') && (
                   <div style={{ marginBottom: '12px' }}>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       BÀI TẬP GỐC LIÊN KẾT (BÀI GỐC ID)
                     </label>
                     <select
@@ -1335,14 +1342,14 @@ export const ProblemManager: React.FC = () => {
                 {/* Khi loai_bai là tim_loi -> Hiển thị khung nhập code có lỗi (code_loi) */}
                 {(currentProb.loai_bai === 'tim_loi' || currentProb.loaiBai === 'tim_loi') && (
                   <div style={{ marginBottom: '12px' }}>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       MÃ NGUỒN CÓ LỖI (CODE LỖI MẪU CHO HỌC SINH TÌM VÀ SỬA)
                     </label>
                     <textarea
                       className="input-field"
                       rows={5}
                       style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}
-                      placeholder="Dán mã nguồn C++ có lỗi logic/cú pháp để học sinh tìm và sửa..."
+                      placeholder="Dán mã nguồn C++ có lỗi logic/cú pháp để học sinh tìm và sửa"
                       value={currentProb.code_loi || currentProb.codeLoi || ''}
                       onChange={(e) => setCurrentProb({ ...currentProb, code_loi: e.target.value, codeLoi: e.target.value })}
                     />
@@ -1352,7 +1359,7 @@ export const ProblemManager: React.FC = () => {
                 {/* Khi loai_bai là kiem_tra -> Hiển thị trường giới hạn phút (gioi_han_phut) */}
                 {(currentProb.loai_bai === 'kiem_tra' || currentProb.loaiBai === 'kiem_tra') && (
                   <div style={{ marginBottom: '12px' }}>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       GIỚI HẠN THỜI GIAN LÀM BÀI (PHÚT)
                     </label>
                     <input
@@ -1367,7 +1374,7 @@ export const ProblemManager: React.FC = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       THỜI GIAN GIẢI TỐI THIỂU (GIÂY)
                     </label>
                     <input
@@ -1383,7 +1390,7 @@ export const ProblemManager: React.FC = () => {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       NGƯỠNG TOKEN BẮT HASH (MIN TOKEN HASH)
                     </label>
                     <input
@@ -1401,17 +1408,17 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               {/* PHẦN 2: FILE ĐỀ & HIỆN ĐỀ (TRÌNH XEM TÀI LIỆU GIỐNG WORD NỀN TRẮNG) */}
-              <div style={{ 
-                marginBottom: '24px', 
-                background: 'var(--bg-surface-elevated)', 
-                border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '16px' 
+              <div style={{
+                marginBottom: '24px',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '16px'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FileText size={17} color="var(--accent-rose)" /> 
+                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <FileText size={17} color="var(--accent-rose)" />
                       📄 FILE ĐỀ BÀI GỐC & KHUNG HIỆN ĐỀ
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -1420,8 +1427,8 @@ export const ProblemManager: React.FC = () => {
                   </div>
 
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="btn btn-secondary btn-sm"
                       style={{ fontSize: '0.78rem' }}
                       onClick={() => pdfInputRef.current?.click()}
@@ -1429,8 +1436,8 @@ export const ProblemManager: React.FC = () => {
                       <Upload size={13} /> {pendingPdf || (currentProb.pdfUrl && !removePdf) ? 'Thay File Đề' : 'Chọn File Đề (.docx / .pdf)'}
                     </button>
                     {(pendingPdf || (currentProb.pdfUrl && !removePdf)) && (
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         className="btn btn-danger btn-sm"
                         style={{ fontSize: '0.78rem' }}
                         onClick={() => {
@@ -1444,28 +1451,28 @@ export const ProblemManager: React.FC = () => {
                   </div>
                 </div>
 
-                <input 
-                  type="file" 
-                  ref={pdfInputRef} 
-                  accept=".docx,.pdf,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md" 
-                  style={{ display: 'none' }} 
-                  onChange={handlePdfSelected} 
+                <input
+                  type="file"
+                  ref={pdfInputRef}
+                  accept=".docx,.pdf,.doc,.png,.jpg,.jpeg,.webp,.bmp,.txt,.md"
+                  style={{ display: 'none' }}
+                  onChange={handlePdfSelected}
                 />
 
                 {(pendingPdf || (currentProb.pdfUrl && !removePdf)) ? (
                   <div>
-                    <div style={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
                       justifyContent: 'space-between',
-                      background: 'var(--bg-surface)', 
-                      padding: '8px 14px', 
+                      background: 'var(--bg-surface)',
+                      padding: '8px 14px',
                       borderRadius: 'var(--radius-sm)',
                       border: '1px solid var(--border-subtle)',
                       marginBottom: '10px'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: 'var(--primary-light)', fontWeight: 700, fontSize: '0.74rem' }}>
+                        <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: 'var(--primary-light)', fontWeight: 600, fontSize: '0.74rem' }}>
                           {(pendingPdf ? pendingPdf.name : (currentProb.pdfFileName || '')).toUpperCase().endsWith('.DOCX') ? 'WORD .DOCX' : 'DOCUMENT'}
                         </span>
                         <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
@@ -1476,9 +1483,9 @@ export const ProblemManager: React.FC = () => {
                         </span>
                       </div>
 
-                      <button 
-                        type="button" 
-                        className="btn btn-outline btn-sm" 
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
                         style={{ fontSize: '0.74rem', padding: '3px 8px' }}
                         onClick={() => setShowPdfPreview(!showPdfPreview)}
                       >
@@ -1488,8 +1495,8 @@ export const ProblemManager: React.FC = () => {
 
                     {showPdfPreview && (
                       <div style={{ height: '420px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
-                        <StatementViewer 
-                          src={pendingPdf ? pendingPdf.base64 : `${serverUrl}${currentProb.pdfUrl}`} 
+                        <StatementViewer
+                          src={pendingPdf ? pendingPdf.base64 : `${serverUrl}${currentProb.pdfUrl}`}
                           fileName={pendingPdf ? pendingPdf.name : (currentProb.pdfFileName || `${currentProb.code || 'problem'}.docx`)}
                           title={currentProb.title || 'Đề bài'}
                         />
@@ -1498,21 +1505,21 @@ export const ProblemManager: React.FC = () => {
                   </div>
                 ) : (
                   <div>
-                    <div 
-                      style={{ 
-                        border: '1.5px dashed var(--border-medium)', 
-                        borderRadius: 'var(--radius-sm)', 
-                        padding: '24px 16px', 
-                        textAlign: 'center', 
+                    <div
+                      style={{
+                        border: '1.5px dashed var(--border-medium)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '24px 16px',
+                        textAlign: 'center',
                         cursor: 'pointer',
                         background: 'var(--bg-surface)',
-                        transition: 'all 0.2s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         marginBottom: '10px'
                       }}
                       onClick={() => pdfInputRef.current?.click()}
                     >
                       <Upload size={24} style={{ color: 'var(--accent-cyan)', marginBottom: '6px' }} />
-                      <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>
                         Nhấp vào đây để chọn File đề bài (.docx, .pdf...)
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -1524,10 +1531,10 @@ export const ProblemManager: React.FC = () => {
                       <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         HOẶC NHẬP TÓM TẮT ĐỀ BÀI DẠNG MARKDOWN:
                       </label>
-                      <textarea 
-                        className="input-field" 
+                      <textarea
+                        className="input-field"
                         style={{ minHeight: '90px', fontFamily: 'var(--font-mono)', fontSize: '0.84rem', marginTop: '4px' }}
-                        placeholder="Nội dung tóm tắt mô tả đề bài nếu không upload file Word/PDF..."
+                        placeholder="Nội dung tóm tắt mô tả đề bài nếu không upload file Word/PDF"
                         value={currentProb.description || ''}
                         onChange={(e) => setCurrentProb({ ...currentProb, description: e.target.value })}
                       />
@@ -1537,16 +1544,16 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               {/* PHẦN 3: TEST MẪU – GIÁO VIÊN TỰ NHẬP */}
-              <div style={{ 
-                marginBottom: '24px', 
-                background: 'var(--bg-surface-elevated)', 
-                border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '16px' 
+              <div style={{
+                marginBottom: '24px',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '16px'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <FlaskConical size={17} color="var(--accent-amber)" />
                       🧪 TEST MẪU (VÍ DỤ MINH HỌA CHO HỌC SINH)
                     </div>
@@ -1555,8 +1562,8 @@ export const ProblemManager: React.FC = () => {
                     </div>
                   </div>
 
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ fontSize: '0.78rem' }}
                     onClick={handleAddSample}
@@ -1566,11 +1573,11 @@ export const ProblemManager: React.FC = () => {
                 </div>
 
                 {formSamples.length === 0 ? (
-                  <div style={{ 
-                    textAlign: 'center', 
-                    padding: '18px', 
-                    border: '1px dashed var(--border-subtle)', 
-                    borderRadius: 'var(--radius-sm)', 
+                  <div style={{
+                    textAlign: 'center',
+                    padding: '18px',
+                    border: '1px dashed var(--border-subtle)',
+                    borderRadius: 'var(--radius-sm)',
                     color: 'var(--text-muted)',
                     fontSize: '0.82rem'
                   }}>
@@ -1579,32 +1586,32 @@ export const ProblemManager: React.FC = () => {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {formSamples.map((sample, idx) => (
-                      <div 
-                        key={sample.id || idx} 
-                        style={{ 
-                          background: 'var(--bg-surface)', 
-                          border: '1px solid var(--border-subtle)', 
-                          borderRadius: 'var(--radius-sm)', 
-                          padding: '12px 14px' 
+                      <div
+                        key={sample.id || idx}
+                        style={{
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 'var(--radius-sm)',
+                          padding: '12px 14px'
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', fontWeight: 700, fontSize: '0.74rem' }}>
+                            <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.74rem' }}>
                               Test mẫu {String(idx + 1).padStart(2, '0')}
                             </span>
-                            <input 
-                              type="text" 
-                              className="input-field" 
+                            <input
+                              type="text"
+                              className="input-field"
                               style={{ width: '180px', padding: '3px 8px', fontSize: '0.78rem', height: 'auto' }}
                               value={sample.name || `Ví dụ ${idx + 1}`}
                               onChange={(e) => handleUpdateSample(idx, 'name', e.target.value)}
                               placeholder="Tên test mẫu"
                             />
                           </div>
-                          <button 
-                            type="button" 
-                            className="btn btn-outline btn-sm" 
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
                             style={{ padding: '3px 8px', color: 'var(--accent-rose)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
                             onClick={() => handleDeleteSample(idx)}
                             title="Xóa test mẫu này"
@@ -1615,11 +1622,11 @@ export const ProblemManager: React.FC = () => {
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                           <div>
-                            <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                            <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                               INPUT MẪU
                             </label>
-                            <textarea 
-                              className="input-field" 
+                            <textarea
+                              className="input-field"
                               rows={3}
                               style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', resize: 'vertical' }}
                               placeholder="VD: 3 5"
@@ -1628,11 +1635,11 @@ export const ProblemManager: React.FC = () => {
                             />
                           </div>
                           <div>
-                            <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                            <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                               OUTPUT MẪU
                             </label>
-                            <textarea 
-                              className="input-field" 
+                            <textarea
+                              className="input-field"
                               rows={3}
                               style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', resize: 'vertical' }}
                               placeholder="VD: 8"
@@ -1648,16 +1655,16 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               {/* PHẦN 4: TESTCASE CHÍNH THỨC DÙNG ĐỂ CHẤM (BẢO MẬT) */}
-              <div style={{ 
-                marginBottom: '24px', 
-                background: 'var(--bg-surface-elevated)', 
-                border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '16px' 
+              <div style={{
+                marginBottom: '24px',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '16px'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <CheckCircle2 size={17} color="var(--accent-emerald)" />
                       🧪 TESTCASE CHÍNH THỨC (BẢO MẬT DÙNG CHẤM BÀI)
                     </div>
@@ -1667,16 +1674,16 @@ export const ProblemManager: React.FC = () => {
                   </div>
 
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="btn btn-secondary btn-sm"
                       style={{ fontSize: '0.78rem' }}
                       onClick={() => modalFolderInputRef.current?.click()}
                     >
                       <FolderUp size={13} /> Chọn Thư Mục Test
                     </button>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="btn btn-outline btn-sm"
                       style={{ fontSize: '0.78rem' }}
                       onClick={() => modalFileInputRef.current?.click()}
@@ -1684,8 +1691,8 @@ export const ProblemManager: React.FC = () => {
                       <Upload size={13} /> Chọn Từng File (.inp/.out)
                     </button>
                     {formTestCases.length > 0 && (
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         className="btn btn-outline btn-sm"
                         style={{ fontSize: '0.78rem', color: 'var(--accent-rose)' }}
                         onClick={() => {
@@ -1701,23 +1708,23 @@ export const ProblemManager: React.FC = () => {
                 </div>
 
                 {/* Hidden File/Folder inputs */}
-                <input 
-                  type="file" 
+                <input
+                  type="file"
                   ref={modalFolderInputRef}
                   // @ts-ignore
-                  webkitdirectory="" 
-                  directory="" 
-                  multiple 
+                  webkitdirectory=""
+                  directory=""
+                  multiple
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     if (e.target.files) handleModalTestFiles(Array.from(e.target.files));
                     e.target.value = '';
                   }}
                 />
-                <input 
-                  type="file" 
+                <input
+                  type="file"
                   ref={modalFileInputRef}
-                  multiple 
+                  multiple
                   accept=".inp,.out,.in,.ans,.txt"
                   style={{ display: 'none' }}
                   onChange={(e) => {
@@ -1727,11 +1734,11 @@ export const ProblemManager: React.FC = () => {
                 />
 
                 {formTestCases.length === 0 ? (
-                  <div style={{ 
-                    textAlign: 'center', 
-                    padding: '20px', 
-                    border: '1px dashed var(--border-subtle)', 
-                    borderRadius: 'var(--radius-sm)', 
+                  <div style={{
+                    textAlign: 'center',
+                    padding: '20px',
+                    border: '1px dashed var(--border-subtle)',
+                    borderRadius: 'var(--radius-sm)',
                     color: 'var(--text-muted)',
                     fontSize: '0.82rem'
                   }}>
@@ -1748,9 +1755,9 @@ export const ProblemManager: React.FC = () => {
                       </span>
                     </div>
 
-                    <div style={{ 
-                      display: 'grid', 
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', 
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
                       gap: '6px',
                       maxHeight: '140px',
                       overflowY: 'auto',
@@ -1760,11 +1767,11 @@ export const ProblemManager: React.FC = () => {
                       border: '1px solid var(--border-subtle)'
                     }}>
                       {formTestCases.map((tc, i) => (
-                        <div 
+                        <div
                           key={tc.id || i}
-                          style={{ 
-                            display: 'flex', 
-                            alignItems: 'center', 
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
                             justifyContent: 'space-between',
                             padding: '4px 8px',
                             background: 'var(--bg-surface-elevated)',
@@ -1776,7 +1783,7 @@ export const ProblemManager: React.FC = () => {
                           <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {tc.name || `Test ${i + 1}`}
                           </span>
-                          <span style={{ color: 'var(--accent-emerald)', fontWeight: 700, marginLeft: '4px' }}>
+                          <span style={{ color: 'var(--accent-emerald)', fontWeight: 600, marginLeft: '4px' }}>
                             {tc.score || 0}đ
                           </span>
                         </div>
@@ -1787,16 +1794,16 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               {/* PHẦN 5: LỜI GIẢI, Ý TƯỞNG THUẬT TOÁN & CODE MẪU (EDITORIAL) */}
-              <div style={{ 
-                marginBottom: '24px', 
-                background: 'var(--bg-surface-elevated)', 
-                border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '16px' 
+              <div style={{
+                marginBottom: '24px',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '16px'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Sparkles size={17} color="var(--accent-amber)" />
                       💡 LỜI GIẢI, Ý TƯỞNG THUẬT TOÁN & CODE MẪU (EDITORIAL)
                     </div>
@@ -1806,7 +1813,7 @@ export const ProblemManager: React.FC = () => {
                   </div>
 
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', background: currentProb.solutionVisible ? 'rgba(34, 197, 94, 0.15)' : 'var(--bg-surface)', padding: '6px 12px', borderRadius: 'var(--radius-sm)', border: `1px solid ${currentProb.solutionVisible ? 'var(--accent-emerald)' : 'var(--border-subtle)'}` }}>
-                    <input 
+                    <input
                       type="checkbox"
                       checked={!!currentProb.solutionVisible}
                       onChange={(e) => setCurrentProb({ ...currentProb, solutionVisible: e.target.checked })}
@@ -1819,8 +1826,8 @@ export const ProblemManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <textarea 
-                    className="input-field" 
+                  <textarea
+                    className="input-field"
                     rows={8}
                     style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84rem', resize: 'vertical' }}
                     placeholder="### Ý tưởng thuật toán:&#10;- Sử dụng Quy hoạch động O(N) / Tham lam / Đồ thị...&#10;&#10;### Phân tích độ phức tạp:&#10;- Thời gian: O(N)&#10;- Không gian: O(1)&#10;&#10;### Mã nguồn tham khảo:&#10;```cpp&#10;#include <bits/stdc++.h>&#10;using namespace std;&#10;...&#10;```"
@@ -1833,7 +1840,7 @@ export const ProblemManager: React.FC = () => {
               {/* FOOTER ACTIONS */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-medium)', paddingTop: '16px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setIsEditing(false)}>Huỷ</button>
-                <button type="submit" className="btn btn-primary" style={{ padding: '8px 24px', fontWeight: 700 }}>
+                <button type="submit" className="btn btn-primary" style={{ padding: '8px 24px', fontWeight: 600 }}>
                   <Save size={16} /> Lưu Bài Toán
                 </button>
               </div>
@@ -1845,8 +1852,8 @@ export const ProblemManager: React.FC = () => {
       {/* DEDICATED TEST CASE MANAGER MODAL */}
       {testCaseModalProb && (
         <div className="modal-overlay" onClick={() => setTestCaseModalProb(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '880px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1875,14 +1882,14 @@ export const ProblemManager: React.FC = () => {
             {/* Action Toolbar */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px', background: 'var(--bg-surface-elevated)', padding: '10px 14px', borderRadius: 'var(--radius-md)' }}>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button 
-                  className="btn btn-primary btn-sm" 
+                <button
+                  className="btn btn-primary btn-sm"
                   onClick={() => setManualTestModalOpen(true)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
                   <Plus size={14} /> Thêm Test Thủ Công
                 </button>
-                <button 
+                <button
                   className="btn btn-secondary btn-sm"
                   onClick={() => {
                     setImportModalProb(testCaseModalProb);
@@ -1894,7 +1901,7 @@ export const ProblemManager: React.FC = () => {
                 >
                   <FolderUp size={14} /> Import Thêm Từ Folder
                 </button>
-                <button 
+                <button
                   className="btn btn-outline btn-sm"
                   onClick={handleDistributeScores}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
@@ -1904,7 +1911,7 @@ export const ProblemManager: React.FC = () => {
                 </button>
               </div>
 
-              <button 
+              <button
                 className="btn btn-primary btn-sm"
                 style={{ background: 'var(--accent-emerald)', border: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px' }}
                 disabled={savingTestCases}
@@ -1921,7 +1928,7 @@ export const ProblemManager: React.FC = () => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Tìm kiếm test case theo tên..."
+                  placeholder="Tìm kiếm test case theo tên"
                   value={testCaseSearchQuery}
                   onChange={e => setTestCaseSearchQuery(e.target.value)}
                   style={{ paddingLeft: '30px', fontSize: '0.78rem', height: '32px', width: '100%' }}
@@ -1976,8 +1983,8 @@ export const ProblemManager: React.FC = () => {
                         {/* Order & Move buttons */}
                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                            <button 
-                              className="btn btn-outline" 
+                            <button
+                              className="btn btn-outline"
                               style={{ padding: '2px 4px', fontSize: '0.7rem' }}
                               disabled={idx === 0}
                               onClick={() => handleMoveTestCase(idx, 'up')}
@@ -1985,11 +1992,11 @@ export const ProblemManager: React.FC = () => {
                             >
                               <ArrowUp size={12} />
                             </button>
-                            <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', minWidth: '16px' }}>
+                            <span style={{ fontWeight: 600, fontFamily: 'var(--font-mono)', minWidth: '16px' }}>
                               #{idx + 1}
                             </span>
-                            <button 
-                              className="btn btn-outline" 
+                            <button
+                              className="btn btn-outline"
                               style={{ padding: '2px 4px', fontSize: '0.7rem' }}
                               disabled={idx === activeTestCases.length - 1}
                               onClick={() => handleMoveTestCase(idx, 'down')}
@@ -2002,9 +2009,9 @@ export const ProblemManager: React.FC = () => {
 
                         {/* Name input */}
                         <td style={{ padding: '8px 10px' }}>
-                          <input 
-                            type="text" 
-                            className="input-field" 
+                          <input
+                            type="text"
+                            className="input-field"
                             style={{ padding: '3px 8px', fontSize: '0.8rem', width: '110px' }}
                             value={tc.name || `test${String(idx + 1).padStart(2, '0')}`}
                             onChange={(e) => handleUpdateTestCaseField(idx, 'name', e.target.value)}
@@ -2013,11 +2020,11 @@ export const ProblemManager: React.FC = () => {
 
                         {/* Public / Hidden Toggle */}
                         <td style={{ padding: '8px 10px' }}>
-                          <button 
+                          <button
                             type="button"
                             className="btn btn-sm"
-                            style={{ 
-                              fontSize: '0.74rem', 
+                            style={{
+                              fontSize: '0.74rem',
                               padding: '3px 8px',
                               background: tc.isSample ? 'rgba(16, 185, 129, 0.15)' : 'rgba(100, 116, 139, 0.2)',
                               color: tc.isSample ? 'var(--accent-emerald)' : 'var(--text-secondary)',
@@ -2032,9 +2039,9 @@ export const ProblemManager: React.FC = () => {
 
                         {/* Score input */}
                         <td style={{ padding: '8px 10px' }}>
-                          <input 
-                            type="number" 
-                            className="input-field" 
+                          <input
+                            type="number"
+                            className="input-field"
                             style={{ padding: '3px 8px', fontSize: '0.8rem', width: '70px', textAlign: 'center' }}
                             value={tc.score || 0}
                             onChange={(e) => handleUpdateTestCaseField(idx, 'score', Number(e.target.value))}
@@ -2043,7 +2050,7 @@ export const ProblemManager: React.FC = () => {
 
                         {/* Quick View Content Button */}
                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                          <button 
+                          <button
                             className="btn btn-outline btn-sm"
                             style={{ fontSize: '0.74rem', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             onClick={() => setTestCaseToView(tc)}
@@ -2054,7 +2061,7 @@ export const ProblemManager: React.FC = () => {
 
                         {/* Delete button */}
                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                          <button 
+                          <button
                             className="btn btn-danger btn-sm"
                             style={{ padding: '3px 6px' }}
                             onClick={() => handleDeleteTestCase(idx)}
@@ -2079,7 +2086,7 @@ export const ProblemManager: React.FC = () => {
                 <button className="btn btn-outline" onClick={() => setTestCaseModalProb(null)}>
                   Đóng
                 </button>
-                <button 
+                <button
                   className="btn btn-primary"
                   style={{ background: 'var(--accent-emerald)', border: 'none' }}
                   disabled={savingTestCases}
@@ -2096,8 +2103,8 @@ export const ProblemManager: React.FC = () => {
       {/* QUICK VIEW TEST CASE CONTENT MODAL */}
       {testCaseToView && (
         <div className="modal-overlay" onClick={() => setTestCaseToView(null)} style={{ zIndex: 9999 }}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '640px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2113,9 +2120,9 @@ export const ProblemManager: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>FILE .INP (INPUT)</span>
-                  <button 
-                    className="btn btn-outline btn-sm" 
+                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>FILE .INP (INPUT)</span>
+                  <button
+                    className="btn btn-outline btn-sm"
                     style={{ fontSize: '0.7rem', padding: '1px 6px' }}
                     onClick={() => {
                       navigator.clipboard.writeText(testCaseToView.input);
@@ -2126,13 +2133,13 @@ export const ProblemManager: React.FC = () => {
                     {copiedTestType === 'inp' ? <Check size={11} /> : <Copy size={11} />} {copiedTestType === 'inp' ? 'Đã chép' : 'Sao chép'}
                   </button>
                 </div>
-                <pre style={{ 
-                  background: 'var(--bg-app)', 
-                  border: '1px solid var(--border-subtle)', 
-                  borderRadius: 'var(--radius-sm)', 
-                  padding: '10px', 
-                  fontSize: '0.82rem', 
-                  color: 'var(--accent-cyan)', 
+                <pre style={{
+                  background: 'var(--bg-app)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px',
+                  fontSize: '0.82rem',
+                  color: 'var(--accent-cyan)',
                   fontFamily: 'var(--font-mono)',
                   maxHeight: '260px',
                   overflowY: 'auto',
@@ -2145,9 +2152,9 @@ export const ProblemManager: React.FC = () => {
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>FILE .OUT (OUTPUT KỲ VỌNG)</span>
-                  <button 
-                    className="btn btn-outline btn-sm" 
+                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>FILE .OUT (OUTPUT KỲ VỌNG)</span>
+                  <button
+                    className="btn btn-outline btn-sm"
                     style={{ fontSize: '0.7rem', padding: '1px 6px' }}
                     onClick={() => {
                       navigator.clipboard.writeText(testCaseToView.expectedOutput);
@@ -2158,13 +2165,13 @@ export const ProblemManager: React.FC = () => {
                     {copiedTestType === 'out' ? <Check size={11} /> : <Copy size={11} />} {copiedTestType === 'out' ? 'Đã chép' : 'Sao chép'}
                   </button>
                 </div>
-                <pre style={{ 
-                  background: 'var(--bg-app)', 
-                  border: '1px solid var(--border-subtle)', 
-                  borderRadius: 'var(--radius-sm)', 
-                  padding: '10px', 
-                  fontSize: '0.82rem', 
-                  color: 'var(--accent-emerald)', 
+                <pre style={{
+                  background: 'var(--bg-app)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px',
+                  fontSize: '0.82rem',
+                  color: 'var(--accent-emerald)',
                   fontFamily: 'var(--font-mono)',
                   maxHeight: '260px',
                   overflowY: 'auto',
@@ -2188,8 +2195,8 @@ export const ProblemManager: React.FC = () => {
       {/* ADD MANUAL TEST CASE MODAL */}
       {manualTestModalOpen && (
         <div className="modal-overlay" onClick={() => setManualTestModalOpen(false)} style={{ zIndex: 9999 }}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '580px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2205,9 +2212,9 @@ export const ProblemManager: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
               <div>
                 <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>TÊN TEST</label>
-                <input 
-                  type="text" 
-                  className="input-field" 
+                <input
+                  type="text"
+                  className="input-field"
                   placeholder={`test${String(activeTestCases.length + 1).padStart(2, '0')}`}
                   value={manualTestForm.name}
                   onChange={(e) => setManualTestForm({ ...manualTestForm, name: e.target.value })}
@@ -2216,9 +2223,9 @@ export const ProblemManager: React.FC = () => {
 
               <div>
                 <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>ĐIỂM TEST NÀY</label>
-                <input 
-                  type="number" 
-                  className="input-field" 
+                <input
+                  type="number"
+                  className="input-field"
                   value={manualTestForm.score}
                   onChange={(e) => setManualTestForm({ ...manualTestForm, score: Number(e.target.value) })}
                 />
@@ -2227,10 +2234,10 @@ export const ProblemManager: React.FC = () => {
 
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>DỮ LIỆU VÀO (INPUT)</label>
-              <textarea 
-                className="input-field" 
+              <textarea
+                className="input-field"
                 style={{ minHeight: '90px', fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}
-                placeholder="Nhập nội dung dữ liệu vào..."
+                placeholder="Nhập nội dung dữ liệu vào"
                 value={manualTestForm.input}
                 onChange={(e) => setManualTestForm({ ...manualTestForm, input: e.target.value })}
               />
@@ -2238,18 +2245,18 @@ export const ProblemManager: React.FC = () => {
 
             <div style={{ marginBottom: '14px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>DỮ LIỆU RA KỲ VỌNG (OUTPUT)</label>
-              <textarea 
-                className="input-field" 
+              <textarea
+                className="input-field"
                 style={{ minHeight: '90px', fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}
-                placeholder="Nhập nội dung dữ liệu ra mong đợi..."
+                placeholder="Nhập nội dung dữ liệu ra mong đợi"
                 value={manualTestForm.expectedOutput}
                 onChange={(e) => setManualTestForm({ ...manualTestForm, expectedOutput: e.target.value })}
               />
             </div>
 
             <div style={{ marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 id="manualSampleToggle"
                 checked={manualTestForm.isSample}
                 onChange={(e) => setManualTestForm({ ...manualTestForm, isSample: e.target.checked })}
@@ -2274,8 +2281,8 @@ export const ProblemManager: React.FC = () => {
       {/* Sample Tests Import Modal from 'TEST/' directory */}
       {sampleModalOpen && (
         <div className="modal-overlay" onClick={() => setSampleModalOpen(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '720px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2311,12 +2318,12 @@ export const ProblemManager: React.FC = () => {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {sampleProblems.map((sp) => (
-                    <div 
-                      key={sp.code} 
-                      style={{ 
-                        background: 'var(--bg-surface-elevated)', 
-                        border: '1px solid var(--border-subtle)', 
-                        borderRadius: 'var(--radius-md)', 
+                    <div
+                      key={sp.code}
+                      style={{
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-md)',
                         padding: '14px 18px',
                         display: 'flex',
                         alignItems: 'center',
@@ -2325,7 +2332,7 @@ export const ProblemManager: React.FC = () => {
                     >
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '1.05rem', color: 'var(--accent-cyan)' }}>
                             {sp.code}
                           </span>
                           <span className="badge" style={{ background: 'rgba(56, 189, 248, 0.15)', color: 'var(--accent-cyan)' }}>
@@ -2347,7 +2354,7 @@ export const ProblemManager: React.FC = () => {
                         )}
                       </div>
 
-                      <button 
+                      <button
                         className="btn btn-secondary btn-sm"
                         disabled={importingSample}
                         onClick={() => handleImportSample(sp.folder)}
@@ -2368,8 +2375,8 @@ export const ProblemManager: React.FC = () => {
                 <button type="button" className="btn btn-outline" onClick={() => setSampleModalOpen(false)}>
                   Đóng
                 </button>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   className="btn btn-primary"
                   disabled={importingSample || sampleProblems.length === 0}
                   onClick={() => handleImportSample(undefined, true)}
@@ -2385,8 +2392,8 @@ export const ProblemManager: React.FC = () => {
       {/* Import Testcases Folder Modal */}
       {importModalProb && (
         <div className="modal-overlay" onClick={() => setImportModalProb(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '640px', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2396,8 +2403,8 @@ export const ProblemManager: React.FC = () => {
                   {importAppendMode ? 'Import Bổ Sung' : 'Import'} Test Case Cho Bài [{importModalProb.code}]
                 </h3>
                 <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  {importAppendMode 
-                    ? 'Nối tiếp vào danh sách test hiện có (không ghi đè mất test cũ)' 
+                  {importAppendMode
+                    ? 'Nối tiếp vào danh sách test hiện có (không ghi đè mất test cũ)'
                     : `Chuẩn: ${importModalProb.code.toLowerCase()}/test0x/${importModalProb.code.toLowerCase()}.inp và .out`}
                 </p>
               </div>
@@ -2407,13 +2414,13 @@ export const ProblemManager: React.FC = () => {
             </div>
 
             {/* Folder Dropzone */}
-            <div 
-              style={{ 
-                border: '2px dashed var(--border-medium)', 
-                borderRadius: 'var(--radius-md)', 
-                padding: '36px 20px', 
-                textAlign: 'center', 
-                background: 'var(--bg-surface-elevated)', 
+            <div
+              style={{
+                border: '2px dashed var(--border-medium)',
+                borderRadius: 'var(--radius-md)',
+                padding: '36px 20px',
+                textAlign: 'center',
+                background: 'var(--bg-surface-elevated)',
                 cursor: 'pointer',
                 marginBottom: '18px'
               }}
@@ -2453,7 +2460,7 @@ export const ProblemManager: React.FC = () => {
 
             {importStatus.errors && importStatus.errors.length > 0 && (
               <div style={{ background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.3)', padding: '14px', borderRadius: 'var(--radius-md)', color: 'var(--accent-rose)', fontSize: '0.82rem' }}>
-                <div style={{ fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontWeight: 600, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <AlertCircle size={15} /> Phát hiện lỗi cấu trúc thư mục ({importStatus.errors.length}):
                 </div>
                 <ul style={{ paddingLeft: '20px', lineHeight: 1.5 }}>
@@ -2470,8 +2477,8 @@ export const ProblemManager: React.FC = () => {
       {/* Quick In-App Problem Statement Viewer Modal */}
       {statementModal && (
         <div className="modal-overlay" onClick={() => setStatementModal(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '95%', maxWidth: '980px', height: '88vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2482,7 +2489,7 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', gap: '8px' }}>
-                <a 
+                <a
                   href={statementModal.url}
                   download={statementModal.fileName || 'de_bai'}
                   className="btn btn-secondary btn-sm"
@@ -2497,7 +2504,7 @@ export const ProblemManager: React.FC = () => {
             </div>
 
             <div style={{ flex: 1, minHeight: 0 }}>
-              <StatementViewer 
+              <StatementViewer
                 src={statementModal.url}
                 fileName={statementModal.fileName}
                 title={statementModal.title}
@@ -2512,8 +2519,8 @@ export const ProblemManager: React.FC = () => {
       {/* Paste Problem Text Reform Modal */}
       {showPasteModal && (
         <div className="modal-overlay" onClick={() => setShowPasteModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '680px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2541,16 +2548,16 @@ export const ProblemManager: React.FC = () => {
             />
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button 
-                type="button" 
-                className="btn btn-outline btn-sm" 
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
                 onClick={() => setShowPasteModal(false)}
               >
                 Hủy
               </button>
-              <button 
-                type="button" 
-                className="btn btn-primary btn-sm" 
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
                 disabled={!pasteText.trim() || isReforming}
                 onClick={() => handleReformText(pasteText)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}

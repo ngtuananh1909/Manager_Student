@@ -106,7 +106,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   };
 
   return (
-    <div 
+    <div
       ref={containerRef}
       className={`resizable-split-container ${className}`}
       style={{
@@ -124,7 +124,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
     >
       {/* Invisible overlay while dragging to prevent iframes/editor from swallowing pointer events */}
       {isDragging && (
-        <div 
+        <div
           style={{
             position: 'absolute',
             top: 0,
@@ -134,12 +134,12 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
             zIndex: 9999,
             cursor: 'col-resize',
             userSelect: 'none'
-          }} 
+          }}
         />
       )}
 
       {/* LEFT PANE (ĐỀ BÀI) */}
-      <div 
+      <div
         style={{
           width: `${leftPercent}%`,
           minWidth: '260px',
@@ -154,7 +154,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         {left}
       </div>
 
-      {/* DRAGGABLE DIVIDER (THANH CHIA KÉO NGANG) */}
+      {/* DRAGGABLE DIVIDER (CRISP 1PX HAIRLINE WITH 6PX HIT TARGET) */}
       <div
         role="separator"
         tabIndex={0}
@@ -173,30 +173,49 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
           width: '6px',
           height: '100%',
           cursor: 'col-resize',
-          background: isDragging 
-            ? 'var(--primary)' 
-            : isHovering
-              ? 'rgba(99, 102, 241, 0.45)'
-              : 'var(--border-subtle)',
+          background: 'transparent',
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 50,
-          transition: isDragging ? 'none' : 'background 0.15s ease',
           outline: 'none',
           flexShrink: 0
         }}
       >
-        {/* Grip handle visual pill */}
-        <div 
+        {/* 1px hairline divider */}
+        <div
           style={{
-            width: '2px',
-            height: isDragging || isHovering ? '44px' : '28px',
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isDragging ? '2px' : '1px',
+            background: isDragging
+              ? 'var(--ccj-secondary, var(--accent-cyan))'
+              : isHovering
+                ? 'var(--ccj-primary, var(--primary))'
+                : 'var(--ccj-outline-variant, var(--border-subtle))',
+            transition: isDragging ? 'none' : 'background 0.15s ease, width 0.15s ease',
+            pointerEvents: 'none'
+          }}
+        />
+
+        {/* Grip handle visual pill */}
+        <div
+          style={{
+            position: 'relative',
+            width: '3px',
+            height: isDragging || isHovering ? '36px' : '24px',
             borderRadius: '2px',
-            background: isDragging || isHovering ? '#ffffff' : 'var(--text-muted)',
-            opacity: isDragging || isHovering ? 1 : 0.5,
-            transition: 'all 0.15s ease',
+            background: isDragging
+              ? 'var(--ccj-secondary, var(--accent-cyan))'
+              : isHovering
+                ? 'var(--ccj-primary, var(--primary))'
+                : 'var(--ccj-outline, var(--text-muted))',
+            opacity: isDragging || isHovering ? 1 : 0.45,
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             pointerEvents: 'none'
           }}
         />
@@ -208,16 +227,17 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
             top: '12px',
             left: '50%',
             transform: 'translateX(-50%)',
-            background: 'var(--bg-surface-elevated)',
-            color: 'var(--accent-cyan)',
-            border: '1px solid var(--border-medium)',
+            background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
+            color: 'var(--ccj-secondary, var(--accent-cyan))',
+            border: '1px solid var(--ccj-outline-variant, var(--border-medium))',
             padding: '3px 8px',
-            borderRadius: '4px',
+            borderRadius: 'var(--radius-xs, 4px)',
             fontSize: '0.72rem',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 700,
+            fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))",
+            fontVariantNumeric: 'tabular-nums',
+            fontWeight: 600,
             whiteSpace: 'nowrap',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+            boxShadow: 'var(--shadow-md)',
             pointerEvents: 'none',
             zIndex: 100
           }}>
@@ -227,7 +247,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
       </div>
 
       {/* RIGHT PANE (CODE IDE & CONSOLE) */}
-      <div 
+      <div
         style={{
           width: `${100 - leftPercent}%`,
           minWidth: '280px',

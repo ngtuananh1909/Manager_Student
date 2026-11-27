@@ -1,6 +1,16 @@
 import React from 'react';
 import { Verdict } from '../types';
-import { CheckCircle2, XCircle, Clock, AlertTriangle, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Hourglass,
+  RefreshCw,
+  Wrench,
+  XCircle,
+} from 'lucide-react';
 
 interface Props {
   status: Verdict;
@@ -9,57 +19,87 @@ interface Props {
   animate?: boolean;
 }
 
-export const VerdictBadge: React.FC<Props> = ({ status, size = 'md', showLabel = true, animate = false }) => {
+const SIZE_STYLES: Record<'sm' | 'md' | 'lg', { icon: number; fontSize: string; padding: string; gap: string }> = {
+  sm: { icon: 12, fontSize: '11px', padding: '2px 6px', gap: '4px' },
+  md: { icon: 14, fontSize: '12px', padding: '2px 8px', gap: '5px' },
+  lg: { icon: 16, fontSize: '13px', padding: '4px 10px', gap: '6px' },
+};
+
+export const VerdictBadge: React.FC<Props> = ({
+  status,
+  size = 'md',
+  showLabel = true,
+  animate = false,
+}) => {
+  const sizeCfg = SIZE_STYLES[size];
+
   const getVerdictConfig = () => {
     switch (status) {
       case 'AC':
         return {
-          label: 'Accepted (AC)',
+          label: 'AC · Đúng',
+          title: 'Accepted (AC) — Đạt tất cả test',
           className: 'badge-ac',
-          icon: <CheckCircle2 size={size === 'sm' ? 12 : 16} />
+          icon: <CheckCircle2 size={sizeCfg.icon} aria-hidden="true" />,
         };
       case 'WA':
         return {
-          label: 'Wrong Answer (WA)',
+          label: 'WA · Sai kết quả',
+          title: 'Wrong Answer (WA) — Kết quả không khớp',
           className: 'badge-wa',
-          icon: <XCircle size={size === 'sm' ? 12 : 16} />
+          icon: <XCircle size={sizeCfg.icon} aria-hidden="true" />,
         };
       case 'TLE':
         return {
-          label: 'Time Limit (TLE)',
+          label: 'TLE · Quá thời gian',
+          title: 'Time Limit Exceeded (TLE) — Vượt giới hạn thời gian',
           className: 'badge-tle',
-          icon: <Clock size={size === 'sm' ? 12 : 16} />
+          icon: <Clock size={sizeCfg.icon} aria-hidden="true" />,
         };
       case 'MLE':
         return {
-          label: 'Memory Limit (MLE)',
+          label: 'MLE · Quá bộ nhớ',
+          title: 'Memory Limit Exceeded (MLE) — Vượt giới hạn bộ nhớ',
           className: 'badge-mle',
-          icon: <AlertTriangle size={size === 'sm' ? 12 : 16} />
+          icon: <Cpu size={sizeCfg.icon} aria-hidden="true" />,
         };
       case 'RE':
         return {
-          label: 'Runtime Error (RE)',
+          label: 'RE · Lỗi thực thi',
+          title: 'Runtime Error (RE) — Lỗi khi chạy chương trình',
           className: 'badge-re',
-          icon: <AlertCircle size={size === 'sm' ? 12 : 16} />
+          icon: <AlertTriangle size={sizeCfg.icon} aria-hidden="true" />,
         };
       case 'CE':
         return {
-          label: 'Compile Error (CE)',
+          label: 'CE · Lỗi biên dịch',
+          title: 'Compile Error (CE) — Không thể biên dịch C++',
           className: 'badge-ce',
-          icon: <AlertCircle size={size === 'sm' ? 12 : 16} />
+          icon: <Wrench size={sizeCfg.icon} aria-hidden="true" />,
+        };
+      case 'COMPILING':
+        return {
+          label: 'COMPILING · Biên dịch...',
+          title: 'Đang biên dịch mã nguồn',
+          className: 'badge-tle',
+          icon: <RefreshCw size={sizeCfg.icon} className="animate-spin" aria-hidden="true" />,
         };
       case 'JUDGING':
         return {
-          label: 'Compiling...',
+          label: 'JUDGING · Đang chấm...',
+          title: 'Đang chấm bài trên hệ thống',
           className: 'badge-tle',
-          icon: <RefreshCw size={size === 'sm' ? 12 : 16} className="animate-spin" />
+          icon: <RefreshCw size={sizeCfg.icon} className="animate-spin" aria-hidden="true" />,
         };
       case 'QUEUED':
       default:
         return {
-          label: 'Pending',
+          label: 'QUEUED · Đang chờ',
+          title: 'Đang chờ trong hàng đợi chấm',
           className: 'badge-ce',
-          icon: <Clock size={size === 'sm' ? 12 : 16} />
+          icon: status === 'QUEUED'
+            ? <Hourglass size={sizeCfg.icon} aria-hidden="true" />
+            : <AlertCircle size={sizeCfg.icon} aria-hidden="true" />,
         };
     }
   };
@@ -74,7 +114,17 @@ export const VerdictBadge: React.FC<Props> = ({ status, size = 'md', showLabel =
     : '';
 
   return (
-    <span className={`badge ${config.className}${feedbackClass}`}>
+    <span
+      className={`badge ${config.className}${feedbackClass}`}
+      title={config.title}
+      aria-label={config.title}
+      style={{
+        fontVariantNumeric: 'tabular-nums',
+        fontSize: sizeCfg.fontSize,
+        padding: sizeCfg.padding,
+        gap: sizeCfg.gap,
+      }}
+    >
       {config.icon}
       {showLabel && <span>{config.label}</span>}
     </span>

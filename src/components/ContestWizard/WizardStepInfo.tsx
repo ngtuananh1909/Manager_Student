@@ -215,7 +215,7 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
             <Sparkles size={15} style={{ color: 'var(--accent-amber)' }} />
             Mẫu Cấu Hình Nhanh (1-Click Presets)
           </div>
@@ -235,7 +235,7 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
                 className="input-field"
                 value={newPresetName}
                 onChange={e => setNewPresetName(e.target.value)}
-                placeholder="VD: Đề thi Tin 11..."
+                placeholder="VD: Đề thi Tin 11"
                 style={{ padding: '4px 9px', fontSize: '0.78rem', width: '175px' }}
                 autoFocus
                 onKeyDown={e => {
@@ -270,12 +270,12 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
                   border: `1.5px solid ${isActive ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
                   background: isActive ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-elevated)',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   position: 'relative'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', marginBottom: '4px' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     {preset.isCustom && <Bookmark size={11} style={{ color: 'var(--accent-primary)' }} />}
                     {preset.name}
                   </span>
@@ -306,7 +306,7 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
         style={{
           padding: '13px 16px',
           borderRadius: '14px',
-          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(16, 185, 129, 0.06) 100%)',
+          background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
           border: '1px dashed var(--accent-primary)',
           display: 'flex',
           alignItems: 'center',
@@ -316,7 +316,7 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
         }}
       >
         <div>
-          <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <FileText size={15} style={{ color: 'var(--accent-primary)' }} />
             Tự động bóc tách đề thi v2 (.DOCX công thức OMML / .PDF)
           </div>
@@ -392,7 +392,7 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
           <textarea
             className="input-field"
             rows={2}
-            placeholder="Ghi chú ngắn về quy chế, cấu trúc đề hoặc hướng dẫn nộp bài..."
+            placeholder="Ghi chú ngắn về quy chế, cấu trúc đề hoặc hướng dẫn nộp bài"
             value={formContest.description || ''}
             onChange={e => setFormContest(prev => ({ ...prev, description: e.target.value }))}
           />

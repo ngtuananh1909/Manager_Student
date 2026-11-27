@@ -127,8 +127,12 @@ function createAuthService(repository, options = {}) {
         }
         const dir = path.dirname(SESSION_FILE);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(SESSION_FILE, JSON.stringify(list), 'utf8');
-      } catch (e) {}
+        const tmpFile = `${SESSION_FILE}.tmp.${process.pid}`;
+        fs.writeFileSync(tmpFile, JSON.stringify(list), 'utf8');
+        fs.renameSync(tmpFile, SESSION_FILE);
+      } catch (e) {
+        console.warn('[Auth] Failed to persist sessions:', e?.message || e);
+      }
     }, 300);
   }
 
@@ -228,7 +232,7 @@ function createAuthService(repository, options = {}) {
 
     const rawClasses = typeof repository.getClasses === 'function' ? await repository.getClasses() : [];
     const classes = Array.isArray(rawClasses) ? rawClasses : [];
-    let targetClass = classes.find(item => 
+    let targetClass = classes.find(item =>
       item.id === classInput ||
       String(item.name || '').trim().toLowerCase() === classInput.toLowerCase() ||
       (item.joinCode && String(item.joinCode).trim().toUpperCase() === classInput.toUpperCase())

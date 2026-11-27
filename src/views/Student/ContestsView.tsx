@@ -8,21 +8,22 @@ import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { ProblemDetail } from './ProblemDetail';
 import { VerdictBadge } from '../../components/VerdictBadge';
+import { ConfirmModal, StatusBanner } from '../../components/ui';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { ExamUnsealOverlay3D, is3DMotionAllowed } from '../../components/SplitFlap3D';
-import { 
-  Trophy, 
-  Wifi, 
-  Globe, 
-  Clock, 
-  Play, 
-  ArrowLeft, 
-  Timer, 
-  AlertTriangle, 
-  ShieldAlert, 
-  CheckCircle2, 
-  Layers, 
+import {
+  Trophy,
+  Wifi,
+  Globe,
+  Clock,
+  Play,
+  ArrowLeft,
+  Timer,
+  AlertTriangle,
+  ShieldAlert,
+  CheckCircle2,
+  Layers,
   Calendar,
   Lock,
   ChevronRight,
@@ -87,7 +88,7 @@ export const ContestsView: React.FC = () => {
   const [activeVirtualSession, setActiveVirtualSession] = useState<VirtualSession | null>(null);
   const [virtualModalContest, setVirtualModalContest] = useState<Contest | null>(null);
   const [startingVirtual, setStartingVirtual] = useState(false);
-  
+
   // Virtual Leaderboard Modal State
   const [virtualLeaderboardContest, setVirtualLeaderboardContest] = useState<Contest | null>(null);
   const [virtualLeaderboard, setVirtualLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -110,6 +111,15 @@ export const ContestsView: React.FC = () => {
   const [isExamLocked, setIsExamLocked] = useState(false);
   const [examLockReason, setExamLockReason] = useState<string | undefined>(undefined);
   const [examLockedAt, setExamLockedAt] = useState<number | undefined>(undefined);
+
+  // ConfirmModal & StatusBanner states (Step 2)
+  const [showFinishConfirmModal, setShowFinishConfirmModal] = useState(false);
+  const [isFinishingExam, setIsFinishingExam] = useState(false);
+  const [contestStatusBanner, setContestStatusBanner] = useState<{
+    variant: 'info' | 'warning' | 'error' | 'success';
+    title: string;
+    message?: string;
+  } | null>(null);
 
   // Check lock status on mount to prevent bypass on F5
   useEffect(() => {
@@ -176,12 +186,17 @@ export const ContestsView: React.FC = () => {
       });
 
       socket.on('contest:extra_time', (data: { contestId: string; extraMinutes: number; totalExtraMinutes: number }) => {
-        alert(`⏰ Giám thị đã cộng thêm ${data.extraMinutes} phút làm bài thi cho bạn!`);
+        alert(`Giám thị đã cộng thêm ${data.extraMinutes} phút làm bài thi cho bạn!`);
         setRemainingSeconds(prev => (prev !== null ? prev + data.extraMinutes * 60 : null));
       });
 
       socket.on('contest:suspended', (data: { contestId: string; reason: string }) => {
-        alert(`⛔ BÀI THI CỦA BẠN ĐÃ BỊ ĐÌNH CHỈ!\nLý do: ${data.reason || 'Vi phạm quy chế phòng thi'}`);
+        setContestStatusBanner({
+          variant: 'error',
+          title: 'Bài thi của bạn đã bị đình chỉ',
+          message: `Lý do: ${data.reason || 'Vi phạm quy chế phòng thi'}`,
+        });
+        setActiveProblem(null);
         setActiveContest(null);
       });
 
@@ -191,7 +206,11 @@ export const ContestsView: React.FC = () => {
           localStorage.removeItem(`schooljudge_contest_start_${data.contestId}_${user.id}`);
         }
         fetchContests();
-        alert('✨ Giám thị đã phân quyền cho bạn được làm lại bài thi thật! Bạn có thể tiếp tục vào phòng thi và nộp bài.');
+        setContestStatusBanner({
+          variant: 'info',
+          title: 'Giám thị đã mở lại quyền làm bài',
+          message: 'Bạn có thể tiếp tục vào phòng thi thật và nộp bài.',
+        });
       });
 
       return () => {
@@ -275,8 +294,8 @@ export const ContestsView: React.FC = () => {
                     setActiveContest(fullContest);
                     const probs = fullContest.problems || [];
                     setActiveContestProblems(probs);
-                    const target = problemId 
-                      ? probs.find(p => p.id === problemId) 
+                    const target = problemId
+                      ? probs.find(p => p.id === problemId)
                       : (probs.length > 0 ? probs[0] : null);
                     if (target) {
                       setActiveProblem(target);
@@ -315,8 +334,8 @@ export const ContestsView: React.FC = () => {
           setActiveContest(fullContest);
           const probs = fullContest.problems || [];
           setActiveContestProblems(probs);
-          const target = problemId 
-            ? probs.find(p => p.id === problemId) 
+          const target = problemId
+            ? probs.find(p => p.id === problemId)
             : (probs.length > 0 ? probs[0] : null);
           if (target) {
             setActiveProblem(target);
@@ -511,8 +530,8 @@ export const ContestsView: React.FC = () => {
           localStart = Date.now();
           localStorage.setItem(studentKey, String(localStart));
         }
-        const startBase = activeContest.joinedAt 
-          ? new Date(activeContest.joinedAt).getTime() 
+        const startBase = activeContest.joinedAt
+          ? new Date(activeContest.joinedAt).getTime()
           : localStart;
         const studentEnd = startBase + durMin * 60 * 1000;
         if (Number.isFinite(contestEnd) && !activeContest.manualEndOnly) {
@@ -781,7 +800,7 @@ export const ContestsView: React.FC = () => {
       if (!res.ok) {
         setJoinClassError(data.error || 'Không thể tham gia lớp');
       } else {
-        alert(`Đã tham gia lớp ${data.class?.name || joinClassName.trim()} thành công!`);
+        alert(`Đã tham gia lớp ${data.class?.name || joinClassName.trim()} thành công.`);
         setShowJoinClassModal(false);
         setJoinClassName('');
         fetchContests();
@@ -882,10 +901,15 @@ export const ContestsView: React.FC = () => {
     }
   };
 
-  // Nút "NỘP BÀI & THOÁT KỲ THI" - Confirm Dialog -> Chốt nộp bài
-  const handleFinishExam = async () => {
+  // Nút "NỘP BÀI & THOÁT KỲ THI" - Open ConfirmModal -> Chốt nộp bài
+  const handleFinishExam = () => {
     if (!activeContest) return;
-    if (!window.confirm('Bạn có chắc chắn muốn nộp bài và KẾT THÚC KỲ THI?\n\nSau khi xác nhận, toàn bộ bài làm của bạn sẽ được chốt nộp và bạn KHÔNG THỂ tiếp tục làm bài thi này.')) return;
+    setShowFinishConfirmModal(true);
+  };
+
+  const executeFinishExam = async () => {
+    if (!activeContest || isFinishingExam) return;
+    setIsFinishingExam(true);
 
     try {
       if (activeVirtualSession) {
@@ -901,10 +925,15 @@ export const ContestsView: React.FC = () => {
         localStorage.setItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`, 'true');
       }
       sendExamLog('KẾT THÚC BÀI THI', 'Thí sinh đã xác nhận nộp bài và kết thúc kỳ thi.');
-      alert('Kỳ thi đã kết thúc! Toàn bộ bài làm của bạn đã được ghi nhận thành công.');
       if (activeContest) {
         try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
       }
+      setShowFinishConfirmModal(false);
+      setContestStatusBanner({
+        variant: 'success',
+        title: 'Kỳ thi đã kết thúc',
+        message: 'Toàn bộ bài làm của bạn đã được ghi nhận thành công.',
+      });
       setActiveVirtualSession(null);
       setActiveContest(null);
       setActiveProblem(null);
@@ -912,11 +941,32 @@ export const ContestsView: React.FC = () => {
       navigate('/contests');
     } catch (e: any) {
       console.error(e);
-      alert('Lỗi khi kết thúc kỳ thi: ' + (e?.message || 'Lỗi mạng LAN'));
+      setShowFinishConfirmModal(false);
+      setContestStatusBanner({
+        variant: 'error',
+        title: 'Lỗi khi kết thúc kỳ thi',
+        message: e?.message || 'Không thể kết nối máy chủ LAN.',
+      });
+    } finally {
+      setIsFinishingExam(false);
     }
   };
 
   const handleFinishVirtualSession = handleFinishExam;
+
+  const finishExamModal = (
+    <ConfirmModal
+      isOpen={showFinishConfirmModal}
+      title="Xác nhận kết thúc phiên thi sớm?"
+      description="Bạn sắp kết thúc phiên thi sớm. Các bài đã nộp vẫn được giữ điểm, nhưng bạn sẽ không thể nộp thêm."
+      confirmLabel="Nộp bài & Kết thúc"
+      cancelLabel="Tiếp tục làm bài"
+      variant="danger"
+      isLoading={isFinishingExam}
+      onConfirm={executeFinishExam}
+      onCancel={() => setShowFinishConfirmModal(false)}
+    />
+  );
 
   // View Virtual Leaderboard for an ended contest
   const handleOpenVirtualLeaderboard = async (c: Contest) => {
@@ -955,7 +1005,7 @@ export const ContestsView: React.FC = () => {
     return (
       <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Problem Detail view */}
-        <ProblemDetail 
+        <ProblemDetail
           problem={activeProblem}
           onBack={() => {
             setActiveProblem(null);
@@ -989,11 +1039,11 @@ export const ContestsView: React.FC = () => {
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.5 }}>
                 Hệ thống ghi nhận cửa sổ làm bài vừa mất focus hoặc bị ẩn. Đây là tín hiệu giám sát để giám thị xem xét, không phải kết luận gian lận.
               </p>
-              <div style={{ background: 'rgba(244,63,94,0.1)', padding: '8px', borderRadius: '4px', marginBottom: '18px', fontWeight: 700, color: '#f87171' }}>
+              <div style={{ background: 'rgba(244,63,94,0.1)', padding: '8px', borderRadius: '4px', marginBottom: '18px', fontWeight: 600, color: '#f87171' }}>
                 Số tín hiệu cần xem xét: {tabViolations} / {activeContest.antiCheat?.maxTabViolations || 3}
               </div>
-              <button 
-                className="btn btn-primary" 
+              <button
+                className="btn btn-primary"
                 style={{ width: '100%' }}
                 onClick={() => setShowViolationModal(false)}
               >
@@ -1002,6 +1052,7 @@ export const ContestsView: React.FC = () => {
             </div>
           </div>
         )}
+        {finishExamModal}
       </div>
     );
   }
@@ -1015,7 +1066,7 @@ export const ContestsView: React.FC = () => {
         {/* ── REDESIGNED LINEAR ARENA CONTROL BAR (42px) ── */}
         <div className="arena-control-bar">
           <div className="arena-control-left">
-            <button 
+            <button
               type="button"
               className="btn btn-outline btn-sm"
               onClick={async () => {
@@ -1052,15 +1103,15 @@ export const ContestsView: React.FC = () => {
               <h2 className="arena-contest-title">{activeContest.title}</h2>
               {activeContest.scoringMode === 'OLYMPIC_LATEST' ? (
                 <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#d8b4fe', border: '1px solid rgba(168, 85, 247, 0.4)' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
-                  🟣 OLYMPIC
+                  OLYMPIC
                 </span>
               ) : activeContest.scoringMode === 'PRETEST' ? (
                 <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#fde047', border: '1px solid rgba(234, 179, 8, 0.4)' }} title="Pretest: Bài kiểm tra thử, không tính điểm chính thức">
-                  🟡 PRETEST
+                  PRETEST
                 </span>
               ) : (
                 <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd', border: '1px solid rgba(59, 130, 246, 0.4)' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
-                  🔵 VỪA CHẤM VỪA NỘP
+                  VỪA CHẤM VỪA NỘP
                 </span>
               )}
               {activeContest.status === 'ended' && !activeVirtualSession ? (
@@ -1082,15 +1133,15 @@ export const ContestsView: React.FC = () => {
           <div className="arena-control-right">
             {/* Live Countdown Chip */}
             <div className="arena-countdown-chip" title="Thời gian làm bài còn lại">
-              <Timer size={14} style={{ color: 'var(--accent-amber)' }} />
-              <span className="countdown-digits" style={{ color: remainingSeconds !== null && remainingSeconds < 300 ? 'var(--accent-rose)' : 'var(--accent-amber)' }}>
+              <Timer size={14} style={{ color: 'var(--ccj-warning, var(--accent-amber))' }} />
+              <span className="countdown-digits tabular-nums" style={{ fontVariantNumeric: 'tabular-nums', color: remainingSeconds !== null && remainingSeconds < 300 ? 'var(--ccj-error, var(--accent-rose))' : 'var(--ccj-warning, var(--accent-amber))' }}>
                 {activeContest.status === 'ended' && !activeVirtualSession ? 'ĐÃ HẾT GIỜ' : (remainingSeconds !== null ? formatTimer(remainingSeconds) : '--:--')}
               </span>
             </div>
 
             {/* Overall PDF Statement Button */}
             {activeContest.pdfUrl && (
-              <button 
+              <button
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => setViewingContestPdf(true)}
@@ -1101,11 +1152,11 @@ export const ContestsView: React.FC = () => {
             )}
 
             {/* Dedicated Finish / Submit Button */}
-            <button 
+            <button
               type="button"
               className="btn btn-danger btn-sm"
               onClick={handleFinishExam}
-              style={{ fontWeight: 700, padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              style={{ fontWeight: 600, padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               title="Nộp toàn bộ bài làm và kết thúc kỳ thi"
             >
               <LogOut size={13} /> NỘP BÀI & THOÁT
@@ -1122,7 +1173,7 @@ export const ContestsView: React.FC = () => {
           return (
             <>
               <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em' }}>
                   DANH SÁCH BÀI TẬP ({effectiveProblems.length} bài)
                 </div>
                 {activeContest.gradingMode === 'batch_after_deadline' && (
@@ -1151,8 +1202,8 @@ export const ContestsView: React.FC = () => {
                       const bestSub = problemSubs.reduce((best, cur) => cur.score > (best?.score || 0) ? cur : best, null as Submission | null);
 
                       return (
-                        <tr 
-                          key={prob.id} 
+                        <tr
+                          key={prob.id}
                           className="data-table-row interactive contest-3d-row"
                           onClick={() => {
                             setActiveProblem(prob);
@@ -1170,11 +1221,11 @@ export const ContestsView: React.FC = () => {
                                 <span className="pdf-tag"><FileText size={10} /> Problem</span>
                               )}
                               {(prob.ioMode === 'freopen' || activeContest.requireFreopen) ? (
-                                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--medal-amber-text)', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                                <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--medal-amber-text)', fontSize: '0.68rem', fontWeight: 600, border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                                   FREOPEN ({prob.inputFile || `${prob.code.toLowerCase()}.inp`} / {prob.outputFile || `${prob.code.toLowerCase()}.out`})
                                 </span>
                               ) : (
-                                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: 'var(--tone-blue-text)', fontSize: '0.68rem', fontWeight: 700, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: 'var(--tone-blue-text)', fontSize: '0.68rem', fontWeight: 600, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                                   STDIN / STDOUT
                                 </span>
                               )}
@@ -1188,8 +1239,8 @@ export const ContestsView: React.FC = () => {
                           </td>
                           <td>
                             {bestSub ? (
-                              <span style={{ 
-                                fontWeight: 700, 
+                              <span style={{
+                                fontWeight: 600,
                                 color: bestSub.score === prob.points ? 'var(--verdict-ac)' : 'var(--verdict-wa)',
                                 fontSize: '0.84rem'
                               }}>
@@ -1200,7 +1251,7 @@ export const ContestsView: React.FC = () => {
                             )}
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            <button 
+                            <button
                               type="button"
                               className="btn btn-primary btn-sm"
                               onClick={(e) => {
@@ -1226,8 +1277,8 @@ export const ContestsView: React.FC = () => {
         {/* ── MODAL: XEM ĐỀ THI TỔNG HỢP PDF BÊN TRONG PHÒNG THI ─────── */}
         {viewingContestPdf && activeContest && activeContest.pdfUrl && (
           <div className="modal-overlay" onClick={() => setViewingContestPdf(false)} style={{ zIndex: 9999 }}>
-            <div 
-              className="glass-panel" 
+            <div
+              className="glass-panel"
               style={{ width: '95%', maxWidth: '980px', height: '90vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
               onClick={e => e.stopPropagation()}
             >
@@ -1271,6 +1322,7 @@ export const ContestsView: React.FC = () => {
             </div>
           </div>
         )}
+        {finishExamModal}
       </div>
     );
   }
@@ -1330,7 +1382,7 @@ export const ContestsView: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Trophy size={18} style={{ color: 'var(--accent-amber)' }} />
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, letterSpacing: '-0.01em' }}>Phòng Thi & Luyện Tập</h2>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0, letterSpacing: '0em' }}>Phòng Thi & Luyện Tập</h2>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '4px', margin: 0 }}>
             Tham gia các đợt thi trực tuyến hoặc làm bài thi ảo (Virtual Participation)
@@ -1349,25 +1401,25 @@ export const ContestsView: React.FC = () => {
                 opacity: tabSlider.visible ? 1 : 0,
               }}
             />
-            <button 
+            <button
               ref={(el) => { filterTabRefs.current.all = el; }}
-              type="button" 
+              type="button"
               className={`linear-tab ${filterTab === 'all' ? 'active' : ''}`}
               onClick={() => setFilterTab('all')}
             >
               Tất Cả ({contests.length})
             </button>
-            <button 
+            <button
               ref={(el) => { filterTabRefs.current.running = el; }}
-              type="button" 
+              type="button"
               className={`linear-tab ${filterTab === 'running' ? 'active' : ''}`}
               onClick={() => setFilterTab('running')}
             >
               <span className="live-indicator-dot" /> Đang Thi ({contests.filter(c => c.status === 'running').length})
             </button>
-            <button 
+            <button
               ref={(el) => { filterTabRefs.current.ended = el; }}
-              type="button" 
+              type="button"
               className={`linear-tab ${filterTab === 'ended' ? 'active' : ''}`}
               onClick={() => setFilterTab('ended')}
             >
@@ -1375,9 +1427,9 @@ export const ContestsView: React.FC = () => {
             </button>
           </div>
 
-          <button 
+          <button
             type="button"
-            className="btn btn-outline btn-sm" 
+            className="btn btn-outline btn-sm"
             onClick={() => { setShowJoinClassModal(true); setJoinClassError(''); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             title="Nhập tên lớp của bạn (vd: 11C7) để nhận đề thi phân loại theo lớp"
@@ -1385,9 +1437,9 @@ export const ContestsView: React.FC = () => {
             <Users size={13} /> Nhập Lớp Thi
           </button>
 
-          <button 
+          <button
             type="button"
-            className="btn btn-outline btn-sm" 
+            className="btn btn-outline btn-sm"
             onClick={() => void fetchContests(true)}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -1398,12 +1450,23 @@ export const ContestsView: React.FC = () => {
         </div>
       </div>
 
+      {contestStatusBanner && (
+        <div style={{ marginBottom: '16px' }}>
+          <StatusBanner
+            variant={contestStatusBanner.variant}
+            title={contestStatusBanner.title}
+            message={contestStatusBanner.message}
+            onDismiss={() => setContestStatusBanner(null)}
+          />
+        </div>
+      )}
+
       {/* ── ASYMMETRIC BENTO OVERVIEW STRIP ── */}
       {!loading && !fetchError && (
         <div className="bento-grid" style={{ marginBottom: '20px' }}>
           <div className="glass-card bento-wide bento-tile bento-tile-butter" style={{ padding: '16px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Trophy size={16} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
                 <span>Không Gian Thi C++ — {user?.fullName || user?.username || 'Thí sinh'}</span>
               </div>
@@ -1423,28 +1486,28 @@ export const ContestsView: React.FC = () => {
           <div className="bento-stat-stack">
             <div
               className="glass-card bento-stat bento-tile bento-tile-matcha interactive contest-3d-card"
-              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center' }}
+              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center', borderColor: 'var(--ccj-outline-variant, var(--border-subtle))' }}
               onClick={() => setFilterTab('running')}
               title="Lọc các kỳ thi đang mở"
             >
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-secondary))', textTransform: 'none', letterSpacing: '0em' }}>
                 Đang Mở Đề
               </div>
-              <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-emerald)', lineHeight: 1.15, marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.55rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', lineHeight: 1.15, marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {contests.filter(c => c.status === 'running').length}
               </div>
             </div>
 
             <div
               className="glass-card bento-stat bento-tile bento-tile-taro interactive contest-3d-card"
-              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center' }}
+              style={{ padding: '14px 16px', minHeight: '90px', justifyContent: 'center', borderColor: 'var(--ccj-outline-variant, var(--border-subtle))' }}
               onClick={() => setFilterTab('ended')}
               title="Lọc các kỳ thi có thể luyện Virtual"
             >
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-secondary))', textTransform: 'none', letterSpacing: '0em' }}>
                 Thi Ảo (Virtual)
               </div>
-              <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--primary-light)', lineHeight: 1.15, marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.55rem', fontWeight: 600, color: 'var(--ccj-primary, var(--primary-light))', lineHeight: 1.15, marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {contests.filter(c => c.status === 'ended').length}
               </div>
             </div>
@@ -1460,7 +1523,7 @@ export const ContestsView: React.FC = () => {
       ) : fetchError ? (
         <div className="glass-card" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--accent-rose)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
           <AlertTriangle size={36} style={{ marginBottom: '10px' }} />
-          <div style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '4px' }}>Không thể tải dữ liệu phòng thi</div>
+          <div style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '4px' }}>Không thể tải dữ liệu phòng thi</div>
           <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', maxWidth: '440px', margin: '0 auto 14px auto' }}>
             {fetchError}
           </p>
@@ -1503,8 +1566,8 @@ export const ContestsView: React.FC = () => {
                 const bestVirtualScore = userPastVirtuals.reduce((max, s) => Math.max(max, s.score || 0), 0);
 
                 return (
-                  <tr 
-                    key={c.id} 
+                  <tr
+                    key={c.id}
                     className="data-table-row interactive"
                     onClick={() => {
                       if (isRunning) handleEnterContest(c);
@@ -1526,7 +1589,7 @@ export const ContestsView: React.FC = () => {
                     </td>
                     <td>
                       <div>
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>{c.title}</div>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.88rem' }}>{c.title}</div>
                         {c.description && (
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '340px' }}>
                             {c.description}
@@ -1535,15 +1598,15 @@ export const ContestsView: React.FC = () => {
                         <div style={{ display: 'flex', gap: '5px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
                           {c.scoringMode === 'OLYMPIC_LATEST' ? (
                             <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', fontSize: '0.7rem' }} title="Olympic: Lấy bài nộp gần nhất theo từng bài">
-                              🟣 Olympic
+                              Olympic
                             </span>
                           ) : c.scoringMode === 'PRETEST' ? (
                             <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.3)', fontSize: '0.7rem' }} title="Pretest: Chấm thử, không tính điểm chính thức">
-                              🟡 Pretest
+                              Pretest
                             </span>
                           ) : (
                             <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.7rem' }} title="Vừa chấm vừa nộp: Lấy bài điểm cao nhất">
-                              🔵 Vừa chấm vừa nộp
+                              Vừa chấm vừa nộp
                             </span>
                           )}
                         </div>
@@ -1603,11 +1666,11 @@ export const ContestsView: React.FC = () => {
 
                           if (isCompleted) {
                             return (
-                              <span 
-                                className="badge" 
-                                style={{ 
-                                  background: 'rgba(16, 185, 129, 0.15)', 
-                                  color: '#34d399', 
+                              <span
+                                className="badge"
+                                style={{
+                                  background: 'rgba(16, 185, 129, 0.15)',
+                                  color: '#34d399',
                                   border: '1px solid rgba(16, 185, 129, 0.3)',
                                   padding: '4px 10px',
                                   fontSize: '0.76rem',
@@ -1625,18 +1688,18 @@ export const ContestsView: React.FC = () => {
 
                           if (hasActiveSession || c.reopened) {
                             return (
-                              <button 
+                              <button
                                 type="button"
-                                className="btn btn-primary btn-sm" 
-                                style={{ 
-                                  padding: '4px 12px', 
-                                  fontSize: '0.78rem', 
-                                  display: 'inline-flex', 
-                                  alignItems: 'center', 
+                                className="btn btn-primary btn-sm"
+                                style={{
+                                  padding: '4px 12px',
+                                  fontSize: '0.78rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
                                   gap: '5px',
-                                  background: c.reopened ? 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                  background: c.reopened ? 'var(--ccj-primary-container, var(--primary))' : 'var(--ccj-success, var(--accent-emerald))',
                                   border: 'none',
-                                  fontWeight: 700
+                                  fontWeight: 600
                                 }}
                                 onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
                                 disabled={enteringContestId === c.id}
@@ -1648,9 +1711,9 @@ export const ContestsView: React.FC = () => {
                           }
 
                           return (
-                            <button 
+                            <button
                               type="button"
-                              className="btn btn-primary btn-sm" 
+                              className="btn btn-primary btn-sm"
                               style={{ padding: '4px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                               onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
                               disabled={enteringContestId === c.id}
@@ -1673,18 +1736,18 @@ export const ContestsView: React.FC = () => {
                                   );
                                 }
                                 return (
-                                  <button 
+                                  <button
                                     type="button"
-                                    className="btn btn-primary btn-sm cozy-btn-resume" 
-                                    style={{ 
-                                      padding: '4px 10px', 
-                                      fontSize: '0.76rem', 
-                                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                                    className="btn btn-primary btn-sm cozy-btn-resume"
+                                    style={{
+                                      padding: '4px 10px',
+                                      fontSize: '0.76rem',
+                                      background: 'var(--ccj-success, var(--accent-emerald))',
                                       border: 'none',
-                                      display: 'inline-flex', 
-                                      alignItems: 'center', 
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
                                       gap: '4px',
-                                      fontWeight: 700
+                                      fontWeight: 600
                                     }}
                                     onClick={(e) => { e.stopPropagation(); handleResumeVirtualContest(c, activeVs); }}
                                     title="Tiếp tục làm bài thi ảo đang dang dở"
@@ -1694,17 +1757,17 @@ export const ContestsView: React.FC = () => {
                                 );
                               }
                               return (
-                                <button 
+                                <button
                                   type="button"
-                                  className="btn btn-primary btn-sm cozy-btn-virtual" 
-                                  style={{ 
-                                    padding: '4px 10px', 
-                                    fontSize: '0.76rem', 
-                                    background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                                  className="btn btn-primary btn-sm cozy-btn-virtual"
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '0.76rem',
+                                    background: 'var(--ccj-primary-container, var(--primary))',
                                     border: 'none',
-                                    display: 'inline-flex', 
-                                    alignItems: 'center', 
-                                    gap: '4px' 
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px'
                                   }}
                                   onClick={(e) => { e.stopPropagation(); setVirtualModalContest(c); }}
                                   title="Mô phỏng thi lại như lúc thi thật với đồng hồ đếm ngược"
@@ -1713,9 +1776,9 @@ export const ContestsView: React.FC = () => {
                                 </button>
                               );
                             })()}
-                            <button 
+                            <button
                               type="button"
-                              className="btn btn-outline btn-sm" 
+                              className="btn btn-outline btn-sm"
                               style={{ padding: '4px 8px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                               onClick={(e) => { e.stopPropagation(); handleOpenVirtualLeaderboard(c); }}
                               title="Xem bảng xếp hạng ảo"
@@ -1737,8 +1800,8 @@ export const ContestsView: React.FC = () => {
       {/* Virtual Participation Confirm Modal */}
       {virtualModalContest && (
         <div className="modal-overlay" onClick={() => setVirtualModalContest(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '520px', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1752,7 +1815,7 @@ export const ContestsView: React.FC = () => {
             </div>
 
             <div style={{ background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(129, 140, 248, 0.3)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: '18px' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#c7d2fe', marginBottom: '4px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#c7d2fe', marginBottom: '4px' }}>
                 {virtualModalContest.title}
               </div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
@@ -1761,7 +1824,7 @@ export const ContestsView: React.FC = () => {
             </div>
 
             <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '22px' }}>
-              <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-main)', marginBottom: '8px' }}>
                 Quy chế thi ảo (tương tự Virtual Contest trên Codeforces):
               </div>
               <ul style={{ paddingLeft: '18px', margin: 0 }}>
@@ -1773,17 +1836,17 @@ export const ContestsView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button 
-                type="button" 
-                className="btn btn-outline" 
+              <button
+                type="button"
+                className="btn btn-outline"
                 onClick={() => setVirtualModalContest(null)}
               >
                 Hủy
               </button>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 className="btn btn-primary"
-                style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', border: 'none' }}
+                style={{ background: 'var(--ccj-primary-container, var(--primary))', border: 'none' }}
                 disabled={startingVirtual}
                 onClick={() => handleStartVirtualContest(virtualModalContest)}
               >
@@ -1797,8 +1860,8 @@ export const ContestsView: React.FC = () => {
       {/* Virtual Leaderboard Modal */}
       {virtualLeaderboardContest && (
         <div className="modal-overlay" onClick={() => setVirtualLeaderboardContest(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '780px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1837,18 +1900,18 @@ export const ContestsView: React.FC = () => {
                   </thead>
                   <tbody>
                     {virtualLeaderboard.map((entry, idx) => (
-                      <tr 
-                        key={entry.userId} 
-                        style={{ 
+                      <tr
+                        key={entry.userId}
+                        style={{
                           borderBottom: '1px solid var(--border-subtle)',
                           background: entry.userId === user?.id ? 'rgba(99, 102, 241, 0.12)' : 'transparent'
                         }}
                       >
-                        <td style={{ padding: '10px 8px', fontWeight: 800, color: idx === 0 ? 'var(--medal-gold-text)' : idx === 1 ? 'var(--medal-silver-text)' : idx === 2 ? 'var(--medal-bronze-text)' : 'var(--text-muted)' }}>
+                        <td style={{ padding: '10px 8px', fontWeight: 600, color: idx === 0 ? 'var(--medal-gold-text)' : idx === 1 ? 'var(--medal-silver-text)' : idx === 2 ? 'var(--medal-bronze-text)' : 'var(--text-muted)' }}>
                           #{idx + 1}
                         </td>
                         <td style={{ padding: '10px 8px' }}>
-                          <span style={{ fontWeight: 700, color: entry.userId === user?.id ? '#c7d2fe' : 'var(--text-main)' }}>
+                          <span style={{ fontWeight: 600, color: entry.userId === user?.id ? '#c7d2fe' : 'var(--text-main)' }}>
                             {entry.userName || entry.username}
                           </span>
                           {entry.userId === user?.id && (
@@ -1857,10 +1920,10 @@ export const ContestsView: React.FC = () => {
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 700, color: 'var(--accent-emerald)' }}>
+                        <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--accent-emerald)' }}>
                           {entry.problemsSolved}
                         </td>
-                        <td style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 800, color: 'var(--accent-amber)', fontSize: '0.95rem' }}>
+                        <td style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 600, color: 'var(--accent-amber)', fontSize: '0.95rem' }}>
                           {entry.totalScore}
                         </td>
                       </tr>
@@ -1882,19 +1945,19 @@ export const ContestsView: React.FC = () => {
       {/* ── MODAL: XÁC NHẬN THÔNG TIN & NHẬP LỚP HỌC TRƯỚC KHI THI ── */}
       {joinModalContest && (
         <div className="modal-overlay" onClick={() => !isJoiningContest && setJoinModalContest(null)} style={{ zIndex: 9999 }}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '480px', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={20} style={{ color: 'var(--primary)' }} />
-                <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>Thông Tin Thí Sinh Dự Thi</h3>
+                <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 600 }}>Thông Tin Thí Sinh Dự Thi</h3>
               </div>
-              <button 
-                type="button" 
-                className="btn btn-outline btn-sm" 
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
                 onClick={() => setJoinModalContest(null)}
                 disabled={isJoiningContest}
               >
@@ -1904,7 +1967,7 @@ export const ContestsView: React.FC = () => {
 
             {/* Contest info preview card */}
             <div style={{ background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: 'var(--radius-md)', padding: '12px 14px', marginBottom: '18px' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)', marginBottom: '4px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)', marginBottom: '4px' }}>
                 {joinModalContest.title}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', gap: '12px', alignItems: 'center' }}>
@@ -1918,29 +1981,29 @@ export const ContestsView: React.FC = () => {
             <form onSubmit={handleConfirmJoinContest}>
               {/* Họ và tên thí sinh (Hiển thị xác nhận) */}
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'none' }}>
                   HỌ VÀ TÊN THÍ SINH
                 </label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={user?.fullName || user?.username || ''} 
-                  disabled 
+                <input
+                  type="text"
+                  className="input-field"
+                  value={user?.fullName || user?.username || ''}
+                  disabled
                   style={{ width: '100%', opacity: 0.85, cursor: 'not-allowed', background: 'rgba(255,255,255,0.04)' }}
                 />
               </div>
 
               {/* Lớp học (Bắt buộc nhập) */}
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none' }}>
                   LỚP HỌC CỦA BẠN <span style={{ color: 'var(--accent-rose)' }}>*</span>
                 </label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={joinModalClass} 
+                <input
+                  type="text"
+                  className="input-field"
+                  value={joinModalClass}
                   onChange={e => { setJoinModalClass(e.target.value); setJoinModalError(''); }}
-                  placeholder="Nhập lớp của bạn (Ví dụ: 11C7, 10A1, 12A2...)" 
+                  placeholder="Nhập lớp của bạn (Ví dụ: 11C7, 10A1, 12A2...)"
                   required
                   autoFocus
                   style={{ width: '100%', border: joinModalError && !joinModalClass.trim() ? '1px solid var(--accent-rose)' : undefined }}
@@ -1953,15 +2016,15 @@ export const ContestsView: React.FC = () => {
               {/* Mã PIN phòng thi nếu kỳ thi yêu cầu */}
               {joinModalContest.requiresPin && (
                 <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none' }}>
                     MÃ PIN PHÒNG THI <span style={{ color: 'var(--accent-rose)' }}>*</span>
                   </label>
-                  <input 
-                    type="text" 
-                    className="input-field" 
-                    value={joinModalPin} 
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={joinModalPin}
                     onChange={e => { setJoinModalPin(e.target.value); setJoinModalError(''); }}
-                    placeholder="Nhập mã PIN do giám thị cung cấp" 
+                    placeholder="Nhập mã PIN do giám thị cung cấp"
                     required
                     style={{ width: '100%' }}
                   />
@@ -1979,16 +2042,16 @@ export const ContestsView: React.FC = () => {
               )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-                <button 
-                  type="button" 
-                  className="btn btn-outline" 
+                <button
+                  type="button"
+                  className="btn btn-outline"
                   onClick={() => setJoinModalContest(null)}
                   disabled={isJoiningContest}
                 >
                   Hủy
                 </button>
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   className="btn btn-primary"
                   disabled={isJoiningContest || !joinModalClass.trim()}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -2009,11 +2072,11 @@ export const ContestsView: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={20} style={{ color: 'var(--accent-cyan)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Tham Gia Lớp Thi</h3>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>Tham Gia Lớp Thi</h3>
               </div>
-              <button 
+              <button
                 type="button"
-                className="btn-icon" 
+                className="btn-icon"
                 onClick={() => setShowJoinClassModal(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
               >
@@ -2033,13 +2096,13 @@ export const ContestsView: React.FC = () => {
 
             <form onSubmit={handleJoinClass}>
               <div style={{ marginBottom: '18px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'none' }}>
                   TÊN LỚP HỌC
                 </label>
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="VD: 11C7, 10A2..."
+                  placeholder="VD: 11C7, 10A2"
                   value={joinClassName}
                   onChange={e => setJoinClassName(e.target.value)}
                   maxLength={30}

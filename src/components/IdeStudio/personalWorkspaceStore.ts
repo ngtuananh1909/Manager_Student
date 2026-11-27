@@ -658,6 +658,30 @@ export function selectProject(
   return { ...state, activeProjectId: projectId };
 }
 
+export function generateNextUntitledFileName(
+  files: PersonalWorkspaceFile[],
+  baseStem = 'main',
+  ext = '.cpp',
+  folder = ''
+): string {
+  const normalizedExt = ext.startsWith('.') ? ext : `.${ext}`;
+  const cleanFolder = folder.trim().replace(/^\/+|\/+$/g, '');
+  const usedNames = new Set(
+    files
+      .filter((f) => (f.folder || '').trim().replace(/^\/+|\/+$/g, '') === cleanFolder)
+      .map((f) => f.name.toLowerCase())
+  );
+  const firstCandidate = `${baseStem}${normalizedExt}`;
+  if (!usedNames.has(firstCandidate.toLowerCase())) {
+    return firstCandidate;
+  }
+  let counter = 2;
+  while (usedNames.has(`${baseStem}${counter}${normalizedExt}`.toLowerCase())) {
+    counter += 1;
+  }
+  return `${baseStem}${counter}${normalizedExt}`;
+}
+
 export function addBlankFileToProject(
   state: PersonalWorkspaceState,
   projectId: string,

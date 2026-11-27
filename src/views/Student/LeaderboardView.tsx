@@ -9,16 +9,16 @@ import { useAuth } from '../../context/AuthContext';
 import { ColoredUsername, getRatingTier, RATING_TIERS } from '../../lib/rating';
 import { Tilt3DCard } from '../../components/Tilt3DCard';
 import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from '../../components/UserAvatar3D';
-import { 
-  Trophy, 
-  RefreshCw, 
-  Filter, 
-  Search, 
-  ArrowLeft, 
-  Calendar, 
-  Clock, 
-  Layers, 
-  CheckCircle2, 
+import {
+  Trophy,
+  RefreshCw,
+  Filter,
+  Search,
+  ArrowLeft,
+  Calendar,
+  Clock,
+  Layers,
+  CheckCircle2,
   ChevronRight,
   Sparkles,
   Users,
@@ -180,7 +180,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
   const getRankVisual = (rank: number) => {
     if (rank === 1) {
       return {
-        medal: '🥇',
+        medal: '#1',
         title: 'QUÁN QUÂN #1',
         shortTitle: 'CHAMPION',
         plinthHeight: 88,
@@ -197,7 +197,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
     }
     if (rank === 2) {
       return {
-        medal: '🥈',
+        medal: '#2',
         title: 'Á QUÂN #2',
         shortTitle: 'RUNNER-UP',
         plinthHeight: 62,
@@ -213,7 +213,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
       };
     }
     return {
-      medal: '🥉',
+      medal: '#3',
       title: 'QUÝ QUÂN #3',
       shortTitle: 'THIRD PLACE',
       plinthHeight: 46,
@@ -331,9 +331,9 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
               padding: '4px 12px',
               borderRadius: '999px',
               fontSize: '0.72rem',
-              fontWeight: 800,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
+              fontWeight: 600,
+              letterSpacing: '0em',
+              textTransform: 'none',
               background: 'var(--medal-gold-bg)',
               color: 'var(--medal-gold-text)',
               border: '1px solid var(--medal-gold-border)'
@@ -445,7 +445,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                         background: visual.pillBg,
                         color: visual.pillColor,
                         border: `1px solid ${visual.border}`,
-                        fontWeight: 800,
+                        fontWeight: 600,
                         fontSize: '0.75rem',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -464,7 +464,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                       <span
                         style={{
                           fontSize: '0.68rem',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           color: 'var(--primary)',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -522,10 +522,10 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textTransform: 'none', fontWeight: 600 }}>
                         {champ.primaryMetricLabel}
                       </div>
-                      <div style={{ fontSize: isFirst ? '1.42rem' : '1.24rem', fontWeight: 900, color: champ.mode === 'rating' ? tier.color : 'var(--text-main)', lineHeight: 1.15 }}>
+                      <div style={{ fontSize: isFirst ? '1.42rem' : '1.24rem', fontWeight: 600, color: champ.mode === 'rating' ? tier.color : 'var(--text-main)', lineHeight: 1.15 }}>
                         {champ.primaryMetricValue}
                       </div>
                     </div>
@@ -536,7 +536,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                           background: tier.bg,
                           color: tier.color,
                           border: `1px solid ${tier.border}`,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           fontSize: '0.68rem'
                         }}
                       >
@@ -604,11 +604,11 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                   <div
                     style={{
                       fontSize: isFirst ? '2rem' : '1.45rem',
-                      fontWeight: 900,
+                      fontWeight: 600,
                       lineHeight: 1,
                       color: visual.plinthText,
                       textShadow: '0 2px 10px rgba(0,0,0,0.45)',
-                      letterSpacing: '0.03em'
+                      letterSpacing: '0em'
                     }}
                   >
                     #{champ.rank}
@@ -616,7 +616,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                   <div
                     style={{
                       fontSize: '0.64rem',
-                      fontWeight: 800,
+                      fontWeight: 600,
                       letterSpacing: '0.14em',
                       color: visual.plinthText,
                       opacity: 0.9,
@@ -639,7 +639,7 @@ export const LeaderboardView: React.FC = () => {
   const navigate = useNavigate();
   const { serverUrl, socket } = useNetwork();
   const { user } = useAuth();
-  
+
   // Navigation Tab inside Leaderboard: 'rating' (Toàn trường) | 'contests' (Theo kỳ thi)
   const [activeTab, setActiveTab] = useState<'rating' | 'contests'>('rating');
   const [selectedChampion, setSelectedChampion] = useState<HallOfFameChampion | null>(null);
@@ -658,19 +658,17 @@ export const LeaderboardView: React.FC = () => {
     (champ: HallOfFameChampion) => {
       if (user?.role === 'host') {
         navigate(`/teacher/transcript?userId=${encodeURIComponent(champ.userId)}`);
-      } else if (champ.isMe) {
+      } else if (champ.isMe || champ.userId === user?.id) {
         navigate('/transcript');
-      } else {
-        navigate(`/transcript?userId=${encodeURIComponent(champ.userId)}`);
       }
     },
-    [navigate, user?.role]
+    [navigate, user?.role, user?.id]
   );
 
   const renderChampionShowcaseModal = () => {
     if (!selectedChampion) return null;
     const tier = getRatingTier(selectedChampion.rating);
-    const rankIcon = selectedChampion.rank === 1 ? '🥇' : selectedChampion.rank === 2 ? '🥈' : '🥉';
+    const rankIcon = selectedChampion.rank === 1 ? '#1' : selectedChampion.rank === 2 ? '#2' : '#3';
     const rankLabel = selectedChampion.rank === 1 ? 'Quán Quân #1' : selectedChampion.rank === 2 ? 'Á Quân #2' : 'Quý Quân #3';
     return (
       <div
@@ -717,7 +715,7 @@ export const LeaderboardView: React.FC = () => {
                 <X size={16} />
               </button>
 
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: 'var(--medal-gold-bg)', color: 'var(--medal-gold-text)', border: '1px solid var(--medal-gold-border)', fontSize: '0.74rem', fontWeight: 800, marginBottom: '18px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: 'var(--medal-gold-bg)', color: 'var(--medal-gold-text)', border: '1px solid var(--medal-gold-border)', fontSize: '0.74rem', fontWeight: 600, marginBottom: '18px' }}>
                 <span>{rankIcon}</span> {rankLabel} • HALL OF FAME
               </div>
 
@@ -736,7 +734,7 @@ export const LeaderboardView: React.FC = () => {
                   <CodeforcesNameplate
                     name={selectedChampion.fullName || selectedChampion.username}
                     nameplateId={selectedChampion.equippedCosmetics.nameplate}
-                    style={{ fontSize: '1.35rem', fontWeight: 900 }}
+                    style={{ fontSize: '1.35rem', fontWeight: 600 }}
                   />
                 ) : (
                   <ColoredUsername
@@ -760,28 +758,28 @@ export const LeaderboardView: React.FC = () => {
                     color: tier.color,
                     border: `1px solid ${tier.border}`,
                     fontSize: '0.78rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     padding: '4px 12px'
                   }}
                 >
-                  ⚡ {tier.name} ({selectedChampion.rating})
+                  {tier.name} ({selectedChampion.rating})
                 </span>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
                 <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'none', fontWeight: 600 }}>
                     {selectedChampion.primaryMetricLabel}
                   </div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 900, color: tier.color, marginTop: '2px' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: tier.color, marginTop: '2px' }}>
                     {selectedChampion.primaryMetricValue}
                   </div>
                 </div>
                 <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'none', fontWeight: 600 }}>
                     {selectedChampion.acOrContestCountLabel}
                   </div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '2px' }}>
                     {selectedChampion.acOrContestCountValue}
                   </div>
                 </div>
@@ -1054,7 +1052,7 @@ export const LeaderboardView: React.FC = () => {
       if (!matchName && !matchUser) return false;
     }
     if (ratingClassFilter !== 'ALL') {
-      const hasClass = (entry.classes && entry.classes.includes(ratingClassFilter)) || 
+      const hasClass = (entry.classes && entry.classes.includes(ratingClassFilter)) ||
                        entry.classId === ratingClassFilter;
       if (!hasClass) return false;
     }
@@ -1231,7 +1229,7 @@ export const LeaderboardView: React.FC = () => {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Trophy size={28} style={{ color: '#fbbf24' }} />
-              <h2 style={{ fontSize: '1.45rem', margin: 0, fontWeight: 700 }}>Bảng Xếp Hạng</h2>
+              <h2 style={{ fontSize: '1.45rem', margin: 0, fontWeight: 600 }}>Bảng Xếp Hạng</h2>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
               Theo dõi bảng phong thần Rating Codeforces toàn trường và kết quả chi tiết từng kỳ thi
@@ -1305,8 +1303,8 @@ export const LeaderboardView: React.FC = () => {
                   <Users size={22} />
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Tổng Học Sinh</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-main)' }}>{ratingLeaderboard.length}</div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em', fontWeight: 600 }}>Tổng Học Sinh</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--text-main)' }}>{ratingLeaderboard.length}</div>
                 </div>
               </div>
 
@@ -1315,8 +1313,8 @@ export const LeaderboardView: React.FC = () => {
                   <Crown size={22} />
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rating Đỉnh Cao</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--medal-gold-text)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em', fontWeight: 600 }}>Rating Đỉnh Cao</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--medal-gold-text)' }}>
                     {maxOverallRating}
                     {topStudent && (
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginLeft: '6px', fontWeight: 500 }}>
@@ -1332,8 +1330,8 @@ export const LeaderboardView: React.FC = () => {
                   <TrendingUp size={22} />
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rating Trung Bình</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--tone-cyan-text)' }}>{avgOverallRating}</div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em', fontWeight: 600 }}>Rating Trung Bình</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--tone-cyan-text)' }}>{avgOverallRating}</div>
                 </div>
               </div>
 
@@ -1342,8 +1340,8 @@ export const LeaderboardView: React.FC = () => {
                   <Award size={22} />
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Cấp Bậc Cao Nhất</div>
-                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: topStudent ? getRatingTier(topStudent.rating).color : '#a855f7' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em', fontWeight: 600 }}>Cấp Bậc Cao Nhất</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 600, color: topStudent ? getRatingTier(topStudent.rating).color : '#a855f7' }}>
                     {topStudent ? getRatingTier(topStudent.rating).name : 'Pupil'}
                   </div>
                 </div>
@@ -1390,7 +1388,7 @@ export const LeaderboardView: React.FC = () => {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="🔍 Tìm kiếm học sinh theo họ tên hoặc @username..."
+                  placeholder="Tìm kiếm học sinh theo họ tên hoặc @username"
                   value={searchRatingStudent}
                   onChange={e => setSearchRatingStudent(e.target.value)}
                   style={{ paddingLeft: '36px', width: '100%' }}
@@ -1456,7 +1454,7 @@ export const LeaderboardView: React.FC = () => {
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
                     <thead>
-                      <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.78rem', textTransform: 'none', letterSpacing: '0em' }}>
                         <th style={{ padding: '14px 18px', width: '70px', textAlign: 'center' }}>Hạng</th>
                         <th style={{ padding: '14px 18px' }}>Học sinh</th>
                         <th style={{ padding: '14px 18px' }}>Lớp</th>
@@ -1487,13 +1485,13 @@ export const LeaderboardView: React.FC = () => {
                             className={`table-row-hover${climbedBy > 0 ? ' lb-row-overtake' : ''}`}
                           >
                             {/* Rank */}
-                            <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 800 }}>
+                            <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 600 }}>
                               {entry.rank === 1 ? (
-                                <span style={{ fontSize: '1.25rem', color: '#eab308' }} title="Hạng 1 Quán Quân">🥇</span>
+                                <span style={{ fontSize: '1.25rem', color: '#eab308' }} title="Hạng 1 Quán Quân">#1</span>
                               ) : entry.rank === 2 ? (
-                                <span style={{ fontSize: '1.25rem', color: '#94a3b8' }} title="Hạng 2 Á Quân">🥈</span>
+                                <span style={{ fontSize: '1.25rem', color: '#94a3b8' }} title="Hạng 2 Á Quân">#2</span>
                               ) : entry.rank === 3 ? (
-                                <span style={{ fontSize: '1.25rem', color: '#d97706' }} title="Hạng 3 Quý Quân">🥉</span>
+                                <span style={{ fontSize: '1.25rem', color: '#d97706' }} title="Hạng 3 Quý Quân">#3</span>
                               ) : (
                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>#{entry.rank}</span>
                               )}
@@ -1558,7 +1556,7 @@ export const LeaderboardView: React.FC = () => {
                                   background: tier.bg,
                                   color: tier.color,
                                   border: `1px solid ${tier.border}`,
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   fontSize: '0.74rem'
                                 }}
                               >
@@ -1568,7 +1566,7 @@ export const LeaderboardView: React.FC = () => {
 
                             {/* Rating & Max */}
                             <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: tier.color }}>
+                              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: tier.color }}>
                                 {entry.rating}
                               </div>
                               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -1585,7 +1583,7 @@ export const LeaderboardView: React.FC = () => {
                                     background: 'rgba(34, 197, 94, 0.15)',
                                     color: '#22c55e',
                                     border: '1px solid rgba(34, 197, 94, 0.3)',
-                                    fontWeight: 700,
+                                    fontWeight: 600,
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '3px'
@@ -1600,7 +1598,7 @@ export const LeaderboardView: React.FC = () => {
                                     background: 'rgba(239, 68, 68, 0.15)',
                                     color: '#ef4444',
                                     border: '1px solid rgba(239, 68, 68, 0.3)',
-                                    fontWeight: 700,
+                                    fontWeight: 600,
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '3px'
@@ -1626,7 +1624,7 @@ export const LeaderboardView: React.FC = () => {
                                   background: 'rgba(245, 158, 11, 0.14)',
                                   color: 'var(--medal-amber-text)',
                                   border: '1px solid rgba(245, 158, 11, 0.3)',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: '4px'
@@ -1636,24 +1634,26 @@ export const LeaderboardView: React.FC = () => {
                               </span>
                             </td>
 
-                            {/* Transcript Action */}
+                            {/* Transcript Action (Teacher or own row only) */}
                             <td style={{ padding: '14px 18px', textAlign: 'center' }}>
-                              <button
-                                className="btn btn-ghost"
-                                style={{ padding: '5px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                                onClick={() => {
-                                  if (user?.role === 'host') {
-                                    navigate(`/teacher/transcript?userId=${encodeURIComponent(entry.userId)}`);
-                                  } else if (isMe) {
-                                    navigate('/transcript');
-                                  } else {
-                                    navigate(`/transcript?userId=${encodeURIComponent(entry.userId)}`);
-                                  }
-                                }}
-                                title="Xem học bạ và đồ thị biến động"
-                              >
-                                <ExternalLink size={13} /> Học bạ
-                              </button>
+                              {(user?.role === 'host' || isMe) ? (
+                                <button
+                                  className="btn btn-ghost"
+                                  style={{ padding: '5px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                                  onClick={() => {
+                                    if (user?.role === 'host') {
+                                      navigate(`/teacher/transcript?userId=${encodeURIComponent(entry.userId)}`);
+                                    } else {
+                                      navigate('/transcript');
+                                    }
+                                  }}
+                                  title="Xem học bạ và đồ thị biến động"
+                                >
+                                  <ExternalLink size={13} /> Học bạ
+                                </button>
+                              ) : (
+                                <span style={{ fontSize: '0.74rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>—</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1676,7 +1676,7 @@ export const LeaderboardView: React.FC = () => {
             <input
               type="text"
               className="input-field"
-              placeholder="🔍 Tìm kỳ thi theo tên hoặc nội dung..."
+              placeholder="Tìm kỳ thi theo tên hoặc nội dung"
               value={searchContest}
               onChange={e => setSearchContest(e.target.value)}
               style={{ paddingLeft: '36px', width: '100%' }}
@@ -1711,9 +1711,9 @@ export const LeaderboardView: React.FC = () => {
               style={{ minWidth: '140px' }}
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value="running">🟢 Đang diễn ra</option>
-              <option value="upcoming">🟡 Upcoming</option>
-              <option value="ended">⚪ Ended</option>
+              <option value="running">Đang diễn ra</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="ended">Ended</option>
             </select>
           </div>
 
@@ -1742,7 +1742,7 @@ export const LeaderboardView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
             {filteredContests.map(c => {
               const status = getContestStatus(c);
-              const statusBadge = status === 'running' 
+              const statusBadge = status === 'running'
                 ? { label: 'Đang diễn ra', bg: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent-emerald)', border: 'rgba(16, 185, 129, 0.3)' }
                 : status === 'upcoming'
                 ? { label: 'Upcoming', bg: 'rgba(245, 158, 11, 0.15)', color: 'var(--accent-amber)', border: 'rgba(245, 158, 11, 0.3)' }
@@ -1771,7 +1771,7 @@ export const LeaderboardView: React.FC = () => {
                           background: statusBadge.bg,
                           color: statusBadge.color,
                           border: `1px solid ${statusBadge.border}`,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           fontSize: '0.72rem'
                         }}
                       >
@@ -1880,7 +1880,7 @@ export const LeaderboardView: React.FC = () => {
           >
             {contests.map(c => (
               <option key={c.id} value={c.id}>
-                🏆 {c.title}
+                {c.title}
               </option>
             ))}
           </select>
@@ -1925,7 +1925,7 @@ export const LeaderboardView: React.FC = () => {
                 {getCategoryLabel(selectedContest.category)}
               </span>
               <span className={`badge ${status === 'running' ? 'badge-primary' : 'badge-outline'}`} style={{ fontSize: '0.74rem' }}>
-                {status === 'running' ? '🟢 Đang diễn ra' : status === 'upcoming' ? '🟡 Upcoming' : '⚪ Ended'}
+                {status === 'running' ? 'Đang diễn ra' : status === 'upcoming' ? 'Upcoming' : 'Ended'}
               </span>
             </div>
             {selectedContest.description && (
@@ -1967,19 +1967,19 @@ export const LeaderboardView: React.FC = () => {
               </button>
             )}
             {ratingMessage && (
-              <span style={{ fontSize: '0.76rem', color: 'var(--accent-emerald)', fontWeight: 700 }}>
+              <span style={{ fontSize: '0.76rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>
                 {ratingMessage}
               </span>
             )}
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>TỔNG THÍ SINH</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 {filteredLeaderboard.length}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>TỔNG ĐIỂM ĐỀ</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+              <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                 {selectedContest.totalScore || 100}đ
               </div>
             </div>
@@ -2058,8 +2058,8 @@ export const LeaderboardView: React.FC = () => {
                     style={{ borderBottom: '1px solid var(--border-subtle)' }}
                     className={`table-row-hover${climbedBy > 0 ? ' lb-row-overtake' : ''}`}
                   >
-                    <td style={{ padding: '14px 18px', fontWeight: 700, textAlign: 'center' }}>
-                      {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
+                    <td style={{ padding: '14px 18px', fontWeight: 600, textAlign: 'center' }}>
+                      {idx === 0 ? '#1 1' : idx === 1 ? '#2 2' : idx === 2 ? '#3 3' : idx + 1}
                       {climbedBy > 0 && (
                         <span className="lb-rank-delta-badge" title={`Vừa tăng ${climbedBy} hạng`}>
                           ▲ +{climbedBy}
@@ -2092,9 +2092,9 @@ export const LeaderboardView: React.FC = () => {
                       {entry.className || classObj?.name || entry.classId || 'Tự do'}
                     </td>
                     <td style={{ padding: '14px 18px', textAlign: 'center' }}>
-                      <span style={{ 
-                        fontWeight: 800, 
-                        fontFamily: 'var(--font-mono)', 
+                      <span style={{
+                        fontWeight: 600,
+                        fontFamily: 'var(--font-mono)',
                         color: rTier.color,
                         background: rTier.bg,
                         border: `1px solid ${rTier.border}`,
@@ -2105,10 +2105,10 @@ export const LeaderboardView: React.FC = () => {
                         {entry.rating || 1200}
                       </span>
                     </td>
-                    <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 800, fontSize: '1rem', color: 'var(--accent-cyan)' }}>
+                    <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 600, fontSize: '1rem', color: 'var(--accent-cyan)' }}>
                       {entry.totalScore}
                     </td>
-                    <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 700, color: 'var(--accent-emerald)' }}>
+                    <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 600, color: 'var(--accent-emerald)' }}>
                       {entry.problemsSolved}
                     </td>
                     {contestProblems.map(p => {
@@ -2116,11 +2116,11 @@ export const LeaderboardView: React.FC = () => {
                       return (
                         <td key={p.id} style={{ padding: '14px 14px', textAlign: 'center' }}>
                           {probResult ? (
-                            <span style={{ 
-                              padding: '3px 8px', 
+                            <span style={{
+                              padding: '3px 8px',
                               borderRadius: 'var(--radius-sm)',
                               fontSize: '0.8rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               background: probResult.status === 'AC' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
                               color: probResult.status === 'AC' ? 'var(--verdict-ac)' : 'var(--verdict-wa)',
                               border: `1px solid ${probResult.status === 'AC' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(244, 63, 94, 0.3)'}`

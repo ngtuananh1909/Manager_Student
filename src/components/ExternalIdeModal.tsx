@@ -456,7 +456,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                 width: '38px',
                 height: '38px',
                 borderRadius: '11px',
-                background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(168, 85, 247, 0.2))',
+                background: 'var(--ccj-secondary-container, var(--primary-subtle))',
                 border: '1px solid rgba(56, 189, 248, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
@@ -468,7 +468,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
               <Plug size={20} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Kết Nối IDE Ngoài & Plugin Submit ({safeCodeName}.cpp)
               </h3>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -570,7 +570,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
               }}
             >
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>
                   <span
                     style={{
                       width: '9px',
@@ -640,7 +640,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px' }}>
                 <Sparkles size={16} style={{ color: 'var(--primary-light)', marginTop: '2px', flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)' }}>
                     Ghim Thanh Nổi Submit / Chạy Thử trên IDE
                   </div>
                   <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -669,7 +669,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
               }}
             >
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Package size={15} style={{ color: '#f97316', flexShrink: 0 }} />
                   Plugin Ctrl+B cho Sublime Text
                 </div>
@@ -683,7 +683,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                 className="btn btn-secondary btn-xs ccj-pressable"
                 disabled={installingSublime}
                 onClick={() => void handleInstallSublimePlugin()}
-                style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, padding: '6px 10px' }}
+                style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, padding: '6px 10px' }}
               >
                 <Package size={13} /> {installingSublime ? 'Đang cài...' : 'Cài Plugin Ctrl+B'}
               </button>
@@ -693,7 +693,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
           {/* IDE Cards Grid */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 Chọn IDE lập trình C++ trên máy của bạn
               </span>
               <button
@@ -701,7 +701,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                 data-testid="btn-pick-custom-ide"
                 className="btn btn-outline btn-xs ccj-pressable"
                 onClick={() => void handlePickCustomExe()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}
               >
                 <FolderOpen size={13} /> + Chọn file .exe tùy chỉnh
               </button>
@@ -744,13 +744,13 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                           {getIdeIcon(ide.id, meta.color)}
                         </div>
                         <div>
-                          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                          <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>
                             {ide.name}
                           </div>
                           <span
                             style={{
                               fontSize: '0.66rem',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               color: meta.color,
                               background: `${meta.color}18`,
                               padding: '1px 6px',
@@ -766,7 +766,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                         <span
                           style={{
                             fontSize: '0.66rem',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             padding: '2px 7px',
                             borderRadius: '999px',
                             whiteSpace: 'nowrap',
@@ -814,7 +814,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                         alignItems: 'center',
                         gap: '6px',
                         padding: '7px 10px',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         fontSize: '0.76rem',
                       }}
                     >
@@ -843,7 +843,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
             }}
           >
             <div style={{ flex: 1, minWidth: '240px' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <ExternalLink size={14} style={{ color: 'var(--accent-amber)' }} />
                 {isElectronBridge
                   ? 'Xuất / Nạp nhanh file thủ công'
@@ -869,7 +869,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                 data-testid="btn-download-ide-files"
                 className="btn btn-outline btn-xs ccj-pressable"
                 onClick={handleDownloadWorkspaceFiles}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px', fontWeight: 600 }}
               >
                 <Download size={13} /> Tải {safeCodeName}.cpp &amp; {safeInpName}
               </button>
@@ -878,7 +878,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
                 data-testid="btn-import-ide-cpp"
                 className="btn btn-secondary btn-xs ccj-pressable"
                 onClick={() => importFileRef.current?.click()}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px', fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px', fontWeight: 600 }}
               >
                 <Upload size={13} /> Nạp lại file .cpp từ máy
               </button>

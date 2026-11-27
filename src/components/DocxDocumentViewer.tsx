@@ -221,7 +221,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
               boxShadow: !useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <FileText size={13} /> 📄 Bản gốc Word (.docx) {loadingDocx ? '(Đang tải...)' : ''}
+            <FileText size={13} /> Bản gốc Word (.docx) {loadingDocx ? '(Đang tải)' : ''}
           </button>
           <button
             type="button"
@@ -241,7 +241,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
               boxShadow: useFallback ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <FileCode2 size={13} /> 📝 Bản HTML rút gọn
+            <FileCode2 size={13} /> Bản HTML rút gọn
           </button>
         </div>
       )}

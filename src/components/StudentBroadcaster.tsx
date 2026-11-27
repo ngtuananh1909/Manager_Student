@@ -505,7 +505,7 @@ export const StudentBroadcaster: React.FC = () => {
 
       {/* Web / Linux Screen Share Prompt Banner */}
       {isCapturingActive && !isSharingScreen && !isWindowsElectron && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             top: '12px',
@@ -515,7 +515,6 @@ export const StudentBroadcaster: React.FC = () => {
             maxWidth: 'calc(100vw - 24px)',
             boxSizing: 'border-box',
             background: 'rgba(15, 23, 42, 0.95)',
-            backdropFilter: 'blur(12px)',
             border: '1px solid rgba(245, 158, 11, 0.5)',
             borderRadius: '30px',
             padding: '8px 18px',
@@ -529,7 +528,7 @@ export const StudentBroadcaster: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#fbbf24', fontSize: '0.85rem', fontWeight: 600 }}>
-            <span className="animate-pulse" style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#fbbf24' }} />
+            <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#fbbf24' }} />
             Giám thị yêu cầu giám sát: Hãy chọn <b>"Toàn bộ màn hình" (Entire Screen)</b> khi chia sẻ:
           </div>
           <button
@@ -541,7 +540,7 @@ export const StudentBroadcaster: React.FC = () => {
               gap: '6px',
               background: '#f59e0b',
               color: '#000',
-              fontWeight: 800,
+              fontWeight: 600,
               fontSize: '0.8rem',
               padding: '6px 14px',
               borderRadius: '20px',
@@ -568,7 +567,6 @@ export const StudentBroadcaster: React.FC = () => {
               zIndex: 99998,
               background: 'rgba(15, 23, 42, 0.92)',
               border: '1px solid rgba(16, 185, 129, 0.45)',
-              backdropFilter: 'blur(10px)',
               color: '#34d399',
               borderRadius: '20px',
               padding: '3px 10px',
@@ -581,7 +579,7 @@ export const StudentBroadcaster: React.FC = () => {
               cursor: 'pointer',
               userSelect: 'none',
               whiteSpace: 'nowrap',
-              transition: 'all 0.2s ease'
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
             }}
           >
             <span
@@ -618,7 +616,6 @@ export const StudentBroadcaster: React.FC = () => {
               zIndex: 99998,
               background: 'rgba(15, 23, 42, 0.92)',
               border: '1px solid rgba(16, 185, 129, 0.45)',
-              backdropFilter: 'blur(10px)',
               color: '#34d399',
               borderRadius: '20px',
               padding: '4px 12px',
@@ -630,7 +627,7 @@ export const StudentBroadcaster: React.FC = () => {
               boxShadow: '0 4px 16px rgba(0,0,0,0.45), 0 0 10px rgba(16, 185, 129, 0.15)',
               userSelect: 'none',
               whiteSpace: 'nowrap',
-              transition: 'all 0.2s ease'
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
             }}
           >
             <span
@@ -664,7 +661,7 @@ export const StudentBroadcaster: React.FC = () => {
                 gap: '4px',
                 fontSize: '0.7rem',
                 fontWeight: 500,
-                transition: 'all 0.15s'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
               onMouseEnter={e => {
                 e.currentTarget.style.color = '#fff';
@@ -707,7 +704,7 @@ export const StudentBroadcaster: React.FC = () => {
 
       {/* Remote Alert Banner */}
       {remoteAlert && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             top: '20px',
@@ -726,13 +723,13 @@ export const StudentBroadcaster: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
             <AlertTriangle size={24} style={{ flexShrink: 0, marginTop: '2px' }} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: '0.9rem', marginBottom: '4px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
                 THÔNG BÁO TỪ GIÁO VIÊN ({remoteAlert.from})
               </div>
               <div style={{ fontSize: '0.86rem', lineHeight: 1.45, opacity: 0.95 }}>
                 {remoteAlert.message}
               </div>
-              <button 
+              <button
                 onClick={() => setRemoteAlert(null)}
                 style={{
                   marginTop: '10px',
@@ -742,7 +739,7 @@ export const StudentBroadcaster: React.FC = () => {
                   borderRadius: '6px',
                   padding: '4px 12px',
                   fontSize: '0.78rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: 'pointer'
                 }}
               >
@@ -755,20 +752,19 @@ export const StudentBroadcaster: React.FC = () => {
 
       {/* Lock Screen Modal */}
       {lockState && lockState.isLocked && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             inset: 0,
             zIndex: 999999,
             background: 'rgba(10, 14, 26, 0.95)',
-            backdropFilter: 'blur(16px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: '24px'
           }}
         >
-          <div 
+          <div
             style={{
               width: '100%',
               maxWidth: '520px',
@@ -780,7 +776,7 @@ export const StudentBroadcaster: React.FC = () => {
               textAlign: 'center'
             }}
           >
-            <div 
+            <div
               style={{
                 width: '68px',
                 height: '68px',
@@ -797,7 +793,7 @@ export const StudentBroadcaster: React.FC = () => {
               <Lock size={32} />
             </div>
 
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f87171', marginBottom: '10px' }}>
+            <h2 style={{ fontSize: '1.4rem', fontWeight: 600, color: '#f87171', marginBottom: '10px' }}>
               BÀI LÀM ĐANG TẠM DỪNG
             </h2>
 
@@ -812,16 +808,16 @@ export const StudentBroadcaster: React.FC = () => {
             </div>
 
             {pingSent ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#34d399', fontWeight: 700, fontSize: '0.9rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#34d399', fontWeight: 600, fontSize: '0.9rem' }}>
                 <CheckCircle2 size={18} /> Đã gửi yêu cầu mở khóa đến giáo viên!
               </div>
             ) : (
               <form onSubmit={handleSendPing} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <input 
+                <input
                   type="text"
                   value={pingMessage}
                   onChange={e => setPingMessage(e.target.value)}
-                  placeholder="Lời nhắn đến thầy/cô..."
+                  placeholder="Lời nhắn đến thầy/cô"
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -832,7 +828,7 @@ export const StudentBroadcaster: React.FC = () => {
                     fontSize: '0.86rem'
                   }}
                 />
-                <button 
+                <button
                   type="submit"
                   style={{
                     display: 'flex',
@@ -844,7 +840,7 @@ export const StudentBroadcaster: React.FC = () => {
                     background: '#3b82f6',
                     border: 'none',
                     color: '#fff',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     fontSize: '0.88rem',
                     cursor: 'pointer'
                   }}

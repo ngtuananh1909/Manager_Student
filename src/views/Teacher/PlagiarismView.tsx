@@ -2,19 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
 import { Problem } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { 
-  ShieldAlert, 
-  RefreshCw, 
-  AlertTriangle, 
-  CheckCircle, 
-  ArrowRight, 
-  Eye, 
-  X, 
-  Flag, 
-  Clock, 
-  Check, 
-  Filter, 
-  UserCheck 
+import {
+  ShieldAlert,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle,
+  ArrowRight,
+  Eye,
+  X,
+  Flag,
+  Clock,
+  Check,
+  Filter,
+  UserCheck
 } from 'lucide-react';
 
 interface SuspectPair {
@@ -42,7 +42,7 @@ interface AntiRoteFlag {
 
 export const PlagiarismView: React.FC = () => {
   const { serverUrl } = useNetwork();
-  
+
   // Navigation Tab
   const [activeTab, setActiveTab] = useState<'flags' | 'plagiarism'>('flags');
 
@@ -200,15 +200,15 @@ export const PlagiarismView: React.FC = () => {
       {activeTab === 'flags' && (
         <div>
           {/* Filter Bar */}
-          <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' }}>
+          <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
               <div>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                   MÀU CỜ
                 </label>
-                <select 
-                  className="input-field" 
-                  value={filterMau} 
+                <select
+                  className="input-field"
+                  value={filterMau}
                   onChange={(e) => setFilterMau(e.target.value as any)}
                   style={{ minWidth: '130px' }}
                 >
@@ -222,9 +222,9 @@ export const PlagiarismView: React.FC = () => {
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                   TRẠNG THÁI
                 </label>
-                <select 
-                  className="input-field" 
-                  value={filterTrangThai} 
+                <select
+                  className="input-field"
+                  value={filterTrangThai}
                   onChange={(e) => setFilterTrangThai(e.target.value as any)}
                   style={{ minWidth: '150px' }}
                 >
@@ -239,9 +239,9 @@ export const PlagiarismView: React.FC = () => {
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                   LOẠI CỜ
                 </label>
-                <select 
-                  className="input-field" 
-                  value={filterLoaiCo} 
+                <select
+                  className="input-field"
+                  value={filterLoaiCo}
                   onChange={(e) => setFilterLoaiCo(e.target.value)}
                   style={{ minWidth: '180px' }}
                 >
@@ -257,9 +257,9 @@ export const PlagiarismView: React.FC = () => {
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                   LỌC TÍN HIỆU
                 </label>
-                <select 
-                  className="input-field" 
-                  value={filterLoaiTinHieu} 
+                <select
+                  className="input-field"
+                  value={filterLoaiTinHieu}
                   onChange={(e) => setFilterLoaiTinHieu(e.target.value)}
                   style={{ minWidth: '170px' }}
                 >
@@ -274,9 +274,9 @@ export const PlagiarismView: React.FC = () => {
               </div>
             </div>
 
-            <button 
-              className="btn btn-outline btn-sm" 
-              onClick={fetchFlags} 
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={fetchFlags}
               disabled={loadingFlags}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
@@ -299,7 +299,7 @@ export const PlagiarismView: React.FC = () => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {flags.map(flag => (
-                <div 
+                <div
                   key={flag.id}
                   className="glass-card"
                   style={{
@@ -328,7 +328,7 @@ export const PlagiarismView: React.FC = () => {
 
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontWeight: 700, fontSize: '1rem', color: '#f1f5f9' }}>
+                        <span style={{ fontWeight: 600, fontSize: '1rem', color: '#f1f5f9' }}>
                           {flag.fullName || flag.username}
                         </span>
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -365,7 +365,7 @@ export const PlagiarismView: React.FC = () => {
 
                       {flag.loaiCo === 'nghi_hoc_vet' && flag.chiTiet?.signals && flag.chiTiet.signals.length > 0 && (
                         <div style={{ marginTop: '10px', background: 'rgba(0,0,0,0.2)', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#fbbf24', marginBottom: '6px' }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#fbbf24', marginBottom: '6px' }}>
                             CHI TIẾT CÁC TÍN HIỆU NGHI VẤN ({flag.chiTiet.signals.length} tín hiệu, {flag.chiTiet.distinctCount || 0} loại):
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -445,7 +445,7 @@ export const PlagiarismView: React.FC = () => {
                 <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   CHỌN BÀI TẬP ĐỂ QUÉT
                 </label>
-                <select 
+                <select
                   className="input-field"
                   value={selectedProblemId}
                   onChange={(e) => setSelectedProblemId(e.target.value)}
@@ -460,10 +460,10 @@ export const PlagiarismView: React.FC = () => {
                 <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   NGƯỠNG TRÙNG LẶP ({threshold}%)
                 </label>
-                <input 
-                  type="range" 
-                  min="40" 
-                  max="95" 
+                <input
+                  type="range"
+                  min="40"
+                  max="95"
                   step="5"
                   value={threshold}
                   onChange={(e) => setThreshold(Number(e.target.value))}
@@ -472,7 +472,7 @@ export const PlagiarismView: React.FC = () => {
               </div>
             </div>
 
-            <button 
+            <button
               className="btn btn-primary"
               onClick={handleScan}
               disabled={isScanning || !selectedProblemId}
@@ -491,21 +491,21 @@ export const PlagiarismView: React.FC = () => {
               </div>
 
               {pairs.map(p => (
-                <div 
-                  key={p.id} 
+                <div
+                  key={p.id}
                   className="glass-card"
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
                     justifyContent: 'space-between',
                     borderLeft: `4px solid ${p.similarity >= 80 ? 'var(--accent-rose)' : 'var(--accent-amber)'}`,
                     padding: '16px 20px'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                    <div style={{ 
-                      fontSize: '1.25rem', 
-                      fontWeight: 800, 
+                    <div style={{
+                      fontSize: '1.25rem',
+                      fontWeight: 600,
                       fontFamily: 'var(--font-mono)',
                       color: p.similarity >= 80 ? 'var(--accent-rose)' : 'var(--accent-amber)',
                       minWidth: '65px'
@@ -527,7 +527,7 @@ export const PlagiarismView: React.FC = () => {
                     </div>
                   </div>
 
-                  <button 
+                  <button
                     className="btn btn-secondary btn-sm"
                     onClick={() => setInspectPair(p)}
                   >
@@ -547,8 +547,8 @@ export const PlagiarismView: React.FC = () => {
           {/* Side-by-Side Code Inspection Modal */}
           {inspectPair && (
             <div className="modal-overlay" onClick={() => setInspectPair(null)}>
-              <div 
-                className="glass-panel" 
+              <div
+                className="glass-panel"
                 style={{ width: '95%', maxWidth: '1200px', height: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -557,7 +557,7 @@ export const PlagiarismView: React.FC = () => {
                     <h3 style={{ fontSize: '1.2rem', margin: 0 }}>
                       Đối Chiếu Mã Nguồn: {inspectPair.student1.name} VS {inspectPair.student2.name}
                     </h3>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--accent-rose)', fontWeight: 700, marginTop: '2px' }}>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--accent-rose)', fontWeight: 600, marginTop: '2px' }}>
                       Độ tương đồng thuật toán & cấu trúc: {inspectPair.similarity}%
                     </div>
                   </div>

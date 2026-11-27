@@ -243,7 +243,6 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
             gap: '12px',
             padding: '6px 14px',
             background: 'rgba(255, 255, 255, 0.94)',
-            backdropFilter: 'blur(8px)',
             borderBottom: '1px solid #cbd5e1',
             fontSize: '0.78rem',
             color: '#334155',
@@ -296,7 +295,7 @@ export const PdfDocumentViewer: React.FC<PdfDocumentViewerProps> = ({
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
                 color: '#0284c7',
-                fontWeight: 800,
+                fontWeight: 600,
                 fontSize: '0.78rem',
                 fontFamily: 'var(--font-mono)',
               }}

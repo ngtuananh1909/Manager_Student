@@ -467,7 +467,7 @@ export const UpdateNotification: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <CheckCircle size={24} style={{ color: 'var(--status-ac-text)', flexShrink: 0 }} />
             <div>
-              <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: 14 }}>Đang dùng phiên bản mới nhất</div>
+              <div style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: 14 }}>Đang dùng phiên bản mới nhất</div>
               <div style={{ color: 'var(--text-secondary)', fontSize: 12 }}>Phiên bản hiện tại: v{currentVersion}</div>
             </div>
           </div>
@@ -534,7 +534,6 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 'var(--radius-xl, 16px)',
     padding: '18px 20px',
     boxShadow: 'var(--shadow-lg)',
-    backdropFilter: 'blur(16px)',
     position: 'relative',
     animation: 'modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
   },
@@ -551,7 +550,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    transition: 'all 0.2s'
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
   },
   iconBoxIndigo: {
     width: 44,
@@ -596,13 +595,13 @@ const styles: Record<string, React.CSSProperties> = {
     border: '1px solid var(--border-medium)',
     color: 'var(--primary)',
     fontSize: 10,
-    fontWeight: 700,
+    fontWeight: 600,
     letterSpacing: '0.04em',
     marginBottom: 6
   },
   cardTitle: {
     fontSize: 15,
-    fontWeight: 700,
+    fontWeight: 600,
     color: 'var(--text-main)',
     margin: '0 0 4px 0',
     lineHeight: 1.4
@@ -643,7 +642,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     gap: 8,
     boxShadow: 'var(--shadow-sm)',
-    transition: 'all 0.2s'
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
   },
   btnSuccess: {
     flex: 1,
@@ -660,7 +659,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     gap: 8,
     boxShadow: 'var(--shadow-sm)',
-    transition: 'all 0.2s'
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
   },
   btnSecondary: {
     background: 'var(--bg-surface-elevated)',
@@ -675,7 +674,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    transition: 'all 0.2s'
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
   },
   progressBar: {
     width: '100%',

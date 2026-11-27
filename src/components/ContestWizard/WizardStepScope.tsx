@@ -157,7 +157,7 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
         style={{
           padding: '14px 18px',
           borderRadius: '14px',
-          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(99, 102, 241, 0.10) 100%)',
+          background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
           border: '1px solid rgba(16, 185, 129, 0.35)',
           display: 'flex',
           alignItems: 'center',
@@ -170,7 +170,7 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
           <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             Số thí sinh đủ điều kiện (khử trùng lặp đa lớp N:N)
           </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '2px' }}>
             {eligibleStudents.length} <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-secondary)' }}>/ {students.length} học sinh</span>
           </div>
         </div>
@@ -196,10 +196,10 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
                 background: active ? 'rgba(99, 102, 241, 0.13)' : 'var(--bg-surface)',
                 cursor: 'pointer',
                 textAlign: 'left',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 700, fontSize: '0.84rem', color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 600, fontSize: '0.84rem', color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
                 <Icon size={15} />
                 {card.label}
               </div>
@@ -221,7 +221,7 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
 
       {scopeType === 'GRADE' && (
         <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.84rem', marginBottom: '10px', color: 'var(--text-primary)' }}>
+          <div style={{ fontWeight: 600, fontSize: '0.84rem', marginBottom: '10px', color: 'var(--text-primary)' }}>
             Chọn một hoặc nhiều Khối:
           </div>
           {availableGrades.length === 0 ? (
@@ -258,7 +258,7 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
       {scopeType === 'CLASS' && (
         <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-primary)' }}>
+            <span style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-primary)' }}>
               Chọn các Lớp / Nhóm học tập ({(formContest.targetClasses || formContest.classIds || []).length} đã chọn):
             </span>
             <div style={{ display: 'flex', gap: '6px' }}>
@@ -323,7 +323,7 @@ export const WizardStepScope: React.FC<WizardStepScopeProps> = ({
                 className="input-field"
                 value={studentScopeSearch}
                 onChange={e => setStudentScopeSearch(e.target.value)}
-                placeholder="Tìm thí sinh theo họ tên hoặc username..."
+                placeholder="Tìm thí sinh theo họ tên hoặc username"
                 style={{ paddingLeft: '32px', fontSize: '0.82rem' }}
               />
             </div>

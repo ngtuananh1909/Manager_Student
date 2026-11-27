@@ -4,18 +4,18 @@ import { Problem, Submission, Contest, ClassGroup, ContestReport } from '../../t
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { IsometricBarChart3D, IsometricBarItem } from '../../components/IsometricBarChart3D';
-import { 
-  BarChart3, 
+import {
+  BarChart3,
   BarChart2,
   Box,
-  Download, 
-  TrendingUp, 
-  AlertTriangle, 
-  FileCheck, 
-  FileSpreadsheet, 
-  Printer, 
-  X, 
-  Search, 
+  Download,
+  TrendingUp,
+  AlertTriangle,
+  FileCheck,
+  FileSpreadsheet,
+  Printer,
+  X,
+  Search,
   ShieldCheck,
   RefreshCw,
   Code,
@@ -333,9 +333,9 @@ export const StatisticsView: React.FC = () => {
 
         {/* Sub-Tabs Button Group & Refresh */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button 
-            type="button" 
-            className="btn btn-outline btn-sm" 
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
             onClick={() => { setLoading(true); fetchData(); }}
             disabled={loading}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -378,62 +378,62 @@ export const StatisticsView: React.FC = () => {
         <>
           {/* KPI Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '22px' }}>
-            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 BÀI NỘP CHÍNH THỨC (REAL)
               </div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '4px' }}>
                 {overviewRealSubs.length}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <ShieldCheck size={13} /> Dùng tính điểm kỳ thi
               </div>
             </div>
 
-            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 BÀI NỘP ẢO / LUYỆN TẬP
               </div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--accent-cyan)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', marginTop: '4px' }}>
                 {virtualSubs.length}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
                 Không đưa vào bảng điểm
               </div>
             </div>
 
-            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 TỶ LỆ ACCEPTED (AC)
               </div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '4px' }}>
                 {acRate}%
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
                 {acSubs} lượt chấm đạt tối đa
               </div>
             </div>
 
-            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 WRONG ANSWER (WA)
               </div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--accent-rose)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-error, var(--accent-rose))', marginTop: '4px' }}>
                 {waSubs}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
                 Sai testcase chính thức
               </div>
             </div>
 
-            <div className="glass-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 TIME LIMIT (TLE)
               </div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-warning, var(--accent-amber))', marginTop: '4px' }}>
                 {tleSubs}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
                 Vượt quá thời gian chạy
               </div>
             </div>
@@ -455,7 +455,7 @@ export const StatisticsView: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                 <BarChart3 size={16} color="var(--accent-cyan)" /> Biểu Đồ Phân Tích Trực Quan
               </span>
               <select
@@ -473,7 +473,7 @@ export const StatisticsView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                 Chế độ biểu đồ:
               </span>
               <div className="iso3d-mode-toggle" data-testid="stats-chart-mode-toggle" role="group" aria-label="Chuyển đổi 3D Isometric và 2D">
@@ -532,9 +532,9 @@ export const StatisticsView: React.FC = () => {
 
           {/* Breakdown per Problem Table */}
           <div className="glass-panel" style={{ overflow: 'hidden', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ padding: '16px 20px', background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', fontWeight: 700, fontSize: '0.95rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', fontWeight: 600, fontSize: '0.95rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>TỶ LỆ HOÀN THÀNH THEO TỪNG BÀI TOÁN (CHÍNH THỨC)</span>
-              <button 
+              <button
                 className="btn btn-secondary btn-sm"
                 onClick={handleExportCSV}
                 title="Tải bảng điểm tổng hợp định dạng CSV/Excel"
@@ -558,13 +558,13 @@ export const StatisticsView: React.FC = () => {
               <tbody>
                 {probStats.map((p) => (
                   <tr key={p.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '12px 18px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                    <td style={{ padding: '12px 18px', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                       {p.code}
                     </td>
                     <td style={{ padding: '12px 18px', fontWeight: 600 }}>{p.title}</td>
                     <td style={{ padding: '12px 18px' }}>
                       <span className={`badge ${
-                        p.difficulty === 'Dễ' ? 'diff-tag-easy' : 
+                        p.difficulty === 'Dễ' ? 'diff-tag-easy' :
                         p.difficulty === 'Trung bình' ? 'diff-tag-medium' : 'diff-tag-hard'
                       }`}>
                         {p.difficulty}
@@ -573,19 +573,19 @@ export const StatisticsView: React.FC = () => {
                     <td style={{ padding: '12px 18px', textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
                       {p.total}
                     </td>
-                    <td style={{ padding: '12px 18px', textAlign: 'center', fontFamily: 'var(--font-mono)', color: 'var(--accent-emerald)', fontWeight: 700 }}>
+                    <td style={{ padding: '12px 18px', textAlign: 'center', fontFamily: 'var(--font-mono)', color: 'var(--accent-emerald)', fontWeight: 600 }}>
                       {p.ac}
                     </td>
                     <td style={{ padding: '12px 18px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div style={{ flex: 1, height: '8px', background: 'var(--bg-surface-elevated)', borderRadius: '4px', overflow: 'hidden' }}>
-                          <div style={{ 
-                            height: '100%', 
-                            width: `${p.rate}%`, 
-                            background: p.rate >= 70 ? 'var(--accent-emerald)' : p.rate >= 40 ? 'var(--accent-amber)' : 'var(--accent-rose)' 
+                          <div style={{
+                            height: '100%',
+                            width: `${p.rate}%`,
+                            background: p.rate >= 70 ? 'var(--accent-emerald)' : p.rate >= 40 ? 'var(--accent-amber)' : 'var(--accent-rose)'
                           }} />
                         </div>
-                        <span style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', fontWeight: 700, minWidth: '38px' }}>
+                        <span style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', fontWeight: 600, minWidth: '38px' }}>
                           {p.rate}%
                         </span>
                       </div>
@@ -607,10 +607,10 @@ export const StatisticsView: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
               {/* Left: Dropdown select contest + Title */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1, minWidth: '280px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
                   <Trophy size={18} color="var(--accent-amber)" /> KỲ THI:
                 </div>
-                
+
                 {/* Main Contest Select Dropdown */}
                 <div style={{ position: 'relative', minWidth: '240px', maxWidth: '380px', flex: 1 }}>
                   <select
@@ -714,11 +714,11 @@ export const StatisticsView: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 {/* Filter: Loại tham gia */}
                 <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
                     LOẠI THAM GIA:
                   </label>
-                  <select 
-                    className="input-field" 
+                  <select
+                    className="input-field"
                     style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', borderRadius: '6px' }}
                     value={participationFilter}
                     onChange={(e) => setParticipationFilter(e.target.value as 'ALL' | 'REAL' | 'VIRTUAL')}
@@ -731,11 +731,11 @@ export const StatisticsView: React.FC = () => {
 
                 {/* Filter: Bài toán (Lọc theo kỳ thi đã chọn) */}
                 <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
                     BÀI TOÁN {selectedContestId !== 'all' ? `(${availableProblems.length} bài trong đề)` : ''}:
                   </label>
-                  <select 
-                    className="input-field" 
+                  <select
+                    className="input-field"
                     style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', maxWidth: '220px', borderRadius: '6px' }}
                     value={problemFilter}
                     onChange={(e) => setProblemFilter(e.target.value)}
@@ -749,11 +749,11 @@ export const StatisticsView: React.FC = () => {
 
                 {/* Filter: Trạng thái */}
                 <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
                     KẾT QUẢ:
                   </label>
-                  <select 
-                    className="input-field" 
+                  <select
+                    className="input-field"
                     style={{ fontSize: '0.8rem', padding: '4px 8px', height: '32px', borderRadius: '6px' }}
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
@@ -769,15 +769,15 @@ export const StatisticsView: React.FC = () => {
 
                 {/* Filter: Tìm thí sinh */}
                 <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '3px' }}>
                     TÌM THÍ SINH:
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       className="input-field"
                       style={{ fontSize: '0.8rem', padding: '4px 28px 4px 26px', height: '32px', width: '180px', borderRadius: '6px' }}
-                      placeholder="Tên hoặc mã HS..."
+                      placeholder="Tên hoặc mã HS"
                       value={searchStudent}
                       onChange={(e) => setSearchStudent(e.target.value)}
                     />
@@ -866,7 +866,7 @@ export const StatisticsView: React.FC = () => {
                           {cTitle}
                         </td>
                         <td style={{ padding: '10px 14px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                             [{sub.problemCode}]
                           </span>
                         </td>
@@ -875,13 +875,13 @@ export const StatisticsView: React.FC = () => {
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                           <span className={`badge ${
-                            sub.status === 'AC' ? 'diff-tag-easy' : 
+                            sub.status === 'AC' ? 'diff-tag-easy' :
                             sub.status === 'WA' ? 'diff-tag-hard' : 'diff-tag-medium'
-                          }`} style={{ fontWeight: 800 }}>
+                          }`} style={{ fontWeight: 600 }}>
                             {sub.status}
                           </span>
                         </td>
-                        <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 800, color: sub.score > 0 ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
+                        <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 600, color: sub.score > 0 ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
                           {sub.score}đ
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'center' }}>
@@ -900,11 +900,11 @@ export const StatisticsView: React.FC = () => {
                             type="button"
                             className="btn btn-outline btn-sm"
                             onClick={() => handleOpenCode(sub)}
-                            style={{ 
-                              padding: '4px 10px', 
-                              fontSize: '0.76rem', 
-                              display: 'inline-flex', 
-                              alignItems: 'center', 
+                            style={{
+                              padding: '4px 10px',
+                              fontSize: '0.76rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
                               gap: '5px',
                               borderRadius: '6px',
                               color: 'var(--primary-light)',
@@ -956,7 +956,7 @@ export const StatisticsView: React.FC = () => {
                       </span>
                     </div>
 
-                    <h4 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '6px' }}>
+                    <h4 style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px' }}>
                       {c.title}
                     </h4>
 
@@ -972,7 +972,7 @@ export const StatisticsView: React.FC = () => {
                       type="button"
                       className="btn btn-primary btn-sm"
                       disabled={loadingReport}
-                      style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 700 }}
+                      style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}
                       onClick={() => handleOpenReport(c.id)}
                     >
                       <FileCheck size={14} /> {loadingReport ? 'Đang tải...' : 'Tạo Bảng Điểm'}
@@ -997,8 +997,8 @@ export const StatisticsView: React.FC = () => {
       {/* 5. MODAL: XEM & IN BẢNG ĐIỂM CHÍNH THỨC */}
       {officialReportModal && (
         <div className="modal-overlay" onClick={() => setOfficialReportModal(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1007,7 +1007,7 @@ export const StatisticsView: React.FC = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <FileCheck size={22} style={{ color: 'var(--accent-emerald)' }} />
-                  <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 800 }}>
+                  <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 600 }}>
                     BẢNG ĐIỂM BÁO CÁO KỲ THI
                   </h3>
                 </div>
@@ -1119,13 +1119,13 @@ export const StatisticsView: React.FC = () => {
             {/* Document sheet view */}
             <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff', color: '#0f172a', padding: '28px 32px', borderRadius: '4px', border: '1px solid #cbd5e1', boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
               <div style={{ textAlign: 'center', marginBottom: '22px' }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, letterSpacing: '0.05em', color: '#475569', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, letterSpacing: '0.05em', color: '#475569', textTransform: 'uppercase' }}>
                   TRƯỜNG TH-THCS-THPT TRÍ ĐỨC
                 </div>
-                <h2 style={{ fontSize: '1.45rem', fontWeight: 800, margin: '6px 0', color: '#0f172a', textTransform: 'uppercase' }}>
+                <h2 style={{ fontSize: '1.45rem', fontWeight: 600, margin: '6px 0', color: '#0f172a', textTransform: 'uppercase' }}>
                   BẢNG ĐIỂM KỲ THI
                 </h2>
-                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#1d4ed8' }}>
+                <div style={{ fontSize: '1.05rem', fontWeight: 600, color: '#1d4ed8' }}>
                   {officialReportModal.contestTitle}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '4px', fontStyle: 'italic' }}>
@@ -1142,16 +1142,16 @@ export const StatisticsView: React.FC = () => {
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.92rem' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1', color: '#1e293b' }}>
-                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>STT</th>
-                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 700 }}>HỌ VÀ TÊN</th>
-                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700 }}>LỚP</th>
+                        <th style={{ padding: '10px 10px', width: '6%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600 }}>STT</th>
+                        <th style={{ padding: '10px 12px', minWidth: '160px', border: '1px solid #cbd5e1', fontWeight: 600 }}>HỌ VÀ TÊN</th>
+                        <th style={{ padding: '10px 10px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600 }}>LỚP</th>
                         {(officialReportModal.problems || []).map((p: any) => (
-                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, fontSize: '0.82rem' }}>
+                          <th key={p.id} style={{ padding: '10px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, fontSize: '0.82rem' }}>
                             <div>{p.code || p.title}</div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>({p.points || 100}đ)</div>
                           </th>
                         ))}
-                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#047857' }}>TỔNG ĐIỂM</th>
+                        <th style={{ padding: '10px 12px', width: '12%', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#047857' }}>TỔNG ĐIỂM</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1160,7 +1160,7 @@ export const StatisticsView: React.FC = () => {
                           <td style={{ padding: '9px 8px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>
                             {row.stt}
                           </td>
-                          <td style={{ padding: '9px 12px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
+                          <td style={{ padding: '9px 12px', border: '1px solid #cbd5e1', fontWeight: 600, color: '#0f172a' }}>
                             {row.fullName}
                           </td>
                           <td style={{ padding: '9px 10px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#334155' }}>
@@ -1171,7 +1171,7 @@ export const StatisticsView: React.FC = () => {
                               {row.problemScores?.[p.id] !== undefined ? row.problemScores[p.id] : 0}
                             </td>
                           ))}
-                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 800, color: '#059669', fontSize: '1rem' }}>
+                          <td style={{ padding: '9px 12px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 600, color: '#059669', fontSize: '1rem' }}>
                             {row.score}
                           </td>
                         </tr>
@@ -1184,7 +1184,7 @@ export const StatisticsView: React.FC = () => {
                       <div style={{ fontStyle: 'italic', marginBottom: '40px', color: '#64748b' }}>
                         Ngày ...... tháng ...... năm 20...
                       </div>
-                      <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>
+                      <div style={{ fontWeight: 600, textTransform: 'uppercase' }}>
                         Người lập bảng
                       </div>
                       <div style={{ marginTop: '50px', fontSize: '0.8rem', color: '#94a3b8' }}>
@@ -1201,12 +1201,11 @@ export const StatisticsView: React.FC = () => {
 
       {/* 5. MODAL XEM CHI TIẾT MÃ NGUỒN VÀ KẾT QUẢ TESTCASE */}
       {viewingSub && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             inset: 0,
             backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            backdropFilter: 'blur(4px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1215,7 +1214,7 @@ export const StatisticsView: React.FC = () => {
           }}
           onClick={() => setViewingSub(null)}
         >
-          <div 
+          <div
             className="glass-panel"
             style={{
               width: '100%',
@@ -1255,13 +1254,13 @@ export const StatisticsView: React.FC = () => {
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main)' }}>
+                    <span style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--text-main)' }}>
                       Bài nộp của {viewingSub.userFullName || viewingSub.userName}
                     </span>
-                    <span style={{ 
-                      fontFamily: 'var(--font-mono)', 
-                      fontSize: '0.8rem', 
-                      padding: '2px 8px', 
+                    <span style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.8rem',
+                      padding: '2px 8px',
                       borderRadius: '4px',
                       background: 'var(--bg-app)',
                       border: '1px solid var(--border-subtle)',
@@ -1271,7 +1270,7 @@ export const StatisticsView: React.FC = () => {
                     </span>
                     <span style={{
                       fontFamily: 'var(--font-mono)',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       fontSize: '0.82rem',
                       padding: '2px 8px',
                       borderRadius: '4px',
@@ -1291,10 +1290,10 @@ export const StatisticsView: React.FC = () => {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <VerdictBadge status={viewingSub.status} size="md" />
-                <span style={{ 
-                  fontWeight: 800, 
-                  fontSize: '1rem', 
-                  color: viewingSub.score === 100 ? 'var(--accent-emerald)' : 'var(--accent-amber)' 
+                <span style={{
+                  fontWeight: 600,
+                  fontSize: '1rem',
+                  color: viewingSub.score === 100 ? 'var(--accent-emerald)' : 'var(--accent-amber)'
                 }}>
                   {viewingSub.score}đ
                 </span>
@@ -1406,7 +1405,7 @@ export const StatisticsView: React.FC = () => {
                       borderRadius: '8px',
                       padding: '12px 16px'
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--status-wa-text)', fontWeight: 700, fontSize: '0.85rem', marginBottom: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--status-wa-text)', fontWeight: 600, fontSize: '0.85rem', marginBottom: '6px' }}>
                         <AlertTriangle size={15} /> Thông báo lỗi biên dịch (Compile Error)
                       </div>
                       <pre style={{
@@ -1477,7 +1476,7 @@ export const StatisticsView: React.FC = () => {
                               <td style={{ padding: '8px 12px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                                 {tc.memory !== undefined ? `${tc.memory} KB` : '-'}
                               </td>
-                              <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: tc.scoreEarned ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
+                              <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 600, color: tc.scoreEarned ? 'var(--accent-emerald)' : 'var(--text-muted)' }}>
                                 {tc.scoreEarned !== undefined ? `+${tc.scoreEarned}` : (tc.status === 'AC' ? 'Đạt' : '0')}
                               </td>
                               <td style={{ padding: '8px 12px', fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>

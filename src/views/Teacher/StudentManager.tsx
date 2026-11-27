@@ -4,32 +4,32 @@ import { useCacheRevalidate } from '../../lib/apiCache';
 import { User, ClassGroup, Contest, StudentAttendance, UserExamRecord, AttendanceStatus } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
-import { 
+import {
   GraduationCap,
-  Users, 
-  UserCheck, 
-  UserX, 
-  Search, 
-  Filter, 
-  Plus, 
-  Trash2, 
-  Key, 
-  Lock, 
-  Unlock, 
-  Clock, 
-  Activity, 
-  CheckCircle2, 
-  AlertCircle, 
-  Printer, 
-  FileSpreadsheet, 
-  FileText, 
-  Trophy, 
-  Sparkles, 
-  RefreshCw, 
-  X, 
-  Check, 
-  Timer, 
-  ShieldAlert, 
+  Users,
+  UserCheck,
+  UserX,
+  Search,
+  Filter,
+  Plus,
+  Trash2,
+  Key,
+  Lock,
+  Unlock,
+  Clock,
+  Activity,
+  CheckCircle2,
+  AlertCircle,
+  Printer,
+  FileSpreadsheet,
+  FileText,
+  Trophy,
+  Sparkles,
+  RefreshCw,
+  X,
+  Check,
+  Timer,
+  ShieldAlert,
   HelpCircle,
   Copy,
   ChevronRight,
@@ -121,7 +121,7 @@ export const StudentManager: React.FC = () => {
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'all' | AttendanceStatus>('all');
-  
+
   // Contest Candidates Whitelist Modal
   const [showCandidatesModal, setShowCandidatesModal] = useState(false);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
@@ -333,8 +333,8 @@ export const StudentManager: React.FC = () => {
       alert('Vui lòng nhập tên đăng nhập');
       return;
     }
-    const chosenClasses = singleForm.classes.length > 0 
-      ? singleForm.classes 
+    const chosenClasses = singleForm.classes.length > 0
+      ? singleForm.classes
       : (singleForm.classId ? [singleForm.classId] : (classes[0]?.id ? [classes[0].id] : []));
 
     try {
@@ -830,7 +830,7 @@ export const StudentManager: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Users size={26} color="var(--accent-cyan)" />
-            <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 600, margin: 0, }}>
               Quản Lý Học Sinh & Phòng Thi
             </h1>
           </div>
@@ -865,46 +865,46 @@ export const StudentManager: React.FC = () => {
         <>
           {/* Top Quick Stats */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '20px' }}>
-            <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(6, 182, 212, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-cyan)' }}>
+            <div className="glass-panel ccj-hairline" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))' }}>
+              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(6, 182, 212, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-secondary, var(--accent-cyan))' }}>
                 <Users size={22} />
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Tổng Số Học Sinh</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{students.length}</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--ccj-outline, var(--text-muted))' }}>Tổng Số Học Sinh</div>
+                <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))' }}>{students.length}</div>
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-emerald)' }}>
+            <div className="glass-panel ccj-hairline" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))' }}>
+              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-success, var(--accent-emerald))' }}>
                 <Activity size={22} />
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Đang Online LAN</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--accent-emerald)', display: 'inline-block' }} />
+                <div style={{ fontSize: '0.76rem', color: 'var(--ccj-outline, var(--text-muted))' }}>Đang Online LAN</div>
+                <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--ccj-success, var(--accent-emerald))', display: 'inline-block' }} />
                   {onlineCount} máy
                 </div>
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div className="glass-panel ccj-hairline" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))' }}>
               <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(168, 85, 247, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-purple)' }}>
                 <Layers size={22} />
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Số Lớp Học</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{classes.length}</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--ccj-outline, var(--text-muted))' }}>Số Lớp Học</div>
+                <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))' }}>{classes.length}</div>
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-rose)' }}>
+            <div className="glass-panel ccj-hairline" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--ccj-surface-container, var(--bg-card))' }}>
+              <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ccj-error, var(--accent-rose))' }}>
                 <Lock size={22} />
               </div>
               <div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Tài Khoản Bị Khóa</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: lockedCount > 0 ? 'var(--accent-rose)' : 'inherit' }}>
+                <div style={{ fontSize: '0.76rem', color: 'var(--ccj-outline, var(--text-muted))' }}>Tài Khoản Bị Khóa</div>
+                <div className="tabular-nums" style={{ fontSize: '1.4rem', fontWeight: 600, color: lockedCount > 0 ? 'var(--ccj-error, var(--accent-rose))' : 'var(--ccj-on-surface, inherit)' }}>
                   {lockedCount}
                 </div>
               </div>
@@ -919,7 +919,7 @@ export const StudentManager: React.FC = () => {
                 <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                 <input
                   type="text"
-                  placeholder="Tìm tên, username..."
+                  placeholder="Tìm tên, username"
                   className="input-field"
                   style={{ paddingLeft: '32px', fontSize: '0.84rem', height: '36px' }}
                   value={searchQuery}
@@ -956,7 +956,7 @@ export const StudentManager: React.FC = () => {
 
             {/* Action buttons */}
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button 
+              <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => handleOpenCardsModal()}
                 title="Xuất thẻ dự thi / danh sách tài khoản ra giấy in hoặc Excel"
@@ -964,14 +964,14 @@ export const StudentManager: React.FC = () => {
                 <Printer size={14} /> In Thẻ Dự Thi
               </button>
 
-              <button 
+              <button
                 className="btn btn-outline btn-sm"
                 onClick={() => setShowBatchModal(true)}
               >
                 <FileSpreadsheet size={14} /> Tạo Hàng Loạt (hs01-40)
               </button>
 
-              <button 
+              <button
                 className="btn btn-primary btn-sm"
                 onClick={() => setShowAddSingleModal(true)}
               >
@@ -1171,7 +1171,7 @@ export const StudentManager: React.FC = () => {
           <div className="glass-panel" style={{ padding: '18px 22px', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: '320px' }}>
               <Trophy size={20} color="var(--accent-amber)" />
-              <div style={{ minWidth: '100px', fontSize: '0.88rem', fontWeight: 700 }}>Chọn Kỳ Thi:</div>
+              <div style={{ minWidth: '100px', fontSize: '0.88rem', fontWeight: 600 }}>Chọn Kỳ Thi:</div>
               <select
                 className="input-field"
                 style={{ flex: 1, height: '40px', fontWeight: 600 }}
@@ -1218,40 +1218,40 @@ export const StudentManager: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', marginBottom: '20px' }}>
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-cyan)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tổng Thí Sinh Dự Thi</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '2px' }}>{attendanceList.length}</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, marginTop: '2px' }}>{attendanceList.length}</div>
             </div>
 
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-emerald)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Có Mặt (Đang Thi)</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '2px' }}>
                 {presentCount}
               </div>
             </div>
 
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-amber)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Vắng Có Phép</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-amber)', marginTop: '2px' }}>
                 {absentExcusedCount}
               </div>
             </div>
 
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-rose)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Vắng Không Phép</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-rose)', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-rose)', marginTop: '2px' }}>
                 {absentUnexcusedCount}
               </div>
             </div>
 
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--primary-light)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Đã Nộp Bài</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--primary-light)', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--primary-light)', marginTop: '2px' }}>
                 {submittedCount}
               </div>
             </div>
 
             <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid #ef4444' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Đình Chỉ Thi</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#ef4444', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#ef4444', marginTop: '2px' }}>
                 {suspendedCount}
               </div>
             </div>
@@ -1264,7 +1264,7 @@ export const StudentManager: React.FC = () => {
                 <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                 <input
                   type="text"
-                  placeholder="Lọc thí sinh theo tên, SBD..."
+                  placeholder="Lọc thí sinh theo tên, SBD"
                   className="input-field"
                   style={{ paddingLeft: '32px', height: '34px', fontSize: '0.84rem' }}
                   value={attendanceSearch}
@@ -1323,11 +1323,11 @@ export const StudentManager: React.FC = () => {
                   filteredAttendance.map((item, idx) => {
                     const cls = classes.find(c => c.id === item.classId);
                     return (
-                      <tr 
-                        key={item.userId} 
-                        style={{ 
+                      <tr
+                        key={item.userId}
+                        style={{
                           borderBottom: '1px solid var(--border-subtle)',
-                          background: item.status === 'suspended' ? 'rgba(239, 68, 68, 0.08)' : 
+                          background: item.status === 'suspended' ? 'rgba(239, 68, 68, 0.08)' :
                                       item.status === 'absent_unexcused' ? 'rgba(244, 63, 94, 0.03)' : 'transparent'
                         }}
                       >
@@ -1356,7 +1356,7 @@ export const StudentManager: React.FC = () => {
                           )}
                         </td>
                         <td style={{ padding: '12px 14px' }}>
-                          <div style={{ fontWeight: 700, color: 'var(--accent-amber)' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--accent-amber)' }}>
                             {item.currentScore || 0} điểm
                           </div>
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -1366,9 +1366,9 @@ export const StudentManager: React.FC = () => {
                         <td style={{ padding: '12px 14px' }}>
                           <select
                             className="input-field"
-                            style={{ 
-                              height: '32px', 
-                              fontSize: '0.8rem', 
+                            style={{
+                              height: '32px',
+                              fontSize: '0.8rem',
                               fontWeight: 600,
                               borderColor: item.status === 'present' ? 'var(--accent-emerald)' :
                                            item.status === 'absent_excused' ? 'var(--accent-amber)' :
@@ -1378,11 +1378,11 @@ export const StudentManager: React.FC = () => {
                             value={item.status}
                             onChange={e => handleUpdateStatus(item.userId, e.target.value as AttendanceStatus)}
                           >
-                            <option value="present">🟢 Có mặt (Đang thi)</option>
-                            <option value="absent_excused">🟡 Vắng (Có phép)</option>
-                            <option value="absent_unexcused">🔴 Vắng (Không phép)</option>
-                            <option value="submitted">🔵 Đã nộp bài</option>
-                            <option value="suspended">⛔ Đình chỉ thi</option>
+                            <option value="present">Có mặt (Đang thi)</option>
+                            <option value="absent_excused">Vắng (Có phép)</option>
+                            <option value="absent_unexcused">Vắng (Không phép)</option>
+                            <option value="submitted">Đã nộp bài</option>
+                            <option value="suspended">Đình chỉ thi</option>
                           </select>
                           {item.extraMinutes > 0 && (
                             <div style={{ fontSize: '0.72rem', color: 'var(--accent-cyan)', marginTop: '2px', fontWeight: 600 }}>
@@ -1438,14 +1438,14 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {showCandidatesModal && currentContest && (
         <div className="modal-overlay" onClick={() => setShowCandidatesModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '95%', maxWidth: '780px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div>
-                <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>
+                <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>
                   Cấu Hình Thí Sinh Dự Thi: {currentContest.title}
                 </h3>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
@@ -1525,7 +1525,7 @@ export const StudentManager: React.FC = () => {
                           background: isChecked ? 'rgba(6, 182, 212, 0.12)' : 'rgba(255,255,255,0.02)',
                           border: `1px solid ${isChecked ? 'var(--accent-cyan)' : 'var(--border-subtle)'}`,
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease'
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                         }}
                       >
                         <input
@@ -1580,14 +1580,14 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {extraTimeTarget && (
         <div className="modal-overlay" onClick={() => setExtraTimeTarget(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '100%', maxWidth: '420px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
               <Timer size={22} color="var(--accent-cyan)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Cộng Giờ Thi Bù Riêng</h3>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Cộng Giờ Thi Bù Riêng</h3>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: 1.5 }}>
@@ -1643,15 +1643,15 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {showReportModal && currentContest && (
         <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '95%', maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <FileText size={22} color="var(--primary-light)" />
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>Biên Bản Điểm Danh & Vắng Thi</h3>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0 }}>Biên Bản Điểm Danh & Vắng Thi</h3>
               </div>
               <button className="btn btn-outline btn-sm" onClick={() => setShowReportModal(false)}><X size={15} /></button>
             </div>
@@ -1666,7 +1666,7 @@ export const StudentManager: React.FC = () => {
             </div>
 
             {/* List of absent students */}
-            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '8px' }}>
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '8px' }}>
               Danh Sách Thí Sinh Vắng Thi ({absentExcusedCount + absentUnexcusedCount} em):
             </h4>
             {attendanceList.filter(a => a.status === 'absent_excused' || a.status === 'absent_unexcused').length === 0 ? (
@@ -1712,8 +1712,8 @@ export const StudentManager: React.FC = () => {
             )}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
                   const text = attendanceList
@@ -1739,8 +1739,8 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {showPortfolioModal && (
         <div className="modal-overlay" onClick={() => setShowPortfolioModal(null)}>
-          <div 
-            className="glass-panel" 
+          <div
+            className="glass-panel"
             style={{ width: '95%', maxWidth: '780px', maxHeight: '88vh', overflowY: 'auto', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1748,7 +1748,7 @@ export const StudentManager: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <TrendingUp size={22} color="var(--accent-cyan)" />
                 <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
+                  <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0 }}>
                     Học Bạ Số: {showPortfolioModal.fullName}
                   </h3>
                   <div style={{ fontSize: '0.8rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
@@ -1771,12 +1771,12 @@ export const StudentManager: React.FC = () => {
               <div>
                 {/* Stats summary */}
                 {(() => {
-                  const attendedExams = studentHistory.filter(rec => 
+                  const attendedExams = studentHistory.filter(rec =>
                     rec.participated !== false && (
                       rec.participated === true ||
-                      rec.status === 'present' || 
-                      rec.status === 'submitted' || 
-                      (rec.problemsSolved || 0) > 0 || 
+                      rec.status === 'present' ||
+                      rec.status === 'submitted' ||
+                      (rec.problemsSolved || 0) > 0 ||
                       rec.score > 0
                     )
                   );
@@ -1784,8 +1784,8 @@ export const StudentManager: React.FC = () => {
                   const avgPercentage = attendedExams.length > 0
                     ? attendedExams.reduce((sum, rec) => {
                         const max = rec.maxScore || rec.totalScore || 100;
-                        const pct = rec.scorePercentage !== undefined 
-                          ? rec.scorePercentage 
+                        const pct = rec.scorePercentage !== undefined
+                          ? rec.scorePercentage
                           : (max > 0 ? (rec.score / max) * 100 : 0);
                         return sum + pct;
                       }, 0) / attendedExams.length
@@ -1795,19 +1795,19 @@ export const StudentManager: React.FC = () => {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
                       <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Kỳ Thi Đã Tham Gia</div>
-                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                           {attendedExams.length} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>/ {studentHistory.length}</span>
                         </div>
                       </div>
                       <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Trung Bình % Điểm (Đã Thi)</div>
-                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-amber)' }}>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 600, color: 'var(--accent-amber)' }}>
                           {attendedExams.length > 0 ? `${avgPercentage.toFixed(1)}%` : '—'}
                         </div>
                       </div>
                       <div className="glass-panel" style={{ padding: '12px', textAlign: 'center' }}>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Số Bài Giải Được (AC)</div>
-                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent-emerald)' }}>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>
                           {attendedExams.reduce((a, b) => a + (b.problemsSolved || 0), 0)} bài
                         </div>
                       </div>
@@ -1832,14 +1832,14 @@ export const StudentManager: React.FC = () => {
                       {studentHistory.map(rec => {
                         const isAttended = rec.participated !== false && (
                           rec.participated === true ||
-                          rec.status === 'present' || 
-                          rec.status === 'submitted' || 
-                          (rec.problemsSolved || 0) > 0 || 
+                          rec.status === 'present' ||
+                          rec.status === 'submitted' ||
+                          (rec.problemsSolved || 0) > 0 ||
                           rec.score > 0
                         );
                         const max = rec.maxScore || rec.totalScore || 100;
-                        const pct = rec.scorePercentage !== undefined 
-                          ? rec.scorePercentage 
+                        const pct = rec.scorePercentage !== undefined
+                          ? rec.scorePercentage
                           : (max > 0 ? (rec.score / max) * 100 : 0);
 
                         return (
@@ -1848,7 +1848,7 @@ export const StudentManager: React.FC = () => {
                               {new Date(rec.date).toLocaleDateString('vi-VN')}
                             </td>
                             <td style={{ padding: '10px 14px', fontWeight: 600 }}>{rec.contestTitle}</td>
-                            <td style={{ padding: '10px 14px', fontWeight: 700, color: isAttended ? 'var(--accent-amber)' : 'var(--text-muted)' }}>
+                            <td style={{ padding: '10px 14px', fontWeight: 600, color: isAttended ? 'var(--accent-amber)' : 'var(--text-muted)' }}>
                               {isAttended ? (
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
                                   <span>{pct.toFixed(1)}%</span>
@@ -1902,7 +1902,7 @@ export const StudentManager: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Edit2 size={18} color="var(--primary-light)" />
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Sửa Thông Tin Thí Sinh</h3>
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Sửa Thông Tin Thí Sinh</h3>
               </div>
               <button className="btn btn-outline btn-sm" onClick={() => setEditingStudentInfo(null)}><X size={15} /></button>
             </div>
@@ -1988,8 +1988,8 @@ export const StudentManager: React.FC = () => {
 
         return (
           <div className="modal-overlay exam-print-modal" onClick={() => setShowCardsModal(false)}>
-            <div 
-              className="glass-panel" 
+            <div
+              className="glass-panel"
               style={{ width: '96%', maxWidth: '1000px', maxHeight: '92vh', overflowY: 'auto', padding: '24px' }}
               onClick={e => e.stopPropagation()}
             >
@@ -1999,25 +1999,25 @@ export const StudentManager: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <Printer size={22} color="var(--primary-light)" />
                     <div>
-                      <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>In Thẻ Dự Thi Phòng Máy LAN</h3>
+                      <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0 }}>In Thẻ Dự Thi Phòng Máy LAN</h3>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         Khổ chuẩn 90x55 mm • 10 thẻ / trang A4 • Mật khẩu ngẫu nhiên 6 ký tự bảo mật
                       </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button 
+                    <button
                       type="button"
-                      className="btn btn-primary btn-sm" 
+                      className="btn btn-primary btn-sm"
                       onClick={() => handleGenerateAndPrintCards(targetCardsStudents)}
                       disabled={isResettingCards || targetCardsStudents.length === 0}
                       title="Tạo mật khẩu ngẫu nhiên mới và mở hộp thoại in"
                     >
                       <Printer size={14} /> {isResettingCards ? 'Đang tạo mật khẩu...' : 'Sinh Mật Khẩu & In Thẻ'}
                     </button>
-                    <button 
+                    <button
                       type="button"
-                      className="btn btn-secondary btn-sm" 
+                      className="btn btn-secondary btn-sm"
                       onClick={() => handleExportPdfCards(targetCardsStudents)}
                       disabled={isResettingCards || targetCardsStudents.length === 0}
                       title="In / Lưu thành file PDF chuẩn A4"
@@ -2034,7 +2034,7 @@ export const StudentManager: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', background: 'var(--bg-app)', padding: '14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginBottom: '16px' }}>
                   {/* Scope Selector */}
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                       ĐỐI TƯỢNG IN THẺ
                     </label>
                     <div style={{ display: 'flex', gap: '4px' }}>
@@ -2068,11 +2068,11 @@ export const StudentManager: React.FC = () => {
                   {/* Class / Student selector if in corresponding mode */}
                   {cardTargetMode === 'class' && (
                     <div>
-                      <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                         CHỌN LỚP HỌC
                       </label>
-                      <select 
-                        className="input-field" 
+                      <select
+                        className="input-field"
                         style={{ height: '32px', fontSize: '0.8rem' }}
                         value={cardSelectedClassId}
                         onChange={e => setCardSelectedClassId(e.target.value)}
@@ -2087,11 +2087,11 @@ export const StudentManager: React.FC = () => {
 
                   {cardTargetMode === 'student' && (
                     <div>
-                      <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                         CHỌN HỌC SINH
                       </label>
-                      <select 
-                        className="input-field" 
+                      <select
+                        className="input-field"
                         style={{ height: '32px', fontSize: '0.8rem' }}
                         value={cardSelectedStudentId}
                         onChange={e => setCardSelectedStudentId(e.target.value)}
@@ -2105,7 +2105,7 @@ export const StudentManager: React.FC = () => {
 
                   {/* School Name */}
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                       TÊN TRƯỜNG HỌC
                     </label>
                     <input
@@ -2119,7 +2119,7 @@ export const StudentManager: React.FC = () => {
 
                   {/* Contest Selection & Title */}
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                       KỲ THI
                     </label>
                     <select
@@ -2147,7 +2147,7 @@ export const StudentManager: React.FC = () => {
 
                   {/* Contest Title Text */}
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                       TIÊU ĐỀ IN TRÊN THẺ
                     </label>
                     <input
@@ -2161,7 +2161,7 @@ export const StudentManager: React.FC = () => {
 
                   {/* Exam Date */}
                   <div>
-                    <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                       NGÀY THI
                     </label>
                     <input
@@ -2301,7 +2301,7 @@ export const StudentManager: React.FC = () => {
                               </div>
 
                               {/* 90x55 mm Physical Card Container */}
-                              <div 
+                              <div
                                 className="exam-card-item"
                                 style={{
                                   width: '100%',
@@ -2323,7 +2323,7 @@ export const StudentManager: React.FC = () => {
                                 {/* Header: Trường, Kỳ thi, Thẻ Dự Thi, Ngày */}
                                 <div style={{ borderBottom: '1px solid #222', paddingBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                   <div style={{ maxWidth: '65%' }}>
-                                    <div style={{ fontSize: '7.5pt', fontWeight: 800, textTransform: 'uppercase', lineHeight: 1.15, color: '#000' }}>
+                                    <div style={{ fontSize: '7.5pt', fontWeight: 600, textTransform: 'uppercase', lineHeight: 1.15, color: '#000' }}>
                                       {sanitizeCardVal(cardSchoolName) || 'TRƯỜNG THCS & THPT CAO BÁ QUÁT'}
                                     </div>
                                     <div style={{ fontSize: '6.8pt', color: '#333', marginTop: '2px', fontWeight: 600 }}>
@@ -2331,7 +2331,7 @@ export const StudentManager: React.FC = () => {
                                     </div>
                                   </div>
                                   <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontSize: '8.5pt', fontWeight: 900, letterSpacing: '0.5px', color: '#000' }}>
+                                    <div style={{ fontSize: '8.5pt', fontWeight: 600, letterSpacing: '0.5px', color: '#000' }}>
                                       THẺ DỰ THI
                                     </div>
                                     <div style={{ fontSize: '6.5pt', color: '#444' }}>
@@ -2342,10 +2342,10 @@ export const StudentManager: React.FC = () => {
 
                                 {/* Body: Student Information */}
                                 <div style={{ margin: '4px 0' }}>
-                                  <div 
-                                    style={{ 
-                                      fontSize: getNameFontSize(student.fullName), 
-                                      fontWeight: 800, 
+                                  <div
+                                    style={{
+                                      fontSize: getNameFontSize(student.fullName),
+                                      fontWeight: 600,
                                       color: '#000',
                                       whiteSpace: 'nowrap',
                                       overflow: 'hidden',
@@ -2364,28 +2364,28 @@ export const StudentManager: React.FC = () => {
                                 </div>
 
                                 {/* Credentials Box: Center, prominent, high-contrast B&W */}
-                                <div 
-                                  style={{ 
-                                    border: '1.2px solid #000', 
-                                    borderRadius: '3px', 
-                                    padding: '6px 10px', 
-                                    background: '#fafafa', 
-                                    margin: '3px 0', 
-                                    display: 'flex', 
-                                    justifyContent: 'space-around', 
-                                    alignItems: 'center' 
+                                <div
+                                  style={{
+                                    border: '1.2px solid #000',
+                                    borderRadius: '3px',
+                                    padding: '6px 10px',
+                                    background: '#fafafa',
+                                    margin: '3px 0',
+                                    display: 'flex',
+                                    justifyContent: 'space-around',
+                                    alignItems: 'center'
                                   }}
                                 >
                                   <div style={{ textAlign: 'center' }}>
-                                    <div style={{ fontSize: '6.5pt', fontWeight: 700, color: '#444', textTransform: 'uppercase' }}>Tên Đăng Nhập</div>
-                                    <div style={{ fontSize: '11.5pt', fontWeight: 900, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '0.5px' }}>
+                                    <div style={{ fontSize: '6.5pt', fontWeight: 600, color: '#444', textTransform: 'uppercase' }}>Tên Đăng Nhập</div>
+                                    <div style={{ fontSize: '11.5pt', fontWeight: 600, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '0.5px' }}>
                                       {sanitizeCardVal(student.username)}
                                     </div>
                                   </div>
                                   <div style={{ width: '1px', height: '22px', background: '#999' }}></div>
                                   <div style={{ textAlign: 'center' }}>
-                                    <div style={{ fontSize: '6.5pt', fontWeight: 700, color: '#444', textTransform: 'uppercase' }}>Mật Khẩu</div>
-                                    <div style={{ fontSize: '12pt', fontWeight: 900, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '1px' }}>
+                                    <div style={{ fontSize: '6.5pt', fontWeight: 600, color: '#444', textTransform: 'uppercase' }}>Mật Khẩu</div>
+                                    <div style={{ fontSize: '12pt', fontWeight: 600, fontFamily: 'Consolas, "Courier New", monospace', color: '#000', letterSpacing: '1px' }}>
                                       {pwd || '••••••'}
                                     </div>
                                   </div>
@@ -2417,7 +2417,7 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowAddSingleModal(false)}>
           <div className="glass-panel" style={{ width: '100%', maxWidth: '440px', padding: '26px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Thêm Học Sinh Mới</h3>
+              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>Thêm Học Sinh Mới</h3>
               <button className="btn btn-outline btn-sm" onClick={() => setShowAddSingleModal(false)}><X size={15} /></button>
             </div>
 
@@ -2541,7 +2541,7 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowBatchModal(false)}>
           <div className="glass-panel" style={{ width: '100%', maxWidth: '580px', padding: '26px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Tạo Tài Khoản Học Sinh Hàng Loạt</h3>
+              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>Tạo Tài Khoản Học Sinh Hàng Loạt</h3>
               <button className="btn btn-outline btn-sm" onClick={() => setShowBatchModal(false)}><X size={15} /></button>
             </div>
 
@@ -2653,7 +2653,7 @@ export const StudentManager: React.FC = () => {
           <div className="glass-panel" style={{ width: '100%', maxWidth: '460px', padding: '24px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
               <GraduationCap size={22} color="var(--accent-cyan)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Chỉnh Sửa Lớp Học</h3>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Chỉnh Sửa Lớp Học</h3>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
@@ -2661,7 +2661,7 @@ export const StudentManager: React.FC = () => {
             </div>
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '6px', fontWeight: 700 }}>
+              <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
                 DANH SÁCH LỚP / NHÓM HỌC TẬP (CÓ THỂ CHỌN NHIỀU LỚP):
               </label>
               <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '8px 12px', background: 'var(--bg-app)' }}>
@@ -2710,7 +2710,7 @@ export const StudentManager: React.FC = () => {
           <div className="glass-panel" style={{ width: '100%', maxWidth: '380px', padding: '24px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
               <Key size={20} color="var(--accent-amber)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Đổi Mật Khẩu Học Sinh</h3>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Đổi Mật Khẩu Học Sinh</h3>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>

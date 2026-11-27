@@ -2,15 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { useNetwork } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
 import { LANDiscoveryModal } from './LANDiscoveryModal';
-import { 
-  Wifi, 
-  Globe, 
-  Terminal, 
-  Shield, 
-  Cpu,
-  SlidersHorizontal,
-  Circle
+import {
+  Wifi,
+  Globe,
+  Shield,
+  Cpu
 } from 'lucide-react';
+
+interface ElectronWindow extends Window {
+  electronAPI?: {
+    getAppVersion?: () => Promise<string>;
+  };
+}
 
 export const StatusBar: React.FC = () => {
   const { networkMode, isConnected, latency, serverUrl } = useNetwork();
@@ -19,16 +22,17 @@ export const StatusBar: React.FC = () => {
   const [appVersion, setAppVersion] = useState<string>('1.2.8');
 
   useEffect(() => {
-    if ((window as any).electronAPI?.getAppVersion) {
-      (window as any).electronAPI.getAppVersion().then((v: string) => {
+    const electronApi = (window as ElectronWindow).electronAPI;
+    if (electronApi?.getAppVersion) {
+      electronApi.getAppVersion().then((v: string) => {
         if (v) setAppVersion(v);
       });
     }
   }, []);
 
   // Extract clean hostname for display
-  const displayHost = serverUrl 
-    ? serverUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '') 
+  const displayHost = serverUrl
+    ? serverUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
     : 'Chưa cấu hình';
 
   return (
@@ -37,7 +41,7 @@ export const StatusBar: React.FC = () => {
         {/* Left Section: Remote & Server Telemetry */}
         <div className="status-bar-group">
           {/* Remote Network Target (VSCode style remote badge) */}
-          <button 
+          <button
             type="button"
             className={`status-bar-item status-bar-interactive remote-target-btn ${isConnected ? 'online' : 'offline'}`}
             onClick={() => setShowNetworkModal(true)}
@@ -49,7 +53,7 @@ export const StatusBar: React.FC = () => {
               {networkMode.toUpperCase()}: {displayHost}
             </span>
             {isConnected && latency !== null && (
-              <span className="status-latency">
+              <span className="status-latency tabular-nums">
                 {latency}ms
               </span>
             )}
@@ -78,7 +82,7 @@ export const StatusBar: React.FC = () => {
           )}
 
           {/* App Version */}
-          <div className="status-bar-item version-status">
+          <div className="status-bar-item version-status tabular-nums">
             <span>v{appVersion}</span>
           </div>
         </div>

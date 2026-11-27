@@ -59,7 +59,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
     >
       {/* Left pane: parsed problem list with confidence pill */}
       <div style={{ borderRight: '1px solid var(--border-subtle)', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px', overflowY: 'auto', maxHeight: '460px' }}>
-        <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '2px 4px' }}>
+        <div style={{ fontSize: '0.72rem', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-muted)', padding: '2px 4px' }}>
           Bài bóc tách ({problems.length})
         </div>
         {problems.map((p, idx) => {
@@ -81,10 +81,10 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
-                <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-primary)' }}>
+                <span style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--text-primary)' }}>
                   {p.code.toUpperCase()}
                 </span>
-                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: pColor }}>
+                <span style={{ fontSize: '0.68rem', fontWeight: 600, color: pColor }}>
                   {pConf}%
                 </span>
               </div>
@@ -113,7 +113,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
                 padding: '4px 10px',
                 borderRadius: '999px',
                 fontSize: '0.75rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 background: conf >= 85 ? 'rgba(16, 185, 129, 0.14)' : conf >= 65 ? 'rgba(245, 158, 11, 0.14)' : 'rgba(244, 63, 94, 0.14)',
                 color: confColor
               }}
@@ -148,7 +148,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
               color: 'var(--accent-amber)'
             }}
           >
-            <div style={{ fontWeight: 700, marginBottom: '3px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <div style={{ fontWeight: 600, marginBottom: '3px', display: 'flex', alignItems: 'center', gap: '5px' }}>
               <AlertTriangle size={13} /> Lưu ý cần kiểm tra trước khi xuất bản:
             </div>
             <ul style={{ margin: 0, paddingLeft: '18px', lineHeight: 1.45 }}>
@@ -233,7 +233,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
 
         {/* Multi-line Sample Tests */}
         <div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
             Ví dụ mẫu đã trích xuất ({(activeProblem.samples || []).length})
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -275,7 +275,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
             <textarea
               rows={2}
               className="input-field"
-              placeholder="Thêm Input mẫu..."
+              placeholder="Thêm Input mẫu"
               style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono, monospace)' }}
               value={newSampleInput}
               onChange={e => setNewSampleInput(e.target.value)}
@@ -283,7 +283,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
             <textarea
               rows={2}
               className="input-field"
-              placeholder="Thêm Output mẫu..."
+              placeholder="Thêm Output mẫu"
               style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono, monospace)' }}
               value={newSampleOutput}
               onChange={e => setNewSampleOutput(e.target.value)}

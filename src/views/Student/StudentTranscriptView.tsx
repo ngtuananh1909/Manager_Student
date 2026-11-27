@@ -6,19 +6,20 @@ import { apiFetch } from '../../lib/api';
 import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { isReducedMotionActive } from '../../context/ThemeContext';
+import { StatusBanner } from '../../components/ui';
 import { getRatingTier, ColoredUsername } from '../../lib/rating';
 import { Tilt3DCard } from '../../components/Tilt3DCard';
 import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from '../../components/UserAvatar3D';
 import type { EquippedCosmetics } from '../../types/cosmetics';
-import { 
-  Trophy, 
-  Award, 
-  TrendingUp, 
-  Calendar, 
-  CheckCircle2, 
-  Clock, 
-  Layers, 
-  RefreshCw, 
+import {
+  Trophy,
+  Award,
+  TrendingUp,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Layers,
+  RefreshCw,
   ChevronRight,
   BookOpen,
   Sparkles,
@@ -161,15 +162,22 @@ export const StudentTranscriptView: React.FC = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
 
-  // Trích xuất userId đa năng: hoạt động chuẩn xác trên cả HashRouter lẫn BrowserRouter
-  const queryUserId = searchParams.get('userId') 
+  // Extract userId across HashRouter and BrowserRouter
+  const queryUserId = searchParams.get('userId')
     || new URLSearchParams(location.search).get('userId')
     || new URLSearchParams(window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '').get('userId')
     || null;
 
+  const isPermissionDenied = Boolean(queryUserId && user?.role !== 'host' && queryUserId !== user?.id);
+
   useEffect(() => {
+    if (isPermissionDenied) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
     fetchTranscript();
-  }, [serverUrl, queryUserId, location.key]);
+  }, [serverUrl, queryUserId, location.key, isPermissionDenied]);
 
   useEffect(() => {
     const onCosmeticsUpdated = (ev: Event) => {
@@ -209,6 +217,18 @@ export const StudentTranscriptView: React.FC = () => {
     }
   };
 
+  if (isPermissionDenied) {
+    return (
+      <div style={{ padding: '24px', maxWidth: '720px', margin: '32px auto' }}>
+        <StatusBanner
+          variant="error"
+          title="Không có quyền truy cập học bạ"
+          message="Chỉ giáo viên (Host) mới được phép xem học bạ của học sinh khác. Bạn chỉ có thể xem học bạ cá nhân của mình."
+        />
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '12px', color: 'var(--text-muted)' }}>
@@ -245,7 +265,7 @@ export const StudentTranscriptView: React.FC = () => {
     return { x, y, val: c.score10, title: c.title, date: c.startTime, rank: c.rank };
   });
 
-  const scorePathD = scorePoints.length > 0 
+  const scorePathD = scorePoints.length > 0
     ? scorePoints.reduce((acc, pt, i, arr) => {
         if (i === 0) return `M ${pt.x} ${pt.y}`;
         const prev = arr[i - 1];
@@ -265,7 +285,7 @@ export const StudentTranscriptView: React.FC = () => {
   const ratingHistory = student?.ratingHistory || [];
   const minR = Math.max(600, Math.min(...ratingHistory.map(h => h.newRating), student?.contestRating || 1200) - 200);
   const maxR = Math.max(...ratingHistory.map(h => h.newRating), student?.contestRating || 1200, 1600) + 200;
-  
+
   const ratingPoints = ratingHistory.map((h, i) => {
     const x = ratingHistory.length === 1 ? padL + plotW / 2 : padL + (i / (ratingHistory.length - 1)) * plotW;
     const norm = (h.newRating - minR) / (maxR - minR || 1);
@@ -327,19 +347,19 @@ export const StudentTranscriptView: React.FC = () => {
 
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px', flexWrap: 'wrap' }}>
-                <h1 style={{ fontSize: '1.45rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                <h1 style={{ fontSize: '1.45rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
                   Học Bạ Cá Nhân & Báo Cáo Kết Quả
                 </h1>
                 <span
                   style={{
                     fontSize: '0.72rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     color: currentTier.color,
                     background: currentTier.bg,
                     border: `1px solid ${currentTier.border}`,
                     padding: '2px 8px',
                     borderRadius: '12px',
-                    textTransform: 'uppercase',
+                    textTransform: 'none',
                   }}
                 >
                   {currentTier.name}
@@ -366,7 +386,7 @@ export const StudentTranscriptView: React.FC = () => {
                 <span>•</span>
                 <span>Mã thí sinh: <strong style={{ color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>@{student?.username || user?.username}</strong></span>
                 <span>•</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--medal-amber-text)', fontWeight: 700 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--medal-amber-text)', fontWeight: 600 }}>
                   <Sparkles size={14} /> {student?.achievementPoints || 0} Điểm Thành Tựu
                 </span>
               </div>
@@ -376,7 +396,7 @@ export const StudentTranscriptView: React.FC = () => {
                   data-testid="btn-open-cert-showcase"
                   className="btn btn-primary btn-xs ccj-pressable"
                   onClick={() => setCertShowcaseOpen(true)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, padding: '6px 12px', fontSize: '0.78rem' }}
                 >
                   <Sparkles size={14} /> Trình Chiếu Chứng Nhận 3D
                 </button>
@@ -410,22 +430,22 @@ export const StudentTranscriptView: React.FC = () => {
               >
                 <div className="transcript3d-seal-spin">
                   <div className={`transcript3d-seal-face ${sealTierClass}`}>
-                    <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em', opacity: 0.88 }}>
+                    <span style={{ fontSize: '0.5rem', fontWeight: 600, letterSpacing: '0em', opacity: 0.88 }}>
                       THPT TRÍ ĐỨC
                     </span>
                     <Award size={18} strokeWidth={2.4} style={{ margin: '2px 0' }} />
-                    <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.04em', lineHeight: 1.1 }}>
+                    <span style={{ fontSize: '0.6rem', fontWeight: 600, letterSpacing: '0em', lineHeight: 1.1 }}>
                       {sealRankLabel}
                     </span>
                   </div>
                   <div className={`transcript3d-seal-face transcript3d-seal-back ${sealTierClass}`}>
-                    <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em', opacity: 0.88 }}>
+                    <span style={{ fontSize: '0.5rem', fontWeight: 600, letterSpacing: '0em', opacity: 0.88 }}>
                       XÁC THỰC
                     </span>
-                    <span style={{ fontSize: '0.96rem', fontWeight: 900, lineHeight: 1.15 }}>
+                    <span style={{ fontSize: '0.96rem', fontWeight: 600, lineHeight: 1.15 }}>
                       {summary.gpa10}
                     </span>
-                    <span style={{ fontSize: '0.52rem', fontWeight: 800 }}>
+                    <span style={{ fontSize: '0.52rem', fontWeight: 600 }}>
                       GPA / 10
                     </span>
                   </div>
@@ -449,11 +469,11 @@ export const StudentTranscriptView: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         {/* GPA */}
         <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-emerald)' }}>
-          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             ĐIỂM TRUNG BÌNH (THANG 10)
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '1.9rem', fontWeight: 900, color: 'var(--accent-emerald)' }}>
+            <span style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>
               {summary.gpa10}
             </span>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>/ 10.0</span>
@@ -465,14 +485,14 @@ export const StudentTranscriptView: React.FC = () => {
 
         {/* Rating Codeforces */}
         <div className="glass-card" style={{ padding: '18px', borderLeft: `4px solid ${currentTier.color}` }}>
-          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             RATING CODEFORCES
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '1.9rem', fontWeight: 900, color: currentTier.color }}>
+            <span style={{ fontSize: '1.9rem', fontWeight: 600, color: currentTier.color }}>
               {student?.contestRating || 1200}
             </span>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: currentTier.color }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: currentTier.color }}>
               {currentTier.name}
             </span>
           </div>
@@ -483,11 +503,11 @@ export const StudentTranscriptView: React.FC = () => {
 
         {/* Total Contests */}
         <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-cyan)' }}>
-          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             SỐ KỲ THI ĐÃ THAM GIA
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '1.9rem', fontWeight: 900, color: 'var(--accent-cyan)' }}>
+            <span style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
               {summary.totalExams}
             </span>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>kỳ thi</span>
@@ -499,11 +519,11 @@ export const StudentTranscriptView: React.FC = () => {
 
         {/* Arena Performance */}
         <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-rose)' }}>
-          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             THI ĐẤU ĐẤU TRƯỜNG 1V1
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '1.9rem', fontWeight: 900, color: 'var(--accent-rose)' }}>
+            <span style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--accent-rose)' }}>
               {student?.arenaWins || 0}
             </span>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Thắng • {student?.arenaLosses || 0} Thua</span>
@@ -518,7 +538,7 @@ export const StudentTranscriptView: React.FC = () => {
       <div className="glass-card" style={{ padding: '24px', marginBottom: '28px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
           <div>
-            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <TrendingUp size={18} color="var(--accent-cyan)" />
               {activeGraph === 'score' ? 'BIỂU ĐỒ DIỄN BIẾN ĐIỂM THI (THANG ĐIỂM 10)' : 'BIỂU ĐỒ BIẾN ĐỘNG RATING CONTEST (CHUẨN CODEFORCES)'}
             </div>
@@ -539,9 +559,9 @@ export const StudentTranscriptView: React.FC = () => {
                 padding: '5px 14px',
                 borderRadius: '6px',
                 fontSize: '0.78rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out'
               }}
             >
               Điểm Số (Thang 10)
@@ -556,9 +576,9 @@ export const StudentTranscriptView: React.FC = () => {
                 padding: '5px 14px',
                 borderRadius: '6px',
                 fontSize: '0.78rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease'
+                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out'
               }}
             >
               Rating Codeforces
@@ -673,7 +693,7 @@ export const StudentTranscriptView: React.FC = () => {
       {/* 4. Exams History & Detailed Table */}
       <div className="glass-panel" style={{ overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-surface-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Layers size={18} color="var(--accent-purple)" />
             DANH SÁCH CÁC KỲ THI ĐÃ THAM GIA ({contests.length} KỲ THI)
           </div>
@@ -702,14 +722,14 @@ export const StudentTranscriptView: React.FC = () => {
             </thead>
             <tbody>
               {contests.map((c) => (
-                <tr 
-                  key={c.contestId} 
+                <tr
+                  key={c.contestId}
                   style={{ borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer' }}
                   className="table-row-hover"
                   onClick={() => setSelectedContest(selectedContest?.contestId === c.contestId ? null : c)}
                 >
                   <td style={{ padding: '14px 18px' }}>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{c.title}</div>
+                    <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{c.title}</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
                       <Calendar size={12} /> {c.startTime ? new Date(c.startTime).toLocaleDateString('vi-VN') : 'Kỳ thi'}
                     </div>
@@ -719,16 +739,16 @@ export const StudentTranscriptView: React.FC = () => {
                       {c.category === 'midterm' ? 'Giữa kỳ' : c.category === 'final' ? 'Cuối kỳ' : c.category === 'olympic' ? 'Olympic' : c.category === 'hsg' ? 'HSG' : 'Thường xuyên'}
                     </span>
                   </td>
-                  <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 800, color: 'var(--accent-cyan)' }}>
+                  <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                     {c.myScore} / {c.totalScore}
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'center' }}>
-                    <span 
-                      style={{ 
-                        padding: '3px 8px', 
-                        borderRadius: '6px', 
-                        fontSize: '0.82rem', 
-                        fontWeight: 800,
+                    <span
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
                         background: c.score10 >= 8 ? 'rgba(16, 185, 129, 0.15)' : c.score10 >= 5 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(239, 68, 68, 0.15)',
                         color: c.score10 >= 8 ? 'var(--accent-emerald)' : c.score10 >= 5 ? 'var(--accent-cyan)' : 'var(--accent-rose)'
                       }}
@@ -736,13 +756,13 @@ export const StudentTranscriptView: React.FC = () => {
                       {c.score10}
                     </span>
                   </td>
-                  <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 700 }}>
+                  <td style={{ padding: '14px 18px', textAlign: 'center', fontWeight: 600 }}>
                     {c.rank ? `#${c.rank}/${c.totalParticipants}` : '-'}
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'center' }}>
                     {c.ratingDelta !== null ? (
-                      <span style={{ 
-                        fontWeight: 800, 
+                      <span style={{
+                        fontWeight: 600,
                         fontFamily: 'var(--font-mono)',
                         color: c.ratingDelta > 0 ? 'var(--accent-emerald)' : c.ratingDelta < 0 ? 'var(--accent-rose)' : 'var(--text-muted)'
                       }}>
@@ -776,11 +796,11 @@ export const StudentTranscriptView: React.FC = () => {
       {selectedContest && (
         <div style={{ marginTop: '16px', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-md)', padding: '18px 22px', border: '1px solid var(--accent-cyan)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-            <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <CheckCircle2 size={16} /> CHI TIẾT BÀI LÀM: {selectedContest.title}
             </div>
-            <button 
-              className="btn btn-outline btn-sm" 
+            <button
+              className="btn btn-outline btn-sm"
               onClick={() => setSelectedContest(null)}
               style={{ fontSize: '0.74rem' }}
             >
@@ -790,12 +810,12 @@ export const StudentTranscriptView: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
             {(selectedContest.problemDetails || []).map((prob) => (
-              <div 
-                key={prob.problemId} 
-                style={{ 
-                  background: 'var(--bg-surface)', 
-                  border: '1px solid var(--border-subtle)', 
-                  borderRadius: '6px', 
+              <div
+                key={prob.problemId}
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: '6px',
                   padding: '12px 14px',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -803,7 +823,7 @@ export const StudentTranscriptView: React.FC = () => {
                 }}
               >
                 <div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-cyan)', fontSize: '0.88rem' }}>
                     {prob.code}
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -812,10 +832,10 @@ export const StudentTranscriptView: React.FC = () => {
                 </div>
 
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '1.05rem', fontWeight: 900, color: prob.status === 'AC' ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 600, color: prob.status === 'AC' ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
                     {prob.score}đ
                   </div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: prob.status === 'AC' ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: prob.status === 'AC' ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
                     {prob.status}
                   </div>
                 </div>
@@ -846,10 +866,10 @@ export const StudentTranscriptView: React.FC = () => {
             {/* Top Header */}
             <div style={{ position: 'relative', zIndex: 3, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', marginBottom: '22px' }}>
               <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 900, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--primary)' }}>
-                  ✦ CHỨNG NHẬN THÀNH TÍCH LẬP TRÌNH THI ĐẤU · THPT TRÍ ĐỨC
+                <div style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'none', color: 'var(--primary)' }}>
+                  CHỨNG NHẬN THÀNH TÍCH LẬP TRÌNH THI ĐẤU · THPT TRÍ ĐỨC
                 </div>
-                <h2 style={{ fontSize: '1.55rem', fontWeight: 900, margin: '6px 0 2px', color: 'var(--text-main)' }}>
+                <h2 style={{ fontSize: '1.55rem', fontWeight: 600, margin: '6px 0 2px', color: 'var(--text-main)' }}>
                   Bằng Chứng Nhận Học Bạ 3D
                 </h2>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
@@ -893,10 +913,10 @@ export const StudentTranscriptView: React.FC = () => {
                   serverUrl={serverUrl}
                 />
                 <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none', letterSpacing: '0em' }}>
                     TRAO TẶNG THÍ SINH
                   </div>
-                  <div style={{ fontSize: '1.45rem', fontWeight: 900, marginTop: '4px' }}>
+                  <div style={{ fontSize: '1.45rem', fontWeight: 600, marginTop: '4px' }}>
                     {effectiveCosmetics?.nameplate ? (
                       <CodeforcesNameplate
                         name={displayStudentName}
@@ -910,7 +930,7 @@ export const StudentTranscriptView: React.FC = () => {
                     <span
                       style={{
                         fontSize: '0.74rem',
-                        fontWeight: 800,
+                        fontWeight: 600,
                         color: currentTier.color,
                         background: currentTier.bg,
                         border: `1px solid ${currentTier.border}`,
@@ -940,14 +960,14 @@ export const StudentTranscriptView: React.FC = () => {
                   <div className="transcript3d-seal-scene" aria-hidden="true">
                     <div className="transcript3d-seal-spin">
                       <div className="transcript3d-seal-face tier-gold">
-                        <span style={{ fontSize: '0.5rem', fontWeight: 900, letterSpacing: '0.07em' }}>THPT TRÍ ĐỨC</span>
+                        <span style={{ fontSize: '0.5rem', fontWeight: 600, letterSpacing: '0em' }}>THPT TRÍ ĐỨC</span>
                         <Award size={18} strokeWidth={2.4} style={{ margin: '2px 0' }} />
-                        <span style={{ fontSize: '0.56rem', fontWeight: 900 }}>{certSealLabel}</span>
+                        <span style={{ fontSize: '0.56rem', fontWeight: 600 }}>{certSealLabel}</span>
                       </div>
                       <div className="transcript3d-seal-face transcript3d-seal-back tier-gold">
-                        <span style={{ fontSize: '0.5rem', fontWeight: 900 }}>XÁC THỰC</span>
+                        <span style={{ fontSize: '0.5rem', fontWeight: 600 }}>XÁC THỰC</span>
                         <Sparkles size={16} />
-                        <span style={{ fontSize: '0.55rem', fontWeight: 800 }}>CHAUCAO</span>
+                        <span style={{ fontSize: '0.55rem', fontWeight: 600 }}>CHAUCAO</span>
                       </div>
                     </div>
                   </div>
@@ -958,26 +978,26 @@ export const StudentTranscriptView: React.FC = () => {
             {/* 4 Key Certificate Metrics */}
             <div style={{ position: 'relative', zIndex: 3, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px' }}>
               <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>GPA Hệ 10</div>
-                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none' }}>GPA Hệ 10</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '4px' }}>
                   {Number(summary.gpa10 || 0).toFixed(2)}
                 </div>
               </div>
               <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Xếp Loại</div>
-                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: 'var(--primary)', marginTop: '8px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none' }}>Xếp Loại</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--primary)', marginTop: '8px' }}>
                   {summary.academicRank}
                 </div>
               </div>
               <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Bài Đã Giải</div>
-                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-cyan)', marginTop: '4px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none' }}>Bài Đã Giải</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 600, color: 'var(--accent-cyan)', marginTop: '4px' }}>
                   {summary.totalProblemsSolved}
                 </div>
               </div>
               <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Điểm Thành Tựu</div>
-                <div style={{ fontSize: '1.38rem', fontWeight: 900, color: 'var(--accent-amber)', marginTop: '4px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'none' }}>Điểm Thành Tựu</div>
+                <div style={{ fontSize: '1.38rem', fontWeight: 600, color: 'var(--accent-amber)', marginTop: '4px' }}>
                   {student?.achievementPoints || 0}
                 </div>
               </div>
