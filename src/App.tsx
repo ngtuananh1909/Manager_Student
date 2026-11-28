@@ -53,6 +53,35 @@ const TEACHER_LEGACY_ALIASES: Record<string, string> = {
   '/settings': '/teacher/settings',
 };
 
+const STUDENT_ROUTE_PATHS = new Set([
+  '/contests',
+  '/problems',
+  '/workspace',
+  '/roadmap',
+  '/arena',
+  '/sandbox',
+  '/leaderboard',
+  '/submissions',
+  '/badges',
+  '/transcript',
+  '/problem-detail',
+]);
+
+const TEACHER_ROUTE_PATHS = new Set([
+  '/teacher/contests',
+  '/teacher/problems',
+  '/teacher/roadmap',
+  '/teacher/students',
+  '/teacher/leaderboard',
+  '/teacher/transcript',
+  '/teacher/live-monitor',
+  '/teacher/anti-cheat',
+  '/teacher/classes',
+  '/teacher/statistics',
+  '/teacher/achievements',
+  '/teacher/settings',
+]);
+
 const ViewLoadingFallback = () => (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: '16px', color: 'var(--text-secondary)' }}>
     <div style={{ position: 'relative', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -127,18 +156,19 @@ const MainApp: React.FC = () => {
     };
   }, [location.pathname]);
 
-  // Normalize root / legacy alias routes cleanly once authenticated
+  // Normalize root, legacy aliases, and cross-role routes cleanly once authenticated
   useEffect(() => {
     if (!user) return;
     const path = location.pathname;
     if (role === 'host') {
-      if (path === '/') {
-        navigate('/teacher/contests', { replace: true });
-      } else if (TEACHER_LEGACY_ALIASES[path]) {
+      if (TEACHER_LEGACY_ALIASES[path]) {
         navigate(TEACHER_LEGACY_ALIASES[path], { replace: true });
+      } else if (path === '/' || !TEACHER_ROUTE_PATHS.has(path)) {
+        navigate('/teacher/contests', { replace: true });
       }
     } else if (role === 'user') {
-      if (path === '/') {
+      const isStudentContestRoute = /^\/contests\/[^/]+/.test(path);
+      if (path === '/' || (!STUDENT_ROUTE_PATHS.has(path) && !isStudentContestRoute)) {
         navigate('/contests', { replace: true });
       }
     }

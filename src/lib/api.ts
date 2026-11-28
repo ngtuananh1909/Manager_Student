@@ -112,4 +112,58 @@ export async function downloadAuthenticatedFile(url: string, fileName: string): 
   }
 }
 
+/**
+ * Safely downloads the desktop installer after checking availability on the server.
+ * Prevents browsers from saving an HTML fallback page (e.g. download.html) when no binary exists.
+ */
+export async function downloadDesktopApp(serverUrl?: string): Promise<{ ok: boolean; message?: string }> {
+  const base = (serverUrl || '').replace(/\/$/, '');
+  const platform = typeof navigator !== 'undefined' && /Linux/i.test(navigator.userAgent) ? 'linux' : 'win32';
+  try {
+    const infoRes = await fetch(`${base}/api/update/info?platform=${platform}`, { cache: 'no-store' });
+    if (!infoRes.ok) {
+      return {
+        ok: false,
+        message: 'Chưa có bộ cài đặt Desktop trên máy chủ. Giáo viên có thể phát hành file cài đặt tại mục Cài Đặt → Cập Nhật.'
+      };
+    }
+    const info = await infoRes.json().catch(() => null);
+    if (!info || !info.available) {
+      return {
+        ok: false,
+        message: 'Chưa có bộ cài đặt Desktop (.exe / .AppImage) trên máy chủ. Giáo viên có thể phát hành tại Cài Đặt → Cập Nhật.'
+      };
+    }
+
+    const dlUrl = `${base}/api/update/download?platform=${platform}`;
+    const dlRes = await fetch(dlUrl, { cache: 'no-store' });
+    const contentType = dlRes.headers.get('content-type') || '';
+    if (!dlRes.ok || contentType.includes('text/html') || contentType.includes('application/json')) {
+      return {
+        ok: false,
+        message: 'Không tìm thấy tệp cài đặt hợp lệ trên máy chủ. Vui lòng kiểm tra lại cấu hình Cập Nhật.'
+      };
+    }
+
+    const fileName = info.fileName || (platform === 'linux' ? 'ChauCaoJudge.AppImage' : 'ChauCaoJudge_Setup.exe');
+    const objectUrl = URL.createObjectURL(await dlRes.blob());
+    try {
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      message: 'Không thể kết nối tới máy chủ để tải ứng dụng Desktop.'
+    };
+  }
+}
+
 export { ACCESS_TOKEN_KEY, AUTH_CHANGED_EVENT };

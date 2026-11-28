@@ -269,7 +269,7 @@ export const ProblemDetail: React.FC<Props> = ({
 
   // Real-IDE Workspace View Mode ('full-ide' | 'statement' | 'split') & 0ms Quick-Peek Drawer
   const [viewMode, setViewMode] = useState<IdeWorkspaceViewMode>(
-    () => ideSettings.defaultViewMode || 'full-ide'
+    () => ideSettings.defaultViewMode || 'split'
   );
   const [isPeekStatementOpen, setIsPeekStatementOpen] = useState<boolean>(false);
 
@@ -447,6 +447,26 @@ export const ProblemDetail: React.FC<Props> = ({
   const [loadingHints, setLoadingHints] = useState<boolean>(false);
   const [hintInfo, setHintInfo] = useState<any>(null);
   const [unlockingHintMuc, setUnlockingHintMuc] = useState<number | null>(null);
+  const [confirmHintMuc, setConfirmHintMuc] = useState<number | null>(null);
+  const [hintError, setHintError] = useState<string>('');
+
+  // In-app toast & inline confirmations (replaces native alert/confirm)
+  const [uiToast, setUiToast] = useState<{ type: 'info' | 'error' | 'success'; message: string } | null>(null);
+  const uiToastTimerRef = useRef<number | null>(null);
+  const [confirmCpTemplate, setConfirmCpTemplate] = useState<boolean>(false);
+  const [confirmResetCode, setConfirmResetCode] = useState<boolean>(false);
+  const [confirmLoadHistorySubId, setConfirmLoadHistorySubId] = useState<string | null>(null);
+
+  const showUiToast = useCallback((type: 'info' | 'error' | 'success', message: string) => {
+    setUiToast({ type, message });
+    if (uiToastTimerRef.current) {
+      window.clearTimeout(uiToastTimerRef.current);
+    }
+    uiToastTimerRef.current = window.setTimeout(() => {
+      setUiToast(null);
+      uiToastTimerRef.current = null;
+    }, 4500);
+  }, []);
 
   // Check lock status on mount to prevent bypass on F5/reload
   useEffect(() => {
@@ -1674,6 +1694,28 @@ export const ProblemDetail: React.FC<Props> = ({
     [pendingStressAssignRole, commitWorkspaceImmediate]
   );
 
+  // VS Code-style instant untitled tab creation without opening a modal popup
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renamingTabValue, setRenamingTabValue] = useState<string>('');
+
+  const handleCreateUntitledTab = useCallback(
+    (ext = '.cpp') => {
+      if (isExamLocked) return;
+      const existingNames = new Set(workspaceRef.current.files.map((f) => f.name.toLowerCase()));
+      let idx = 1;
+      let candidate = `Untitled-${idx}${ext}`;
+      while (existingNames.has(candidate.toLowerCase())) {
+        idx += 1;
+        candidate = `Untitled-${idx}${ext}`;
+      }
+      const res = addBlankWorkspaceFile(workspaceRef.current, candidate);
+      if ('error' in res) return;
+      commitWorkspaceImmediate(res.state);
+      requestAnimationFrame(() => editorRef.current?.focus?.());
+    },
+    [isExamLocked, commitWorkspaceImmediate]
+  );
+
   const handleSidebarRenameFile = useCallback(
     (fileId: string, newName: string): { error?: string } | void => {
       const res = renameWorkspaceFile(workspaceRef.current, fileId, newName);
@@ -1952,7 +1994,7 @@ export const ProblemDetail: React.FC<Props> = ({
     if (isExamLocked) return;
     flushCodeDraft();
     if (!user) {
-      alert('Vui lòng đăng nhập trước khi nộp bài');
+      showUiToast('error', 'Vui lòng đăng nhập trước khi nộp bài');
       return;
     }
 
@@ -1993,14 +2035,14 @@ export const ProblemDetail: React.FC<Props> = ({
         const errData = await res.json().catch(() => ({}));
         setIsSubmitting(false);
         setJudgeProgress(null);
-        alert(errData.error || 'Lỗi khi gửi bài nộp');
+        showUiToast('error', errData.error || 'Lỗi khi gửi bài nộp');
       }
     } catch (e: any) {
       setIsSubmitting(false);
       setJudgeProgress(null);
-      alert('Không thể kết nối máy chủ nộp bài: ' + e.message);
+      showUiToast('error', 'Không thể kết nối máy chủ nộp bài: ' + e.message);
     }
-  }, [isExamLocked, flushCodeDraft, user, problem.testCount, problem.id, serverUrl, contestId, virtualSessionId, fetchProblemHistory]);
+  }, [isExamLocked, flushCodeDraft, user, problem.testCount, problem.id, serverUrl, contestId, virtualSessionId, fetchProblemHistory, showUiToast]);
 
   const handleToggleTestDetail = async (idx: number, detail: any) => {
     if (expandedTestIdx === idx) {
@@ -2091,21 +2133,28 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
     return 0;
 }
 `;
-    if (codeRef.current && codeRef.current.trim() !== defaultTemplate.trim() && !window.confirm('Thay thế code hiện tại bằng khung chuẩn Competitive Programming (bits/stdc++.h)?')) {
+    if (!confirmCpTemplate && codeRef.current && codeRef.current.trim() !== defaultTemplate.trim()) {
+      setConfirmCpTemplate(true);
       return;
     }
+    setConfirmCpTemplate(false);
     handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
     handleCodeChange(cpCode);
+    showUiToast('success', 'Đã chèn khung chuẩn Competitive Programming.');
   };
 
   const handleResetCode = () => {
-    if (window.confirm('Khôi phục code về mặc định ban đầu? Code nháp hiện tại sẽ bị xóa.')) {
-      const initial = (problem.loai_bai === 'tim_loi' && problem.code_loi)
-        ? problem.code_loi
-        : (problem.sampleCode || defaultTemplate);
-      handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
-      handleCodeChange(initial);
+    if (!confirmResetCode) {
+      setConfirmResetCode(true);
+      return;
     }
+    setConfirmResetCode(false);
+    const initial = (problem.loai_bai === 'tim_loi' && problem.code_loi)
+      ? problem.code_loi
+      : (problem.sampleCode || defaultTemplate);
+    handleOpenWorkspaceFile(workspaceRef.current.mainSubmissionFileId);
+    handleCodeChange(initial);
+    showUiToast('info', 'Đã khôi phục code về mặc định ban đầu.');
   };
 
   const fetchHintInfo = async () => {
@@ -2121,14 +2170,15 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
   };
 
   const handleOpenHintModal = () => {
+    setHintError('');
+    setConfirmHintMuc(null);
     fetchHintInfo();
     setShowHintsModal(true);
   };
 
-  const handleUnlockHint = async (muc: number, diemTru: number) => {
-    if (!window.confirm(`Mở gợi ý mức ${muc} sẽ trừ ${diemTru} điểm tự lực của bài này. Bạn có chắc chắn muốn mở không?`)) {
-      return;
-    }
+  const handleUnlockHint = async (muc: number) => {
+    setConfirmHintMuc(null);
+    setHintError('');
     setUnlockingHintMuc(muc);
     try {
       const res = await apiFetch(`${serverUrl}/api/anti-rote/problems/${problem.id}/hints`, {
@@ -2140,10 +2190,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
       if (res.ok) {
         fetchHintInfo();
       } else {
-        alert(data.error || 'Không thể mở gợi ý');
+        setHintError(data.error || 'Không thể mở gợi ý');
       }
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      setHintError('Lỗi: ' + err.message);
     } finally {
       setUnlockingHintMuc(null);
     }
@@ -2518,6 +2568,20 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
   // Alt+1/2/3 (Statement / Full IDE / Split), Alt+Q (Quick-Peek Statement), Ctrl+` (Console), Ctrl+Shift+E (Sidebar), Esc (Close Peek)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Allow Escape to dismiss local modals before skipping IDE shortcuts
+      if (e.key === 'Escape') {
+        if (showHintsModal) {
+          e.preventDefault();
+          setShowHintsModal(false);
+          setConfirmHintMuc(null);
+          return;
+        }
+        if (isFullExamOpen) {
+          e.preventDefault();
+          setIsFullExamOpen(false);
+          return;
+        }
+      }
       // Skip IDE shortcuts while any modal/drawer overlay is open
       if (
         isIdeCustomizerOpen ||
@@ -3804,18 +3868,39 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                                   <Eye size={12} /> Xem chấm
                                 </button>
                                 {sub.code && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    style={{ fontSize: '0.72rem', padding: '3px 9px' }}
-                                    onClick={() => {
-                                      if (window.confirm('Nạp lại code của lần nộp này vào trình soạn thảo?')) {
-                                        handleCodeChange(sub.code);
-                                      }
-                                    }}
-                                  >
-                                    <RotateCcw size={11} /> Nạp lại Code
-                                  </button>
+                                  confirmLoadHistorySubId === String(sub.id) ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        style={{ fontSize: '0.7rem', padding: '2px 8px' }}
+                                        onClick={() => {
+                                          setConfirmLoadHistorySubId(null);
+                                          handleCodeChange(sub.code);
+                                          showUiToast('info', 'Đã nạp lại code của lần nộp đã chọn.');
+                                        }}
+                                      >
+                                        Xác nhận nạp
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        style={{ fontSize: '0.7rem', padding: '2px 8px' }}
+                                        onClick={() => setConfirmLoadHistorySubId(null)}
+                                      >
+                                        Hủy
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ fontSize: '0.72rem', padding: '3px 9px' }}
+                                      onClick={() => setConfirmLoadHistorySubId(String(sub.id))}
+                                    >
+                                      <RotateCcw size={11} /> Nạp lại Code
+                                    </button>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -3875,14 +3960,62 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           data-testid={`ide-tab-${wf.name}`}
                           className={`ide-file-tab ${isActive ? 'active' : ''}`}
                           onClick={() => handleOpenWorkspaceFile(wf.id)}
+                          onDoubleClick={(e) => {
+                            if (isMain || isExamLocked) return;
+                            e.stopPropagation();
+                            setRenamingTabId(wf.id);
+                            setRenamingTabValue(wf.name);
+                          }}
                           title={
                             isMain
                               ? `${wf.name} ★ File Nộp Bài chính`
-                              : `${wf.name} (${wf.kind})`
+                              : `${wf.name} (${wf.kind}) — Nhấp đúp để đổi tên`
                           }
                         >
                           <span className="ide-file-dot" style={{ background: dotColor }} />
-                          <span>{wf.name}</span>
+                          {renamingTabId === wf.id ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renamingTabValue}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setRenamingTabValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter') {
+                                  const trimmed = renamingTabValue.trim();
+                                  if (trimmed && trimmed !== wf.name) {
+                                    handleSidebarRenameFile(wf.id, trimmed);
+                                  }
+                                  setRenamingTabId(null);
+                                  requestAnimationFrame(() => editorRef.current?.focus?.());
+                                } else if (e.key === 'Escape') {
+                                  setRenamingTabId(null);
+                                  requestAnimationFrame(() => editorRef.current?.focus?.());
+                                }
+                              }}
+                              onBlur={() => {
+                                const trimmed = renamingTabValue.trim();
+                                if (trimmed && trimmed !== wf.name) {
+                                  handleSidebarRenameFile(wf.id, trimmed);
+                                }
+                                setRenamingTabId(null);
+                              }}
+                              style={{
+                                width: '110px',
+                                fontSize: 'inherit',
+                                fontFamily: 'inherit',
+                                background: 'var(--bg-code)',
+                                color: 'var(--text-main)',
+                                border: '1px solid var(--primary)',
+                                borderRadius: '4px',
+                                padding: '0 4px',
+                                outline: 'none'
+                              }}
+                            />
+                          ) : (
+                            <span>{wf.name}</span>
+                          )}
                           {isMain && (
                             <Star
                               size={11}
@@ -3912,8 +4045,8 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       type="button"
                       data-testid="btn-new-workspace-file-tab"
                       className="ide-file-tab-add"
-                      onClick={() => openInlineNewFileCreator('.cpp', null)}
-                      title="Tạo tệp trắng mới trong Workspace (.cpp / .h / .inp / .out / .txt)"
+                      onClick={() => handleCreateUntitledTab('.cpp')}
+                      title="Tạo nhanh tệp trắng mới kiểu VS Code (Untitled.cpp — nhấp đúp tab để đổi tên)"
                     >
                       <Plus size={12} />
                     </button>
@@ -3964,14 +4097,37 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   )}
 
                   {ideSettings.showQuickActions.cpTemplate && (
-                    <button
-                      type="button"
-                      className="ide-tool-btn"
-                      onClick={handleInsertCpTemplate}
-                      title="Khởi tạo nhanh khung chuẩn Competitive Programming (#include <bits/stdc++.h>, Fast I/O)"
-                    >
-                      <Wand2 size={12} /> Mẫu CP
-                    </button>
+                    confirmCpTemplate ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <button
+                          type="button"
+                          className="ide-tool-btn"
+                          onClick={handleInsertCpTemplate}
+                          style={{ color: 'var(--accent-amber)', borderColor: 'rgba(245, 158, 11, 0.45)' }}
+                          title="Xác nhận thay thế code hiện tại bằng Mẫu CP"
+                        >
+                          <Check size={12} /> Thay thế Mẫu CP
+                        </button>
+                        <button
+                          type="button"
+                          className="ide-tool-btn"
+                          onClick={() => setConfirmCpTemplate(false)}
+                          aria-label="Hủy chèn Mẫu CP"
+                          title="Hủy"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ide-tool-btn"
+                        onClick={handleInsertCpTemplate}
+                        title="Khởi tạo nhanh khung chuẩn Competitive Programming (#include <bits/stdc++.h>, Fast I/O)"
+                      >
+                        <Wand2 size={12} /> Mẫu CP
+                      </button>
+                    )
                   )}
 
                   {ideSettings.showQuickActions.freopen && (
@@ -4049,14 +4205,37 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   </button>
 
                   {/* Reset Code */}
-                  <button
-                    type="button"
-                    className="ide-tool-btn"
-                    onClick={handleResetCode}
-                    title="Khôi phục code bài làm về mặc định ban đầu"
-                  >
-                    <RotateCcw size={12} />
-                  </button>
+                  {confirmResetCode ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className="ide-tool-btn"
+                        onClick={handleResetCode}
+                        style={{ color: 'var(--accent-rose)', borderColor: 'rgba(244, 63, 94, 0.45)' }}
+                        title="Xác nhận khôi phục code về mặc định ban đầu"
+                      >
+                        <Check size={12} /> Khôi phục
+                      </button>
+                      <button
+                        type="button"
+                        className="ide-tool-btn"
+                        onClick={() => setConfirmResetCode(false)}
+                        aria-label="Hủy khôi phục code"
+                        title="Hủy"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ide-tool-btn"
+                      onClick={handleResetCode}
+                      title="Khôi phục code bài làm về mặc định ban đầu"
+                    >
+                      <RotateCcw size={12} />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -6000,7 +6179,10 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
 
               {/* 2E. ALWAYS-ON COMPACT 24px REAL-IDE STATUS BAR (Save Dot + Cursor + Shortcuts) */}
               <div className="ide-studio-statusbar" data-testid="ide-status-bar">
-                <div className="ide-statusbar-left">
+                <div
+                  className="ide-statusbar-left"
+                  style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', flex: '1 1 auto' }}
+                >
                   <span
                     data-testid="ide-save-status"
                     style={{
@@ -6009,6 +6191,9 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       gap: '5px',
                       color: isConnected ? 'inherit' : 'var(--accent-amber)',
                       fontWeight: 600,
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
                     <span
@@ -6022,24 +6207,31 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                         flexShrink: 0,
                       }}
                     />
-                    <span>{isConnected ? codeSaveStatus : 'Offline (Đã lưu nháp)'}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {isConnected ? codeSaveStatus : 'Offline (Đã lưu nháp)'}
+                    </span>
                   </span>
-                  <span style={{ opacity: 0.45 }}>•</span>
-                  <span style={{ fontWeight: 600 }}>{activeSkinPreset.shortName}</span>
-                  <span style={{ opacity: 0.45 }}>•</span>
-                  <span>{activeFileName}</span>
-                  <span style={{ opacity: 0.45 }}>•</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>Ln {cursorPos.line}, Col {cursorPos.col}</span>
-                  <span style={{ opacity: 0.45 }}>•</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>Spaces: {ideSettings.tabSize}</span>
-                  <span style={{ opacity: 0.45 }}>•</span>
-                  <span>C++17 (g++ -O2)</span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <span style={{ fontWeight: 600, flexShrink: 0 }}>{activeSkinPreset.shortName}</span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {activeFileName}
+                  </span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>Ln {cursorPos.line}, Col {cursorPos.col}</span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>Spaces: {ideSettings.tabSize}</span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <span style={{ flexShrink: 0 }}>C++17 (g++ -O2)</span>
                 </div>
-                <div className="ide-statusbar-right" style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ opacity: 0.78, fontSize: '0.67rem', whiteSpace: 'nowrap' }}>
+                <div
+                  className="ide-statusbar-right"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0, flexShrink: 1, overflow: 'hidden' }}
+                >
+                  <span style={{ opacity: 0.78, fontSize: '0.67rem', whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     Ctrl+S · Ctrl+F9 Build · F9 Run · Alt+Q Đề · Ctrl+` Console
                   </span>
-                  <span className="ide-statusbar-shield">
+                  <span className="ide-statusbar-shield" style={{ flexShrink: 0 }}>
                     🛡️ IDE Nội Bộ
                   </span>
                 </div>
@@ -6048,6 +6240,46 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
           }
         />
       </div>
+
+      {/* In-App Feedback Toast (positioned below top toolbar to avoid overlap) */}
+      {uiToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: '52px',
+            right: '16px',
+            zIndex: 1200,
+            maxWidth: '380px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: uiToast.type === 'error'
+              ? 'rgba(185, 28, 28, 0.96)'
+              : uiToast.type === 'success'
+                ? 'rgba(4, 120, 87, 0.96)'
+                : 'rgba(15, 23, 42, 0.96)',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '0.82rem',
+            fontWeight: 600,
+          }}
+        >
+          <span style={{ flex: 1 }}>{uiToast.message}</span>
+          <button
+            type="button"
+            aria-label="Đóng"
+            onClick={() => setUiToast(null)}
+            style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: '2px', display: 'flex' }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* ======================================================== */}
       {/* MODAL GỢI Ý CÓ "GIÁ" (ANTI-ROTE HINTS)                    */}
@@ -6065,9 +6297,15 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
             zIndex: 1000,
             padding: '20px'
           }}
-          onClick={() => setShowHintsModal(false)}
+          onClick={() => {
+            setShowHintsModal(false);
+            setConfirmHintMuc(null);
+          }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Gợi Ý Giải Pháp - ${problem.code}`}
             className="glass-card"
             style={{
               width: '100%',
@@ -6088,13 +6326,24 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                 </h3>
               </div>
               <button
+                type="button"
+                aria-label="Đóng"
                 className="btn btn-outline btn-xs"
-                onClick={() => setShowHintsModal(false)}
+                onClick={() => {
+                  setShowHintsModal(false);
+                  setConfirmHintMuc(null);
+                }}
                 style={{ padding: '4px 8px' }}
               >
                 <X size={14} />
               </button>
             </div>
+
+            {hintError && (
+              <div style={{ marginBottom: '14px' }}>
+                <StatusBanner variant="error" title="Không thể mở gợi ý" message={hintError} />
+              </div>
+            )}
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '18px', lineHeight: 1.5 }}>
               Hệ thống cung cấp 3 mức gợi ý tăng dần. Mở gợi ý sẽ trừ điểm tự lực của bài tập này để đánh giá trung thực mức độ tự giải của học sinh.
@@ -6170,19 +6419,47 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
                             {lvl.lockReason || 'Nội dung đang được ẩn.'}
                           </span>
-                          <button
-                            className="btn btn-primary btn-xs"
-                            disabled={!lvl.canUnlock || unlockingHintMuc === lvl.muc}
-                            onClick={() => handleUnlockHint(lvl.muc, lvl.diemTru)}
-                            style={{
-                              background: '#d97706',
-                              borderColor: '#b45309',
-                              padding: '4px 12px',
-                              fontWeight: 600
-                            }}
-                          >
-                            {unlockingHintMuc === lvl.muc ? 'Đang mở...' : `Mở Mức ${lvl.muc} (-${lvl.diemTru}đ)`}
-                          </button>
+                          {confirmHintMuc === lvl.muc ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                disabled={unlockingHintMuc === lvl.muc}
+                                onClick={() => handleUnlockHint(lvl.muc)}
+                                style={{
+                                  background: '#d97706',
+                                  borderColor: '#b45309',
+                                  padding: '4px 10px',
+                                  fontWeight: 600
+                                }}
+                              >
+                                {unlockingHintMuc === lvl.muc ? 'Đang mở...' : `Xác nhận trừ ${lvl.diemTru}đ`}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-xs"
+                                onClick={() => setConfirmHintMuc(null)}
+                                style={{ padding: '4px 10px' }}
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              disabled={!lvl.canUnlock || unlockingHintMuc === lvl.muc}
+                              onClick={() => setConfirmHintMuc(lvl.muc)}
+                              style={{
+                                background: '#d97706',
+                                borderColor: '#b45309',
+                                padding: '4px 12px',
+                                fontWeight: 600
+                              }}
+                            >
+                              {unlockingHintMuc === lvl.muc ? 'Đang mở...' : `Mở Mức ${lvl.muc} (-${lvl.diemTru}đ)`}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

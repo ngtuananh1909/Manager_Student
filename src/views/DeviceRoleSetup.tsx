@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNetwork } from '../context/NetworkContext';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { Tilt3DCard } from '../components/Tilt3DCard';
@@ -59,6 +59,8 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
   const [selectedRole, setSelectedRole] = useState<'host' | 'student' | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const hostBtnRef = useRef<HTMLButtonElement | null>(null);
+  const studentBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const handleBackdropPointer = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = backdropRef.current;
@@ -83,6 +85,30 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
       onSelectRole(role);
     }, 280);
   };
+
+  // Keyboard shortcuts: 1/2 to pick role directly, ArrowLeft/ArrowRight to switch focus
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isProcessing) return;
+      if (e.key === '1') {
+        e.preventDefault();
+        handleConfirm('host');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        handleConfirm('student');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setSelectedRole('host');
+        hostBtnRef.current?.focus();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSelectedRole('student');
+        studentBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isProcessing]);
 
   return (
     <div
@@ -218,6 +244,8 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
             </div>
 
             <button
+              ref={hostBtnRef}
+              autoFocus
               className="btn btn-primary"
               style={{ width: '100%', padding: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               onClick={(e) => { e.stopPropagation(); handleConfirm('host'); }}
@@ -305,6 +333,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
             </div>
 
             <button
+              ref={studentBtnRef}
               className="btn btn-success"
               style={{
                 width: '100%',

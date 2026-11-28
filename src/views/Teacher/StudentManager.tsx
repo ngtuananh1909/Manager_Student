@@ -134,6 +134,49 @@ export const StudentManager: React.FC = () => {
   // Report Modal
   const [showReportModal, setShowReportModal] = useState(false);
 
+  // Toast, confirmation, and prompt modal states
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [promptDialog, setPromptDialog] = useState<{
+    title: string;
+    message: string;
+    value: string;
+    onConfirm: (val: string) => Promise<void> | void;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
+  // Escape key dismissal for all modals in StudentManager
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (promptDialog && !confirmBusy) setPromptDialog(null);
+      else if (confirmDialog && !confirmBusy) setConfirmDialog(null);
+      else if (showPasswordResetModal) setShowPasswordResetModal(null);
+      else if (editingClassStudent && !isSavingClasses) setEditingClassStudent(null);
+      else if (showBatchModal) setShowBatchModal(false);
+      else if (showAddSingleModal) setShowAddSingleModal(false);
+      else if (showCardsModal) setShowCardsModal(false);
+      else if (editingStudentInfo) setEditingStudentInfo(null);
+      else if (showPortfolioModal) setShowPortfolioModal(null);
+      else if (showReportModal) setShowReportModal(false);
+      else if (extraTimeTarget) setExtraTimeTarget(null);
+      else if (showCandidatesModal) setShowCandidatesModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
   // Load Initial Data
   const loadData = async (forceRefresh = false, silent = false) => {
     try {
@@ -254,27 +297,25 @@ export const StudentManager: React.FC = () => {
     return () => window.removeEventListener('schooljudge:profile-cosmetics-updated', onCosmeticsUpdated);
   }, []);
 
-  const handleDeleteStudentAvatar = async (student: User) => {
-    const confirmed = window.confirm(
-      `Xóa ảnh đại diện tải lên của học sinh "${student.fullName || student.username}"? Ảnh trên đĩa sẽ bị xóa vĩnh viễn và đặt lại về mặc định.`
-    );
-    if (!confirmed) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/admin/users/${student.id}/avatar`, {
-        method: 'DELETE'
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        alert(errData.error || 'Không thể xóa ảnh đại diện của học sinh.');
-        return;
+  const handleDeleteStudentAvatar = (student: User) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa ảnh đại diện',
+      message: `Xóa ảnh đại diện tải lên của học sinh "${student.fullName || student.username}"? Ảnh trên đĩa sẽ bị xóa vĩnh viễn và đặt lại về mặc định.`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/admin/users/${student.id}/avatar`, {
+          method: 'DELETE'
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast('error', errData.error || 'Không thể xóa ảnh đại diện của học sinh.');
+          return;
+        }
+        setUsers(prev =>
+          prev.map(u => (u.id === student.id ? ({ ...u, avatarUrl: null } as User) : u))
+        );
+        showToast('success', 'Đã xóa ảnh đại diện của học sinh.');
       }
-      setUsers(prev =>
-        prev.map(u => (u.id === student.id ? ({ ...u, avatarUrl: null } as User) : u))
-      );
-    } catch (e) {
-      console.error('Lỗi xóa avatar học sinh:', e);
-      alert('Lỗi kết nối khi xóa ảnh đại diện.');
-    }
+    });
   };
 
   // Students list (exclude teacher/admin host accounts)
@@ -330,7 +371,7 @@ export const StudentManager: React.FC = () => {
   const handleAddSingle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!singleForm.username.trim()) {
-      alert('Vui lòng nhập tên đăng nhập');
+      showToast('error', 'Vui lòng nhập tên đăng nhập');
       return;
     }
     const chosenClasses = singleForm.classes.length > 0
@@ -356,17 +397,17 @@ export const StudentManager: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         const finalPwd = data.password || data.temporaryPassword || singleForm.password;
-        await navigator.clipboard.writeText(`${singleForm.username.trim().toLowerCase()}\t${finalPwd}`);
-        alert(`Tạo thành công tài khoản: ${singleForm.username.trim().toLowerCase()}\nMật khẩu: ${finalPwd}\n(Đã sao chép vào clipboard)`);
+        await navigator.clipboard.writeText(`${singleForm.username.trim().toLowerCase()}\t${finalPwd}`).catch(() => {});
+        showToast('success', `Tạo thành công tài khoản ${singleForm.username.trim().toLowerCase()} (MK: ${finalPwd}, đã sao chép).`);
         setShowAddSingleModal(false);
         setSingleForm({ username: '', fullName: '', classId: classes[0]?.id || '', classes: [], password: '123456', sbd: '', room: '', computerNumber: '' });
         loadData();
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể tạo học sinh'));
+        showToast('error', 'Lỗi: ' + (err.error || 'Không thể tạo học sinh'));
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     }
   };
 
@@ -421,10 +462,10 @@ export const StudentManager: React.FC = () => {
         loadData();
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể cập nhật thông tin'));
+        showToast('error', 'Lỗi: ' + (err.error || 'Không thể cập nhật thông tin'));
       }
     } catch (err: any) {
-      alert('Lỗi mạng: ' + err.message);
+      showToast('error', 'Lỗi mạng: ' + err.message);
     }
   };
 
@@ -448,85 +489,85 @@ export const StudentManager: React.FC = () => {
     setShowCardsModal(true);
   };
 
-  const handleGenerateAndPrintCards = async (targetStudents: User[]) => {
+  const handleGenerateAndPrintCards = (targetStudents: User[]) => {
     const count = targetStudents.length;
     if (count === 0) {
-      alert('Không có thí sinh nào được chọn.');
+      showToast('error', 'Không có thí sinh nào được chọn.');
       return;
     }
-    const confirmed = window.confirm(`Việc in thẻ sẽ đặt lại mật khẩu của ${count} học sinh. Tiếp tục?`);
-    if (!confirmed) return;
-
-    setIsResettingCards(true);
-    try {
-      const res = await apiFetch(`${serverUrl}/api/students/bulk-reset-passwords-for-cards`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userIds: targetStudents.map(s => s.id),
-          contestId: cardContestId || undefined,
-          contestTitle: cardContestTitle || undefined
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const map: { [userId: string]: string } = {};
-        for (const cred of data.credentials || []) {
-          map[cred.userId] = cred.password;
+    setConfirmDialog({
+      title: 'Xác nhận in thẻ dự thi',
+      message: `Việc in thẻ sẽ đặt lại mật khẩu của ${count} học sinh. Tiếp tục?`,
+      onConfirm: async () => {
+        setIsResettingCards(true);
+        try {
+          const res = await apiFetch(`${serverUrl}/api/students/bulk-reset-passwords-for-cards`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userIds: targetStudents.map(s => s.id),
+              contestId: cardContestId || undefined,
+              contestTitle: cardContestTitle || undefined
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const map: { [userId: string]: string } = {};
+            for (const cred of data.credentials || []) {
+              map[cred.userId] = cred.password;
+            }
+            setCardPasswords(prev => ({ ...prev, ...map }));
+            setTimeout(() => {
+              window.print();
+            }, 400);
+          } else {
+            const err = await res.json();
+            showToast('error', 'Lỗi: ' + (err.error || 'Không thể đặt lại mật khẩu in thẻ'));
+          }
+        } finally {
+          setIsResettingCards(false);
         }
-        setCardPasswords(prev => ({ ...prev, ...map }));
-        setTimeout(() => {
-          window.print();
-        }, 400);
-      } else {
-        const err = await res.json();
-        alert('Lỗi: ' + (err.error || 'Không thể đặt lại mật khẩu in thẻ'));
       }
-    } catch (err: any) {
-      alert('Lỗi mạng: ' + err.message);
-    } finally {
-      setIsResettingCards(false);
-    }
+    });
   };
 
-  const handleExportPdfCards = async (targetStudents: User[]) => {
+  const handleExportPdfCards = (targetStudents: User[]) => {
     const hasUnset = targetStudents.some(s => !cardPasswords[s.id]);
     if (hasUnset) {
-      await handleGenerateAndPrintCards(targetStudents);
+      handleGenerateAndPrintCards(targetStudents);
     } else {
       window.print();
     }
   };
 
-  const handleReprintSingleCard = async (student: User) => {
-    const confirmed = window.confirm(`Việc in lại thẻ sẽ đặt lại mật khẩu của học sinh ${student.fullName}. Tiếp tục?`);
-    if (!confirmed) return;
-
-    try {
-      const res = await apiFetch(`${serverUrl}/api/students/${student.id}/reset-password-for-card`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contestId: cardContestId || undefined,
-          contestTitle: cardContestTitle || undefined
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCardPasswords(prev => ({ ...prev, [student.id]: data.credential.password }));
-        alert(`Đã cấp mật khẩu mới cho ${student.fullName}: ${data.credential.password}.\nMật khẩu đã hiển thị trên thẻ, bạn có thể bấm In Thẻ.`);
-      } else {
-        const err = await res.json();
-        alert('Lỗi khi cấp lại mật khẩu thẻ: ' + (err.error || ''));
+  const handleReprintSingleCard = (student: User) => {
+    setConfirmDialog({
+      title: 'Xác nhận in lại thẻ',
+      message: `Việc in lại thẻ sẽ đặt lại mật khẩu của học sinh ${student.fullName}. Tiếp tục?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/students/${student.id}/reset-password-for-card`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contestId: cardContestId || undefined,
+            contestTitle: cardContestTitle || undefined
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setCardPasswords(prev => ({ ...prev, [student.id]: data.credential.password }));
+          showToast('success', `Đã cấp mật khẩu mới cho ${student.fullName}: ${data.credential.password}.`);
+        } else {
+          const err = await res.json();
+          showToast('error', 'Lỗi khi cấp lại mật khẩu thẻ: ' + (err.error || ''));
+        }
       }
-    } catch (err: any) {
-      alert('Lỗi: ' + err.message);
-    }
+    });
   };
 
   const handleBatchGenerate = async () => {
     if (batchFrom > batchTo) {
-      alert('Số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc');
+      showToast('error', 'Số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc');
       return;
     }
     const list: any[] = [];
@@ -551,23 +592,23 @@ export const StudentManager: React.FC = () => {
         const data = await res.json();
         if (Array.isArray(data.credentials) && data.credentials.length > 0) {
           const text = data.credentials.map((item: any) => `${item.username}\t${item.password || item.temporaryPassword}`).join('\n');
-          await navigator.clipboard.writeText(text);
-          alert(`Đã tạo và sao chép ${data.credentials.length} tài khoản vào clipboard.`);
+          await navigator.clipboard.writeText(text).catch(() => {});
+          showToast('success', `Đã tạo và sao chép ${data.credentials.length} tài khoản vào clipboard.`);
         }
         setShowBatchModal(false);
         loadData();
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + err.error);
+        showToast('error', 'Lỗi: ' + err.error);
       }
     } catch (e: any) {
-      alert('Lỗi kết nối: ' + e.message);
+      showToast('error', 'Lỗi kết nối: ' + e.message);
     }
   };
 
   const handleBatchPasteImport = async () => {
     if (!pasteInput.trim()) {
-      alert('Vui lòng dán danh sách học sinh');
+      showToast('error', 'Vui lòng dán danh sách học sinh');
       return;
     }
     const lines = pasteInput.split('\n');
@@ -598,7 +639,7 @@ export const StudentManager: React.FC = () => {
     });
 
     if (parsed.length === 0) {
-      alert('Không nhận diện được học sinh nào. Định dạng mỗi dòng: Họ Và Tên [Tab] TênĐăngNhập');
+      showToast('error', 'Không nhận diện được học sinh nào. Định dạng mỗi dòng: Họ Và Tên [Tab] TênĐăngNhập');
       return;
     }
 
@@ -612,18 +653,18 @@ export const StudentManager: React.FC = () => {
         const data = await res.json();
         if (Array.isArray(data.credentials) && data.credentials.length > 0) {
           const text = data.credentials.map((item: any) => `${item.username}\t${item.password || item.temporaryPassword}`).join('\n');
-          await navigator.clipboard.writeText(text);
-          alert(`Đã tạo và sao chép ${data.credentials.length} tài khoản vào clipboard.`);
+          await navigator.clipboard.writeText(text).catch(() => {});
+          showToast('success', `Đã tạo và sao chép ${data.credentials.length} tài khoản vào clipboard.`);
         }
         setPasteInput('');
         setShowBatchModal(false);
         loadData();
       } else {
         const err = await res.json();
-        alert('Lỗi: ' + err.error);
+        showToast('error', 'Lỗi: ' + err.error);
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     }
   };
 
@@ -634,7 +675,7 @@ export const StudentManager: React.FC = () => {
         loadData();
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     }
   };
 
@@ -660,15 +701,16 @@ export const StudentManager: React.FC = () => {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert('Lỗi cập nhật lớp học: ' + (err.error || res.statusText));
+        showToast('error', 'Lỗi cập nhật lớp học: ' + (err.error || res.statusText));
         return;
       }
       const updatedUser = await res.json();
       setUsers(prev => prev.map(s => s.id === updatedUser.id ? { ...s, ...updatedUser } : s));
       loadData();
       setEditingClassStudent(null);
+      showToast('success', 'Đã cập nhật lớp học cho học sinh.');
     } catch (err: any) {
-      alert('Không thể kết nối máy chủ: ' + err.message);
+      showToast('error', 'Không thể kết nối máy chủ: ' + err.message);
     } finally {
       setIsSavingClasses(false);
     }
@@ -686,25 +728,29 @@ export const StudentManager: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         const finalPwd = data.password || data.temporaryPassword || newPasswordInput;
-        await navigator.clipboard.writeText(finalPwd);
-        alert(`Mật khẩu mới cho ${showPasswordResetModal.username}: ${finalPwd}\n(Đã sao chép vào clipboard)`);
+        await navigator.clipboard.writeText(finalPwd).catch(() => {});
+        showToast('success', `Mật khẩu mới cho ${showPasswordResetModal.username}: ${finalPwd} (Đã sao chép).`);
         setShowPasswordResetModal(null);
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     }
   };
 
-  const handleDeleteUser = async (user: User) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa học sinh "${user.fullName}" (${user.username})?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/users/${user.id}`, { method: 'DELETE' });
-      if (res.ok) {
-        loadData();
+  const handleDeleteUser = (user: User) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa học sinh',
+      message: `Bạn có chắc chắn muốn xóa học sinh "${user.fullName}" (${user.username})?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/users/${user.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          loadData();
+          showToast('success', `Đã xóa học sinh "${user.fullName}".`);
+        } else {
+          showToast('error', 'Không thể xóa học sinh.');
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+    });
   };
 
   const handleOpenPortfolio = async (user: User) => {
@@ -735,7 +781,7 @@ export const StudentManager: React.FC = () => {
         loadAttendance(selectedContestId);
       }
     } catch (e: any) {
-      alert('Lỗi cập nhật điểm danh: ' + e.message);
+      showToast('error', 'Lỗi cập nhật điểm danh: ' + e.message);
     }
   };
 
@@ -748,47 +794,50 @@ export const StudentManager: React.FC = () => {
         body: JSON.stringify({ userId: extraTimeTarget.userId, extraMinutes: extraMinutesInput })
       });
       if (res.ok) {
-        alert(`Đã cộng thêm ${extraMinutesInput} phút thi cho ${extraTimeTarget.fullName}`);
+        showToast('success', `Đã cộng thêm ${extraMinutesInput} phút thi cho ${extraTimeTarget.fullName}`);
         setExtraTimeTarget(null);
         loadAttendance(selectedContestId);
       }
     } catch (e: any) {
-      alert('Lỗi cộng giờ thi: ' + e.message);
+      showToast('error', 'Lỗi cộng giờ thi: ' + e.message);
     }
   };
 
-  const handleReopenContest = async (item: StudentAttendance) => {
-    if (!confirm(`Mở lại quyền làm bài thi cho thí sinh "${item.fullName}"?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: item.userId })
-      });
-      if (res.ok) {
-        alert('Đã mở lại lượt thi thành công');
-        loadAttendance(selectedContestId);
+  const handleReopenContest = (item: StudentAttendance) => {
+    setConfirmDialog({
+      title: 'Mở lại lượt thi',
+      message: `Mở lại quyền làm bài thi cho thí sinh "${item.fullName}"?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: item.userId })
+        });
+        if (res.ok) {
+          showToast('success', 'Đã mở lại lượt thi thành công');
+          loadAttendance(selectedContestId);
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+    });
   };
 
-  const handleSuspendStudent = async (item: StudentAttendance) => {
-    const reason = prompt(`Nhập lý do đình chỉ thi đối với thí sinh "${item.fullName}":`, 'Vi phạm quy chế phòng thi');
-    if (reason === null) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/suspend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: item.userId, reason })
-      });
-      if (res.ok) {
-        loadAttendance(selectedContestId);
+  const handleSuspendStudent = (item: StudentAttendance) => {
+    setPromptDialog({
+      title: 'Đình chỉ thi thí sinh',
+      message: `Nhập lý do đình chỉ thi đối với thí sinh "${item.fullName}":`,
+      value: 'Vi phạm quy chế phòng thi',
+      onConfirm: async (reason: string) => {
+        const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/suspend`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: item.userId, reason })
+        });
+        if (res.ok) {
+          showToast('success', `Đã đình chỉ thi đối với "${item.fullName}".`);
+          loadAttendance(selectedContestId);
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+    });
   };
 
   const handleOpenCandidatesModal = () => {
@@ -819,7 +868,7 @@ export const StudentManager: React.FC = () => {
         loadAttendance(selectedContestId);
       }
     } catch (e: any) {
-      alert('Lỗi lưu danh sách thí sinh: ' + e.message);
+      showToast('error', 'Lỗi lưu danh sách thí sinh: ' + e.message);
     }
   };
 
@@ -1440,6 +1489,8 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowCandidatesModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '95%', maxWidth: '780px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1452,7 +1503,7 @@ export const StudentManager: React.FC = () => {
                   Tích chọn những học sinh được phép tham gia ca thi này ({selectedCandidateIds.length}/{students.length} em)
                 </div>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowCandidatesModal(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowCandidatesModal(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -1582,12 +1633,19 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setExtraTimeTarget(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '420px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <Timer size={22} color="var(--accent-cyan)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Cộng Giờ Thi Bù Riêng</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Timer size={22} color="var(--accent-cyan)" />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Cộng Giờ Thi Bù Riêng</h3>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setExtraTimeTarget(null)}>
+                <X size={15} />
+              </button>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: 1.5 }}>
@@ -1645,6 +1703,8 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '95%', maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1653,7 +1713,7 @@ export const StudentManager: React.FC = () => {
                 <FileText size={22} color="var(--primary-light)" />
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0 }}>Biên Bản Điểm Danh & Vắng Thi</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowReportModal(false)}><X size={15} /></button>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowReportModal(false)}><X size={15} /></button>
             </div>
 
             <div style={{ padding: '14px', background: 'var(--bg-app)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginBottom: '18px', fontSize: '0.84rem' }}>
@@ -1721,7 +1781,7 @@ export const StudentManager: React.FC = () => {
                     .map((a, i) => `${i + 1}. ${a.fullName} (${a.username}) - ${a.status === 'absent_excused' ? 'Có phép' : 'Không phép'}`)
                     .join('\n');
                   navigator.clipboard.writeText(`BÁO CÁO VẮNG THI: ${currentContest.title}\n${text}`);
-                  alert('Đã sao chép danh sách vắng thi vào bộ nhớ tạm!');
+                  showToast('success', 'Đã sao chép danh sách vắng thi vào bộ nhớ tạm!');
                 }}
               >
                 <Copy size={13} /> Sao Chép Danh Sách
@@ -1741,6 +1801,8 @@ export const StudentManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowPortfolioModal(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '95%', maxWidth: '780px', maxHeight: '88vh', overflowY: 'auto', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1756,7 +1818,7 @@ export const StudentManager: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowPortfolioModal(null)}><X size={15} /></button>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowPortfolioModal(null)}><X size={15} /></button>
             </div>
 
             {loadingHistory ? (
@@ -1898,23 +1960,24 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {editingStudentInfo && (
         <div className="modal-overlay" onClick={() => setEditingStudentInfo(null)}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '440px', padding: '24px' }} onClick={e => e.stopPropagation()}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '24px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Edit2 size={18} color="var(--primary-light)" />
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Sửa Thông Tin Thí Sinh</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setEditingStudentInfo(null)}><X size={15} /></button>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setEditingStudentInfo(null)}><X size={15} /></button>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
               Tài khoản: <strong style={{ color: 'var(--accent-cyan)' }}>@{editingStudentInfo.username}</strong>
             </div>
 
-            <form onSubmit={handleSaveStudentInfo}>
+            <form noValidate onSubmit={handleSaveStudentInfo}>
               <div style={{ marginBottom: '12px' }}>
                 <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>HỌ VÀ TÊN</label>
                 <input
+                  autoFocus
                   type="text"
                   className="input-field"
                   value={editInfoForm.fullName}
@@ -1990,6 +2053,8 @@ export const StudentManager: React.FC = () => {
           <div className="modal-overlay exam-print-modal" onClick={() => setShowCardsModal(false)}>
             <div
               className="glass-panel"
+              role="dialog"
+              aria-modal="true"
               style={{ width: '96%', maxWidth: '1000px', maxHeight: '92vh', overflowY: 'auto', padding: '24px' }}
               onClick={e => e.stopPropagation()}
             >
@@ -2024,7 +2089,7 @@ export const StudentManager: React.FC = () => {
                     >
                       <FileDown size={14} /> Xuất PDF
                     </button>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowCardsModal(false)}>
+                    <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowCardsModal(false)}>
                       <X size={15} />
                     </button>
                   </div>
@@ -2415,16 +2480,17 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {showAddSingleModal && (
         <div className="modal-overlay" onClick={() => setShowAddSingleModal(false)}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '440px', padding: '26px' }} onClick={e => e.stopPropagation()}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '26px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>Thêm Học Sinh Mới</h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowAddSingleModal(false)}><X size={15} /></button>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowAddSingleModal(false)}><X size={15} /></button>
             </div>
 
-            <form onSubmit={handleAddSingle}>
+            <form noValidate onSubmit={handleAddSingle}>
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>HỌ VÀ TÊN</label>
                 <input
+                  autoFocus
                   type="text"
                   placeholder="Ví dụ: Nguyễn Văn An"
                   className="input-field"
@@ -2539,10 +2605,10 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {showBatchModal && (
         <div className="modal-overlay" onClick={() => setShowBatchModal(false)}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '580px', padding: '26px' }} onClick={e => e.stopPropagation()}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '580px', padding: '26px' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>Tạo Tài Khoản Học Sinh Hàng Loạt</h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowBatchModal(false)}><X size={15} /></button>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowBatchModal(false)}><X size={15} /></button>
             </div>
 
             {/* Target Class & Password */}
@@ -2650,10 +2716,13 @@ export const StudentManager: React.FC = () => {
           ═══════════════════════════════════════════════════════════════════ */}
       {editingClassStudent && (
         <div className="modal-overlay" onClick={() => setEditingClassStudent(null)}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '460px', padding: '24px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-              <GraduationCap size={22} color="var(--accent-cyan)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Chỉnh Sửa Lớp Học</h3>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '460px', padding: '24px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <GraduationCap size={22} color="var(--accent-cyan)" />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Chỉnh Sửa Lớp Học</h3>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setEditingClassStudent(null)}><X size={15} /></button>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
@@ -2707,20 +2776,24 @@ export const StudentManager: React.FC = () => {
 
       {showPasswordResetModal && (
         <div className="modal-overlay" onClick={() => setShowPasswordResetModal(null)}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '380px', padding: '24px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-              <Key size={20} color="var(--accent-amber)" />
-              <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Đổi Mật Khẩu Học Sinh</h3>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '380px', padding: '24px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Key size={20} color="var(--accent-amber)" />
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0 }}>Đổi Mật Khẩu Học Sinh</h3>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowPasswordResetModal(null)}><X size={15} /></button>
             </div>
 
             <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
               Học sinh: <strong>{showPasswordResetModal.fullName}</strong> (@{showPasswordResetModal.username})
             </div>
 
-            <form onSubmit={handleResetPassword}>
+            <form noValidate onSubmit={handleResetPassword}>
               <div style={{ marginBottom: '16px' }}>
                 <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>MẬT KHẨU MỚI</label>
                 <input
+                  autoFocus
                   type="text"
                   className="input-field"
                   value={newPasswordInput}
@@ -2735,6 +2808,111 @@ export const StudentManager: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '22px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
+                <X size={14} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
+              {confirmDialog.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>Hủy</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {promptDialog && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setPromptDialog(null)} style={{ zIndex: 10000 }}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '460px', padding: '22px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{promptDialog.title}</h3>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" disabled={confirmBusy} onClick={() => setPromptDialog(null)}>
+                <X size={14} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>{promptDialog.message}</p>
+            <input
+              autoFocus
+              type="text"
+              className="input-field"
+              value={promptDialog.value}
+              onChange={e => setPromptDialog(prev => prev ? { ...prev, value: e.target.value } : null)}
+              style={{ marginBottom: '16px' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setPromptDialog(null)}>Hủy</button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await promptDialog.onConfirm(promptDialog.value);
+                    setPromptDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 10001,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

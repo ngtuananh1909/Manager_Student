@@ -18,6 +18,7 @@ import { VfxStudioModal, type VfxCosmeticCategory } from './VfxStudio/VfxStudioM
 import { VFX_OPEN_STUDIO_EVENT, loadVfxSettings } from './VfxStudio/vfxConfig';
 import '../styles/ide-studio.css';
 import { prefetchTab } from '../lib/prefetcher';
+import { downloadDesktopApp } from '../lib/api';
 import {
   Code2,
   Trophy,
@@ -46,9 +47,12 @@ import {
   X,
   ZapOff,
   Palette,
-  Terminal
+  Terminal,
+  HelpCircle,
+  Keyboard
 } from 'lucide-react';
 import { apiFetch, isElectron } from '../lib/api';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 
 interface Props {
   activeTab?: string;
@@ -79,6 +83,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const { theme, setTheme, openThemeStudio, isCustomThemeAllowed, ui3dLevel, cycleUi3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
   const { serverUrl } = useNetwork();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
   const [isVfxStudioOpen, setIsVfxStudioOpen] = useState(false);
   const [vfxOwnedIds, setVfxOwnedIds] = useState<string[]>([...DEFAULT_FREE_ITEM_IDS]);
@@ -107,7 +113,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     window.addEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
     window.addEventListener(VFX_OPEN_STUDIO_EVENT, onOpenVfxStudio);
     window.addEventListener('schooljudge:profile-cosmetics-updated', onProfileCosmeticsUpdated);
-    return () => {
+  return () => {
       window.removeEventListener('schooljudge-open-avatar-picker', onOpenAvatar);
       window.removeEventListener(VFX_OPEN_STUDIO_EVENT, onOpenVfxStudio);
       window.removeEventListener('schooljudge:profile-cosmetics-updated', onProfileCosmeticsUpdated);
@@ -137,7 +143,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         // Fallback safely to DEFAULT_FREE_ITEM_IDS
       }
     })();
-    return () => {
+  return () => {
       cancelled = true;
     };
   }, [isVfxStudioOpen, user?.id, serverUrl]);
@@ -195,7 +201,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       }, 440);
     };
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    return () => window.removeEventListener('pointerdown', onPointerDown);
+  return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [equippedFramePalette?.glow, equippedFramePalette?.primary]);
   const location = useLocation();
   const navigate = useNavigate();
@@ -222,7 +228,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       setIsSidebarExpanded(window.innerWidth > COMPACT_VIEWPORT_BREAKPOINT);
     };
     window.addEventListener('resize', handleViewportResize);
-    return () => window.removeEventListener('resize', handleViewportResize);
+  return () => window.removeEventListener('resize', handleViewportResize);
   }, []);
 
   // Reactive Full-Viewport IDE Mode (synced with document.documentElement[data-ide-fullscreen="true"])
@@ -253,7 +259,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       attributes: true,
       attributeFilter: ['data-ide-fullscreen', 'data-exam-focus']
     });
-    return () => observer.disconnect();
+  return () => observer.disconnect();
   }, []);
 
   // Command Palette (Ctrl+K) State
@@ -261,6 +267,21 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const [cmdQuery, setCmdQuery] = useState('');
   const [cmdSelectedIndex, setCmdSelectedIndex] = useState(0);
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEscapeClose(showUserMenu, () => setShowUserMenu(false));
+  useEscapeClose(isShortcutsOpen, () => setIsShortcutsOpen(false));
+  useEscapeClose(isCmdOpen, () => setIsCmdOpen(false));
+
+  useEffect(() => {
+    if (!showUserMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+  return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showUserMenu]);
 
   const toggleSidebar = () => {
     setIsSidebarExpanded(prev => {
@@ -297,15 +318,16 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
     { id: 'achievements-manage', path: '/teacher/achievements', label: 'Danh Hiệu & Đổi Quà', icon: <Sparkles size={18} /> },
     { id: 'statistics', path: '/teacher/statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
+    { id: 'teacher-transcript', path: '/teacher/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
     { id: 'settings', path: '/teacher/settings', label: 'Cấu Hình Máy Chấm (Sandbox)', icon: <Settings size={18} />, shortcut: '0' },
   ];
 
   const currentNavItems = role === 'host' ? teacherNav : studentNav;
 
-  // Determine active item
+  // Determine active item using exact match or nested segment prefix
   const activeItem = currentNavItems.find(item => {
     if (currentPath === item.path) return true;
-    if (item.path !== '/' && currentPath.startsWith(item.path)) return true;
+    if (item.path !== '/' && currentPath.startsWith(`${item.path}/`)) return true;
     if (activeTab && item.id === activeTab) return true;
     return false;
   });
@@ -334,7 +356,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     updateIndicator();
     window.addEventListener('resize', updateIndicator);
     const timer = window.setTimeout(updateIndicator, 210);
-    return () => {
+  return () => {
       window.removeEventListener('resize', updateIndicator);
       window.clearTimeout(timer);
     };
@@ -504,8 +526,18 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         setIsCmdOpen(prev => !prev);
         setCmdQuery('');
         setCmdSelectedIndex(0);
-      } else if (e.key === 'Escape' && isCmdOpen) {
-        setIsCmdOpen(false);
+      } else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        const isEditable =
+          !!target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable ||
+            !!target.closest('.monaco-editor'));
+        if (isEditable || isCmdOpen || isExamFocus) return;
+        e.preventDefault();
+        setIsShortcutsOpen(prev => !prev);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
         // Yield Alt+1..9 to the Full-Viewport IDE (Alt+1 Đọc Đề, Alt+2 Full IDE, Alt+3 Chia Đôi)
         if (isIdeFull) return;
@@ -517,7 +549,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCmdOpen, currentNavItems]);
 
   useEffect(() => {
@@ -542,6 +574,20 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   }, [isIdeCapableRoute]);
 
   const effectiveIdeFullscreen = isIdeFullscreen && isIdeCapableRoute;
+  const [isDownloadingDesktop, setIsDownloadingDesktop] = useState(false);
+  const [desktopDownloadNotice, setDesktopDownloadNotice] = useState<string | null>(null);
+
+  const handleDownloadDesktopClick = async () => {
+    if (isDownloadingDesktop) return;
+    setIsDownloadingDesktop(true);
+    setDesktopDownloadNotice(null);
+    const res = await downloadDesktopApp(serverUrl);
+    setIsDownloadingDesktop(false);
+    if (!res.ok && res.message) {
+      setDesktopDownloadNotice(res.message);
+      window.setTimeout(() => setDesktopDownloadNotice(null), 6000);
+    }
+  };
 
   return (
     <div className={`desktop-layout-root ${effectiveIdeFullscreen ? 'ide-fullscreen-mode' : ''}`}>
@@ -589,7 +635,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             />
             {currentNavItems.map((item) => {
               const isActive = activeItem?.id === item.id;
-              return (
+            return (
                 <button
                   key={item.id}
                   ref={(el) => { navItemRefs.current[item.id] = el; }}
@@ -599,7 +645,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   onMouseEnter={() => prefetchTab(item.id, role, serverUrl)}
                   onFocus={() => prefetchTab(item.id, role, serverUrl)}
                   onClick={() => handleNavClick(item)}
-                  title={isSidebarExpanded ? undefined : `${item.label}${item.shortcut ? ` (Alt+${item.shortcut})` : ''}`}
+                  title={`${item.label}${item.shortcut ? ` (Alt+${item.shortcut})` : ''}`}
                 >
                   <span style={{ display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
                   {isSidebarExpanded && <span className="rail-item-label">{item.label}</span>}
@@ -627,7 +673,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
 
           <div className="rail-divider" />
 
-          <div className="rail-user-container" style={{ width: '100%', position: 'relative' }}>
+          <div ref={userMenuRef} className="rail-user-container" style={{ width: '100%', position: 'relative' }}>
             <button
               type="button"
               className="rail-item"
@@ -701,34 +747,67 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         {/* Sub-header / Window Top Context Bar */}
         <header className="desktop-view-header">
           <div className="view-header-title-group">
-            <span className="view-header-crumb" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--primary-light)' }}>
+            <span className="view-header-crumb" title="ChauCaoJudge" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--primary-light)', whiteSpace: 'nowrap', flexShrink: 0 }}>
               <img src="./logo.jpg" alt="" style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'contain', background: '#fff' }} />
               ChauCaoJudge
             </span>
-            <ChevronRight size={14} className="crumb-separator" />
-            <h1 className="view-header-title">{activeTitle}</h1>
+            <ChevronRight size={14} className="crumb-separator" aria-hidden="true" />
+            <h1 className="view-header-title" title={activeTitle}>{activeTitle}</h1>
           </div>
 
-          <div className="view-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="view-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
             {!isElectron() && (
-              <a
-                href="/api/update/download"
-                download
+              <button
+                type="button"
+                onClick={handleDownloadDesktopClick}
+                disabled={isDownloadingDesktop}
                 className="btn btn-primary btn-sm"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  textDecoration: 'none',
                   fontSize: '0.78rem',
                   fontWeight: 600,
-                  padding: '4px 10px'
+                  padding: '4px 10px',
+                  whiteSpace: 'nowrap'
                 }}
-                title="Tải ứng dụng ChauCaoJudge Desktop cho máy tính (.exe)"
+                title="Tải ứng dụng ChauCaoJudge Desktop cho máy tính (.exe / .AppImage)"
               >
                 <Download size={13} />
-                <span>Tải App Desktop</span>
-              </a>
+                <span>{isDownloadingDesktop ? 'Đang kiểm tra...' : 'Tải App Desktop'}</span>
+              </button>
+            )}
+            {desktopDownloadNotice && (
+              <div
+                role="status"
+                style={{
+                  position: 'fixed',
+                  top: '56px',
+                  right: '20px',
+                  zIndex: 9999,
+                  maxWidth: '380px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--accent-amber)',
+                  boxShadow: 'var(--shadow-lg)',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px'
+                }}
+              >
+                <span style={{ flex: 1 }}>{desktopDownloadNotice}</span>
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo"
+                  onClick={() => setDesktopDownloadNotice(null)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
             )}
 
             {/* Interactive Quick Command Palette Button */}
@@ -740,12 +819,34 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 setCmdQuery('');
                 setCmdSelectedIndex(0);
               }}
-              style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
               title="Mở bảng điều hướng nhanh (Ctrl+K)"
             >
               <Search size={12} />
               <span>Tìm nhanh</span>
               <kbd>Ctrl</kbd>+<kbd>K</kbd>
+            </button>
+
+            {/* Keyboard Shortcuts Cheat-Sheet Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsShortcutsOpen(true)}
+              className="btn btn-sm btn-ghost"
+              aria-label="Phím tắt bàn phím"
+              style={{
+                padding: '4px 7px',
+                minHeight: '26px',
+                fontSize: '0.72rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+              title="Xem bảng phím tắt bàn phím (?)"
+            >
+              <HelpCircle size={13} />
+              <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}>?</kbd>
             </button>
 
             {/* Quick Personal VFX & Custom Studio Trigger */}
@@ -799,7 +900,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       {/* Command Palette Modal (Ctrl+K) */}
       {isCmdOpen && (
         <div className="modal-overlay" onClick={() => setIsCmdOpen(false)} style={{ alignItems: 'flex-start', paddingTop: '12vh' }}>
-          <div className="cmdk-modal" onClick={e => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label="Bảng điều hướng nhanh" className="cmdk-modal" onClick={e => e.stopPropagation()}>
             <div className="cmdk-input-wrap">
               <Search size={16} style={{ color: 'var(--primary-light)' }} />
               <input
@@ -825,7 +926,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   }
                 }}
               />
-              <button className="btn btn-ghost btn-icon" onClick={() => setIsCmdOpen(false)} style={{ minHeight: '24px', minWidth: '24px', padding: '2px' }}>
+              <button type="button" aria-label="Đóng" className="btn btn-ghost btn-icon" onClick={() => setIsCmdOpen(false)} style={{ minHeight: '24px', minWidth: '24px', padding: '2px' }}>
                 <X size={14} />
               </button>
             </div>
@@ -860,6 +961,92 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             <div style={{ padding: '8px 14px', background: 'var(--bg-surface-elevated)', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
               <span>↑↓ để di chuyển • Enter để chọn • Esc để đóng</span>
               <span>ChauCaoJudge Command Palette</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Cheat-Sheet Modal (?) */}
+      {isShortcutsOpen && (
+        <div className="modal-overlay" onClick={() => setIsShortcutsOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="shortcuts-dialog-title"
+            className="glass-panel animate-fade-in"
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '500px',
+              padding: '20px',
+              borderRadius: 'var(--radius-lg)',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Keyboard size={18} style={{ color: 'var(--primary-light)' }} aria-hidden="true" />
+                <h2 id="shortcuts-dialog-title" style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  Phím Tắt Bàn Phím
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                aria-label="Đóng"
+                onClick={() => setIsShortcutsOpen(false)}
+                style={{ minHeight: '26px', minWidth: '26px', padding: '4px' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {[
+                { keys: 'Alt + 1..9', desc: 'Chuyển nhanh giữa các phân hệ trên thanh điều hướng' },
+                { keys: 'Ctrl + K', desc: 'Mở bảng điều hướng & lệnh nhanh (Command Palette)' },
+                { keys: 'Ctrl + Enter', desc: 'Chạy thử code với test mẫu (trong IDE / Làm bài)' },
+                { keys: 'Ctrl + Shift + Enter', desc: 'Nộp bài chấm điểm (trong IDE / Làm bài)' },
+                { keys: 'Alt + Q', desc: 'Chuyển nhanh giữa Đề bài và Trình soạn thảo' },
+                { keys: 'Esc', desc: 'Đóng hộp thoại, menu hoặc bảng lệnh đang mở' },
+                { keys: '?', desc: 'Mở hoặc đóng bảng hướng dẫn phím tắt này' },
+              ].map((item) => (
+                <div
+                  key={item.keys}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <span style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{item.desc}</span>
+                  <kbd
+                    style={{
+                      padding: '2px 7px',
+                      borderRadius: '4px',
+                      background: 'var(--bg-app)',
+                      border: '1px solid var(--border-medium)',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      color: 'var(--primary-light)',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {item.keys}
+                  </kbd>
+                </div>
+              ))}
             </div>
           </div>
         </div>

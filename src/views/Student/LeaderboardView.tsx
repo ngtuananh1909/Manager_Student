@@ -229,15 +229,17 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
     };
   };
 
+  const [collapsed, setCollapsed] = useState(false);
+
   return (
     <div
       data-testid="leaderboard-3d-stage"
       className="hof-3d-stage-shell"
       style={{
         position: 'relative',
-        borderRadius: '20px',
-        padding: '28px 22px 18px 22px',
-        marginBottom: '28px',
+        borderRadius: '16px',
+        padding: collapsed ? '12px 18px' : '16px 20px 12px 20px',
+        marginBottom: '16px',
         overflow: 'hidden',
         border: '1px solid var(--border-medium)',
         background: 'radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 58%), var(--bg-surface)',
@@ -321,7 +323,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
       <HallOfFameEmberCanvas />
 
       {/* Stage Banner Header */}
-      <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '22px' }}>
+      <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: collapsed ? 0 : '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span
             style={{
@@ -345,9 +347,19 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
             Bục Vinh Quang Top 3 • Nhấn vào thẻ để xem Showcase 3D
           </span>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={() => setCollapsed((prev) => !prev)}
+          style={{ fontSize: '0.75rem', padding: '3px 10px', whiteSpace: 'nowrap' }}
+        >
+          {collapsed ? 'Mở rộng bục vinh quang' : 'Thu gọn'}
+        </button>
       </div>
 
       {/* Stepped 3D Podium Grid (#2 Left, #1 Center Elevated, #3 Right) */}
+      {!collapsed && (
       <div
         style={{
           position: 'relative',
@@ -427,7 +439,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                   maxTilt={9}
                   className="glass-card card-hover"
                   style={{
-                    padding: isFirst ? '24px 18px 16px 18px' : '18px 16px 14px 16px',
+                    padding: isFirst ? '16px 14px 12px 14px' : '12px 14px 10px 14px',
                     border: `1.5px solid ${visual.border}`,
                     background: visual.cardBg,
                     boxShadow: visual.glow,
@@ -631,6 +643,7 @@ const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
           );
         })}
       </div>
+      )}
     </div>
   );
 };
@@ -1223,15 +1236,15 @@ export const LeaderboardView: React.FC = () => {
   // ==================== SCREEN 1: LEADERBOARD OVERVIEW (RATING & CONTESTS) ====================
   if (!selectedContest) {
     return (
-      <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
+      <div style={{ flex: 1, padding: '18px 28px', overflowY: 'auto' }}>
         {/* Top Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Trophy size={28} style={{ color: '#fbbf24' }} />
-              <h2 style={{ fontSize: '1.45rem', margin: 0, fontWeight: 600 }}>Bảng Xếp Hạng</h2>
+              <Trophy size={24} style={{ color: '#fbbf24' }} />
+              <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: 600 }}>Bảng Xếp Hạng</h2>
             </div>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', marginTop: '2px', marginBottom: 0 }}>
               Theo dõi bảng phong thần Rating Codeforces toàn trường và kết quả chi tiết từng kỳ thi
             </p>
           </div>
@@ -1251,7 +1264,7 @@ export const LeaderboardView: React.FC = () => {
         </div>
 
         {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '10px', marginBottom: '24px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '14px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
           <button
             className={`btn ${activeTab === 'rating' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => setActiveTab('rating')}
@@ -1297,8 +1310,8 @@ export const LeaderboardView: React.FC = () => {
         {activeTab === 'rating' && (
           <div>
             {/* KPI Summary Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-              <div className="glass-card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+              <div className="glass-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: 44, height: 44, borderRadius: '12px', background: 'rgba(59, 130, 246, 0.12)', color: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Users size={22} />
                 </div>
@@ -1751,6 +1764,8 @@ export const LeaderboardView: React.FC = () => {
               return (
                 <div
                   key={c.id}
+                  role="button"
+                  tabIndex={0}
                   className="glass-card card-hover"
                   style={{
                     display: 'flex',
@@ -1761,6 +1776,13 @@ export const LeaderboardView: React.FC = () => {
                     position: 'relative'
                   }}
                   onClick={() => setSelectedContest(c)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedContest(c);
+                    }
+                  }}
                 >
                   <div>
                     {/* Header tags */}

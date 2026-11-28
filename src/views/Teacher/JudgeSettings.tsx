@@ -180,22 +180,53 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
-  const handleResetSingleDevice = async (userId: string, name: string) => {
-    if (!window.confirm(`Xác nhận ĐẶT LẠI MÁY cho "${name}"?\n\nDữ liệu mã phần cứng và MachineGuid đã lưu sẽ bị xóa để học sinh đăng ký máy mới.`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
-      if (res.ok) {
-        alert(`Đã đặt lại máy cho "${name}".`);
-        fetchRegisteredDevices();
-      } else {
-        const body = await res.json().catch(() => ({}));
-        alert(`Lỗi: ${body.error || 'Không thể đặt lại máy'}`);
+  const handleResetSingleDevice = (userId: string, name: string) => {
+    setConfirmDialog({
+      title: 'Xác nhận đặt lại máy',
+      message: `Xác nhận ĐẶT LẠI MÁY cho "${name}"?\n\nDữ liệu mã phần cứng và MachineGuid đã lưu sẽ bị xóa để học sinh đăng ký máy mới.`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/users/${userId}/reset-device`, { method: 'POST' });
+        if (res.ok) {
+          showToast('success', `Đã đặt lại máy cho "${name}".`);
+          fetchRegisteredDevices();
+        } else {
+          const body = await res.json().catch(() => ({}));
+          showToast('error', `Lỗi: ${body.error || 'Không thể đặt lại máy'}`);
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+    });
   };
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  // Toast & in-app confirmation modal states
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
+  useEffect(() => {
+    if (!showDeviceModal && !confirmDialog) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDialog && !confirmBusy) {
+        setConfirmDialog(null);
+      } else if (showDeviceModal) {
+        setShowDeviceModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showDeviceModal, confirmDialog, confirmBusy]);
 
   // Auto-Update State
   const [currentAppVersion, setCurrentAppVersion] = useState<string>('1.9.0');
@@ -801,18 +832,7 @@ export const JudgeSettings: React.FC = () => {
     return '';
   };
 
-  const handleMigrateFromDockerPostgres = async () => {
-    if (migratingData || syncingRoadmap) return;
-    const confirmed = window.confirm(
-      `Xác nhận chuyển toàn bộ dữ liệu từ Docker PostgreSQL (${pgHost}:${pgPort}/${pgDatabase}) sang SQLite nội bộ?\n\n` +
-      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (backup .bak) cho CSDL SQLite hiện tại trước khi chuyển.\n` +
-      `• Toàn bộ học sinh, lớp học, bài tập, testcase, kỳ thi và lịch sử nộp bài sẽ được đồng bộ ngay lập tức.` +
-      (autoSyncRoadmapAfterMigration
-        ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
-        : '')
-    );
-    if (!confirmed) return;
-
+  const executeMigrateFromDockerPostgres = async () => {
     setMigratingData(true);
     setMigrationStatus(null);
     try {
@@ -857,20 +877,22 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
-  const handleSqlBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || migratingData || syncingRoadmap) return;
+  const handleMigrateFromDockerPostgres = () => {
+    if (migratingData || syncingRoadmap) return;
+    setConfirmDialog({
+      title: 'Xác nhận chuyển dữ liệu từ Docker PostgreSQL',
+      message:
+        `Xác nhận chuyển toàn bộ dữ liệu từ Docker PostgreSQL (${pgHost}:${pgPort}/${pgDatabase}) sang SQLite nội bộ?\n\n` +
+        `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (backup .bak) cho CSDL SQLite hiện tại trước khi chuyển.\n` +
+        `• Toàn bộ học sinh, lớp học, bài tập, testcase, kỳ thi và lịch sử nộp bài sẽ được đồng bộ ngay lập tức.` +
+        (autoSyncRoadmapAfterMigration
+          ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
+          : ''),
+      onConfirm: executeMigrateFromDockerPostgres
+    });
+  };
 
-    const confirmed = window.confirm(
-      `Xác nhận nhập dữ liệu từ tệp sao lưu "${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB)?\n\n` +
-      `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (.bak) cho CSDL SQLite hiện tại trước khi nhập.` +
-      (autoSyncRoadmapAfterMigration
-        ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
-        : '')
-    );
-    if (!confirmed) return;
-
+  const executeSqlBackupImport = async (file: File) => {
     setMigratingData(true);
     setMigrationStatus(null);
     try {
@@ -913,16 +935,37 @@ export const JudgeSettings: React.FC = () => {
     }
   };
 
-  const handleSyncRoadmapCurriculum = async () => {
-    if (syncingRoadmap || migratingData) return;
-    const confirmed = window.confirm(
-      `Xác nhận Ghi Đè Đồng Bộ Lộ Trình Chuẩn v2.0?\n\n` +
-      `• Tự động sao lưu (.bak) CSDL SQLite hiện tại trước khi chạy.\n` +
-      `• Ghi đè & cập nhật toàn bộ 9 Giai đoạn, 168 bài học và 340+ bài tập RM_* + testcase chuẩn.\n` +
-      `• GIỮ NGUYÊN 100% học sinh, lớp học, kỳ thi, lịch sử bài nộp và bài tập riêng của giáo viên.`
-    );
-    if (!confirmed) return;
+  const handleSqlBackupFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || migratingData || syncingRoadmap) return;
 
+    setConfirmDialog({
+      title: 'Xác nhận nhập tệp sao lưu .sql',
+      message:
+        `Xác nhận nhập dữ liệu từ tệp sao lưu "${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB)?\n\n` +
+        `• Hệ thống sẽ TỰ ĐỘNG tạo bản sao lưu (.bak) cho CSDL SQLite hiện tại trước khi nhập.` +
+        (autoSyncRoadmapAfterMigration
+          ? `\n• Ngay sau đó sẽ tự động ghi đè nâng cấp Lộ trình chuẩn v2.0 (9 Giai đoạn · 168 bài học · 340+ bài RM_*) và giữ nguyên toàn bộ dữ liệu học sinh, kỳ thi, bài nộp và bài giáo viên tự tạo.`
+          : ''),
+      onConfirm: () => executeSqlBackupImport(file)
+    });
+  };
+
+  const handleSyncRoadmapCurriculum = () => {
+    if (syncingRoadmap || migratingData) return;
+    setConfirmDialog({
+      title: 'Xác nhận Ghi Đè Đồng Bộ Lộ Trình Chuẩn v2.0',
+      message:
+        `Xác nhận Ghi Đè Đồng Bộ Lộ Trình Chuẩn v2.0?\n\n` +
+        `• Tự động sao lưu (.bak) CSDL SQLite hiện tại trước khi chạy.\n` +
+        `• Ghi đè & cập nhật toàn bộ 9 Giai đoạn, 168 bài học và 340+ bài tập RM_* + testcase chuẩn.\n` +
+        `• GIỮ NGUYÊN 100% học sinh, lớp học, kỳ thi, lịch sử bài nộp và bài tập riêng của giáo viên.`,
+      onConfirm: executeSyncRoadmapCurriculum
+    });
+  };
+
+  const executeSyncRoadmapCurriculum = async () => {
     setSyncingRoadmap(true);
     setMigrationStatus(null);
     try {
@@ -995,7 +1038,7 @@ export const JudgeSettings: React.FC = () => {
         setTimeout(() => setAntiRoteSavedSuccess(false), 2500);
       }
     } catch (err: any) {
-      alert('Lỗi lưu cấu hình Anti-Rote: ' + err.message);
+      showToast('error', 'Lỗi lưu cấu hình Anti-Rote: ' + err.message);
     }
   };
 
@@ -1056,7 +1099,7 @@ export const JudgeSettings: React.FC = () => {
   const handlePublishUpdate = async () => {
     const electronAPI = (window as any).electronAPI;
     if (!electronAPI?.publishUpdateFile) {
-      alert('Chức năng này chỉ khả dụng khi chạy trên ứng dụng ChauCaoJudge LAN Desktop.');
+      showToast('error', 'Chức năng này chỉ khả dụng khi chạy trên ứng dụng ChauCaoJudge LAN Desktop.');
       return;
     }
 
@@ -1072,10 +1115,10 @@ export const JudgeSettings: React.FC = () => {
         await apiFetch(`${serverUrl}/api/update/broadcast`, { method: 'POST' });
         setTimeout(() => setPublishMessage(''), 5000);
       } else {
-        alert('Lỗi phát hành file: ' + (res.error || 'Lỗi không xác định'));
+        showToast('error', 'Lỗi phát hành file: ' + (res.error || 'Lỗi không xác định'));
       }
     } catch (err: any) {
-      alert('Lỗi: ' + err.message);
+      showToast('error', 'Lỗi: ' + err.message);
     }
   };
 
@@ -1084,7 +1127,7 @@ export const JudgeSettings: React.FC = () => {
     if (electronAPI?.openUpdatesFolder) {
       await electronAPI.openUpdatesFolder();
     } else {
-      alert('Chức năng này chỉ khả dụng trên ứng dụng Desktop.');
+      showToast('error', 'Chức năng này chỉ khả dụng trên ứng dụng Desktop.');
     }
   };
 
@@ -1137,7 +1180,7 @@ export const JudgeSettings: React.FC = () => {
         fetchDiagnostics();
       }
     } catch (e) {
-      alert('Lỗi cập nhật cấu hình: ' + e);
+      showToast('error', 'Lỗi cập nhật cấu hình: ' + e);
     }
   };
 
@@ -3143,6 +3186,8 @@ export const JudgeSettings: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowDeviceModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '960px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', borderRadius: '16px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -3155,7 +3200,12 @@ export const JudgeSettings: React.FC = () => {
                   Đối chiếu mã phần cứng (Mainboard+Disk+UUID) và MachineGuid Windows của từng tài khoản học sinh
                 </div>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowDeviceModal(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                onClick={() => setShowDeviceModal(false)}
+              >
                 ✕
               </button>
             </div>
@@ -3468,6 +3518,87 @@ export const JudgeSettings: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)}>
+          <div
+            className="glass-panel"
+            role="dialog"
+            aria-modal="true"
+            style={{ width: '100%', maxWidth: '500px', padding: '22px', borderRadius: '14px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', whiteSpace: 'pre-line', marginBottom: '18px', lineHeight: 1.5 }}>
+              {confirmDialog.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 9999,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

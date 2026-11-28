@@ -271,6 +271,17 @@ export const CustomContestSandbox: React.FC = () => {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
   const [flipNonce, setFlipNonce] = useState<number>(0);
+  const [sandboxToast, setSandboxToast] = useState<{ type: 'info' | 'error' | 'success'; message: string } | null>(null);
+  const [confirmDeleteContestId, setConfirmDeleteContestId] = useState<string | null>(null);
+  const runShortcutRef = useRef<() => void>(() => {});
+  const saveShortcutRef = useRef<() => void>(() => {});
+
+  const showSandboxToast = useCallback((type: 'info' | 'error' | 'success', message: string) => {
+    setSandboxToast({ type, message });
+    window.setTimeout(() => {
+      setSandboxToast((prev) => (prev?.message === message ? null : prev));
+    }, 4000);
+  }, []);
 
   // Countdown Timer state inside Arena
   const [remainingSeconds, setRemainingSeconds] = useState<number>(45 * 60);
@@ -542,11 +553,11 @@ export const CustomContestSandbox: React.FC = () => {
 
   const handleSaveCustomProblemToDraft = () => {
     if (!customForm.title.trim()) {
-      alert('Vui lòng nhập tên bài tập tự tạo.');
+      showSandboxToast('error', 'Vui lòng nhập tên bài tập tự tạo.');
       return;
     }
     if (customForm.testCases.length === 0) {
-      alert('Bài tập tự tạo cần ít nhất 1 bộ test (input / expectedOutput).');
+      showSandboxToast('error', 'Bài tập tự tạo cần ít nhất 1 bộ test (input / expectedOutput).');
       return;
     }
     const cleanCode = (customForm.code || `BAI${wizardDraft.problems.length + 1}`).trim().toUpperCase();
@@ -667,7 +678,7 @@ export const CustomContestSandbox: React.FC = () => {
 
   const handlePersistWizard = async (startImmediately: boolean) => {
     if (!wizardDraft.title.trim()) {
-      alert('Vui lòng nhập tên kỳ thi cá nhân ở Bước 1.');
+      showSandboxToast('error', 'Vui lòng nhập tên kỳ thi cá nhân ở Bước 1.');
       setWizardStep(1);
       return;
     }
@@ -699,7 +710,7 @@ export const CustomContestSandbox: React.FC = () => {
       });
       const savedRaw = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(savedRaw.error || `Không thể lưu kỳ thi cá nhân (HTTP ${res.status}).`);
+        showSandboxToast('error', savedRaw.error || `Không thể lưu kỳ thi cá nhân (HTTP ${res.status}).`);
         return;
       }
       const saved = normalizePersonalContest(savedRaw);
@@ -711,14 +722,14 @@ export const CustomContestSandbox: React.FC = () => {
         setActiveContest(saved);
       }
     } catch (err: any) {
-      alert('Lỗi lưu kỳ thi cá nhân: ' + err.message);
+      showSandboxToast('error', 'Lỗi lưu kỳ thi cá nhân: ' + err.message);
     } finally {
       setSavingWizard(false);
     }
   };
 
   const handleDeleteContest = async (id: string) => {
-    if (!confirm('Bạn có chắc muốn xóa kỳ thi cá nhân này? Dữ liệu chỉ thuộc tài khoản của bạn.')) return;
+    setConfirmDeleteContestId(null);
     try {
       const res = await apiFetch(`${serverUrl}/api/student/custom-contests/${id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -727,9 +738,10 @@ export const CustomContestSandbox: React.FC = () => {
           setActiveContest(null);
           setTimerRunning(false);
         }
+        showSandboxToast('info', 'Đã xóa kỳ thi cá nhân.');
       }
     } catch (err: any) {
-      alert('Lỗi xóa: ' + err.message);
+      showSandboxToast('error', 'Lỗi xóa: ' + err.message);
     }
   };
 
@@ -776,7 +788,7 @@ export const CustomContestSandbox: React.FC = () => {
   const handleRunActiveProblem = async () => {
     if (!activeContest || !activeProblem || grading) return;
     if (!activeCode.trim()) {
-      alert('Vui lòng nhập mã nguồn C++ trước khi chạy chấm.');
+      showSandboxToast('error', 'Vui lòng nhập mã nguồn C++ trước khi chạy chấm.');
       return;
     }
 
@@ -792,7 +804,7 @@ export const CustomContestSandbox: React.FC = () => {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(payload.error || `Lỗi chấm bài (HTTP ${res.status}).`);
+        showSandboxToast('error', payload.error || `Lỗi chấm bài (HTTP ${res.status}).`);
         return;
       }
 
@@ -839,11 +851,14 @@ export const CustomContestSandbox: React.FC = () => {
         });
       }
     } catch (err: any) {
-      alert('Lỗi kết nối máy chấm: ' + err.message);
+      showSandboxToast('error', 'Lỗi kết nối máy chấm: ' + err.message);
     } finally {
       setGrading(false);
     }
   };
+
+  runShortcutRef.current = handleRunActiveProblem;
+  saveShortcutRef.current = handleSaveActiveCode;
 
   const handleFinishPersonalContest = async () => {
     if (!activeContest) return;
@@ -962,6 +977,41 @@ export const CustomContestSandbox: React.FC = () => {
         style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}
       >
         {sharedMotionStyles}
+
+      {sandboxToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: '56px',
+            right: '16px',
+            zIndex: 2500,
+            maxWidth: '380px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontSize: '0.82rem',
+            fontWeight: 600,
+            background: sandboxToast.type === 'error' ? 'rgba(185, 28, 28, 0.96)' : 'rgba(4, 120, 87, 0.96)',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <span style={{ flex: 1 }}>{sandboxToast.message}</span>
+          <button
+            type="button"
+            aria-label="Đóng"
+            onClick={() => setSandboxToast(null)}
+            style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', fontWeight: 700 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
         {/* Sticky Top Personal Contest Bar */}
         <div
@@ -1423,10 +1473,21 @@ export const CustomContestSandbox: React.FC = () => {
                   type="button"
                   className="btn btn-outline btn-sm pcs-pressable"
                   onClick={handleSaveActiveCode}
+                  title="Lưu bản nháp code (Ctrl+S)"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
                   {saveSuccess ? <Check size={14} style={{ color: 'var(--accent-emerald)' }} /> : <Save size={14} />}
-                  {saveSuccess ? 'Đã Lưu' : 'Lưu Code'}
+                  <span>{saveSuccess ? 'Đã Lưu' : 'Lưu Code'}</span>
+                  <kbd style={{
+                    fontSize: '0.66rem',
+                    padding: '1px 4px',
+                    borderRadius: '4px',
+                    background: 'var(--bg-app)',
+                    border: '1px solid var(--border-subtle)',
+                    fontFamily: 'var(--font-mono)',
+                  }}>
+                    Ctrl+S
+                  </kbd>
                 </button>
                 <button
                   type="button"
@@ -1434,13 +1495,52 @@ export const CustomContestSandbox: React.FC = () => {
                   className="btn btn-primary btn-sm pcs-pressable"
                   onClick={handleRunActiveProblem}
                   disabled={grading}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', fontWeight: 600 }}
+                  title="Chạy & Chấm Bài (Ctrl+Enter hoặc Ctrl+Shift+Enter)"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontWeight: 600 }}
                 >
                   <Play size={14} fill={grading ? 'none' : 'currentColor'} />
-                  {grading ? 'Đang Chấm...' : 'Chạy & Chấm Bài'}
+                  <span>{grading ? 'Đang Chấm...' : 'Chạy & Chấm Bài'}</span>
+                  <kbd style={{
+                    fontSize: '0.66rem',
+                    padding: '1px 5px',
+                    borderRadius: '4px',
+                    background: 'rgba(255,255,255,0.18)',
+                    border: '1px solid rgba(255,255,255,0.28)',
+                    fontFamily: 'var(--font-mono)',
+                  }}>
+                    Ctrl+⏎
+                  </kbd>
                 </button>
               </div>
             </div>
+
+            {sandboxToast && (
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: '8px 14px',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  background: sandboxToast.type === 'error' ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                  color: sandboxToast.type === 'error' ? 'var(--accent-rose)' : 'var(--accent-emerald)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>{sandboxToast.message}</span>
+                <button
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={() => setSandboxToast(null)}
+                  style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             <div style={{ flex: 1, minHeight: 0 }}>
               <Editor
@@ -1452,8 +1552,20 @@ export const CustomContestSandbox: React.FC = () => {
                   const v = val ?? '';
                   setCodeByProblem(prev => ({ ...prev, [activeProblem.id]: v }));
                 }}
-                onMount={(_editor, monaco) => {
+                onMount={(editor, monaco) => {
                   try { registerCppSuggestions(monaco); } catch {}
+                  if (monaco) {
+                    // Bind Ctrl+Enter (Run/Grade), Ctrl+Shift+Enter (Submit), and Ctrl+S (Save)
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+                      runShortcutRef.current();
+                    });
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+                      runShortcutRef.current();
+                    });
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+                      saveShortcutRef.current();
+                    });
+                  }
                 }}
                 options={{
                   minimap: { enabled: false },
@@ -1591,6 +1703,41 @@ export const CustomContestSandbox: React.FC = () => {
       style={{ flex: 1, padding: '26px 34px', overflowY: 'auto', overscrollBehavior: 'contain' }}
     >
       {sharedMotionStyles}
+
+      {sandboxToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: '56px',
+            right: '16px',
+            zIndex: 2500,
+            maxWidth: '380px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontSize: '0.82rem',
+            fontWeight: 600,
+            background: sandboxToast.type === 'error' ? 'rgba(185, 28, 28, 0.96)' : 'rgba(4, 120, 87, 0.96)',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <span style={{ flex: 1 }}>{sandboxToast.message}</span>
+          <button
+            type="button"
+            aria-label="Đóng"
+            onClick={() => setSandboxToast(null)}
+            style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', fontWeight: 700 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Privacy Header Banner */}
       <div
@@ -1791,15 +1938,36 @@ export const CustomContestSandbox: React.FC = () => {
                   >
                     <Edit3 size={14} />
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm pcs-pressable"
-                    onClick={() => handleDeleteContest(c.id)}
-                    title="Xóa kỳ thi cá nhân"
-                    style={{ padding: '6px 10px', color: 'var(--accent-rose)' }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {confirmDeleteContestId === c.id ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm pcs-pressable"
+                        onClick={() => handleDeleteContest(c.id)}
+                        style={{ padding: '4px 8px', fontSize: '0.72rem', background: '#dc2626', borderColor: '#b91c1c' }}
+                      >
+                        Xóa
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm pcs-pressable"
+                        onClick={() => setConfirmDeleteContestId(null)}
+                        style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                      >
+                        Hủy
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm pcs-pressable"
+                      onClick={() => setConfirmDeleteContestId(c.id)}
+                      title="Xóa kỳ thi cá nhân"
+                      style={{ padding: '6px 10px', color: 'var(--accent-rose)' }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             );

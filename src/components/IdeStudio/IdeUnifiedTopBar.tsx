@@ -157,6 +157,7 @@ export const IdeUnifiedTopBar: React.FC<IdeUnifiedTopBarProps> = ({
 
         <div
           className="ide-unified-crumb"
+          style={{ maxWidth: 'none', minWidth: '140px', flex: '1 1 auto' }}
           title={`${contestTitle || contestFolderName} — ${problemCode}: ${problemTitle}`}
         >
           {isContest ? (
@@ -164,6 +165,7 @@ export const IdeUnifiedTopBar: React.FC<IdeUnifiedTopBarProps> = ({
               <span style={{ opacity: 0.78 }}>{contestFolderName}</span>
               <span style={{ opacity: 0.45, margin: '0 4px' }}>/</span>
               <strong style={{ color: skinPreset.chrome.accent }}>{problemCode}</strong>
+              {problemTitle ? <span style={{ opacity: 0.82 }}> · {problemTitle}</span> : null}
             </>
           ) : (
             <>
@@ -354,21 +356,36 @@ export const IdeUnifiedTopBar: React.FC<IdeUnifiedTopBarProps> = ({
         )}
 
         {finishHandler && (
-          <button
-            type="button"
-            className="ide-unified-icon-btn"
-            data-testid="btn-ide-finish-exam"
-            onClick={finishHandler}
-            title={isOfficialContest ? 'Nộp toàn bộ bài & kết thúc kỳ thi' : 'Kết thúc phiên thi thử'}
-            style={{
-              color: isLight ? '#b91c1c' : '#fca5a5',
-              borderColor: isLight ? '#fca5a5' : 'rgba(239, 68, 68, 0.45)',
-              background: isLight ? '#fef2f2' : 'rgba(239, 68, 68, 0.16)',
-            }}
-          >
-            <LogOut size={12} />
-            <span className="ide-compact-hide-label">Nộp &amp; Thoát</span>
-          </button>
+          <>
+            <span
+              aria-hidden="true"
+              style={{
+                width: '1px',
+                height: '18px',
+                background: 'var(--ide-border, var(--border-subtle))',
+                margin: '0 4px',
+                flexShrink: 0,
+              }}
+            />
+            <button
+              type="button"
+              className="ide-unified-icon-btn"
+              data-testid="btn-ide-finish-exam"
+              onClick={finishHandler}
+              title={isOfficialContest ? 'Nộp toàn bộ bài & kết thúc kỳ thi' : 'Kết thúc phiên thi thử'}
+              style={{
+                color: isLight ? '#b91c1c' : '#fca5a5',
+                borderColor: isLight ? '#fca5a5' : 'rgba(239, 68, 68, 0.45)',
+                background: isLight ? '#fef2f2' : 'rgba(239, 68, 68, 0.16)',
+                padding: '0 8px',
+                gap: '5px',
+                fontWeight: 700,
+              }}
+            >
+              <LogOut size={12} />
+              <span className="ide-compact-hide-label">Nộp &amp; Thoát</span>
+            </button>
+          </>
         )}
       </div>
     </header>

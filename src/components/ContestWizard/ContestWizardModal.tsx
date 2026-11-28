@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -113,25 +113,41 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
   const totalScore = Number(formContest.totalScore) || 100;
   const currentPointsSum = importedFolderProblems.reduce((s, p) => s + (Number(p.points) || 0), 0);
 
+  const [titleError, setTitleError] = useState<string>('');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleCloseModalWithCheck();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleCloseModalWithCheck]);
+
   const canAdvanceStep1 = Boolean(formContest.title && formContest.title.trim().length > 0);
 
   const handleStepClick = (targetStep: WizardStepIndex) => {
     if (isEditMode || targetStep <= wizardStep) {
+      setTitleError('');
       setWizardStep(targetStep);
       return;
     }
     if (targetStep > 1 && !canAdvanceStep1) {
-      alert('Vui lòng nhập Tên kỳ thi ở Bước 1 trước khi chuyển sang bước tiếp theo.');
+      setTitleError('Vui lòng nhập Tên kỳ thi ở Bước 1 trước khi chuyển sang bước tiếp theo.');
+      titleInputRef.current?.focus();
       return;
     }
+    setTitleError('');
     setWizardStep(targetStep);
   };
 
   const handleNext = () => {
     if (wizardStep === 1 && !canAdvanceStep1) {
-      alert('Vui lòng nhập Tên kỳ thi trước khi tiếp tục.');
+      setTitleError('Vui lòng nhập Tên kỳ thi trước khi tiếp tục.');
+      titleInputRef.current?.focus();
       return;
     }
+    setTitleError('');
     if (wizardStep < 4) {
       setWizardStep((wizardStep + 1) as WizardStepIndex);
     }
@@ -147,6 +163,8 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
     <div className="modal-overlay" onClick={handleCloseModalWithCheck} style={{ zIndex: 1250 }}>
       <div
         className="glass-panel"
+        role="dialog"
+        aria-modal="true"
         style={{
           width: '100%',
           maxWidth: '1120px',
@@ -210,6 +228,7 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
               onClick={handleCloseModalWithCheck}
               style={{ padding: '5px' }}
               title="Đóng"
+              aria-label="Đóng"
             >
               <X size={16} />
             </button>
@@ -293,6 +312,9 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
                 handleReformContestFile={props.handleReformContestFile}
                 setShowContestPasteModal={props.setShowContestPasteModal}
                 reformContestSuccess={props.reformContestSuccess}
+                titleInputRef={titleInputRef}
+                titleError={titleError}
+                onClearTitleError={() => setTitleError('')}
               />
             )}
 

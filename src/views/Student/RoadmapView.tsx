@@ -125,6 +125,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
 
   // Active view & filters
   const [viewMode, setViewMode] = useState<'curriculum' | 'topics'>('curriculum');
+  const [isHeroCollapsed, setIsHeroCollapsed] = useState(false);
   const [selectedStageId, setSelectedStageId] = useState<string>('stage-1');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterWeek, setFilterWeek] = useState<number | 'all'>('all');
@@ -993,7 +994,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
       `}</style>
 
       {/* ── Top Header Bar ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
@@ -1179,15 +1180,37 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
         className="glass-panel"
         data-testid="roadmap-hero-today"
         style={{
-          padding: '22px 24px',
-          marginBottom: '22px',
+          padding: isHeroCollapsed ? '10px 18px' : '16px 20px',
+          marginBottom: '14px',
           background: 'var(--bg-surface)',
           border: '1.5px solid var(--border-medium)',
           borderRadius: 'var(--radius-lg)',
           boxShadow: 'var(--shadow-sm)'
         }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(260px, 0.9fr)', gap: '20px', alignItems: 'stretch' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: isHeroCollapsed ? 0 : '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
+              Nhiệm vụ hôm nay
+            </span>
+            {isHeroCollapsed && (
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                Tiến độ: <strong>{progressData?.summary?.completedLessonsCount || 0}/{progressData?.summary?.totalLessons || 0}</strong> bài ({progressData?.summary?.overallProgressPercent || 0}%)
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => setIsHeroCollapsed((prev) => !prev)}
+            style={{ fontSize: '0.74rem', padding: '2px 10px', whiteSpace: 'nowrap' }}
+          >
+            {isHeroCollapsed ? 'Mở rộng' : 'Thu gọn'}
+          </button>
+        </div>
+
+        {!isHeroCollapsed && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(260px, 0.9fr)', gap: '16px', alignItems: 'stretch' }}>
           {/* Left: Nhiệm vụ hôm nay (Next Up + Class Pacing + Anti-Rote Spaced Reviews) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1426,6 +1449,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* ── CURRICULUM VIEW (9-STAGE VISUAL JOURNEY MAP) ── */}
@@ -2238,7 +2262,17 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 }}
               >
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
                   onClick={() => setExpandedLegacyTopicId(isExpanded ? null : topic.id)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setExpandedLegacyTopicId(isExpanded ? null : topic.id);
+                    }
+                  }}
                   style={{
                     padding: '16px 20px',
                     display: 'flex',

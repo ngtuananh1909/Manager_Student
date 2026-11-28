@@ -111,7 +111,7 @@ export const DEFAULT_IDE_QUICK_ACTIONS: IdeQuickActionsConfig = {
 export const DEFAULT_IDE_STUDIO_SETTINGS: IdeStudioSettings = {
   skin: 'modern',
   layout: 'split-bottom',
-  defaultViewMode: 'full-ide',
+  defaultViewMode: 'split',
   colorScheme: 'auto',
   showSidebar: false,
   showStatusBar: true,
@@ -416,7 +416,7 @@ export function sanitizeIdeStudioSettings(raw: unknown): IdeStudioSettings {
   const defaultViewMode: IdeWorkspaceViewMode =
     typeof obj.defaultViewMode === 'string' && VALID_VIEW_MODES.has(obj.defaultViewMode as IdeWorkspaceViewMode)
       ? (obj.defaultViewMode as IdeWorkspaceViewMode)
-      : DEFAULT_IDE_STUDIO_SETTINGS.defaultViewMode || 'full-ide';
+      : DEFAULT_IDE_STUDIO_SETTINGS.defaultViewMode || 'split';
   const colorScheme: IdeColorSchemeId =
     typeof obj.colorScheme === 'string' && VALID_COLOR_SCHEMES.has(obj.colorScheme as IdeColorSchemeId)
       ? (obj.colorScheme as IdeColorSchemeId)

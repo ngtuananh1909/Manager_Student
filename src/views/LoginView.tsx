@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
-import { apiFetch } from '../lib/api';
+import { apiFetch, downloadDesktopApp } from '../lib/api';
 import {
   User,
   Key,
@@ -61,6 +61,7 @@ export const LoginView: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [className, setClassName] = useState('');
   const [availableClasses, setAvailableClasses] = useState<{ id: string; name: string }[]>([]);
+  const [confirmResetRole, setConfirmResetRole] = useState(false);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
@@ -264,6 +265,8 @@ export const LoginView: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showNetworkModal, setShowNetworkModal] = useState(false);
+  const [isDownloadingDesktop, setIsDownloadingDesktop] = useState(false);
+  const [desktopDownloadNotice, setDesktopDownloadNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (serverUrl) {
@@ -307,17 +310,13 @@ export const LoginView: React.FC = () => {
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
-      justifyContent: 'center',
-      padding: '24px',
+      justifyContent: 'flex-start',
+      padding: '16px 24px',
+      maxHeight: '100vh',
       overflowY: 'auto',
       position: 'relative',
       zIndex: 1
     }}>
-      {/* 3-Way Theme Switcher accessible before login */}
-      <div className="prelogin-theme-bar">
-        <ThemeSwitcher variant="segmented" />
-      </div>
-
       {/* Interactive 60fps 3D Wireframe Icosahedron & Parallax Constellation Canvas */}
       {canvasEnabled && (
         <canvas
@@ -343,19 +342,20 @@ export const LoginView: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: '430px',
-          padding: '38px 34px',
+          padding: '24px 30px',
+          margin: 'auto 0',
           position: 'relative',
           zIndex: 1
         }}
       >
         {/* Brand Header */}
-        <div style={{ textAlign: 'center', marginBottom: '26px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '16px' }}>
           <div className="brand-logo-box" style={{
-            width: '68px',
-            height: '68px',
-            borderRadius: '16px',
-            marginBottom: '14px',
-            padding: '4px',
+            width: '52px',
+            height: '52px',
+            borderRadius: '14px',
+            marginBottom: '10px',
+            padding: '3px',
             boxShadow: 'var(--shadow-md)'
           }}>
             <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
@@ -389,14 +389,22 @@ export const LoginView: React.FC = () => {
 
         {/* Network Mode Status Pill */}
         <div
+          role="button"
+          tabIndex={0}
           onClick={() => setShowNetworkModal(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setShowNetworkModal(true);
+            }
+          }}
           className="glass-card login-network-pill"
           style={{
-            padding: '9px 12px',
+            padding: '8px 12px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '20px',
+            marginBottom: '14px',
             cursor: 'pointer',
             fontSize: '0.8rem',
             background: 'rgba(0, 0, 0, 0.25)',
@@ -450,7 +458,7 @@ export const LoginView: React.FC = () => {
         )}
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {mode === 'register' && (
             <div>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
@@ -462,6 +470,7 @@ export const LoginView: React.FC = () => {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 maxLength={100}
+                autoFocus
                 required
               />
             </div>
@@ -479,6 +488,7 @@ export const LoginView: React.FC = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 style={{ paddingLeft: '38px' }}
+                autoFocus={mode === 'login'}
                 required
               />
             </div>
@@ -552,7 +562,7 @@ export const LoginView: React.FC = () => {
           </button>
         </form>
 
-        <div style={{ marginTop: '22px', textAlign: 'center' }}>
+        <div style={{ marginTop: '14px', textAlign: 'center' }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -605,26 +615,46 @@ export const LoginView: React.FC = () => {
                 )}
               </span>
             </div>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-              onClick={async () => {
-                if (confirm('Bạn có muốn đổi vai trò máy tính này (Máy Chủ Giáo Viên / Máy Trạm Học Sinh)? Ứng dụng sẽ chuyển về màn hình thiết lập vai trò.')) {
-                  await resetDeviceRole();
-                }
-              }}
-            >
-              Đổi Vai Trò
-            </button>
+            {confirmResetRole ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                  onClick={async () => {
+                    setConfirmResetRole(false);
+                    await resetDeviceRole();
+                  }}
+                >
+                  Xác nhận
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                  onClick={() => setConfirmResetRole(false)}
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                onClick={() => setConfirmResetRole(true)}
+              >
+                Đổi Vai Trò
+              </button>
+            )}
           </div>
         </div>
 
         {/* Banner Tải App Desktop khi người dùng truy cập từ Web */}
         {!isElectron() && (
           <div className="login-download-banner" style={{
-            marginTop: '16px',
-            padding: '14px 16px',
+            marginTop: '12px',
+            padding: '10px 14px',
             background: 'var(--ccj-surface-low, var(--bg-surface))',
             border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
             borderRadius: 'var(--radius-md)',
@@ -634,9 +664,19 @@ export const LoginView: React.FC = () => {
               <Monitor size={16} />
               <span>Bạn đang truy cập trên trình duyệt Web?</span>
             </div>
-            <a
-              href={`${serverUrl || ''}/api/update/download`}
-              download
+            <button
+              type="button"
+              disabled={isDownloadingDesktop}
+              onClick={async () => {
+                if (isDownloadingDesktop) return;
+                setIsDownloadingDesktop(true);
+                setDesktopDownloadNotice(null);
+                const res = await downloadDesktopApp(serverUrl);
+                setIsDownloadingDesktop(false);
+                if (!res.ok && res.message) {
+                  setDesktopDownloadNotice(res.message);
+                }
+              }}
               className="btn btn-primary cozy-btn-download"
               style={{
                 display: 'inline-flex',
@@ -644,21 +684,30 @@ export const LoginView: React.FC = () => {
                 justifyContent: 'center',
                 gap: '8px',
                 width: '100%',
-                textDecoration: 'none',
                 fontWeight: 600,
                 fontSize: '0.84rem',
                 padding: '9px 16px',
                 background: 'var(--ccj-primary-container, var(--primary))',
                 color: 'var(--ccj-on-primary-container, #ffffff)'
               }}
-              title="Tải ứng dụng cài đặt ChauCaoJudge Desktop cho máy tính Windows (.exe)"
+              title="Tải ứng dụng cài đặt ChauCaoJudge Desktop cho máy tính (.exe / .AppImage)"
             >
               <Download size={15} />
-              Tải Cài Đặt ChauCaoJudge Desktop (.exe)
-            </a>
+              {isDownloadingDesktop ? 'Đang kiểm tra bộ cài...' : 'Tải Cài Đặt ChauCaoJudge Desktop (.exe)'}
+            </button>
+            {desktopDownloadNotice && (
+              <div role="status" style={{ marginTop: '8px', fontSize: '0.78rem', color: 'var(--accent-amber)', textAlign: 'left' }}>
+                {desktopDownloadNotice}
+              </div>
+            )}
           </div>
         )}
       </Tilt3DCard>
+
+      {/* 3-Way Theme Switcher placed after login card in DOM so Tab order stays inside the form */}
+      <div className="prelogin-theme-bar">
+        <ThemeSwitcher variant="segmented" />
+      </div>
 
       <LANDiscoveryModal isOpen={showNetworkModal} onClose={() => setShowNetworkModal(false)} />
     </div>

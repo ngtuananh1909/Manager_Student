@@ -675,7 +675,11 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
           data-testid="vfx-viewport-frame"
           data-border-style={activeBorderStyle}
           data-streak-tier={streakTier}
-          style={{ ['--vfx-opacity' as string]: Math.max(0.15, Math.min(1, settings.opacity / 100)) }}
+          style={{
+            ['--vfx-opacity' as string]: Math.max(0.15, Math.min(1, settings.opacity / 100)),
+            pointerEvents: 'none',
+            zIndex: 15,
+          }}
           aria-hidden="true"
         >
           <div className="ccj-vfx-edge-glow" />

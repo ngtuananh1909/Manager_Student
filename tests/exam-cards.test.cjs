@@ -88,15 +88,15 @@ test('TEST-EXAM-CARD-4: Hộp thoại xác nhận đổi mật khẩu là bắt 
     'utf8'
   );
 
-  // 1. Phải có xác nhận trước khi in hàng loạt
+  // 1. Phải có xác nhận trước khi in hàng loạt (in-app dialog hoặc window.confirm)
   assert.ok(
-    studentManagerSource.includes('window.confirm(`Việc in thẻ sẽ đặt lại mật khẩu của ${count} học sinh. Tiếp tục?`)'),
+    studentManagerSource.includes('Việc in thẻ sẽ đặt lại mật khẩu của ${count} học sinh. Tiếp tục?'),
     'Giao diện giáo viên phải có hộp thoại xác nhận bắt buộc trước khi in hàng loạt'
   );
 
-  // 2. Phải có xác nhận trước khi in lại thẻ một học sinh
+  // 2. Phải có xác nhận trước khi in lại thẻ một học sinh (in-app dialog hoặc window.confirm)
   assert.ok(
-    studentManagerSource.includes('window.confirm(`Việc in lại thẻ sẽ đặt lại mật khẩu của học sinh ${student.fullName}. Tiếp tục?`)'),
+    studentManagerSource.includes('Việc in lại thẻ sẽ đặt lại mật khẩu của học sinh ${student.fullName}. Tiếp tục?'),
     'Giao diện giáo viên phải có hộp thoại xác nhận bắt buộc trước khi in lại thẻ riêng'
   );
 });

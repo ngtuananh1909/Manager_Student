@@ -49,6 +49,8 @@ export const PlagiarismView: React.FC = () => {
   // Anti-Rote Flags State
   const [flags, setFlags] = useState<AntiRoteFlag[]>([]);
   const [loadingFlags, setLoadingFlags] = useState(false);
+  const [resolvingFlagId, setResolvingFlagId] = useState<number | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [filterMau, setFilterMau] = useState<'ALL' | 'do' | 'vang'>('ALL');
   const [filterTrangThai, setFilterTrangThai] = useState<'ALL' | 'mo' | 'da_xem' | 'tu_dong_dong'>('mo');
   const [filterLoaiCo, setFilterLoaiCo] = useState<string>('ALL');
@@ -114,7 +116,18 @@ export const PlagiarismView: React.FC = () => {
     }
   }, [filterMau, filterTrangThai, filterLoaiCo, filterLoaiTinHieu, activeTab]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+  };
+
   const handleMarkResolved = async (flagId: number) => {
+    setResolvingFlagId(flagId);
     try {
       const res = await apiFetch(`${serverUrl}/api/anti-rote/flags/${flagId}/status`, {
         method: 'PUT',
@@ -123,9 +136,15 @@ export const PlagiarismView: React.FC = () => {
       });
       if (res.ok) {
         setFlags(prev => prev.map(f => f.id === flagId ? { ...f, trangThai: 'da_xem', daXem: true } : f));
+        showToast('success', 'Đã đánh dấu đã xem cờ cảnh báo.');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showToast('error', errData.error || 'Không thể cập nhật trạng thái cờ.');
       }
     } catch (err: any) {
-      alert('Lỗi cập nhật cờ: ' + err.message);
+      showToast('error', 'Lỗi cập nhật cờ: ' + err.message);
+    } finally {
+      setResolvingFlagId(null);
     }
   };
 
@@ -280,20 +299,20 @@ export const PlagiarismView: React.FC = () => {
               disabled={loadingFlags}
               style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <RefreshCw size={14} className={loadingFlags ? 'spin' : ''} /> Làm mới
+              <RefreshCw size={14} className={loadingFlags ? 'animate-spin' : ''} /> Làm mới
             </button>
           </div>
 
           {/* Flags List */}
           {loadingFlags ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-              <RefreshCw size={24} className="spin" style={{ marginBottom: '8px' }} />
+              <RefreshCw size={24} className="animate-spin" style={{ marginBottom: '8px' }} />
               <div>Đang tải danh sách cờ cảnh báo...</div>
             </div>
           ) : flags.length === 0 ? (
             <div className="glass-card" style={{ textAlign: 'center', padding: '50px', color: 'var(--text-muted)' }}>
               <CheckCircle size={36} color="var(--accent-emerald)" style={{ marginBottom: '10px' }} />
-              <div style={{ fontWeight: 600, fontSize: '1rem', color: '#f1f5f9' }}>Không có cờ cảnh báo nào thỏa điều kiện lọc!</div>
+              <div style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--text-main)' }}>Không có cờ cảnh báo nào thỏa điều kiện lọc!</div>
               <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>Học sinh đang học tập tích cực và không có dấu hiệu học vẹt hoặc bế tắc.</div>
             </div>
           ) : (
@@ -328,7 +347,7 @@ export const PlagiarismView: React.FC = () => {
 
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontWeight: 600, fontSize: '1rem', color: '#f1f5f9' }}>
+                        <span style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--text-main)' }}>
                           {flag.fullName || flag.username}
                         </span>
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -416,6 +435,7 @@ export const PlagiarismView: React.FC = () => {
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleMarkResolved(flag.id)}
+                        disabled={resolvingFlagId === flag.id}
                         style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
                       >
                         <Check size={14} /> Đã Xử Lý
@@ -478,7 +498,7 @@ export const PlagiarismView: React.FC = () => {
               disabled={isScanning || !selectedProblemId}
               style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
             >
-              <RefreshCw size={16} className={isScanning ? 'spin' : ''} />
+              <RefreshCw size={16} className={isScanning ? 'animate-spin' : ''} />
               {isScanning ? 'Đang Phân Tích Cấu Trúc...' : 'Bắt Đầu Quét Đạo Văn'}
             </button>
           </div>
@@ -593,6 +613,32 @@ export const PlagiarismView: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 9999,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          {toast.type === 'success' ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

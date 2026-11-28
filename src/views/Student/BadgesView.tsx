@@ -1381,10 +1381,11 @@ export const BadgesView: React.FC = () => {
           type="button"
           data-testid="badges-tab-rewards"
           className={`btn ${activeTab === 'rewards' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600, whiteSpace: 'nowrap' }}
           onClick={() => setActiveTab('rewards')}
         >
-          <Gift size={15} /> Đổi Quà Hiện Vật ({rewards.filter(r => r.isActive).length})
+          <Gift size={15} style={{ flexShrink: 0 }} />
+          <span>Đổi Quà Hiện Vật ({rewards.filter(r => r.isActive).length})</span>
         </button>
       </div>
 
@@ -1474,8 +1475,8 @@ export const BadgesView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Filter size={15} style={{ color: 'var(--accent-cyan)' }} />
-              <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Chủ đề:</span>
+              <Filter size={15} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>Chủ đề:</span>
               <select
                 className="input-field"
                 value={categoryFilter}
@@ -1496,7 +1497,7 @@ export const BadgesView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Trạng thái:</span>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>Trạng thái:</span>
               <select
                 className="input-field"
                 value={statusFilter}

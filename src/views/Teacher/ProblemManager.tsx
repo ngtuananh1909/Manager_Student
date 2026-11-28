@@ -108,6 +108,44 @@ export const ProblemManager: React.FC = () => {
   const modalFolderInputRef = useRef<HTMLInputElement | null>(null);
   const modalFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Validation, loading, toast & confirm dialog states
+  const [savingProb, setSavingProb] = useState(false);
+  const [formErrors, setFormErrors] = useState<{ code?: string; title?: string }>({});
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
+  // Escape key dismissal for all modals in ProblemManager
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDialog && !confirmBusy) setConfirmDialog(null);
+      else if (showPasteModal) setShowPasteModal(false);
+      else if (statementModal) setStatementModal(null);
+      else if (manualTestModalOpen) setManualTestModalOpen(false);
+      else if (testCaseToView) setTestCaseToView(null);
+      else if (importModalProb) setImportModalProb(null);
+      else if (sampleModalOpen) setSampleModalOpen(false);
+      else if (testCaseModalProb) setTestCaseModalProb(null);
+      else if (isEditing && !savingProb) setIsEditing(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
   // Statement File Management State in Form
   const [pendingPdf, setPendingPdf] = useState<{ name: string; base64: string } | null>(null);
   const [removePdf, setRemovePdf] = useState<boolean>(false);
@@ -211,7 +249,7 @@ export const ProblemManager: React.FC = () => {
     const allowedExts = ['.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.txt', '.md'];
     const isAllowed = allowedExts.some(ext => file.name.toLowerCase().endsWith(ext));
     if (!isAllowed) {
-      alert('Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
+      showToast('error', 'Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
       return;
     }
 
@@ -288,21 +326,21 @@ export const ProblemManager: React.FC = () => {
             if (data.problem) {
               applyReformData(data.problem, file.name, base64);
             } else {
-              alert('Không thể nhận diện cấu trúc bài tập từ file.');
+              showToast('error', 'Không thể nhận diện cấu trúc bài tập từ file.');
             }
           } else {
             const err = await res.json().catch(() => ({}));
-            alert('Lỗi bóc tách đề: ' + (err.error || 'Không xác định'));
+            showToast('error', 'Lỗi bóc tách đề: ' + (err.error || 'Không xác định'));
           }
         } catch (err: any) {
-          alert('Lỗi gửi yêu cầu bóc tách: ' + err.message);
+          showToast('error', 'Lỗi gửi yêu cầu bóc tách: ' + err.message);
         } finally {
           setIsReforming(false);
         }
       };
       reader.readAsDataURL(file);
     } catch (e: any) {
-      alert('Lỗi đọc file: ' + e.message);
+      showToast('error', 'Lỗi đọc file: ' + e.message);
       setIsReforming(false);
     }
   };
@@ -323,14 +361,14 @@ export const ProblemManager: React.FC = () => {
           setShowPasteModal(false);
           setPasteText('');
         } else {
-          alert('Không thể nhận diện cấu trúc bài tập từ văn bản dán.');
+          showToast('error', 'Không thể nhận diện cấu trúc bài tập từ văn bản dán.');
         }
       } else {
         const err = await res.json().catch(() => ({}));
-        alert('Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
+        showToast('error', 'Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
       }
     } catch (e: any) {
-      alert('Lỗi gửi dữ liệu: ' + e.message);
+      showToast('error', 'Lỗi gửi dữ liệu: ' + e.message);
     } finally {
       setIsReforming(false);
     }
@@ -367,10 +405,10 @@ export const ProblemManager: React.FC = () => {
         setSampleImportMsg(data.message || 'Import thành công!');
         fetchProblems();
       } else {
-        alert('Lỗi import: ' + (data.error || ''));
+        showToast('error', 'Lỗi import: ' + (data.error || ''));
       }
     } catch (e: any) {
-      alert('Lỗi kết nối máy chủ: ' + e.message);
+      showToast('error', 'Lỗi kết nối máy chủ: ' + e.message);
     } finally {
       setImportingSample(false);
     }
@@ -452,66 +490,9 @@ export const ProblemManager: React.FC = () => {
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentProb.code || !currentProb.title) {
-      alert('Vui lòng nhập Mã bài và Tiêu đề bài');
-      return;
-    }
-
-    const effectiveLoaiBai = currentProb.loai_bai || currentProb.loaiBai || 'goc';
-    const effectiveTopicId = currentProb.topic_id || currentProb.topicId || '';
-    const effectiveBaiGocId = currentProb.bai_goc_id || currentProb.baiGocId || '';
-
-    if (['bien_the', 'tim_loi', 'dem'].includes(effectiveLoaiBai)) {
-      if (!effectiveBaiGocId) {
-        alert('Vui lòng chọn bài gốc liên kết (BÀI GỐC ID)');
-        return;
-      }
-      const gocProb = problems.find(p => p.id === effectiveBaiGocId);
-      if (gocProb) {
-        const gocTopic = gocProb.topic_id || gocProb.topicId || '';
-        if (effectiveTopicId && gocTopic && effectiveTopicId !== gocTopic) {
-          alert(`Bài gốc liên kết thuộc chủ đề "${gocTopic}". Bài tập này phải có cùng chủ đề với bài gốc.`);
-          return;
-        }
-      }
-    }
-
-    if (effectiveLoaiBai === 'tim_loi') {
-      const codeLoi = (currentProb.code_loi || currentProb.codeLoi || '').trim();
-      if (!codeLoi) {
-        alert('Bài tập loại "Tìm lỗi sai" bắt buộc phải nhập mã nguồn có lỗi (code_loi)');
-        return;
-      }
-    }
-
-    if (effectiveLoaiBai === 'kiem_tra') {
-      if (!effectiveTopicId) {
-        alert('Bài tập kiểm tra cuối chủ đề bắt buộc phải chọn Chủ đề');
-        return;
-      }
-      const minLimit = currentProb.gioi_han_phut !== null && currentProb.gioi_han_phut !== undefined ? currentProb.gioi_han_phut : currentProb.gioiHanPhut;
-      if (!minLimit || Number(minLimit) <= 0) {
-        alert('Bài kiểm tra yêu cầu thời gian giới hạn lớn hơn 0 phút');
-        return;
-      }
-    }
-
-    let confirmChangeLoaiBai = false;
+  const executeSaveProblem = async (confirmChangeLoaiBai: boolean) => {
     const isUpdate = !!currentProb.id;
-    if (isUpdate) {
-      const originalProb = problems.find(p => p.id === currentProb.id);
-      const originalLoaiBai = originalProb ? (originalProb.loai_bai || originalProb.loaiBai || null) : null;
-      if (originalProb && originalLoaiBai !== effectiveLoaiBai) {
-        const ok = window.confirm(
-          'Bài tập này có thể đã có bài nộp của học sinh. Việc thay đổi loại bài có thể ảnh hưởng đến kết quả chấm và thống kê chủ đề. Bạn có chắc chắn muốn thay đổi loại bài không?'
-        );
-        if (!ok) return;
-        confirmChangeLoaiBai = true;
-      }
-    }
-
+    setSavingProb(true);
     try {
       const url = isUpdate ? `${serverUrl}/api/problems/${currentProb.id}` : `${serverUrl}/api/problems`;
       const method = isUpdate ? 'PUT' : 'POST';
@@ -559,26 +540,110 @@ export const ProblemManager: React.FC = () => {
         setIsEditing(false);
         setPendingPdf(null);
         setRemovePdf(false);
+        setFormErrors({});
         fetchProblems();
+        showToast('success', isUpdate ? 'Đã cập nhật bài toán.' : 'Đã tạo bài toán mới.');
       } else {
         const data = await res.json();
-        alert('Lỗi lưu bài tập: ' + (data.error || ''));
+        showToast('error', 'Lỗi lưu bài tập: ' + (data.error || ''));
       }
     } catch (e: any) {
-      alert('Không thể kết nối máy chủ: ' + e.message);
+      showToast('error', 'Không thể kết nối máy chủ: ' + e.message);
+    } finally {
+      setSavingProb(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xoá bài tập này?')) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/problems/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        fetchProblems();
-      }
-    } catch (e) {
-      console.error(e);
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errors: { code?: string; title?: string } = {};
+    if (!currentProb.code?.trim()) {
+      errors.code = 'Vui lòng nhập mã bài (CODE).';
     }
+    if (!currentProb.title?.trim()) {
+      errors.title = 'Vui lòng nhập tên bài toán.';
+    }
+    if (errors.code || errors.title) {
+      setFormErrors(errors);
+      if (errors.code) {
+        codeInputRef.current?.focus();
+      } else if (errors.title) {
+        titleInputRef.current?.focus();
+      }
+      return;
+    }
+    setFormErrors({});
+
+    const effectiveLoaiBai = currentProb.loai_bai || currentProb.loaiBai || 'goc';
+    const effectiveTopicId = currentProb.topic_id || currentProb.topicId || '';
+    const effectiveBaiGocId = currentProb.bai_goc_id || currentProb.baiGocId || '';
+
+    if (['bien_the', 'tim_loi', 'dem'].includes(effectiveLoaiBai)) {
+      if (!effectiveBaiGocId) {
+        showToast('error', 'Vui lòng chọn bài gốc liên kết (BÀI GỐC ID)');
+        return;
+      }
+      const gocProb = problems.find(p => p.id === effectiveBaiGocId);
+      if (gocProb) {
+        const gocTopic = gocProb.topic_id || gocProb.topicId || '';
+        if (effectiveTopicId && gocTopic && effectiveTopicId !== gocTopic) {
+          showToast('error', `Bài gốc liên kết thuộc chủ đề "${gocTopic}". Bài tập này phải có cùng chủ đề với bài gốc.`);
+          return;
+        }
+      }
+    }
+
+    if (effectiveLoaiBai === 'tim_loi') {
+      const codeLoi = (currentProb.code_loi || currentProb.codeLoi || '').trim();
+      if (!codeLoi) {
+        showToast('error', 'Bài tập loại "Tìm lỗi sai" bắt buộc phải nhập mã nguồn có lỗi (code_loi)');
+        return;
+      }
+    }
+
+    if (effectiveLoaiBai === 'kiem_tra') {
+      if (!effectiveTopicId) {
+        showToast('error', 'Bài tập kiểm tra cuối chủ đề bắt buộc phải chọn Chủ đề');
+        return;
+      }
+      const minLimit = currentProb.gioi_han_phut !== null && currentProb.gioi_han_phut !== undefined ? currentProb.gioi_han_phut : currentProb.gioiHanPhut;
+      if (!minLimit || Number(minLimit) <= 0) {
+        showToast('error', 'Bài kiểm tra yêu cầu thời gian giới hạn lớn hơn 0 phút');
+        return;
+      }
+    }
+
+    const isUpdate = !!currentProb.id;
+    if (isUpdate) {
+      const originalProb = problems.find(p => p.id === currentProb.id);
+      const originalLoaiBai = originalProb ? (originalProb.loai_bai || originalProb.loaiBai || null) : null;
+      if (originalProb && originalLoaiBai !== effectiveLoaiBai) {
+        setConfirmDialog({
+          title: 'Xác nhận đổi loại bài tập',
+          message: 'Bài tập này có thể đã có bài nộp của học sinh. Việc thay đổi loại bài có thể ảnh hưởng đến kết quả chấm và thống kê chủ đề. Bạn có chắc chắn muốn thay đổi loại bài không?',
+          onConfirm: () => executeSaveProblem(true)
+        });
+        return;
+      }
+    }
+
+    await executeSaveProblem(false);
+  };
+
+  const handleDelete = (id: string) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa bài tập',
+      message: 'Bạn có chắc chắn muốn xoá bài tập này?',
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/problems/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          fetchProblems();
+          showToast('success', 'Đã xoá bài tập.');
+        } else {
+          showToast('error', 'Không thể xoá bài tập.');
+        }
+      }
+    });
   };
 
   // Folder Import Handler
@@ -704,8 +769,13 @@ export const ProblemManager: React.FC = () => {
 
   // Delete individual test case
   const handleDeleteTestCase = (index: number) => {
-    if (!confirm(`Bạn có chắc muốn xoá test #${index + 1}?`)) return;
-    setActiveTestCases(prev => prev.filter((_, idx) => idx !== index));
+    setConfirmDialog({
+      title: 'Xác nhận xoá test case',
+      message: `Bạn có chắc muốn xoá test #${index + 1}?`,
+      onConfirm: () => {
+        setActiveTestCases(prev => prev.filter((_, idx) => idx !== index));
+      }
+    });
   };
 
   // Update test case property (score, isSample, name)
@@ -728,7 +798,7 @@ export const ProblemManager: React.FC = () => {
   // Add manual test case
   const handleAddManualTest = () => {
     if (!manualTestForm.input && !manualTestForm.expectedOutput) {
-      alert('Vui lòng nhập input hoặc output');
+      showToast('error', 'Vui lòng nhập input hoặc output');
       return;
     }
 
@@ -772,10 +842,10 @@ export const ProblemManager: React.FC = () => {
         setTimeout(() => setTestCaseSaveSuccess(false), 2500);
       } else {
         const err = await res.json();
-        alert(err.error || 'Lỗi lưu bộ test');
+        showToast('error', err.error || 'Lỗi lưu bộ test');
       }
     } catch (e: any) {
-      alert('Không thể lưu: ' + e.message);
+      showToast('error', 'Không thể lưu: ' + e.message);
     } finally {
       setSavingTestCases(false);
     }
@@ -1086,8 +1156,14 @@ export const ProblemManager: React.FC = () => {
 
       {/* Edit / Create Problem Modal (5-Section Layout) */}
       {isEditing && (
-        <div className="modal-overlay">
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '920px', maxHeight: '92vh', overflowY: 'auto', padding: '28px' }}>
+        <div className="modal-overlay" onClick={() => !savingProb && setIsEditing(false)}>
+          <div
+            className="glass-panel"
+            role="dialog"
+            aria-modal="true"
+            style={{ width: '100%', maxWidth: '920px', maxHeight: '92vh', overflowY: 'auto', padding: '28px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', borderBottom: '1px solid var(--border-medium)', paddingBottom: '14px' }}>
               <div>
                 <h3 style={{ fontSize: '1.3rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1098,12 +1174,18 @@ export const ProblemManager: React.FC = () => {
                   Đề bài từ File • Test mẫu hiển thị tự nhập • Testcase chính thức bảo mật dùng chấm điểm
                 </p>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={savingProb}
+                onClick={() => setIsEditing(false)}
+              >
                 <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleSave}>
+            <form noValidate onSubmit={handleSave}>
               {/* REFORM AUTO-FILL TOOLBAR */}
               <div style={{
                 background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
@@ -1196,26 +1278,45 @@ export const ProblemManager: React.FC = () => {
                       MÃ BÀI (CODE) *
                     </label>
                     <input
+                      ref={codeInputRef}
+                      autoFocus
                       type="text"
                       className="input-field"
                       placeholder="VD: BAI1, SUM, LUCKY"
                       value={currentProb.code || ''}
-                      onChange={(e) => setCurrentProb({ ...currentProb, code: e.target.value.toUpperCase() })}
-                      required
+                      onChange={(e) => {
+                        setCurrentProb({ ...currentProb, code: e.target.value.toUpperCase() });
+                        if (formErrors.code) setFormErrors(prev => ({ ...prev, code: undefined }));
+                      }}
+                      style={{ borderColor: formErrors.code ? 'var(--accent-rose)' : undefined }}
                     />
+                    {formErrors.code && (
+                      <div role="alert" style={{ fontSize: '0.76rem', color: 'var(--accent-rose)', marginTop: '4px' }}>
+                        {formErrors.code}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                       TÊN BÀI TOÁN *
                     </label>
                     <input
+                      ref={titleInputRef}
                       type="text"
                       className="input-field"
                       placeholder="VD: Bài 1 - Tổng của hai số"
                       value={currentProb.title || ''}
-                      onChange={(e) => setCurrentProb({ ...currentProb, title: e.target.value })}
-                      required
+                      onChange={(e) => {
+                        setCurrentProb({ ...currentProb, title: e.target.value });
+                        if (formErrors.title) setFormErrors(prev => ({ ...prev, title: undefined }));
+                      }}
+                      style={{ borderColor: formErrors.title ? 'var(--accent-rose)' : undefined }}
                     />
+                    {formErrors.title && (
+                      <div role="alert" style={{ fontSize: '0.76rem', color: 'var(--accent-rose)', marginTop: '4px' }}>
+                        {formErrors.title}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1696,9 +1797,11 @@ export const ProblemManager: React.FC = () => {
                         className="btn btn-outline btn-sm"
                         style={{ fontSize: '0.78rem', color: 'var(--accent-rose)' }}
                         onClick={() => {
-                          if (confirm('Bạn có chắc chắn muốn xóa toàn bộ testcase chính thức của bài này?')) {
-                            setFormTestCases([]);
-                          }
+                          setConfirmDialog({
+                            title: 'Xác nhận xóa toàn bộ testcase',
+                            message: 'Bạn có chắc chắn muốn xóa toàn bộ testcase chính thức của bài này?',
+                            onConfirm: () => setFormTestCases([])
+                          });
                         }}
                       >
                         <Trash2 size={13} /> Xóa Hết ({formTestCases.length})
@@ -1839,9 +1942,9 @@ export const ProblemManager: React.FC = () => {
 
               {/* FOOTER ACTIONS */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-medium)', paddingTop: '16px' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setIsEditing(false)}>Huỷ</button>
-                <button type="submit" className="btn btn-primary" style={{ padding: '8px 24px', fontWeight: 600 }}>
-                  <Save size={16} /> Lưu Bài Toán
+                <button type="button" className="btn btn-outline" disabled={savingProb} onClick={() => setIsEditing(false)}>Huỷ</button>
+                <button type="submit" className="btn btn-primary" disabled={savingProb} style={{ padding: '8px 24px', fontWeight: 600 }}>
+                  <Save size={16} /> {savingProb ? 'Đang lưu...' : 'Lưu Bài Toán'}
                 </button>
               </div>
             </form>
@@ -1854,6 +1957,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setTestCaseModalProb(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '880px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1867,7 +1972,7 @@ export const ProblemManager: React.FC = () => {
                   Tổng cộng: <strong>{activeTestCases.length} test cases</strong> • Điểm bài: <strong>{testCaseModalProb.points}đ</strong>
                 </div>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setTestCaseModalProb(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setTestCaseModalProb(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -2105,6 +2210,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setTestCaseToView(null)} style={{ zIndex: 9999 }}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '640px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2112,7 +2219,7 @@ export const ProblemManager: React.FC = () => {
               <h3 style={{ fontSize: '1.15rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Eye size={18} color="var(--accent-cyan)" /> Nội Dung Test Case: {testCaseToView.name || 'Test'}
               </h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setTestCaseToView(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setTestCaseToView(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -2197,6 +2304,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setManualTestModalOpen(false)} style={{ zIndex: 9999 }}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '580px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2204,7 +2313,7 @@ export const ProblemManager: React.FC = () => {
               <h3 style={{ fontSize: '1.2rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Plus size={20} color="var(--accent-cyan)" /> Thêm Test Case Thủ Công
               </h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setManualTestModalOpen(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setManualTestModalOpen(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -2283,6 +2392,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setSampleModalOpen(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '720px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2295,7 +2406,7 @@ export const ProblemManager: React.FC = () => {
                   Quét tự động các bài tập mẫu chuẩn Themis trong thư mục <code>TEST/</code> của máy chủ
                 </p>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setSampleModalOpen(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setSampleModalOpen(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -2394,6 +2505,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setImportModalProb(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '640px', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2408,7 +2521,7 @@ export const ProblemManager: React.FC = () => {
                     : `Chuẩn: ${importModalProb.code.toLowerCase()}/test0x/${importModalProb.code.toLowerCase()}.inp và .out`}
                 </p>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setImportModalProb(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setImportModalProb(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -2479,6 +2592,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setStatementModal(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '95%', maxWidth: '980px', height: '88vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2497,7 +2612,7 @@ export const ProblemManager: React.FC = () => {
                 >
                   <Download size={13} /> Tải Về Máy
                 </a>
-                <button className="btn btn-outline btn-sm" onClick={() => setStatementModal(null)}>
+                <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setStatementModal(null)}>
                   <X size={15} />
                 </button>
               </div>
@@ -2521,6 +2636,8 @@ export const ProblemManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowPasteModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '680px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2529,7 +2646,7 @@ export const ProblemManager: React.FC = () => {
                 <FileText size={18} color="var(--primary-light)" />
                 <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Dán Văn Bản Đề Bài Để Bóc Tách</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowPasteModal(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowPasteModal(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -2567,6 +2684,82 @@ export const ProblemManager: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
+          <div
+            className="glass-panel"
+            role="dialog"
+            aria-modal="true"
+            style={{ width: '100%', maxWidth: '440px', padding: '22px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
+              {confirmDialog.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 10001,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

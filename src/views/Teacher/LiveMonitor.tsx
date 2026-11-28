@@ -620,6 +620,24 @@ export const LiveMonitor: React.FC = () => {
   const [broadcastLockReason, setBroadcastLockReason] = useState('Giáo viên tạm dừng bài thi của toàn phòng thi');
   const [resetDeviceTarget, setResetDeviceTarget] = useState<{ userId: string; fullName: string } | null>(null);
   const [isResettingDevice, setIsResettingDevice] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmActionBusy, setConfirmActionBusy] = useState(false);
+
+  // Escape key dismissal for modals in LiveMonitor
+  useEffect(() => {
+    if (!inspectStudent && !broadcastAlertModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (broadcastAlertModal) setBroadcastAlertModal(false);
+      else if (inspectStudent) setInspectStudent(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inspectStudent, broadcastAlertModal]);
 
   // Load initial data
   useEffect(() => {
@@ -1001,7 +1019,7 @@ export const LiveMonitor: React.FC = () => {
         setSubmissionsClosed(data.submissionsClosed);
       }
     } catch (e: any) {
-      alert('Không thể thay đổi cổng nộp bài: ' + e.message);
+      showToast('Không thể thay đổi cổng nộp bài: ' + e.message);
     }
   };
 
@@ -1018,11 +1036,11 @@ export const LiveMonitor: React.FC = () => {
       const data = await res.json();
       if (data.total === 0) {
         setBatchRunning(false);
-        alert(data.message || 'Không có bài nộp nào cần chấm.');
+        showToast(data.message || 'Không có bài nộp nào cần chấm.');
       }
     } catch (e: any) {
       setBatchRunning(false);
-      alert('Lỗi: ' + e.message);
+      showToast('Lỗi: ' + e.message);
     }
   };
 
@@ -1409,10 +1427,15 @@ export const LiveMonitor: React.FC = () => {
 
   const handleBroadcastUnlock = () => {
     if (!socket) return;
-    if (!window.confirm('Xác nhận MỞ KHÓA TOÀN BỘ PHÒNG THI?')) return;
-    socket.emit('teacher:broadcast_unlock');
-    setLockStates({});
-    showToast('Đã mở khóa toàn bộ phòng thi');
+    setConfirmAction({
+      title: 'Mở Khóa Toàn Bộ Phòng Thi',
+      message: 'Xác nhận MỞ KHÓA TOÀN BỘ PHÒNG THI?',
+      onConfirm: () => {
+        socket.emit('teacher:broadcast_unlock');
+        setLockStates({});
+        showToast('Đã mở khóa toàn bộ phòng thi');
+      }
+    });
   };
 
   const handleConfirmBroadcastLock = (e?: React.FormEvent) => {
@@ -1454,44 +1477,49 @@ export const LiveMonitor: React.FC = () => {
     showToast('Đã gửi cảnh báo tới thí sinh');
   };
 
-  const handleReopenStudent = async (studentId: string, studentName?: string) => {
+  const handleReopenStudent = (studentId: string, studentName?: string) => {
     if (!selectedContestId || selectedContestId === 'all') {
-      alert('Vui lòng chọn một kỳ thi cụ thể.');
+      showToast('Vui lòng chọn một kỳ thi cụ thể.');
       return;
     }
     const name = studentName || studentId;
-    if (!window.confirm(`Xác nhận phân quyền cho thí sinh "${name}" được làm lại bài thi thật?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: studentId })
-      });
-      if (res.ok) {
-        showToast(`✓ Đã mở lại quyền thi thật cho "${name}".`);
-        fetchContestAttendance(selectedContestId);
-        fetchSubmissions();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi khi mở lại bài thi.');
+    setConfirmAction({
+      title: 'Mở Lại Bài Thi Thật',
+      message: `Xác nhận phân quyền cho thí sinh "${name}" được làm lại bài thi thật?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/reopen`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: studentId })
+        });
+        if (res.ok) {
+          showToast(`✓ Đã mở lại quyền thi thật cho "${name}".`);
+          fetchContestAttendance(selectedContestId);
+          fetchSubmissions();
+        } else {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.error || 'Lỗi khi mở lại bài thi.');
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi kết nối: ' + e.message);
-    }
+    });
   };
 
-  const handleAllowDifferentDevice = async (userId: string, fullName: string) => {
+  const handleAllowDifferentDevice = (userId: string, fullName: string) => {
     if (!selectedContestId || selectedContestId === 'all') return;
-    if (!window.confirm(`Xác nhận CHO PHÉP MÁY KHÁC cho "${fullName}"?\nDùng khi máy học sinh bị hỏng phần cứng.`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/attendance/${userId}/allow-different-device`, { method: 'POST' });
-      if (res.ok) {
-        showToast(`✓ Đã duyệt đổi máy cho "${fullName}".`);
-        fetchContestAttendance(selectedContestId);
+    setConfirmAction({
+      title: 'Cho Phép Đổi Máy Thi',
+      message: `Xác nhận CHO PHÉP MÁY KHÁC cho "${fullName}"?\nDùng khi máy học sinh bị hỏng phần cứng.`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/contests/${selectedContestId}/attendance/${userId}/allow-different-device`, { method: 'POST' });
+        if (res.ok) {
+          showToast(`✓ Đã duyệt đổi máy cho "${fullName}".`);
+          fetchContestAttendance(selectedContestId);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.error || 'Lỗi khi duyệt đổi máy.');
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi: ' + e.message);
-    }
+    });
   };
 
   const handleResetDevice = (userId: string, fullName: string) => {
@@ -1510,7 +1538,7 @@ export const LiveMonitor: React.FC = () => {
       }
       setResetDeviceTarget(null);
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('Lỗi: ' + e.message);
     } finally {
       setIsResettingDevice(false);
     }
@@ -2261,6 +2289,8 @@ export const LiveMonitor: React.FC = () => {
         <div className="modal-overlay" onClick={() => setInspectStudent(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{
               width: '95vw',
               maxWidth: '1360px',
@@ -2312,7 +2342,9 @@ export const LiveMonitor: React.FC = () => {
                 </div>
 
                 <button
+                  type="button"
                   className="btn btn-outline btn-sm"
+                  aria-label="Đóng"
                   onClick={() => setInspectStudent(null)}
                   style={{ padding: '6px 8px', borderRadius: '6px' }}
                 >
@@ -2666,7 +2698,13 @@ export const LiveMonitor: React.FC = () => {
       {/* ── BROADCAST ALERT MODAL (NHẮN TOÀN PHÒNG) ── */}
       {broadcastAlertModal && (
         <div className="modal-overlay" onClick={() => setBroadcastAlertModal(false)}>
-          <div className="glass-card" style={{ width: '100%', maxWidth: '480px', padding: '20px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="glass-card"
+            role="dialog"
+            aria-modal="true"
+            style={{ width: '100%', maxWidth: '480px', padding: '20px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Send size={18} color="var(--accent-cyan)" />
@@ -2674,12 +2712,17 @@ export const LiveMonitor: React.FC = () => {
                   Nhắn Tin Toàn Bộ Phòng Thi
                 </h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setBroadcastAlertModal(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                onClick={() => setBroadcastAlertModal(false)}
+              >
                 <X size={14} />
               </button>
             </div>
 
-            <form onSubmit={handleBroadcastAlertSubmit}>
+            <form noValidate onSubmit={handleBroadcastAlertSubmit}>
               <div style={{ marginBottom: '10px' }}>
                 <label style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                   Gợi ý nội dung nhanh:
@@ -2770,6 +2813,56 @@ export const LiveMonitor: React.FC = () => {
           </span>
         }
       />
+
+      {/* ── GENERIC CONFIRMATION MODAL ── */}
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.title || 'Xác nhận thao tác'}
+        variant="warning"
+        confirmLabel="Xác nhận"
+        cancelLabel="Hủy"
+        isLoading={confirmActionBusy}
+        onConfirm={async () => {
+          if (!confirmAction) return;
+          setConfirmActionBusy(true);
+          try {
+            await confirmAction.onConfirm();
+            setConfirmAction(null);
+          } catch (e: any) {
+            showToast('Lỗi: ' + (e?.message || 'Không xác định'));
+          } finally {
+            setConfirmActionBusy(false);
+          }
+        }}
+        onCancel={() => !confirmActionBusy && setConfirmAction(null)}
+        description={
+          <span style={{ whiteSpace: 'pre-line' }}>
+            {confirmAction?.message}
+          </span>
+        }
+      />
+
+      {inspectorActionToast && !inspectStudent && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 9999,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: 'var(--bg-surface-elevated)',
+            border: '1px solid var(--border-medium)',
+            color: 'var(--text-main)'
+          }}
+        >
+          {inspectorActionToast}
+        </div>
+      )}
     </div>
   );
 };

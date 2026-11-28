@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../lib/api';
 import { ClassGroup, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
@@ -19,7 +19,8 @@ import {
   X,
   CheckCircle2,
   Shield,
-  Search
+  Search,
+  MoreHorizontal
 } from 'lucide-react';
 
 export const ClassManager: React.FC = () => {
@@ -66,8 +67,34 @@ export const ClassManager: React.FC = () => {
   // Modal: Promote School Year (Đôn Khối / Chuyển Năm Học Mới)
   const [showPromoteModal, setShowPromoteModal] = useState(false);
   const [isPromoting, setIsPromoting] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
-  const [notification, setNotification] = useState<string>('');
+  // Loading & inline validation states
+  const [creatingClass, setCreatingClass] = useState(false);
+  const [classNameError, setClassNameError] = useState('');
+  const classNameInputRef = useRef<HTMLInputElement>(null);
+
+  const [savingSingleStudent, setSavingSingleStudent] = useState(false);
+  const [singleStudentError, setSingleStudentError] = useState('');
+  const singleUsernameInputRef = useRef<HTMLInputElement>(null);
+
+  const [savingBatch, setSavingBatch] = useState(false);
+  const [savingPaste, setSavingPaste] = useState(false);
+
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!showAddSingleModal && !showBatchModal && !showPasteModal && !showMoreMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showMoreMenu) setShowMoreMenu(false);
+      if (showAddSingleModal && !savingSingleStudent) setShowAddSingleModal(false);
+      if (showBatchModal && !savingBatch) setShowBatchModal(false);
+      if (showPasteModal && !savingPaste) setShowPasteModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAddSingleModal, showBatchModal, showPasteModal, showMoreMenu, savingSingleStudent, savingBatch, savingPaste]);
 
   useEffect(() => {
     fetchData();
@@ -100,14 +127,20 @@ export const ClassManager: React.FC = () => {
     }
   };
 
-  const showNotify = (msg: string) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(''), 3000);
+  const showNotify = (msg: string, type: 'success' | 'error' = 'success') => {
+    setNotification({ type, message: msg });
+    setTimeout(() => setNotification(null), 3500);
   };
 
   const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newClassName.trim()) return;
+    if (!newClassName.trim()) {
+      setClassNameError('Vui lòng nhập tên lớp học (ví dụ: 10A1, 11C7).');
+      classNameInputRef.current?.focus();
+      return;
+    }
+    setClassNameError('');
+    setCreatingClass(true);
 
     try {
       const res = await apiFetch(`${serverUrl}/api/classes`, {
@@ -123,9 +156,14 @@ export const ClassManager: React.FC = () => {
         setNewTeacherName('');
         fetchData();
         showNotify('Đã tạo lớp học mới thành công!');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showNotify(err.error || 'Không thể tạo lớp học', 'error');
       }
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      showNotify('Lỗi kết nối: ' + (e?.message || 'Không xác định'), 'error');
+    } finally {
+      setCreatingClass(false);
     }
   };
 
@@ -138,7 +176,13 @@ export const ClassManager: React.FC = () => {
   // Add Single Student
   const handleAddSingleStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!singleStudent.username.trim()) return;
+    if (!singleStudent.username.trim()) {
+      setSingleStudentError('Vui lòng nhập tên đăng nhập / mã học sinh.');
+      singleUsernameInputRef.current?.focus();
+      return;
+    }
+    setSingleStudentError('');
+    setSavingSingleStudent(true);
 
     try {
       const res = await apiFetch(`${serverUrl}/api/users`, {
@@ -156,8 +200,10 @@ export const ClassManager: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         if (data.temporaryPassword) {
-          await navigator.clipboard.writeText(`${singleStudent.username.trim().toLowerCase()}\t${data.temporaryPassword}`);
-          alert(`Mật khẩu tạm thời đã được sao chép:\n${data.temporaryPassword}`);
+          await navigator.clipboard.writeText(`${singleStudent.username.trim().toLowerCase()}\t${data.temporaryPassword}`).catch(() => {});
+          showNotify(`Đã tạo tài khoản! Mật khẩu tạm thời (${data.temporaryPassword}) đã được sao chép.`);
+        } else {
+          showNotify('Đã tạo tài khoản học sinh thành công!');
         }
         setShowAddSingleModal(false);
         setSingleStudent({
@@ -167,13 +213,14 @@ export const ClassManager: React.FC = () => {
           classId: classes[0]?.id || ''
         });
         fetchData();
-        showNotify('Đã tạo tài khoản học sinh thành công!');
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi tạo học sinh');
+        showNotify(err.error || 'Lỗi tạo học sinh', 'error');
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showNotify('Lỗi: ' + e.message, 'error');
+    } finally {
+      setSavingSingleStudent(false);
     }
   };
 
@@ -195,6 +242,7 @@ export const ClassManager: React.FC = () => {
       });
     }
 
+    setSavingBatch(true);
     try {
       const res = await apiFetch(`${serverUrl}/api/users/batch`, {
         method: 'POST',
@@ -209,17 +257,19 @@ export const ClassManager: React.FC = () => {
         const data = await res.json();
         if (Array.isArray(data.credentials) && data.credentials.length > 0) {
           const text = data.credentials.map((item: { username: string; temporaryPassword: string }) => `${item.username}\t${item.temporaryPassword}`).join('\n');
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(text).catch(() => {});
         }
         setShowBatchModal(false);
         fetchData();
         showNotify(`Đã tạo ${data.count} tài khoản; danh sách mật khẩu tạm thời đã được sao chép.`);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi tạo hàng loạt');
+        showNotify(err.error || 'Lỗi tạo hàng loạt', 'error');
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showNotify('Lỗi: ' + e.message, 'error');
+    } finally {
+      setSavingBatch(false);
     }
   };
 
@@ -251,6 +301,7 @@ export const ClassManager: React.FC = () => {
       });
     });
 
+    setSavingPaste(true);
     try {
       const res = await apiFetch(`${serverUrl}/api/users/batch`, {
         method: 'POST',
@@ -269,10 +320,12 @@ export const ClassManager: React.FC = () => {
         showNotify(`Đã nạp thành công ${data.count} học sinh từ danh sách!`);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi nạp danh sách');
+        showNotify(err.error || 'Lỗi nạp danh sách', 'error');
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showNotify('Lỗi: ' + e.message, 'error');
+    } finally {
+      setSavingPaste(false);
     }
   };
 
@@ -290,10 +343,10 @@ export const ClassManager: React.FC = () => {
         showNotify(`Đã chuyển năm học mới thành công! Đã thăng ${data.promotedCount || 0} lớp, tốt nghiệp ${data.graduatedCount || 0} lớp.`);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi khi chuyển năm học');
+        showNotify(err.error || 'Lỗi khi chuyển năm học', 'error');
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showNotify('Lỗi: ' + e.message, 'error');
     } finally {
       setIsPromoting(false);
     }
@@ -334,7 +387,7 @@ export const ClassManager: React.FC = () => {
       }
       setConfirmAction(null);
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showNotify('Lỗi: ' + e.message, 'error');
     } finally {
       setIsConfirmLoading(false);
     }
@@ -355,23 +408,26 @@ export const ClassManager: React.FC = () => {
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
       {/* Toast Notification */}
       {notification && (
-        <div style={{
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          zIndex: 9999,
-          background: 'rgba(16, 185, 129, 0.95)',
-          color: '#fff',
-          padding: '12px 20px',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontWeight: 600,
-          fontSize: '0.88rem'
-        }}>
-          <CheckCircle2 size={18} /> {notification}
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: 9999,
+            background: notification.type === 'error' ? 'rgba(239, 68, 68, 0.95)' : 'rgba(16, 185, 129, 0.95)',
+            color: '#fff',
+            padding: '12px 20px',
+            borderRadius: 'var(--radius-md)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontWeight: 600,
+            fontSize: '0.88rem'
+          }}
+        >
+          <CheckCircle2 size={18} /> {notification.message}
         </div>
       )}
 
@@ -413,14 +469,55 @@ export const ClassManager: React.FC = () => {
             <UserPlus size={16} /> Thêm 1 Học Sinh
           </button>
 
-          <button
-            className="btn btn-outline"
-            onClick={() => setShowPromoteModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }}
-            title="Tự động đôn khối lên lớp sang năm học mới (10➔11, 11➔12, 12 tốt nghiệp)"
-          >
-            <RotateCcw size={16} /> Đôn Khối Sang Năm Mới
-          </button>
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setShowMoreMenu(prev => !prev)}
+              aria-label="Thao tác khác"
+              aria-expanded={showMoreMenu}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              title="Thao tác nâng cao"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+            {showMoreMenu && (
+              <div
+                className="glass-panel"
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: 'calc(100% + 6px)',
+                  minWidth: '240px',
+                  padding: '6px',
+                  zIndex: 50,
+                  borderRadius: '10px',
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.35)'
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowPromoteModal(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    justifyContent: 'flex-start',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    borderColor: 'var(--accent-amber)',
+                    color: 'var(--accent-amber)'
+                  }}
+                  title="Tự động đôn khối lên lớp sang năm học mới (10➔11, 11➔12, 12 tốt nghiệp)"
+                >
+                  <RotateCcw size={15} /> Đôn Khối Sang Năm Mới
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -453,27 +550,41 @@ export const ClassManager: React.FC = () => {
       {/* Top Section: Create Class Form */}
       <div className="glass-card" style={{ marginBottom: '24px', padding: '18px 22px' }}>
         <h3 style={{ fontSize: '0.98rem', marginBottom: '12px', fontWeight: 600 }}>Thêm Lớp Học Mới</h3>
-        <form onSubmit={handleCreateClass} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            className="input-field"
-            placeholder="Tên lớp học (ví dụ: 10A1, 11C7, 12 Tin Học, Đội Tuyển...)"
-            value={newClassName}
-            onChange={(e) => setNewClassName(e.target.value)}
-            style={{ flex: 2, minWidth: '220px' }}
-            required
-          />
-          <input
-            type="text"
-            className="input-field"
-            placeholder="Giáo viên phụ trách (Thầy Nam...)"
-            value={newTeacherName}
-            onChange={(e) => setNewTeacherName(e.target.value)}
-            style={{ flex: 1, minWidth: '180px' }}
-          />
-          <button type="submit" className="btn btn-primary" style={{ padding: '0 20px' }}>
-            <Plus size={16} /> Tạo Lớp
-          </button>
+        <form noValidate onSubmit={handleCreateClass} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <input
+              ref={classNameInputRef}
+              type="text"
+              className="input-field"
+              placeholder="Tên lớp học (ví dụ: 10A1, 11C7, 12 Tin Học, Đội Tuyển...)"
+              value={newClassName}
+              onChange={(e) => {
+                setNewClassName(e.target.value);
+                if (classNameError) setClassNameError('');
+              }}
+              style={{
+                flex: 2,
+                minWidth: '220px',
+                borderColor: classNameError ? 'var(--accent-rose)' : undefined
+              }}
+            />
+            <input
+              type="text"
+              className="input-field"
+              placeholder="Giáo viên phụ trách (Thầy Nam...)"
+              value={newTeacherName}
+              onChange={(e) => setNewTeacherName(e.target.value)}
+              style={{ flex: 1, minWidth: '180px' }}
+            />
+            <button type="submit" className="btn btn-primary" disabled={creatingClass} style={{ padding: '0 20px' }}>
+              <Plus size={16} /> {creatingClass ? 'Đang tạo...' : 'Tạo Lớp'}
+            </button>
+          </div>
+          {classNameError && (
+            <div role="alert" style={{ fontSize: '0.8rem', color: 'var(--accent-rose)', fontWeight: 500 }}>
+              {classNameError}
+            </div>
+          )}
         </form>
       </div>
 
@@ -657,32 +768,50 @@ export const ClassManager: React.FC = () => {
 
       {/* ── MODAL: TẠO 1 HỌC SINH ────────────────────────────── */}
       {showAddSingleModal && (
-        <div className="modal-overlay" onClick={() => setShowAddSingleModal(false)}>
+        <div className="modal-overlay" onClick={() => !savingSingleStudent && setShowAddSingleModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '440px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Thêm 1 Học Sinh Mới</h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowAddSingleModal(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={savingSingleStudent}
+                onClick={() => setShowAddSingleModal(false)}
+              >
                 <X size={15} />
               </button>
             </div>
 
-            <form onSubmit={handleAddSingleStudent} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form noValidate onSubmit={handleAddSingleStudent} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
                 <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                   TÊN ĐĂNG NHẬP / MÃ HỌC SINH *
                 </label>
                 <input
+                  ref={singleUsernameInputRef}
+                  autoFocus
                   type="text"
                   className="input-field"
                   placeholder="VD: hs01 hoặc nguyenvana"
                   value={singleStudent.username}
-                  onChange={e => setSingleStudent({ ...singleStudent, username: e.target.value })}
-                  required
+                  onChange={e => {
+                    setSingleStudent({ ...singleStudent, username: e.target.value });
+                    if (singleStudentError) setSingleStudentError('');
+                  }}
+                  style={{ borderColor: singleStudentError ? 'var(--accent-rose)' : undefined }}
                 />
+                {singleStudentError && (
+                  <div role="alert" style={{ fontSize: '0.78rem', color: 'var(--accent-rose)', marginTop: '4px' }}>
+                    {singleStudentError}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -727,11 +856,11 @@ export const ClassManager: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowAddSingleModal(false)}>
+                <button type="button" className="btn btn-outline" disabled={savingSingleStudent} onClick={() => setShowAddSingleModal(false)}>
                   Hủy
                 </button>
-                <button type="submit" className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 600 }}>
-                  Lưu Học Sinh
+                <button type="submit" className="btn btn-primary" disabled={savingSingleStudent} style={{ padding: '8px 20px', fontWeight: 600 }}>
+                  {savingSingleStudent ? 'Đang lưu...' : 'Lưu Học Sinh'}
                 </button>
               </div>
             </form>
@@ -741,9 +870,11 @@ export const ClassManager: React.FC = () => {
 
       {/* ── MODAL: TẠO HÀNG LOẠT (hs01 -> hs40) ───────────────── */}
       {showBatchModal && (
-        <div className="modal-overlay" onClick={() => setShowBatchModal(false)}>
+        <div className="modal-overlay" onClick={() => !savingBatch && setShowBatchModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '480px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -752,7 +883,13 @@ export const ClassManager: React.FC = () => {
                 <Sparkles size={20} color="var(--primary-light)" />
                 <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Tạo Nhanh Hàng Loạt Học Sinh</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowBatchModal(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={savingBatch}
+                onClick={() => setShowBatchModal(false)}
+              >
                 <X size={15} />
               </button>
             </div>
@@ -766,6 +903,7 @@ export const ClassManager: React.FC = () => {
                 <div>
                   <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>TIỀN TỐ TÊN</label>
                   <input
+                    autoFocus
                     type="text"
                     className="input-field"
                     value={batchForm.prefix}
@@ -804,11 +942,11 @@ export const ClassManager: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowBatchModal(false)}>
+                <button type="button" className="btn btn-outline" disabled={savingBatch} onClick={() => setShowBatchModal(false)}>
                   Hủy
                 </button>
-                <button type="button" className="btn btn-primary" onClick={handleBatchGenerate} style={{ padding: '8px 20px', fontWeight: 600 }}>
-                  Bắt Đầu Tạo ({batchForm.count} Học Sinh)
+                <button type="button" className="btn btn-primary" disabled={savingBatch} onClick={handleBatchGenerate} style={{ padding: '8px 20px', fontWeight: 600 }}>
+                  {savingBatch ? 'Đang tạo...' : `Bắt Đầu Tạo (${batchForm.count} Học Sinh)`}
                 </button>
               </div>
             </div>
@@ -818,9 +956,11 @@ export const ClassManager: React.FC = () => {
 
       {/* ── MODAL: NẠP TỪ DANH SÁCH EXCEL ─────────────────────── */}
       {showPasteModal && (
-        <div className="modal-overlay" onClick={() => setShowPasteModal(false)}>
+        <div className="modal-overlay" onClick={() => !savingPaste && setShowPasteModal(false)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '520px', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -829,7 +969,13 @@ export const ClassManager: React.FC = () => {
                 <FileSpreadsheet size={20} color="var(--accent-emerald)" />
                 <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Nạp Danh Sách Học Sinh Từ Excel</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowPasteModal(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={savingPaste}
+                onClick={() => setShowPasteModal(false)}
+              >
                 <X size={15} />
               </button>
             </div>
@@ -859,6 +1005,7 @@ export const ClassManager: React.FC = () => {
                   DÁN DANH SÁCH HỌ TÊN (Mỗi dòng một học sinh)
                 </label>
                 <textarea
+                  autoFocus
                   className="input-field"
                   rows={8}
                   placeholder={`Nguyễn Văn An\nTrần Thị Bình\nLê Hoàng Nam\n...`}
@@ -869,17 +1016,17 @@ export const ClassManager: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowPasteModal(false)}>
+                <button type="button" className="btn btn-outline" disabled={savingPaste} onClick={() => setShowPasteModal(false)}>
                   Hủy
                 </button>
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!pasteText.trim()}
+                  disabled={!pasteText.trim() || savingPaste}
                   onClick={handlePasteGenerate}
                   style={{ padding: '8px 20px', fontWeight: 600 }}
                 >
-                  Nạp Vào Lớp Học
+                  {savingPaste ? 'Đang nạp...' : 'Nạp Vào Lớp Học'}
                 </button>
               </div>
             </div>

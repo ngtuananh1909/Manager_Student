@@ -123,6 +123,7 @@ export const FirstRunSetup: React.FC = () => {
                 value={serverName}
                 onChange={(e) => setServerName(e.target.value)}
                 placeholder="Ví dụ: Phòng Máy Chấm C++ - THPT Chuyên"
+                autoFocus
                 required
               />
             </div>

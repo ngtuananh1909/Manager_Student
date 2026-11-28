@@ -5505,9 +5505,15 @@ function computeDirectorySizeBytes(targetDir, maxDepth = 6) {
 app.get('/api/system/storage-info', requireHost, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    const dataDir = workspaceStore.getDataDir();
+    let dataDir = path.join(process.cwd(), 'data');
+    try {
+      dataDir = workspaceStore.getDataDir();
+    } catch {}
     const dbPath = (pool && pool.dbPath) ? path.resolve(pool.dbPath) : path.join(dataDir, 'schooljudge.db');
-    const wsStats = workspaceStore.getWorkspacesStorageStats();
+    let wsStats = { workspacesDir: path.join(dataDir, 'workspaces'), studentCount: 0, totalBytes: 0 };
+    try {
+      wsStats = workspaceStore.getWorkspacesStorageStats();
+    } catch {}
     const workspacesDir = wsStats.workspacesDir;
     const testcasesDir = path.join(dataDir, 'testcases');
     const uploadsDirRoot = path.join(dataDir, 'uploads');
@@ -5520,7 +5526,10 @@ app.get('/api/system/storage-info', requireHost, (req, res) => {
       }
     } catch {}
 
-    const updatesDir = getUpdatesDir();
+    let updatesDir = path.join(dataDir, 'updates');
+    try {
+      updatesDir = getUpdatesDir();
+    } catch {}
 
     let dbBytes = 0;
     for (const p of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
@@ -7084,29 +7093,38 @@ function getCachedInstallerDigest(installerPath, stat) {
   return entry;
 }
 
+function ensureDirSafe(dirPath) {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function getUpdatesDir() {
   if (process.env.SCHOOLJUDGE_UPDATES_DIR) {
     const customDir = path.resolve(process.env.SCHOOLJUDGE_UPDATES_DIR);
-    if (!fs.existsSync(customDir)) {
-      fs.mkdirSync(customDir, { recursive: true });
-    }
+    ensureDirSafe(customDir);
     return customDir;
   }
   if (process.env.SCHOOLJUDGE_DATA_DIR) {
     const unifiedUpdatesDir = path.join(path.resolve(process.env.SCHOOLJUDGE_DATA_DIR), 'updates');
     if (process.env.SCHOOLJUDGE_UNIFIED_DATA_DIR === '1' || fs.existsSync(unifiedUpdatesDir)) {
-      if (!fs.existsSync(unifiedUpdatesDir)) {
-        fs.mkdirSync(unifiedUpdatesDir, { recursive: true });
-      }
+      ensureDirSafe(unifiedUpdatesDir);
       return unifiedUpdatesDir;
     }
   }
   const appDataDir = process.env.APPDATA || process.env.HOME || process.cwd();
   const dir = path.join(appDataDir, 'SchoolJudge LAN', 'updates');
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  if (ensureDirSafe(dir)) {
+    return dir;
   }
-  return dir;
+  const fallbackDir = path.join(process.cwd(), 'data', 'updates');
+  ensureDirSafe(fallbackDir);
+  return fallbackDir;
 }
 
 function isPlatformInstallerFile(fileName, isLinux) {
@@ -7130,12 +7148,12 @@ function extractSemverOrFallback(rawVersion, fileName) {
 }
 
 function findLatestSignedUpdate(platform = 'win32') {
-  const updatesDir = getUpdatesDir();
   const isLinux = platform === 'linux';
   const manifestFileName = isLinux ? 'update-manifest-linux.json' : 'update-manifest.json';
-  const manifestPath = path.join(updatesDir, manifestFileName);
 
   try {
+    const updatesDir = getUpdatesDir();
+    const manifestPath = path.join(updatesDir, manifestFileName);
     const candidates = [];
 
     // 1. Thu thập ứng viên từ update-manifest[-linux].json nếu có
@@ -7325,41 +7343,52 @@ app.get('/api/update/check', (req, res) => {
 // Get update info
 app.get('/api/update/info', requireHost, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const platform = String(req.query.platform || 'win32');
-  const latest = findLatestSignedUpdate(platform);
-  const updatesDir = getUpdatesDir();
-
-  // Try to read release notes if exists
-  let releaseNotes = '';
   try {
-    const notesPath = path.join(updatesDir, 'RELEASE_NOTES.txt');
-    if (fs.existsSync(notesPath)) {
-      releaseNotes = fs.readFileSync(notesPath, 'utf8');
-    }
-  } catch (e) {}
+    const platform = String(req.query.platform || 'win32');
+    const latest = findLatestSignedUpdate(platform);
+    const updatesDir = getUpdatesDir();
 
-  let newerThanLegacy184 = false;
-  if (latest?.manifest?.version) {
+    // Try to read release notes if exists
+    let releaseNotes = '';
     try {
-      newerThanLegacy184 = compareVersions(latest.manifest.version, '1.8.4') > 0;
+      const notesPath = path.join(updatesDir, 'RELEASE_NOTES.txt');
+      if (fs.existsSync(notesPath)) {
+        releaseNotes = fs.readFileSync(notesPath, 'utf8');
+      }
     } catch {}
-  }
 
-  res.json({
-    serverVersion: APP_VERSION,
-    latestInstaller: latest ? {
-      version: latest.manifest.version,
-      fileName: latest.manifest.fileName,
-      fileSize: latest.manifest.size,
-      fileSizeMB: (latest.manifest.size / (1024 * 1024)).toFixed(1),
-      sha256: latest.manifest.sha256,
-      publishedAt: latest.manifest.publishedAt,
-      newerThanLegacy184,
-      signed: Boolean(latest.manifest.signature)
-    } : null,
-    releaseNotes,
-    updatesDir
-  });
+    let newerThanLegacy184 = false;
+    if (latest?.manifest?.version) {
+      try {
+        newerThanLegacy184 = compareVersions(latest.manifest.version, '1.8.4') > 0;
+      } catch {}
+    }
+
+    res.json({
+      serverVersion: APP_VERSION,
+      latestInstaller: latest ? {
+        version: latest.manifest.version,
+        fileName: latest.manifest.fileName,
+        fileSize: latest.manifest.size,
+        fileSizeMB: (latest.manifest.size / (1024 * 1024)).toFixed(1),
+        sha256: latest.manifest.sha256,
+        publishedAt: latest.manifest.publishedAt,
+        newerThanLegacy184,
+        signed: Boolean(latest.manifest.signature)
+      } : null,
+      releaseNotes,
+      updatesDir
+    });
+  } catch (err) {
+    console.error('[GET /api/update/info Error]:', err);
+    res.json({
+      serverVersion: APP_VERSION,
+      latestInstaller: null,
+      releaseNotes: '',
+      updatesDir: '',
+      warning: err?.message || 'Không thể đọc thông tin cập nhật.'
+    });
+  }
 });
 
 function parseHttpByteRange(rangeHeader, totalSize) {
@@ -8130,7 +8159,7 @@ function sanitizePersonalRunResultForSchoolProblem(result, schoolTestCases = [])
   };
 }
 
-app.get('/api/student/custom-contests', (req, res) => {
+function handleGetStudentCustomContests(req, res) {
   if (!req.user?.id) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
   try {
     const list = db.getStudentCustomContests(req.user.id);
@@ -8138,7 +8167,10 @@ app.get('/api/student/custom-contests', (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
+}
+
+app.get('/api/custom-contests', handleGetStudentCustomContests);
+app.get('/api/student/custom-contests', handleGetStudentCustomContests);
 
 app.get('/api/student/custom-contests/:id', (req, res) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Vui lòng đăng nhập.' });

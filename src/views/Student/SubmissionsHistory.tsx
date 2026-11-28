@@ -83,6 +83,7 @@ export const SubmissionsHistory: React.FC = () => {
   const [pageSize, setPageSize] = useState<number>(30);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchSeqRef = useRef<number>(0);
   const selectedSubIdRef = useRef<string | null>(null);
@@ -128,6 +129,7 @@ export const SubmissionsHistory: React.FC = () => {
 
       const reqSeq = ++fetchSeqRef.current;
       if (!silent) setLoading(true);
+      setError(null);
 
       try {
         const params = new URLSearchParams({
@@ -144,7 +146,10 @@ export const SubmissionsHistory: React.FC = () => {
         const url = `${serverUrl}/api/submissions?${params.toString()}`;
         const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
         const res = await apiFetch(url, reqInit);
-        if (!res.ok || reqSeq !== fetchSeqRef.current) return;
+        if (reqSeq !== fetchSeqRef.current) return;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
 
         const data: PaginatedSubmissionsResponse | Submission[] = await res.json();
         if (reqSeq !== fetchSeqRef.current) return;
@@ -182,7 +187,10 @@ export const SubmissionsHistory: React.FC = () => {
           }
         }
       } catch (e) {
-        console.error(e);
+        console.error('Failed to load submission history:', e);
+        if (reqSeq === fetchSeqRef.current) {
+          setError('Không thể tải lịch sử bài nộp từ máy chủ. Vui lòng kiểm tra kết nối mạng.');
+        }
       } finally {
         if (!silent && reqSeq === fetchSeqRef.current) {
           setLoading(false);
@@ -249,6 +257,18 @@ export const SubmissionsHistory: React.FC = () => {
       }
     };
   }, [socket, fetchSubmissions]);
+
+  // ESC closes open solution modal cleanly
+  useEffect(() => {
+    if (!solutionModal.isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSolutionModal((prev) => ({ ...prev, isOpen: false }));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [solutionModal.isOpen]);
 
   // ESC closes open detail modal cleanly
   useEffect(() => {
@@ -555,12 +575,42 @@ export const SubmissionsHistory: React.FC = () => {
         </div>
       </div>
 
+      {error && (
+        <div
+          className="glass-card"
+          role="alert"
+          style={{
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            borderColor: 'rgba(239, 68, 68, 0.4)',
+            background: 'rgba(239, 68, 68, 0.08)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--accent-red, #ef4444)', fontSize: '0.88rem', fontWeight: 500 }}>
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline"
+            onClick={() => void fetchSubmissions({ forceRefresh: true, silent: false })}
+            style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <RefreshCw size={14} />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="glass-card" style={{ textAlign: 'center', padding: '44px', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
           <RefreshCw size={22} className="animate-spin" style={{ color: 'var(--primary)' }} />
           <span>Đang tải lịch sử bài nộp...</span>
         </div>
-      ) : submissions.length === 0 ? (
+      ) : error && submissions.length === 0 ? null : submissions.length === 0 ? (
         <div className="glass-card" style={{ textAlign: 'center', padding: '50px', color: 'var(--text-muted)' }}>
           {!hasActiveFilter
             ? 'Bạn chưa có lượt nộp bài nào. Hãy vào mục "Luyện Tập" để bắt đầu giải bài!'
@@ -591,7 +641,16 @@ export const SubmissionsHistory: React.FC = () => {
                   return (
                   <tr
                     key={sub.id}
-                    style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background-color var(--transition-fast)' }}
+                    tabIndex={0}
+                    onClick={() => handleOpenSubmission(sub)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleOpenSubmission(sub);
+                      }
+                    }}
+                    style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background-color var(--transition-fast)', cursor: 'pointer' }}
                     className={`table-row-hover ${isFreshAc ? 'sub-row-ac-shimmer' : ''}`.trim()}
                   >
                     <td style={{ padding: '14px 18px' }}>
@@ -648,7 +707,10 @@ export const SubmissionsHistory: React.FC = () => {
                           type="button"
                           className="btn btn-outline btn-sm"
                           style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px', borderColor: 'rgba(245, 158, 11, 0.4)', color: 'var(--accent-amber)' }}
-                          onClick={() => handleOpenSolution(sub)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenSolution(sub);
+                          }}
                           title="Xem gợi ý & lời giải thuật toán"
                         >
                           <Lightbulb size={13} /> Lời Giải
@@ -659,7 +721,10 @@ export const SubmissionsHistory: React.FC = () => {
                           data-testid={`btn-open-sub-${sub.id}`}
                           className="btn btn-outline btn-sm"
                           style={{ padding: '4px 10px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                          onClick={() => handleOpenSubmission(sub)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenSubmission(sub);
+                          }}
                         >
                           <FileText size={13} /> Chi tiết & Diff
                         </button>
@@ -784,6 +849,8 @@ export const SubmissionsHistory: React.FC = () => {
           onClick={handleCloseSubmissionModal}
         >
           <div
+            role="dialog"
+            aria-modal="true"
             className="glass-panel sub-detail-modal-card"
             style={{
               width: '100%',
@@ -1061,6 +1128,8 @@ export const SubmissionsHistory: React.FC = () => {
       {solutionModal.isOpen && (
         <div className="modal-overlay" onClick={() => setSolutionModal((prev) => ({ ...prev, isOpen: false }))}>
           <div
+            role="dialog"
+            aria-modal="true"
             className="glass-panel"
             style={{ width: '100%', maxWidth: '780px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
@@ -1081,7 +1150,13 @@ export const SubmissionsHistory: React.FC = () => {
                 </div>
               </div>
 
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSolutionModal((prev) => ({ ...prev, isOpen: false }))}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                autoFocus
+                onClick={() => setSolutionModal((prev) => ({ ...prev, isOpen: false }))}
+              >
                 <X size={15} />
               </button>
             </div>

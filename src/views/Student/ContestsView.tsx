@@ -121,6 +121,46 @@ export const ContestsView: React.FC = () => {
     message?: string;
   } | null>(null);
 
+  // Close the topmost open modal when pressing Escape
+  useEffect(() => {
+    const hasOpenModal =
+      showViolationModal ||
+      viewingContestPdf ||
+      Boolean(virtualModalContest) ||
+      Boolean(virtualLeaderboardContest) ||
+      Boolean(joinModalContest) ||
+      showJoinClassModal;
+    if (!hasOpenModal) return;
+
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showViolationModal) {
+        setShowViolationModal(false);
+      } else if (viewingContestPdf) {
+        setViewingContestPdf(false);
+      } else if (virtualLeaderboardContest) {
+        setVirtualLeaderboardContest(null);
+      } else if (virtualModalContest) {
+        setVirtualModalContest(null);
+      } else if (joinModalContest && !isJoiningContest) {
+        setJoinModalContest(null);
+      } else if (showJoinClassModal && !isJoiningClass) {
+        setShowJoinClassModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [
+    showViolationModal,
+    viewingContestPdf,
+    virtualLeaderboardContest,
+    virtualModalContest,
+    joinModalContest,
+    isJoiningContest,
+    showJoinClassModal,
+    isJoiningClass,
+  ]);
+
   // Check lock status on mount to prevent bypass on F5
   useEffect(() => {
     let mounted = true;
@@ -1032,8 +1072,14 @@ export const ContestsView: React.FC = () => {
 
         {/* Violation Modal */}
         {showViolationModal && (
-          <div className="modal-overlay" style={{ zIndex: 9999 }}>
-            <div className="glass-panel" style={{ maxWidth: '440px', padding: '24px', textAlign: 'center', border: '2px solid var(--accent-rose)' }}>
+          <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={() => setShowViolationModal(false)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="glass-panel"
+              style={{ maxWidth: '440px', padding: '24px', textAlign: 'center', border: '2px solid var(--accent-rose)' }}
+              onClick={e => e.stopPropagation()}
+            >
               <ShieldAlert size={48} style={{ color: 'var(--accent-rose)', margin: '0 auto 12px' }} />
               <h3 style={{ color: 'var(--accent-rose)', marginBottom: '8px' }}>TÍN HIỆU RỜI CỬA SỔ LÀM BÀI</h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.5 }}>
@@ -1043,6 +1089,8 @@ export const ContestsView: React.FC = () => {
                 Số tín hiệu cần xem xét: {tabViolations} / {activeContest.antiCheat?.maxTabViolations || 3}
               </div>
               <button
+                type="button"
+                autoFocus
                 className="btn btn-primary"
                 style={{ width: '100%' }}
                 onClick={() => setShowViolationModal(false)}
@@ -1119,7 +1167,7 @@ export const ContestsView: React.FC = () => {
                   ĐÃ KẾT THÚC (XEM LẠI ĐỀ)
                 </span>
               ) : activeVirtualSession ? (
-                <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#c7d2fe', border: '1px solid rgba(129, 140, 248, 0.4)' }}>
+                <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: 'var(--primary)', border: '1px solid rgba(129, 140, 248, 0.4)' }}>
                   <Sparkles size={11} /> VIRTUAL CONTEST
                 </span>
               ) : isOffline ? (
@@ -1204,10 +1252,19 @@ export const ContestsView: React.FC = () => {
                       return (
                         <tr
                           key={prob.id}
+                          tabIndex={0}
                           className="data-table-row interactive contest-3d-row"
                           onClick={() => {
                             setActiveProblem(prob);
                             navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActiveProblem(prob);
+                              navigate(`/contests/${activeContest.id}/problem/${prob.id}`);
+                            }
                           }}
                         >
                           <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>{idx + 1}</td>
@@ -1242,12 +1299,20 @@ export const ContestsView: React.FC = () => {
                               <span style={{
                                 fontWeight: 600,
                                 color: bestSub.score === prob.points ? 'var(--verdict-ac)' : 'var(--verdict-wa)',
-                                fontSize: '0.84rem'
+                                fontSize: '0.84rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px'
                               }}>
-                                {bestSub.score} / {prob.points}đ
+                                {bestSub.score === prob.points ? (
+                                  <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                                ) : (
+                                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                                )}
+                                <span>{bestSub.score} / {prob.points}đ{bestSub.score === prob.points ? ' (AC)' : ''}</span>
                               </span>
                             ) : (
-                              <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Not Submitted</span>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Chưa nộp</span>
                             )}
                           </td>
                           <td style={{ textAlign: 'right' }}>
@@ -1278,6 +1343,8 @@ export const ContestsView: React.FC = () => {
         {viewingContestPdf && activeContest && activeContest.pdfUrl && (
           <div className="modal-overlay" onClick={() => setViewingContestPdf(false)} style={{ zIndex: 9999 }}>
             <div
+              role="dialog"
+              aria-modal="true"
               className="glass-panel"
               style={{ width: '95%', maxWidth: '980px', height: '90vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
               onClick={e => e.stopPropagation()}
@@ -1302,7 +1369,7 @@ export const ContestsView: React.FC = () => {
                   >
                     <Download size={13} /> Tải Về Máy
                   </button>
-                  <button className="btn btn-outline btn-sm" onClick={() => setViewingContestPdf(false)}>
+                  <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" autoFocus onClick={() => setViewingContestPdf(false)}>
                     <X size={15} />
                   </button>
                 </div>
@@ -1568,10 +1635,19 @@ export const ContestsView: React.FC = () => {
                 return (
                   <tr
                     key={c.id}
+                    tabIndex={(isRunning || isEnded) ? 0 : undefined}
                     className="data-table-row interactive"
                     onClick={() => {
                       if (isRunning) handleEnterContest(c);
                       else if (isEnded) setVirtualModalContest(c);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget || (!isRunning && !isEnded)) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (isRunning) handleEnterContest(c);
+                        else if (isEnded) setVirtualModalContest(c);
+                      }
                     }}
                   >
                     <td>
@@ -1580,10 +1656,10 @@ export const ContestsView: React.FC = () => {
                           <span className="live-indicator-dot" /> Đang Thi
                         </span>
                       )}
-                      {isUpcoming && <span className="badge badge-tle">Upcoming</span>}
+                      {isUpcoming && <span className="badge badge-tle">Sắp diễn ra</span>}
                       {isEnded && (
-                        <span className="badge badge-contest-ended" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', border: '1px solid rgba(129, 140, 248, 0.3)' }}>
-                          Ended
+                        <span className="badge badge-contest-ended" style={{ background: 'rgba(99, 102, 241, 0.15)', color: 'var(--primary)', border: '1px solid rgba(129, 140, 248, 0.3)' }}>
+                          Đã kết thúc
                         </span>
                       )}
                     </td>
@@ -1638,7 +1714,7 @@ export const ContestsView: React.FC = () => {
                     </td>
                     <td>
                       {isEnded && userPastVirtuals.length > 0 ? (
-                        <span style={{ fontSize: '0.76rem', color: '#c7d2fe', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                        <span style={{ fontSize: '0.76rem', color: 'var(--primary)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                           {userPastVirtuals.length} lượt • Cao nhất: {bestVirtualScore}đ
                         </span>
                       ) : (
@@ -1801,6 +1877,8 @@ export const ContestsView: React.FC = () => {
       {virtualModalContest && (
         <div className="modal-overlay" onClick={() => setVirtualModalContest(null)}>
           <div
+            role="dialog"
+            aria-modal="true"
             className="glass-panel"
             style={{ width: '100%', maxWidth: '520px', padding: '26px' }}
             onClick={(e) => e.stopPropagation()}
@@ -1809,13 +1887,13 @@ export const ContestsView: React.FC = () => {
               <h3 style={{ fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
                 <Sparkles size={20} color="#818cf8" /> Tham Gia Ảo (Virtual Participation)
               </h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setVirtualModalContest(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setVirtualModalContest(null)}>
                 <X size={15} />
               </button>
             </div>
 
             <div style={{ background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(129, 140, 248, 0.3)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: '18px' }}>
-              <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#c7d2fe', marginBottom: '4px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-main)', marginBottom: '4px' }}>
                 {virtualModalContest.title}
               </div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
@@ -1845,6 +1923,7 @@ export const ContestsView: React.FC = () => {
               </button>
               <button
                 type="button"
+                autoFocus
                 className="btn btn-primary"
                 style={{ background: 'var(--ccj-primary-container, var(--primary))', border: 'none' }}
                 disabled={startingVirtual}
@@ -1861,6 +1940,8 @@ export const ContestsView: React.FC = () => {
       {virtualLeaderboardContest && (
         <div className="modal-overlay" onClick={() => setVirtualLeaderboardContest(null)}>
           <div
+            role="dialog"
+            aria-modal="true"
             className="glass-panel"
             style={{ width: '100%', maxWidth: '780px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
@@ -1874,7 +1955,7 @@ export const ContestsView: React.FC = () => {
                   Kỳ thi: <strong>{virtualLeaderboardContest.title}</strong>
                 </div>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setVirtualLeaderboardContest(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" autoFocus onClick={() => setVirtualLeaderboardContest(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -1911,7 +1992,7 @@ export const ContestsView: React.FC = () => {
                           #{idx + 1}
                         </td>
                         <td style={{ padding: '10px 8px' }}>
-                          <span style={{ fontWeight: 600, color: entry.userId === user?.id ? '#c7d2fe' : 'var(--text-main)' }}>
+                          <span style={{ fontWeight: 600, color: entry.userId === user?.id ? 'var(--primary)' : 'var(--text-main)' }}>
                             {entry.userName || entry.username}
                           </span>
                           {entry.userId === user?.id && (
@@ -1946,6 +2027,8 @@ export const ContestsView: React.FC = () => {
       {joinModalContest && (
         <div className="modal-overlay" onClick={() => !isJoiningContest && setJoinModalContest(null)} style={{ zIndex: 9999 }}>
           <div
+            role="dialog"
+            aria-modal="true"
             className="glass-panel"
             style={{ width: '100%', maxWidth: '480px', padding: '26px' }}
             onClick={e => e.stopPropagation()}
@@ -1957,6 +2040,7 @@ export const ContestsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 className="btn btn-outline btn-sm"
                 onClick={() => setJoinModalContest(null)}
                 disabled={isJoiningContest}
@@ -2067,8 +2151,14 @@ export const ContestsView: React.FC = () => {
 
       {/* Quick Join Class Modal */}
       {showJoinClassModal && (
-        <div className="modal-overlay" style={{ zIndex: 9999 }}>
-          <div className="glass-panel" style={{ maxWidth: '420px', width: '100%', padding: '24px' }}>
+        <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={() => !isJoiningClass && setShowJoinClassModal(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="glass-panel"
+            style={{ maxWidth: '420px', width: '100%', padding: '24px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={20} style={{ color: 'var(--accent-cyan)' }} />
@@ -2076,6 +2166,7 @@ export const ContestsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 className="btn-icon"
                 onClick={() => setShowJoinClassModal(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}

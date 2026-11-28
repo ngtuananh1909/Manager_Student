@@ -103,6 +103,9 @@ interface WizardStepInfoProps {
   removeContestPdf: boolean;
   setRemoveContestPdf: React.Dispatch<React.SetStateAction<boolean>>;
   contestPdfInputRef: React.RefObject<HTMLInputElement | null>;
+  titleInputRef?: React.RefObject<HTMLInputElement | null>;
+  titleError?: string;
+  onClearTitleError?: () => void;
   handleContestPdfSelected: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isReformingContest: boolean;
   reformContestFileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -122,6 +125,9 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
   removeContestPdf,
   setRemoveContestPdf,
   contestPdfInputRef,
+  titleInputRef,
+  titleError,
+  onClearTitleError,
   handleContestPdfSelected,
   isReformingContest,
   reformContestFileInputRef,
@@ -378,13 +384,23 @@ export const WizardStepInfo: React.FC<WizardStepInfoProps> = ({
         <div style={{ gridColumn: '1 / -1' }}>
           <label className="input-label">Tên kỳ thi *</label>
           <input
+            ref={titleInputRef}
+            autoFocus
             type="text"
             className="input-field"
-            required
             placeholder="VD: Kiểm tra 45 phút Tin học 11 — Học kỳ I"
             value={formContest.title || ''}
-            onChange={e => setFormContest(prev => ({ ...prev, title: e.target.value }))}
+            onChange={e => {
+              setFormContest(prev => ({ ...prev, title: e.target.value }));
+              if (titleError && onClearTitleError) onClearTitleError();
+            }}
+            style={{ borderColor: titleError ? 'var(--accent-rose)' : undefined }}
           />
+          {titleError && (
+            <div role="alert" style={{ fontSize: '0.78rem', color: 'var(--accent-rose)', marginTop: '4px', fontWeight: 500 }}>
+              {titleError}
+            </div>
+          )}
         </div>
 
         <div style={{ gridColumn: '1 / -1' }}>

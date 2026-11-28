@@ -43,6 +43,9 @@
   --tone-blue-text: #60a5fa;
 
   /* Verdict Status Tokens */
+  --verdict-ac: #10b981;
+  --verdict-wa: #f43f5e;
+
   --status-ac-bg: rgba(16, 185, 129, 0.13);
   --status-ac-text: #34d399;
   --status-ac-border: rgba(16, 185, 129, 0.32);
@@ -62,6 +65,14 @@
   --status-ce-bg: rgba(100, 116, 139, 0.16);
   --status-ce-text: #cbd5e1;
   --status-ce-border: rgba(100, 116, 139, 0.35);
+
+  --status-judging-bg: rgba(6, 182, 212, 0.14);
+  --status-judging-text: #22d3ee;
+  --status-judging-border: rgba(6, 182, 212, 0.36);
+
+  --status-queued-bg: rgba(148, 163, 184, 0.14);
+  --status-queued-text: #cbd5e1;
+  --status-queued-border: rgba(148, 163, 184, 0.32);
 
   /* Typography Colors */
   --text-main: #f1f5f9;
@@ -142,6 +153,9 @@
   --tone-cyan-text: #0e7490;
   --tone-blue-text: #1d4ed8;
 
+  --verdict-ac: #047857;
+  --verdict-wa: #be123c;
+
   --status-ac-bg: rgba(16, 185, 129, 0.12);
   --status-ac-text: #047857;
   --status-ac-border: rgba(16, 185, 129, 0.35);
@@ -162,6 +176,14 @@
   --status-ce-text: #334155;
   --status-ce-border: rgba(100, 116, 139, 0.35);
 
+  --status-judging-bg: rgba(2, 132, 199, 0.12);
+  --status-judging-text: #0369a1;
+  --status-judging-border: rgba(2, 132, 199, 0.35);
+
+  --status-queued-bg: rgba(100, 116, 139, 0.12);
+  --status-queued-text: #334155;
+  --status-queued-border: rgba(100, 116, 139, 0.32);
+
   --text-main: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
@@ -178,6 +200,20 @@
   --shadow-glow: 0 0 0 1px rgba(148, 163, 184, 0.25), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   color-scheme: light;
+}
+
+/* Cozy Pastel Bento Verdict & Status Tokens (WCAG AA contrast on cream/pastel surfaces) */
+html[data-theme="cozy"] {
+  --verdict-ac: #047857;
+  --verdict-wa: #be123c;
+
+  --status-judging-bg: rgba(31, 111, 139, 0.14);
+  --status-judging-text: #155e75;
+  --status-judging-border: rgba(31, 111, 139, 0.34);
+
+  --status-queued-bg: rgba(74, 62, 54, 0.1);
+  --status-queued-text: #4a3e36;
+  --status-queued-border: rgba(74, 62, 54, 0.25);
 }
 
 /* Accessibility: Respect Reduced Motion */
@@ -329,8 +365,18 @@ code, pre, .font-mono {
   line-height: 1.2;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .btn:focus-visible {
-  outline: 2px solid var(--primary-light);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -530,6 +576,18 @@ input[type="radio"] {
   background: var(--status-ce-bg);
   color: var(--status-ce-text);
   border: 1px solid var(--status-ce-border);
+}
+
+.badge-judging {
+  background: var(--status-judging-bg);
+  color: var(--status-judging-text);
+  border: 1px solid var(--status-judging-border);
+}
+
+.badge-queued {
+  background: var(--status-queued-bg);
+  color: var(--status-queued-text);
+  border: 1px solid var(--status-queued-border);
 }
 
 .badge-primary {
@@ -1213,6 +1271,8 @@ input[type="radio"] {
 
 /* Compact Top Bar inside Workspace (38px height) */
 .desktop-view-header {
+  position: relative;
+  z-index: 30;
   height: 40px;
   min-height: 40px;
   padding: 0 16px;
@@ -1224,6 +1284,27 @@ input[type="radio"] {
   font-size: 0.8rem;
   user-select: none;
   flex-shrink: 0;
+}
+
+/* Keep decorative theme stickers non-blocking and strictly below shell controls, hidden in Exam Focus */
+.cozy-ambient-backdrop {
+  pointer-events: none !important;
+  z-index: 0 !important;
+}
+
+.ccj-vfx-frame,
+.ccj-vfx-corner-cluster {
+  pointer-events: none !important;
+}
+
+.ccj-vfx-frame {
+  z-index: 15 !important;
+}
+
+html[data-exam-focus="true"] .cozy-ambient-backdrop,
+html[data-exam-focus="true"] .ccj-vfx-frame,
+html[data-exam-focus="true"] .ccj-vfx-corner-cluster {
+  display: none !important;
 }
 
 .view-breadcrumb {
@@ -1615,6 +1696,8 @@ html[data-theme="light"] [style*="color: rgb(148, 163, 184)"] {
   font-size: 0.74rem;
   font-family: var(--font-sans);
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color var(--transition-fast), color var(--transition-fast);
 }
 

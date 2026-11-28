@@ -77,6 +77,42 @@ export const AchievementsManager: React.FC = () => {
   const [awardingLoading, setAwardingLoading] = useState(false);
   const [awardSuccessMsg, setAwardSuccessMsg] = useState<string | null>(null);
 
+  // Toast & in-app confirmation modal states
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
+  // Escape key dismissal for all modals in AchievementsManager
+  useEffect(() => {
+    const hasOpenModal = isAchModalOpen || isRewardModalOpen || Boolean(awardingAch) || Boolean(confirmDialog);
+    if (!hasOpenModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDialog && !confirmBusy) {
+        setConfirmDialog(null);
+      } else if (awardingAch && !awardingLoading) {
+        setAwardingAch(null);
+      } else if (isRewardModalOpen && !savingReward) {
+        setIsRewardModalOpen(false);
+      } else if (isAchModalOpen && !savingAch) {
+        setIsAchModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isAchModalOpen, isRewardModalOpen, awardingAch, confirmDialog, confirmBusy, awardingLoading, savingReward, savingAch]);
+
   // Admin Gacha Codeforces & Effects state
   const [gachaOverview, setGachaOverview] = useState<any>(null);
   const [gachaLoading, setGachaLoading] = useState(false);
@@ -256,7 +292,7 @@ export const AchievementsManager: React.FC = () => {
   const handleSaveAch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAch || !editingAch.name?.trim()) {
-      alert('Vui lòng nhập tên thành tựu');
+      showToast('error', 'Vui lòng nhập tên thành tựu');
       return;
     }
 
@@ -281,29 +317,32 @@ export const AchievementsManager: React.FC = () => {
         }
         setIsAchModalOpen(false);
         setEditingAch(null);
+        showToast('success', isEdit ? 'Đã cập nhật thành tựu.' : 'Đã tạo thành tựu mới.');
       } else {
         const err = await res.json();
-        alert(`Lỗi: ${err.error || 'Không thể lưu thành tựu'}`);
+        showToast('error', `Lỗi: ${err.error || 'Không thể lưu thành tựu'}`);
       }
     } catch (e: any) {
-      alert(e.message || 'Lỗi mạng');
+      showToast('error', e.message || 'Lỗi mạng');
     } finally {
       setSavingAch(false);
     }
   };
 
-  const handleDeleteAch = async (ach: Achievement) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa thành tựu "${ach.name}"?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/achievements/${ach.id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setAchievements(prev => prev.filter(a => a.id !== ach.id));
-      } else {
-        alert('Không thể xóa thành tựu');
+  const handleDeleteAch = (ach: Achievement) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa thành tựu',
+      message: `Bạn có chắc chắn muốn xóa thành tựu "${ach.name}"?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/achievements/${ach.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setAchievements(prev => prev.filter(a => a.id !== ach.id));
+          showToast('success', `Đã xóa thành tựu "${ach.name}".`);
+        } else {
+          showToast('error', 'Không thể xóa thành tựu');
+        }
       }
-    } catch (e: any) {
-      alert(e.message);
-    }
+    });
   };
 
   const handleToggleAchActive = async (ach: Achievement) => {
@@ -318,7 +357,7 @@ export const AchievementsManager: React.FC = () => {
         setAchievements(prev => prev.map(a => a.id === updated.id ? updated : a));
       }
     } catch (e: any) {
-      alert(e.message);
+      showToast('error', e.message);
     }
   };
 
@@ -331,7 +370,7 @@ export const AchievementsManager: React.FC = () => {
 
   const handleConfirmAward = async () => {
     if (!awardingAch || !selectedStudentId) {
-      alert('Vui lòng chọn học sinh nhận danh hiệu');
+      showToast('error', 'Vui lòng chọn học sinh nhận danh hiệu');
       return;
     }
     try {
@@ -353,10 +392,10 @@ export const AchievementsManager: React.FC = () => {
         }, 1500);
       } else {
         const err = await res.json();
-        alert(`Lỗi: ${err.error || 'Không thể trao danh hiệu'}`);
+        showToast('error', `Lỗi: ${err.error || 'Không thể trao danh hiệu'}`);
       }
     } catch (e: any) {
-      alert(e.message || 'Lỗi kết nối khi trao danh hiệu');
+      showToast('error', e.message || 'Lỗi kết nối khi trao danh hiệu');
     } finally {
       setAwardingLoading(false);
     }
@@ -383,7 +422,7 @@ export const AchievementsManager: React.FC = () => {
   const handleSaveReward = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingReward || !editingReward.name?.trim()) {
-      alert('Vui lòng nhập tên phần thưởng');
+      showToast('error', 'Vui lòng nhập tên phần thưởng');
       return;
     }
 
@@ -408,29 +447,32 @@ export const AchievementsManager: React.FC = () => {
         }
         setIsRewardModalOpen(false);
         setEditingReward(null);
+        showToast('success', isEdit ? 'Đã cập nhật phần thưởng.' : 'Đã thêm phần thưởng mới.');
       } else {
         const err = await res.json();
-        alert(`Lỗi: ${err.error || 'Không thể lưu phần thưởng'}`);
+        showToast('error', `Lỗi: ${err.error || 'Không thể lưu phần thưởng'}`);
       }
     } catch (e: any) {
-      alert(e.message);
+      showToast('error', e.message);
     } finally {
       setSavingReward(false);
     }
   };
 
-  const handleDeleteReward = async (reward: Reward) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa phần thưởng "${reward.name}"?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/rewards/${reward.id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setRewards(prev => prev.filter(r => r.id !== reward.id));
-      } else {
-        alert('Không thể xóa phần thưởng');
+  const handleDeleteReward = (reward: Reward) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa phần thưởng',
+      message: `Bạn có chắc chắn muốn xóa phần thưởng "${reward.name}"?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/rewards/${reward.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setRewards(prev => prev.filter(r => r.id !== reward.id));
+          showToast('success', `Đã xóa phần thưởng "${reward.name}".`);
+        } else {
+          showToast('error', 'Không thể xóa phần thưởng');
+        }
       }
-    } catch (e: any) {
-      alert(e.message);
-    }
+    });
   };
 
   const handleUpdateRedemptionStatus = async (redemptionId: string, status: 'APPROVED' | 'CLAIMED' | 'REJECTED') => {
@@ -449,7 +491,7 @@ export const AchievementsManager: React.FC = () => {
         }
       }
     } catch (e: any) {
-      alert(e.message);
+      showToast('error', e.message);
     }
   };
 
@@ -1314,17 +1356,28 @@ export const AchievementsManager: React.FC = () => {
       {/* MODAL: CREATE / EDIT ACHIEVEMENT */}
       {isAchModalOpen && editingAch && (
         <div className="modal-backdrop" onClick={() => setIsAchModalOpen(false)}>
-          <div className="glass-card modal-content" style={{ maxWidth: '580px', width: '100%', padding: '24px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="glass-card modal-content"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: '580px', width: '100%', padding: '24px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
               <h3 style={{ margin: 0, fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Trophy size={20} color="#fbbf24" /> {editingAch.id ? 'Sửa Thành Tựu' : 'Tạo Thành Tựu Mới'}
               </h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setIsAchModalOpen(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                onClick={() => setIsAchModalOpen(false)}
+              >
                 <X size={14} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveAch} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form noValidate onSubmit={handleSaveAch} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Biểu tượng:</label>
@@ -1461,17 +1514,28 @@ export const AchievementsManager: React.FC = () => {
       {/* MODAL: CREATE / EDIT REWARD */}
       {isRewardModalOpen && editingReward && (
         <div className="modal-backdrop" onClick={() => setIsRewardModalOpen(false)}>
-          <div className="glass-card modal-content" style={{ maxWidth: '500px', width: '100%', padding: '24px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="glass-card modal-content"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: '500px', width: '100%', padding: '24px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
               <h3 style={{ margin: 0, fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Gift size={20} color="var(--accent-cyan)" /> {editingReward.id ? 'Sửa Phần Thưởng' : 'Thêm Phần Thưởng Mới'}
               </h3>
-              <button className="btn btn-outline btn-sm" onClick={() => setIsRewardModalOpen(false)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                onClick={() => setIsRewardModalOpen(false)}
+              >
                 <X size={14} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveReward} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form noValidate onSubmit={handleSaveReward} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: '10px' }}>
                 <div>
                   <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Icon:</label>
@@ -1549,12 +1613,24 @@ export const AchievementsManager: React.FC = () => {
       {/* MODAL: DIRECT AWARD ACHIEVEMENT TO STUDENT */}
       {awardingAch && (
         <div className="modal-backdrop" onClick={() => !awardingLoading && setAwardingAch(null)}>
-          <div className="glass-card modal-content" style={{ maxWidth: '520px', width: '100%', padding: '24px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="glass-card modal-content"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: '520px', width: '100%', padding: '24px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Sparkles size={20} color="var(--accent-amber)" /> Trao Danh Hiệu Cho Học Sinh
               </h3>
-              <button className="btn btn-outline btn-sm" disabled={awardingLoading} onClick={() => setAwardingAch(null)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={awardingLoading}
+                onClick={() => setAwardingAch(null)}
+              >
                 <X size={14} />
               </button>
             </div>
@@ -1681,6 +1757,87 @@ export const AchievementsManager: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="modal-backdrop" onClick={() => !confirmBusy && setConfirmDialog(null)}>
+          <div
+            className="glass-card modal-content"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: '420px', width: '100%', padding: '22px' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                aria-label="Đóng"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
+              {confirmDialog.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={confirmBusy}
+                onClick={() => setConfirmDialog(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 9999,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

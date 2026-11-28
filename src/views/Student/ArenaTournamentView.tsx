@@ -531,6 +531,17 @@ export const ArenaTournamentView: React.FC = () => {
   const [clashIntro, setClashIntro] = useState<ClashIntroData | null>(null);
   const clashTimerRef = useRef<number | null>(null);
   const lastClashedMatchRef = useRef<string | null>(null);
+  const [arenaToast, setArenaToast] = useState<{ type: 'info' | 'error' | 'success'; message: string } | null>(null);
+  const [confirmSurrender, setConfirmSurrender] = useState(false);
+  const submitShortcutRef = useRef<() => void>(() => {});
+  const saveDraftShortcutRef = useRef<() => void>(() => {});
+
+  const showArenaToast = (type: 'info' | 'error' | 'success', message: string) => {
+    setArenaToast({ type, message });
+    window.setTimeout(() => {
+      setArenaToast((prev) => (prev?.message === message ? null : prev));
+    }, 3500);
+  };
 
   const triggerVsClashIntro = (matchData: ActiveMatch) => {
     if (!matchData?.matchId || lastClashedMatchRef.current === matchData.matchId) return;
@@ -777,15 +788,30 @@ export const ArenaTournamentView: React.FC = () => {
   const handleSubmitCode = () => {
     if (!socket || !match || submitting) return;
     if (!code.trim()) {
-      alert('Vui lòng nhập code C++ trước khi nộp');
+      showArenaToast('error', 'Vui lòng nhập code C++ trước khi nộp');
       return;
     }
     setSubmitting(true);
     socket.emit('arena:submit', { matchId: match.matchId, code });
   };
 
+  const handleSaveArenaDraft = () => {
+    if (!match) return;
+    try {
+      localStorage.setItem(`schooljudge_arena_draft_${match.matchId}`, code);
+      showArenaToast('success', 'Đã lưu bản nháp code đấu trường (Ctrl+S)');
+    } catch {}
+  };
+
+  submitShortcutRef.current = handleSubmitCode;
+  saveDraftShortcutRef.current = handleSaveArenaDraft;
+
   const handleSurrender = () => {
-    if (!confirm('Bạn có chắc chắn muốn xin đầu hàng trận đấu này?')) return;
+    if (!confirmSurrender) {
+      setConfirmSurrender(true);
+      return;
+    }
+    setConfirmSurrender(false);
     if (!socket || !match) return;
     socket.emit('arena:surrender', { matchId: match.matchId });
   };
@@ -1073,9 +1099,9 @@ export const ArenaTournamentView: React.FC = () => {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '10px 24px',
-          background: 'linear-gradient(90deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.95) 100%)',
+          background: 'var(--bg-surface-elevated)',
           borderBottom: '1px solid var(--border-medium)',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.3)'
+          boxShadow: 'var(--shadow-sm)'
         }}>
           {/* Player 1 (You) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1334,26 +1360,88 @@ export const ArenaTournamentView: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button
-                  className="btn btn-outline btn-sm"
-                  onClick={handleSurrender}
-                  style={{ color: 'var(--accent-rose)', borderColor: 'rgba(244,63,94,0.3)', padding: '4px 10px', fontSize: '0.76rem' }}
-                  title="Đầu hàng trận đấu"
-                >
-                  <Flag size={12} /> Đầu Hàng
-                </button>
+                {confirmSurrender ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={handleSurrender}
+                      style={{ color: '#fff', background: '#dc2626', borderColor: '#b91c1c', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600 }}
+                    >
+                      Xác nhận đầu hàng
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setConfirmSurrender(false)}
+                      style={{ padding: '4px 8px', fontSize: '0.76rem' }}
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleSurrender}
+                    style={{ color: 'var(--accent-rose)', borderColor: 'rgba(244,63,94,0.3)', padding: '4px 10px', fontSize: '0.76rem' }}
+                    title="Đầu hàng trận đấu"
+                  >
+                    <Flag size={12} /> Đầu Hàng
+                  </button>
+                )}
 
                 <button
+                  type="button"
                   className="btn btn-primary"
                   onClick={handleSubmitCode}
                   disabled={submitting}
-                  style={{ padding: '6px 20px', fontWeight: 600, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  title="Chạy & Nộp bài chấm điểm (Ctrl+Enter hoặc Ctrl+Shift+Enter)"
+                  style={{ padding: '6px 16px', fontWeight: 600, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Play size={14} fill={submitting ? 'none' : 'currentColor'} />
-                  {submitting ? 'Đang Chấm...' : 'Nộp Bài Chấm'}
+                  <span>{submitting ? 'Đang Chấm...' : 'Nộp Bài Chấm'}</span>
+                  <kbd style={{
+                    fontSize: '0.68rem',
+                    padding: '1px 5px',
+                    borderRadius: '4px',
+                    background: 'rgba(255,255,255,0.18)',
+                    border: '1px solid rgba(255,255,255,0.28)',
+                    fontFamily: 'var(--font-mono)',
+                  }}>
+                    Ctrl+⏎
+                  </kbd>
                 </button>
               </div>
             </div>
+
+            {arenaToast && (
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: '8px 14px',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  background: arenaToast.type === 'error' ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                  color: arenaToast.type === 'error' ? 'var(--accent-rose)' : 'var(--accent-emerald)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>{arenaToast.message}</span>
+                <button
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={() => setArenaToast(null)}
+                  style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             <div style={{ flex: 1, position: 'relative', minHeight: '320px', overflow: 'hidden' }}>
               <Editor
@@ -1364,7 +1452,19 @@ export const ArenaTournamentView: React.FC = () => {
                 value={code}
                 onChange={(val) => setCode(val || '')}
                 onMount={(editor, monaco) => {
-                  if (monaco) registerCppSuggestions(monaco);
+                  if (monaco) {
+                    registerCppSuggestions(monaco);
+                    // Bind Ctrl+Enter (Run/Grade), Ctrl+Shift+Enter (Submit), and Ctrl+S (Save)
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+                      submitShortcutRef.current();
+                    });
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
+                      submitShortcutRef.current();
+                    });
+                    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+                      saveDraftShortcutRef.current();
+                    });
+                  }
                   editor.onKeyDown((e: any) => {
                     if (e && e.browserEvent && e.browserEvent.key === ';') {
                       setTimeout(() => {
@@ -1808,7 +1908,7 @@ export const ArenaTournamentView: React.FC = () => {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
           {/* Easy Mode */}
-          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(34, 197, 94, 0.3)', background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%)' }}>
+          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(34, 197, 94, 0.3)', background: 'var(--bg-card)' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1855,7 +1955,7 @@ export const ArenaTournamentView: React.FC = () => {
           </div>
 
           {/* Medium Mode */}
-          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(245, 158, 11, 0.3)', background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%)' }}>
+          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(245, 158, 11, 0.3)', background: 'var(--bg-card)' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1902,7 +2002,7 @@ export const ArenaTournamentView: React.FC = () => {
           </div>
 
           {/* Hard Mode */}
-          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(244, 63, 94, 0.3)', background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%)' }}>
+          <div className="glass-card card-interactive" style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(244, 63, 94, 0.3)', background: 'var(--bg-card)' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

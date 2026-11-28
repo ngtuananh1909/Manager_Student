@@ -92,6 +92,15 @@ export const StatisticsView: React.FC = () => {
   const [officialReportModal, setOfficialReportModal] = useState<ContestReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
 
+  // Toast notification state
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
   // View Code Modal
   const [viewingSub, setViewingSub] = useState<Submission | null>(null);
   const [loadingCode, setLoadingCode] = useState(false);
@@ -147,8 +156,18 @@ export const StatisticsView: React.FC = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    window.open(`${serverUrl}/api/export/csv`, '_blank');
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const handleExportCSV = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      await downloadAuthenticatedFile(`${serverUrl}/api/export/csv`, 'Bao_Cao_Tong_Hop.csv');
+    } catch (e: any) {
+      showToast('error', e?.message || 'Không thể xuất báo cáo tổng hợp (CSV).');
+    } finally {
+      setExportingCsv(false);
+    }
   };
 
   const handleOpenReport = async (contestId: string) => {
@@ -159,10 +178,10 @@ export const StatisticsView: React.FC = () => {
         const data = await res.json();
         setOfficialReportModal(data);
       } else {
-        alert('Chưa thể xuất bảng điểm: Kỳ thi chưa có dữ liệu hợp lệ.');
+        showToast('error', 'Chưa thể xuất bảng điểm: Kỳ thi chưa có dữ liệu hợp lệ.');
       }
     } catch (e: any) {
-      alert('Lỗi kết nối máy chủ: ' + e.message);
+      showToast('error', 'Lỗi kết nối máy chủ: ' + e.message);
     } finally {
       setLoadingReport(false);
     }
@@ -318,15 +337,15 @@ export const StatisticsView: React.FC = () => {
   }, [probStats]);
 
   return (
-    <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
+    <div style={{ flex: 1, padding: '16px 24px', overflowY: 'auto' }}>
       {/* 1. Header with title & sub-navigation tabs */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '22px', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <BarChart3 size={26} style={{ color: 'var(--primary-light)' }} />
-            <h2 style={{ fontSize: '1.45rem', margin: 0 }}>📊 Trung Tâm Thống Kê & Báo Cáo Kỳ Thi</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <BarChart3 size={22} style={{ color: 'var(--primary-light)' }} />
+            <h2 style={{ fontSize: '1.3rem', margin: 0 }}>📊 Trung Tâm Thống Kê & Báo Cáo Kỳ Thi</h2>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: '4px' }}>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '2px', marginBottom: 0 }}>
             Phân tích số liệu bài nộp theo từng kỳ thi, phân biệt rõ ràng <strong>Tham Gia Thật (REAL)</strong> và <strong>Tham Gia Ảo (VIRTUAL)</strong>, xuất báo cáo điểm chuẩn.
           </p>
         </div>
@@ -377,63 +396,63 @@ export const StatisticsView: React.FC = () => {
       {activeSubTab === 'overview' && (
         <>
           {/* KPI Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '22px' }}>
-            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+            <div className="glass-card ccj-hairline" style={{ padding: '10px 14px', background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 BÀI NỘP CHÍNH THỨC (REAL)
               </div>
-              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '2px' }}>
                 {overviewRealSubs.length}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <ShieldCheck size={13} /> Dùng tính điểm kỳ thi
+              <div style={{ fontSize: '0.73rem', color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <ShieldCheck size={12} /> Dùng tính điểm kỳ thi
               </div>
             </div>
 
-            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ padding: '10px 14px', background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 BÀI NỘP ẢO / LUYỆN TẬP
               </div>
-              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', marginTop: '2px' }}>
                 {virtualSubs.length}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '2px' }}>
                 Không đưa vào bảng điểm
               </div>
             </div>
 
-            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ padding: '10px 14px', background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 TỶ LỆ ACCEPTED (AC)
               </div>
-              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '2px' }}>
                 {acRate}%
               </div>
-              <div className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '0.73rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '2px' }}>
                 {acSubs} lượt chấm đạt tối đa
               </div>
             </div>
 
-            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ padding: '10px 14px', background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 WRONG ANSWER (WA)
               </div>
-              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-error, var(--accent-rose))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--ccj-error, var(--accent-rose))', marginTop: '2px' }}>
                 {waSubs}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '2px' }}>
                 Sai testcase chính thức
               </div>
             </div>
 
-            <div className="glass-card ccj-hairline" style={{ background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
+            <div className="glass-card ccj-hairline" style={{ padding: '10px 14px', background: 'var(--ccj-surface-container, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ccj-outline, var(--text-muted))', textTransform: 'uppercase' }}>
                 TIME LIMIT (TLE)
               </div>
-              <div className="tabular-nums" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--ccj-warning, var(--accent-amber))', marginTop: '4px' }}>
+              <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--ccj-warning, var(--accent-amber))', marginTop: '2px' }}>
                 {tleSubs}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginTop: '2px' }}>
                 Vượt quá thời gian chạy
               </div>
             </div>
@@ -443,15 +462,15 @@ export const StatisticsView: React.FC = () => {
           <div
             className="glass-card"
             style={{
-              padding: '12px 18px',
-              marginBottom: '16px',
+              padding: '8px 14px',
+              marginBottom: '12px',
               background: 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: '12px'
+              gap: '10px'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -500,7 +519,7 @@ export const StatisticsView: React.FC = () => {
           </div>
 
           {/* Side-by-Side Isometric 3D Charts Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: '18px', marginBottom: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: '12px', marginBottom: '12px' }}>
             <IsometricBarChart3D
               title="Phổ Điểm Bài Nộp (Thang 0 – 100)"
               subtitle={`Phân bổ ${overviewRealSubs.length} bài nộp chính thức theo 7 khoảng điểm`}
@@ -508,7 +527,7 @@ export const StatisticsView: React.FC = () => {
               viewMode={chartViewMode}
               onViewModeChange={handleChangeChartViewMode}
               unit="bài"
-              height={220}
+              height={155}
               emptyMessage="Chưa có bài nộp chính thức nào để vẽ phổ điểm."
               testId="stats-chart-score-dist"
             />
@@ -524,7 +543,7 @@ export const StatisticsView: React.FC = () => {
               onViewModeChange={handleChangeChartViewMode}
               maxValue={100}
               unit="%"
-              height={220}
+              height={155}
               emptyMessage="Chưa có bài toán nào có dữ liệu chấm bài."
               testId="stats-chart-ac-rate"
             />
@@ -535,12 +554,14 @@ export const StatisticsView: React.FC = () => {
             <div style={{ padding: '16px 20px', background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', fontWeight: 600, fontSize: '0.95rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>TỶ LỆ HOÀN THÀNH THEO TỪNG BÀI TOÁN (CHÍNH THỨC)</span>
               <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={handleExportCSV}
+                disabled={exportingCsv}
                 title="Tải bảng điểm tổng hợp định dạng CSV/Excel"
                 style={{ fontSize: '0.76rem' }}
               >
-                <Download size={13} /> Xuất Báo Cáo Tổng Hợp (CSV)
+                <Download size={13} /> {exportingCsv ? 'Đang xuất...' : 'Xuất Báo Cáo Tổng Hợp (CSV)'}
               </button>
             </div>
 
@@ -979,7 +1000,7 @@ export const StatisticsView: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${c.id}/export-official-csv`, `Bang_Diem_${c.title}.csv`).catch(error => alert(error.message))}
+                      onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${c.id}/export-official-csv`, `Bang_Diem_${c.title}.csv`).catch(error => showToast('error', error.message))}
                       className="btn btn-outline btn-sm"
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       title="Xuất trực tiếp file Excel"
@@ -1019,7 +1040,7 @@ export const StatisticsView: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-official-csv`, `Bang_Diem_${officialReportModal.contestTitle}.csv`).catch(error => alert(error.message))}
+                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-official-csv`, `Bang_Diem_${officialReportModal.contestTitle}.csv`).catch(error => showToast('error', error.message))}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                   title="Xuất bảng điểm ra file Excel / CSV"
@@ -1033,7 +1054,7 @@ export const StatisticsView: React.FC = () => {
                   onClick={() => {
                     const printWindow = window.open('', '_blank');
                     if (!printWindow) {
-                      alert('Vui lòng cho phép mở cửa sổ popup để in bảng điểm!');
+                      showToast('error', 'Vui lòng cho phép mở cửa sổ popup để in bảng điểm!');
                       return;
                     }
                     printWindow.document.write(`
@@ -1510,6 +1531,32 @@ export const StatisticsView: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 9999,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <AlertTriangle size={16} />
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

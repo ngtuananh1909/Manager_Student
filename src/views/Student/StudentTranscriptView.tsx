@@ -93,6 +93,7 @@ export const StudentTranscriptView: React.FC = () => {
   const { serverUrl } = useNetwork();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<TranscriptData | null>(null);
   const [selectedContest, setSelectedContest] = useState<ContestTranscript | null>(null);
   const [activeGraph, setActiveGraph] = useState<'score' | 'rating'>('score');
@@ -202,16 +203,19 @@ export const StudentTranscriptView: React.FC = () => {
   const fetchTranscript = async () => {
     try {
       setLoading(true);
+      setError(null);
       const endpoint = queryUserId
         ? `${serverUrl}/api/student/transcript?userId=${encodeURIComponent(queryUserId)}`
         : `${serverUrl}/api/student/transcript`;
       const res = await apiFetch(endpoint);
-      if (res.ok) {
-        const json = await res.json();
-        setData(json);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
+      const json = await res.json();
+      setData(json);
     } catch (e) {
       console.error('Error fetching transcript:', e);
+      setError('Không thể tải dữ liệu học bạ từ máy chủ. Vui lòng kiểm tra kết nối mạng.');
     } finally {
       setLoading(false);
     }
@@ -234,6 +238,20 @@ export const StudentTranscriptView: React.FC = () => {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '12px', color: 'var(--text-muted)' }}>
         <RefreshCw size={28} className="animate-spin" style={{ color: 'var(--primary)' }} />
         <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>Đang tải học bạ và kết quả thi...</div>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div style={{ padding: '24px', maxWidth: '720px', margin: '32px auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <StatusBanner
+          variant="error"
+          title="Lỗi tải học bạ"
+          message={error}
+          actionLabel="Thử lại"
+          onAction={fetchTranscript}
+        />
       </div>
     );
   }
@@ -307,6 +325,17 @@ export const StudentTranscriptView: React.FC = () => {
 
   return (
     <div style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
+      {error && (
+        <div style={{ marginBottom: '16px' }}>
+          <StatusBanner
+            variant="error"
+            title="Không thể làm mới học bạ"
+            message={error}
+            actionLabel="Thử lại"
+            onAction={fetchTranscript}
+          />
+        </div>
+      )}
       {/* 1. Header Profile Certificate Banner (Profile Aura + 3D Foil Tilt + Avatar Frame + Rotating Embossed Authenticity Seal) */}
       <ProfileAuraWrapper
         auraId={effectiveCosmetics?.profile_aura}
@@ -608,8 +637,8 @@ export const StudentTranscriptView: React.FC = () => {
                   const y = padT + plotH - (score / 10) * plotH;
                   return (
                     <g key={score}>
-                      <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="rgba(255,255,255,0.07)" strokeDasharray="4 4" />
-                      <text x={padL - 10} y={y + 4} fill="#64748b" fontSize="11" textAnchor="end" fontFamily="var(--font-mono)">
+                      <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                      <text x={padL - 10} y={y + 4} fill="var(--text-muted)" fontSize="11" textAnchor="end" fontFamily="var(--font-mono)">
                         {score}đ
                       </text>
                     </g>
@@ -674,7 +703,7 @@ export const StudentTranscriptView: React.FC = () => {
                   const ptTier = getRatingTier(pt.rating);
                   return (
                     <g key={idx}>
-                      <circle cx={pt.x} cy={pt.y} r="5.5" fill={ptTier.color} stroke="#090d16" strokeWidth="2.5" />
+                      <circle cx={pt.x} cy={pt.y} r="5.5" fill={ptTier.color} stroke="var(--bg-surface)" strokeWidth="2.5" />
                       <text x={pt.x} y={pt.y - 12} fill={ptTier.color} fontSize="11" fontWeight="800" textAnchor="middle" fontFamily="var(--font-mono)">
                         {pt.rating} {pt.delta !== 0 ? `(${pt.delta > 0 ? '+' : ''}${pt.delta})` : ''}
                       </text>
@@ -724,9 +753,17 @@ export const StudentTranscriptView: React.FC = () => {
               {contests.map((c) => (
                 <tr
                   key={c.contestId}
+                  tabIndex={0}
                   style={{ borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer' }}
                   className="table-row-hover"
                   onClick={() => setSelectedContest(selectedContest?.contestId === c.contestId ? null : c)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedContest(selectedContest?.contestId === c.contestId ? null : c);
+                    }
+                  }}
                 >
                   <td style={{ padding: '14px 18px' }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{c.title}</div>

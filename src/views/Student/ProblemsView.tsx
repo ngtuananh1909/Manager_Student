@@ -32,6 +32,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,22 +48,27 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
   const fetchData = async (forceRefresh = false, silent = false) => {
     try {
       if (!silent) setLoading(true);
+      setError(null);
       const reqInit = forceRefresh ? { headers: { 'X-Bypass-Cache': '1' } } : undefined;
       const [resProblems, resSubmissions] = await Promise.all([
         apiFetch(`${serverUrl}/api/problems`, reqInit),
         apiFetch(`${serverUrl}/api/submissions`, reqInit).catch(() => ({ ok: false, json: async () => [] }))
       ]);
 
-      if (resProblems.ok) {
-        const probData: Problem[] = await resProblems.json();
-        setProblems(probData);
+      if (!resProblems.ok) {
+        throw new Error(`HTTP ${resProblems.status}`);
       }
+
+      const probData: Problem[] = await resProblems.json();
+      setProblems(probData);
+
       if (resSubmissions.ok) {
         const subData: Submission[] = await resSubmissions.json();
         setSubmissions(subData);
       }
     } catch (e) {
-      console.error('Lỗi tải danh sách bài tập:', e);
+      console.error('Failed to load problems list:', e);
+      setError('Không thể tải danh sách bài tập từ máy chủ. Vui lòng kiểm tra kết nối mạng.');
     } finally {
       if (!silent) setLoading(false);
       setRefreshing(false);
@@ -201,7 +207,8 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
             borderRadius: '999px',
             background: 'rgba(245, 158, 11, 0.15)',
             color: 'var(--accent-amber)',
-            fontWeight: 600
+            fontWeight: 600,
+            whiteSpace: 'nowrap'
           }}>
             Trung bình
           </span>
@@ -329,6 +336,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                   padding: '0 12px',
                   fontSize: '0.78rem',
                   fontWeight: difficultyFilter === diff ? 700 : 500,
+                  whiteSpace: 'nowrap',
                   background: difficultyFilter === diff ? 'var(--primary)' : 'var(--bg-app)',
                   color: difficultyFilter === diff ? '#fff' : 'var(--text-secondary)',
                   border: `1px solid ${difficultyFilter === diff ? 'var(--primary)' : 'var(--border-subtle)'}`
@@ -393,7 +401,7 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
             {/* Category Dropdown */}
             {categories.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>CHỦ ĐỀ:</span>
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>CHỦ ĐỀ:</span>
                 <select
                   value={categoryFilter}
                   onChange={e => setCategoryFilter(e.target.value)}
@@ -412,12 +420,42 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       </div>
 
       {/* Problems Table */}
+      {error && (
+        <div
+          className="glass-panel"
+          role="alert"
+          style={{
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            borderColor: 'rgba(239, 68, 68, 0.4)',
+            background: 'rgba(239, 68, 68, 0.08)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--accent-red, #ef4444)', fontSize: '0.88rem', fontWeight: 500 }}>
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline"
+            onClick={() => void fetchData(true, false)}
+            style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <RefreshCw size={14} />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="glass-panel" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
           <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 12px auto', color: 'var(--primary)' }} />
           <div>Đang tải ngân hàng bài tập từ máy chủ...</div>
         </div>
-      ) : filteredProblems.length === 0 ? (
+      ) : error && problems.length === 0 ? null : filteredProblems.length === 0 ? (
         <div className="glass-panel" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px auto', opacity: 0.6 }} />
           <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 6px 0', color: 'var(--text-main)' }}>
@@ -454,9 +492,18 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
                 return (
                   <tr
                     key={p.id}
+                    tabIndex={onSelectProblem ? 0 : undefined}
                     onClick={() => {
                       try { sessionStorage.setItem('schooljudge_problem_source', '/problems'); } catch {}
                       if (onSelectProblem) onSelectProblem(p, '/problems');
+                    }}
+                    onKeyDown={(e) => {
+                      if (!onSelectProblem || e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        try { sessionStorage.setItem('schooljudge_problem_source', '/problems'); } catch {}
+                        onSelectProblem(p, '/problems');
+                      }
                     }}
                     style={{
                       borderBottom: '1px solid var(--border-subtle)',

@@ -50,7 +50,8 @@ import {
   Edit2,
   RotateCcw,
   Copy,
-  Monitor
+  Monitor,
+  MoreHorizontal
 } from 'lucide-react';
 
 export const ContestManager: React.FC = () => {
@@ -61,6 +62,39 @@ export const ContestManager: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [studentScopeSearch, setStudentScopeSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
+
+  // Escape key dismissal for modals and dropdowns in ContestManager
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDialog && !confirmBusy) setConfirmDialog(null);
+      else if (showContestPasteModal) setShowContestPasteModal(false);
+      else if (sampleModalOpen) setSampleModalOpen(false);
+      else if (officialReportModal) setOfficialReportModal(null);
+      else if (leaderboardContest) setLeaderboardContest(null);
+      else if (pdfViewerModal) setPdfViewerModal(null);
+      else if (tcModalProblem) setTcModalProblem(null);
+      else if (quickManageContest) setQuickManageContest(null);
+      else if (openRowMenuId) setOpenRowMenuId(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   // Filter
   const [filterMode, setFilterMode] = useState<'all' | 'running' | 'upcoming' | 'ended' | 'offline' | 'online'>('all');
@@ -346,26 +380,34 @@ export const ContestManager: React.FC = () => {
       const now = new Date();
       const pad = (n: number) => n < 10 ? '0' + n : n;
       setDraftStatus(`💾 Đã lưu (IDB) ${pad(now.getHours())}:${pad(now.getMinutes())}`);
-      alert(`✓ Đã lưu bản nháp kỳ thi vào IndexedDB lúc ${pad(now.getHours())}:${pad(now.getMinutes())}!`);
+      showToast('success', `✓ Đã lưu bản nháp kỳ thi vào IndexedDB lúc ${pad(now.getHours())}:${pad(now.getMinutes())}!`);
     } catch {
-      alert('Không thể lưu bản nháp vào bộ nhớ trình duyệt.');
+      showToast('error', 'Không thể lưu bản nháp vào bộ nhớ trình duyệt.');
     }
   };
 
-  const handleClearDraft = async () => {
-    if (confirm('Bạn có chắc chắn muốn XÓA BẢN NHÁP này? Toàn bộ thông tin kỳ thi và các bài tập chưa tạo sẽ bị xóa.')) {
-      await clearDraft('schooljudge_contest_draft');
-      setHasRestoredDraft(false);
-      await handleOpenCreateModal(true);
-    }
+  const handleClearDraft = () => {
+    setConfirmDialog({
+      title: 'Xóa bản nháp kỳ thi',
+      message: 'Bạn có chắc chắn muốn XÓA BẢN NHÁP này? Toàn bộ thông tin kỳ thi và các bài tập chưa tạo sẽ bị xóa.',
+      onConfirm: async () => {
+        await clearDraft('schooljudge_contest_draft');
+        setHasRestoredDraft(false);
+        await handleOpenCreateModal(true);
+      }
+    });
   };
 
   const handleCloseModalWithCheck = () => {
     if (!editingContestId && (formContest.title || importedFolderProblems.length > 0)) {
-      if (confirm('Bản nháp của bạn đã được tự động lưu vào IndexedDB. Bạn có chắc muốn đóng cửa sổ?')) {
-        setIsModalOpen(false);
-        setEditingContestId(null);
-      }
+      setConfirmDialog({
+        title: 'Đóng cửa sổ tạo kỳ thi',
+        message: 'Bản nháp của bạn đã được tự động lưu vào IndexedDB. Bạn có chắc muốn đóng cửa sổ?',
+        onConfirm: () => {
+          setIsModalOpen(false);
+          setEditingContestId(null);
+        }
+      });
     } else {
       setIsModalOpen(false);
       setEditingContestId(null);
@@ -684,7 +726,7 @@ export const ContestManager: React.FC = () => {
     const allowedExts = ['.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.txt', '.md'];
     const isAllowed = allowedExts.some(ext => file.name.toLowerCase().endsWith(ext));
     if (!isAllowed) {
-      alert('Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
+      showToast('error', 'Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
       return;
     }
     try {
@@ -699,11 +741,11 @@ export const ContestManager: React.FC = () => {
         setShowContestPdfPreview(false);
       };
       reader.onerror = () => {
-        alert('Không thể đọc file đề bài đã chọn. Vui lòng thử lại với file khác.');
+        showToast('error', 'Không thể đọc file đề bài đã chọn. Vui lòng thử lại với file khác.');
       };
       reader.readAsDataURL(file);
     } catch (err: any) {
-      alert('Đã xảy ra lỗi khi đọc file đề: ' + (err?.message || 'Lỗi không xác định'));
+      showToast('error', 'Đã xảy ra lỗi khi đọc file đề: ' + (err?.message || 'Lỗi không xác định'));
     }
   };
 
@@ -806,21 +848,21 @@ export const ContestManager: React.FC = () => {
             if (data.contest && Array.isArray(data.problems)) {
               applyReformContestData(data, file.name, base64);
             } else {
-              alert('Không thể nhận diện cấu trúc đề thi từ file.');
+              showToast('error', 'Không thể nhận diện cấu trúc đề thi từ file.');
             }
           } else {
             const err = await res.json().catch(() => ({}));
-            alert('Lỗi bóc tách đề thi: ' + (err.error || 'Không xác định'));
+            showToast('error', 'Lỗi bóc tách đề thi: ' + (err.error || 'Không xác định'));
           }
         } catch (err: any) {
-          alert('Lỗi gửi yêu cầu: ' + err.message);
+          showToast('error', 'Lỗi gửi yêu cầu: ' + err.message);
         } finally {
           setIsReformingContest(false);
         }
       };
       reader.readAsDataURL(file);
     } catch (e: any) {
-      alert('Lỗi đọc file: ' + e.message);
+      showToast('error', 'Lỗi đọc file: ' + e.message);
       setIsReformingContest(false);
     }
   };
@@ -841,14 +883,14 @@ export const ContestManager: React.FC = () => {
           setShowContestPasteModal(false);
           setContestPasteText('');
         } else {
-          alert('Không thể nhận diện cấu trúc đề thi từ văn bản dán.');
+          showToast('error', 'Không thể nhận diện cấu trúc đề thi từ văn bản dán.');
         }
       } else {
         const err = await res.json().catch(() => ({}));
-        alert('Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
+        showToast('error', 'Lỗi bóc tách văn bản: ' + (err.error || 'Không xác định'));
       }
     } catch (e: any) {
-      alert('Lỗi gửi dữ liệu: ' + e.message);
+      showToast('error', 'Lỗi gửi dữ liệu: ' + e.message);
     } finally {
       setIsReformingContest(false);
     }
@@ -1139,7 +1181,7 @@ export const ContestManager: React.FC = () => {
     const outputVal = sampleInputs[probCode]?.output || '';
     const explanationVal = sampleInputs[probCode]?.explanation || '';
     if (!inputVal.trim() && !outputVal.trim()) {
-      alert('Vui lòng nhập Input hoặc Output cho Test mẫu');
+      showToast('error', 'Vui lòng nhập Input hoặc Output cho Test mẫu');
       return;
     }
     setImportedFolderProblems(prev => prev.map(p => {
@@ -1224,24 +1266,28 @@ export const ContestManager: React.FC = () => {
   };
 
   const handleClearAllImported = () => {
-    if (confirm('Bạn có chắc muốn xoá toàn bộ Test Case đã import?')) {
-      setImportedFolderProblems([]);
-      setFolderErrors([]);
-      setFolderSuccessMsg(null);
-      setExpandedProblemCodes(new Set());
-    }
+    setConfirmDialog({
+      title: 'Xác nhận xóa toàn bộ Test Case',
+      message: 'Bạn có chắc muốn xoá toàn bộ Test Case đã import?',
+      onConfirm: () => {
+        setImportedFolderProblems([]);
+        setFolderErrors([]);
+        setFolderSuccessMsg(null);
+        setExpandedProblemCodes(new Set());
+      }
+    });
   };
 
   const handleSaveContest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formContest.title || !formContest.title.trim()) {
-      alert('Vui lòng nhập tên kỳ thi');
+      showToast('error', 'Vui lòng nhập tên kỳ thi');
       return;
     }
 
     const totalProblems = importedFolderProblems.length;
     if (totalProblems === 0) {
-      alert('Vui lòng Import Thư mục/File Test Case hoặc thêm ít nhất 1 bài tập cho kỳ thi');
+      showToast('error', 'Vui lòng Import Thư mục/File Test Case hoặc thêm ít nhất 1 bài tập cho kỳ thi');
       return;
     }
 
@@ -1256,7 +1302,7 @@ export const ContestManager: React.FC = () => {
         const lastProb = importedFolderProblems[importedFolderProblems.length - 1];
         lastProb.points = (Number(lastProb.points) || 0) + diff;
       } else {
-        alert(`❌ Không thể ${isEdit ? 'lưu thay đổi' : 'tạo kỳ thi'}:\nTổng điểm các bài (${currentSum}) chưa bằng tổng điểm kỳ thi (${contestTotal}).\n${currentSum < contestTotal ? `Còn thiếu: ${contestTotal - currentSum} điểm` : `Thừa: ${currentSum - contestTotal} điểm`}.\n\nVui lòng điều chỉnh điểm các bài hoặc bấm "Tự động chia đều điểm"!`);
+        showToast('error', `Tổng điểm các bài (${currentSum}) chưa bằng tổng điểm kỳ thi (${contestTotal}).`);
         return;
       }
     }
@@ -1264,27 +1310,27 @@ export const ContestManager: React.FC = () => {
     // Validate RAM Limit (up to 5120 MB / 5 GB, default 256 MB)
     const memLimit = Number(formContest.memoryLimit) || 256;
     if (memLimit < 16 || memLimit > 5120) {
-      alert('❌ Giới hạn RAM của kỳ thi phải nằm trong khoảng từ 16 MB đến 5120 MB (5 GB)');
+      showToast('error', 'Giới hạn RAM của kỳ thi phải nằm trong khoảng từ 16 MB đến 5120 MB (5 GB)');
       return;
     }
 
     // 2. Validate each problem
     for (const p of importedFolderProblems) {
       if (!p.points || p.points <= 0) {
-        alert(`❌ Bài "${p.code}": Điểm của bài phải lớn hơn 0`);
+        showToast('error', `Bài "${p.code}": Điểm của bài phải lớn hơn 0`);
         return;
       }
       if (!p.timeLimit || p.timeLimit <= 0) {
-        alert(`❌ Bài "${p.code}": Giới hạn thời gian (Time Limit) phải lớn hơn 0 giây`);
+        showToast('error', `Bài "${p.code}": Giới hạn thời gian (Time Limit) phải lớn hơn 0 giây`);
         return;
       }
       if (!p.memoryLimit || p.memoryLimit <= 0) {
-        alert(`❌ Bài "${p.code}": Giới hạn bộ nhớ (Memory Limit) phải lớn hơn 0 MB`);
+        showToast('error', `Bài "${p.code}": Giới hạn bộ nhớ (Memory Limit) phải lớn hơn 0 MB`);
         return;
       }
       const hasExistingTests = !!((p as any).isExisting || ((p as any).testCount && (p as any).testCount > 0));
       if (!hasExistingTests && (!p.testCases || p.testCases.length === 0)) {
-        alert(`❌ Bài "${p.code}": Phải có ít nhất 1 Test Case hợp lệ`);
+        showToast('error', `Bài "${p.code}": Phải có ít nhất 1 Test Case hợp lệ`);
         return;
       }
       const isFreopen = p.ioMode === 'freopen' || formContest.requireFreopen;
@@ -1295,11 +1341,19 @@ export const ContestManager: React.FC = () => {
     }
 
     if (folderErrors.length > 0) {
-      if (!confirm(`Phát hiện ${folderErrors.length} cảnh báo / lỗi trong thư mục Test Case. Bạn có chắc chắn muốn bỏ qua các test lỗi và tiếp tục ${isEdit ? 'lưu thay đổi' : 'tạo kỳ thi'}?`)) {
-        return;
-      }
+      setConfirmDialog({
+        title: 'Bỏ qua test case lỗi?',
+        message: `Phát hiện ${folderErrors.length} cảnh báo / lỗi trong thư mục Test Case. Bạn có chắc chắn muốn bỏ qua các test lỗi và tiếp tục ${isEdit ? 'lưu thay đổi' : 'tạo kỳ thi'}?`,
+        onConfirm: () => executeSaveContest()
+      });
+      return;
     }
 
+    await executeSaveContest();
+  };
+
+  const executeSaveContest = async () => {
+    const isEdit = !!editingContestId;
     try {
       setIsSavingContest(true);
       const url = isEdit ? `${serverUrl}/api/contests/${editingContestId}` : `${serverUrl}/api/contests`;
@@ -1316,6 +1370,7 @@ export const ContestManager: React.FC = () => {
       };
 
       const problemIds = importedFolderProblems.map(p => (p as any).id || p.code).filter(Boolean);
+      const contestTotal = Number(formContest.totalScore) || 10;
 
       const problemConfigs: Record<string, any> = {};
       for (const p of importedFolderProblems) {
@@ -1435,25 +1490,29 @@ export const ContestManager: React.FC = () => {
           const text = await res.text().catch(() => '');
           if (text) errorMsg = text.substring(0, 300);
         }
-        alert('Lỗi lưu kỳ thi: ' + errorMsg);
+        showToast('error', 'Lỗi lưu kỳ thi: ' + errorMsg);
       }
     } catch (e: any) {
-      alert('Không thể kết nối máy chủ: ' + e.message);
+      showToast('error', 'Không thể kết nối máy chủ: ' + e.message);
     } finally {
       setIsSavingContest(false);
     }
   };
 
-  const handleDeleteContest = async (id: string, title: string) => {
-    if (!confirm(`Bạn có chắc chắn muốn xoá kỳ thi "${title}"?`)) return;
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setContests(prev => prev.filter(c => c.id !== id));
+  const handleDeleteContest = (id: string, title: string) => {
+    setConfirmDialog({
+      title: 'Xác nhận xóa kỳ thi',
+      message: `Bạn có chắc chắn muốn xoá kỳ thi "${title}"?`,
+      onConfirm: async () => {
+        const res = await apiFetch(`${serverUrl}/api/contests/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setContests(prev => prev.filter(c => c.id !== id));
+          showToast('success', `Đã xoá kỳ thi "${title}".`);
+        } else {
+          showToast('error', 'Không thể xoá kỳ thi.');
+        }
       }
-    } catch (e) {
-      console.error(e);
-    }
+    });
   };
 
   const handleToggleStatus = async (c: Contest, newStatus: 'running' | 'ended' | 'upcoming') => {
@@ -1468,7 +1527,7 @@ export const ContestManager: React.FC = () => {
         setContests(prev => prev.map(item => item.id === c.id ? updated : item));
       }
     } catch (e: any) {
-      alert('Lỗi cập nhật trạng thái kỳ thi: ' + e.message);
+      showToast('error', 'Lỗi cập nhật trạng thái kỳ thi: ' + e.message);
     }
   };
 
@@ -1479,7 +1538,7 @@ export const ContestManager: React.FC = () => {
     const allowedExts = ['.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.txt', '.md'];
     const isAllowed = allowedExts.some(ext => file.name.toLowerCase().endsWith(ext));
     if (!isAllowed) {
-      alert('Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
+      showToast('error', 'Vui lòng chọn file đề bài hợp lệ (PDF, Word .docx/.doc, Ảnh .png/.jpg, Văn bản .txt/.md)');
       return;
     }
     const reader = new FileReader();
@@ -1494,7 +1553,7 @@ export const ContestManager: React.FC = () => {
 
   const handleAddDirectTestCase = () => {
     if (!newTcForm.input && !newTcForm.expectedOutput) {
-      alert('Vui lòng nhập Input hoặc Output mong muốn');
+      showToast('error', 'Vui lòng nhập Input hoặc Output mong muốn');
       return;
     }
     const idx = directTestCases.length + 1;
@@ -1526,7 +1585,7 @@ export const ContestManager: React.FC = () => {
 
   const handleSaveDirectProblem = async () => {
     if (!directProb.code || !directProb.title) {
-      alert('Vui lòng nhập Mã bài (VD: BAI1) và Tên bài tập');
+      showToast('error', 'Vui lòng nhập Mã bài (VD: BAI1) và Tên bài tập');
       return;
     }
 
@@ -1601,9 +1660,9 @@ export const ContestManager: React.FC = () => {
       setDirectTestCases([]);
       setProblemPickerTab('selected');
       await fetchInitialData();
-      alert(`Đã tạo thành công bài tập [${cleanCode}] và thêm vào đề thi!`);
+      showToast('success', `Đã tạo thành công bài tập [${cleanCode}] và thêm vào đề thi!`);
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     } finally {
       setSavingDirectProb(false);
     }
@@ -1661,10 +1720,10 @@ export const ContestManager: React.FC = () => {
           }
         }
       } else {
-        alert('Lỗi import: ' + (data.error || ''));
+        showToast('error', 'Lỗi import: ' + (data.error || ''));
       }
     } catch (e: any) {
-      alert('Lỗi: ' + e.message);
+      showToast('error', 'Lỗi: ' + e.message);
     } finally {
       setImportingSample(false);
     }
@@ -1688,13 +1747,8 @@ export const ContestManager: React.FC = () => {
     setTcList(tcs);
   };
 
-  const handleSaveTcList = async () => {
+  const executeSaveTcList = async () => {
     if (!tcModalProblem) return;
-    if (tcList.length === 0 && (tcModalProblem.testCount || 0) > 0) {
-      if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ test case của bài này?')) {
-        return;
-      }
-    }
     setSavingTcList(true);
     try {
       const res = await apiFetch(`${serverUrl}/api/problems/${tcModalProblem.id}/testcases`, {
@@ -1708,18 +1762,31 @@ export const ContestManager: React.FC = () => {
         setTimeout(() => setTcSaveSuccess(false), 2000);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Lỗi lưu bộ test');
+        showToast('error', err.error || 'Lỗi lưu bộ test');
       }
     } catch (e: any) {
-      alert('Lỗi kết nối: ' + e.message);
+      showToast('error', 'Lỗi kết nối: ' + e.message);
     } finally {
       setSavingTcList(false);
     }
   };
 
+  const handleSaveTcList = async () => {
+    if (!tcModalProblem) return;
+    if (tcList.length === 0 && (tcModalProblem.testCount || 0) > 0) {
+      setConfirmDialog({
+        title: 'Xóa toàn bộ test case',
+        message: 'Bạn có chắc chắn muốn xóa toàn bộ test case của bài này?',
+        onConfirm: () => executeSaveTcList()
+      });
+      return;
+    }
+    await executeSaveTcList();
+  };
+
   const handleAddTcToModal = () => {
     if (!modalNewTc.input && !modalNewTc.expectedOutput) {
-      alert('Vui lòng nhập Input hoặc Output mong muốn');
+      showToast('error', 'Vui lòng nhập Input hoặc Output mong muốn');
       return;
     }
     const idx = tcList.length + 1;
@@ -1772,10 +1839,10 @@ export const ContestManager: React.FC = () => {
         const data = await res.json();
         setOfficialReportModal(data);
       } else {
-        alert('Không thể tạo bảng điểm: Kỳ thi chưa có dữ liệu hợp lệ.');
+        showToast('error', 'Không thể tạo bảng điểm: Kỳ thi chưa có dữ liệu hợp lệ.');
       }
     } catch (e: any) {
-      alert('Lỗi kết nối máy chủ: ' + e.message);
+      showToast('error', 'Lỗi kết nối máy chủ: ' + e.message);
     } finally {
       setLoadingOfficialReport(false);
     }
@@ -1794,38 +1861,41 @@ export const ContestManager: React.FC = () => {
       if (res.ok) {
         setOfficialReportModal(data.report || { ...officialReportModal, isCustom: true });
         setIsEditingReport(false);
-        alert('Đã lưu bảng điểm chính thức thành công!');
+        showToast('success', 'Đã lưu bảng điểm chính thức thành công!');
       } else {
-        alert('Lỗi: ' + (data.error || 'Không thể lưu bảng điểm'));
+        showToast('error', 'Lỗi: ' + (data.error || 'Không thể lưu bảng điểm'));
       }
     } catch (e: any) {
-      alert('Lỗi kết nối: ' + e.message);
+      showToast('error', 'Lỗi kết nối: ' + e.message);
     } finally {
       setSavingReport(false);
     }
   };
 
-  const handleResetReport = async () => {
+  const handleResetReport = () => {
     if (!officialReportModal) return;
-    if (!confirm('Khôi phục bảng điểm về kết quả nộp bài thi thật ban đầu từ hệ thống? Mọi chỉnh sửa thủ công sẽ được đặt lại.')) return;
-    setSavingReport(true);
-    try {
-      const res = await apiFetch(`${serverUrl}/api/contests/${officialReportModal.contestId}/official-report/reset`, {
-        method: 'POST'
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setOfficialReportModal(data.report || data);
-        setIsEditingReport(false);
-        alert('Đã khôi phục lại bảng điểm gốc từ bài thi thật!');
-      } else {
-        alert('Lỗi: ' + (data.error || 'Không thể đặt lại'));
+    setConfirmDialog({
+      title: 'Khôi phục bảng điểm gốc',
+      message: 'Khôi phục bảng điểm về kết quả nộp bài thi thật ban đầu từ hệ thống? Mọi chỉnh sửa thủ công sẽ được đặt lại.',
+      onConfirm: async () => {
+        setSavingReport(true);
+        try {
+          const res = await apiFetch(`${serverUrl}/api/contests/${officialReportModal.contestId}/official-report/reset`, {
+            method: 'POST'
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setOfficialReportModal(data.report || data);
+            setIsEditingReport(false);
+            showToast('success', 'Đã khôi phục lại bảng điểm gốc từ bài thi thật!');
+          } else {
+            showToast('error', 'Lỗi: ' + (data.error || 'Không thể đặt lại'));
+          }
+        } finally {
+          setSavingReport(false);
+        }
       }
-    } catch (e: any) {
-      alert('Lỗi kết nối: ' + e.message);
-    } finally {
-      setSavingReport(false);
-    }
+    });
   };
 
   const handleDeleteReportRow = (stt: number) => {
@@ -2272,73 +2342,86 @@ export const ContestManager: React.FC = () => {
                           <Layers size={12} /> Đề & Test
                         </button>
 
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleOpenLeaderboard(c)}
-                          style={{ padding: '3px 7px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                          title="Xem xếp hạng"
-                        >
-                          <Trophy size={12} style={{ color: 'var(--accent-amber)' }} /> BXH
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleOpenOfficialReport(c)}
-                          style={{
-                            padding: '3px 7px',
-                            fontSize: '0.74rem',
-                            background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                            border: 'none',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px'
-                          }}
-                          title="Bảng điểm báo cáo chính thức"
-                        >
-                          <FileCheck size={12} /> Báo Cáo
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => setProjectorContest(c)}
-                          style={{ padding: '3px 6px', color: 'var(--accent-primary)' }}
-                          title="Mở Thẻ Chiếu Bảng (URL + PIN)"
-                        >
-                          <Monitor size={12} />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleCloneContest(c)}
-                          style={{ padding: '3px 6px' }}
-                          title="Nhân bản kỳ thi này"
-                        >
-                          <Copy size={12} />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleOpenEditModal(c)}
-                          style={{ padding: '3px 6px' }}
-                          title="Chỉnh sửa kỳ thi"
-                        >
-                          <Edit3 size={12} />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleDeleteContest(c.id, c.title)}
-                          style={{ padding: '3px 6px', color: 'var(--accent-rose)' }}
-                          title="Xóa kỳ thi"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <div style={{ position: 'relative' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setOpenRowMenuId(prev => prev === c.id ? null : c.id)}
+                            aria-label="Thao tác khác"
+                            aria-expanded={openRowMenuId === c.id}
+                            style={{ padding: '3px 6px' }}
+                            title="Thao tác khác"
+                          >
+                            <MoreHorizontal size={13} />
+                          </button>
+                          {openRowMenuId === c.id && (
+                            <div
+                              className="glass-panel"
+                              style={{
+                                position: 'absolute',
+                                right: 0,
+                                top: 'calc(100% + 4px)',
+                                minWidth: '175px',
+                                padding: '6px',
+                                zIndex: 40,
+                                borderRadius: '10px',
+                                boxShadow: '0 10px 28px rgba(0,0,0,0.4)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '4px'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); handleOpenLeaderboard(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem' }}
+                              >
+                                <Trophy size={12} style={{ color: 'var(--accent-amber)' }} /> Bảng xếp hạng
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); handleOpenOfficialReport(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem', color: 'var(--accent-emerald)' }}
+                              >
+                                <FileCheck size={12} /> Bảng điểm báo cáo
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); setProjectorContest(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem' }}
+                              >
+                                <Monitor size={12} /> Chiếu bảng (URL + PIN)
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); handleCloneContest(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem' }}
+                              >
+                                <Copy size={12} /> Nhân bản kỳ thi
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); handleOpenEditModal(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem' }}
+                              >
+                                <Edit3 size={12} /> Chỉnh sửa kỳ thi
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); handleDeleteContest(c.id, c.title); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem', color: 'var(--accent-rose)' }}
+                              >
+                                <Trash2 size={12} /> Xóa kỳ thi
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -2414,6 +2497,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setQuickManageContest(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2428,7 +2513,7 @@ export const ContestManager: React.FC = () => {
                 </div>
               </div>
 
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickManageContest(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setQuickManageContest(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -2524,16 +2609,21 @@ export const ContestManager: React.FC = () => {
                           <button
                             className="btn btn-outline btn-sm"
                             style={{ color: 'var(--accent-rose)' }}
-                            onClick={async () => {
-                              if (!confirm(`Gỡ bài "${prob?.title || pId}" khỏi kỳ thi này?`)) return;
-                              const updatedProblemIds = quickManageContest.problemIds.filter(id => id !== pId);
-                              await apiFetch(`${serverUrl}/api/contests/${quickManageContest.id}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ problemIds: updatedProblemIds })
+                            onClick={() => {
+                              setConfirmDialog({
+                                title: 'Gỡ bài khỏi kỳ thi',
+                                message: `Gỡ bài "${prob?.title || pId}" khỏi kỳ thi này?`,
+                                onConfirm: async () => {
+                                  const updatedProblemIds = quickManageContest.problemIds.filter(id => id !== pId);
+                                  await apiFetch(`${serverUrl}/api/contests/${quickManageContest.id}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ problemIds: updatedProblemIds })
+                                  });
+                                  setQuickManageContest({ ...quickManageContest, problemIds: updatedProblemIds });
+                                  fetchInitialData();
+                                }
                               });
-                              setQuickManageContest({ ...quickManageContest, problemIds: updatedProblemIds });
-                              fetchInitialData();
                             }}
                             title="Gỡ khỏi kỳ thi"
                           >
@@ -2555,6 +2645,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setTcModalProblem(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2571,7 +2663,7 @@ export const ContestManager: React.FC = () => {
                 </div>
               </div>
 
-              <button className="btn btn-outline btn-sm" onClick={() => setTcModalProblem(null)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setTcModalProblem(null)}>
                 <X size={15} />
               </button>
             </div>
@@ -2768,6 +2860,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setSampleModalOpen(false)} style={{ zIndex: 1350 }}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '720px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2776,7 +2870,7 @@ export const ContestManager: React.FC = () => {
                 <FolderDown size={20} style={{ color: 'var(--primary-light)' }} />
                 <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Nạp Đề Mẫu Từ Thư Mục TEST/</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setSampleModalOpen(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setSampleModalOpen(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -2869,6 +2963,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setPdfViewerModal(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '95%', maxWidth: '980px', height: '88vh', display: 'flex', flexDirection: 'column', padding: '20px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2881,13 +2977,13 @@ export const ContestManager: React.FC = () => {
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => downloadAuthenticatedFile(pdfViewerModal.url.startsWith('http') ? pdfViewerModal.url : `${serverUrl}${pdfViewerModal.url}`, pdfViewerModal.fileName || 'de_thi').catch(error => alert(error.message))}
+                  onClick={() => downloadAuthenticatedFile(pdfViewerModal.url.startsWith('http') ? pdfViewerModal.url : `${serverUrl}${pdfViewerModal.url}`, pdfViewerModal.fileName || 'de_thi').catch(error => showToast('error', error.message))}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 >
                   <Download size={13} /> Tải Về Máy
                 </button>
-                <button className="btn btn-outline btn-sm" onClick={() => setPdfViewerModal(null)}>
+                <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setPdfViewerModal(null)}>
                   <X size={15} />
                 </button>
               </div>
@@ -2922,6 +3018,8 @@ export const ContestManager: React.FC = () => {
           <div className="modal-overlay" onClick={() => setLeaderboardContest(null)}>
             <div
               className="glass-panel"
+              role="dialog"
+              aria-modal="true"
               style={{ width: '100%', maxWidth: '960px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '24px' }}
               onClick={e => e.stopPropagation()}
             >
@@ -2939,7 +3037,7 @@ export const ContestManager: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button
                     type="button"
-                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-leaderboard-csv`, `BXH_${leaderboardContest.title}.csv`).catch(err => alert(err.message))}
+                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-leaderboard-csv`, `BXH_${leaderboardContest.title}.csv`).catch(err => showToast('error', err.message))}
                     className="btn btn-secondary btn-sm"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                     title="Xuất bảng xếp hạng chi tiết điểm từng bài thi ra Excel / CSV"
@@ -2949,7 +3047,7 @@ export const ContestManager: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-audit-log`, `Nhat_Ky_Thi_${leaderboardContest.title}.txt`).catch(err => alert(err.message))}
+                    onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${leaderboardContest.id}/export-audit-log`, `Nhat_Ky_Thi_${leaderboardContest.title}.txt`).catch(err => showToast('error', err.message))}
                     className="btn btn-outline btn-sm"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                     title="Tải file nhật ký coi thi (rời tab, nộp bài, thời gian làm bài) dạng văn bản .txt"
@@ -2957,7 +3055,7 @@ export const ContestManager: React.FC = () => {
                     <FileText size={14} color="var(--primary)" /> Tải Nhật Ký Thi (.txt)
                   </button>
 
-                  <button className="btn btn-outline btn-sm" onClick={() => setLeaderboardContest(null)}>
+                  <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setLeaderboardContest(null)}>
                     <X size={15} />
                   </button>
                 </div>
@@ -3042,6 +3140,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setOfficialReportModal(null)}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '820px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -3062,7 +3162,7 @@ export const ContestManager: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-official-csv`, `Bang_Diem_${officialReportModal.contestTitle}.csv`).catch(error => alert(error.message))}
+                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-official-csv`, `Bang_Diem_${officialReportModal.contestTitle}.csv`).catch(error => showToast('error', error.message))}
                   className="btn btn-secondary btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                   title="Xuất bảng điểm ra file Excel / CSV"
@@ -3072,7 +3172,7 @@ export const ContestManager: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-audit-log`, `Nhat_Ky_Thi_${officialReportModal.contestTitle}.txt`).catch(error => alert(error.message))}
+                  onClick={() => downloadAuthenticatedFile(`${serverUrl}/api/contests/${officialReportModal.contestId}/export-audit-log`, `Nhat_Ky_Thi_${officialReportModal.contestTitle}.txt`).catch(error => showToast('error', error.message))}
                   className="btn btn-outline btn-sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
                   title="Tải file nhật ký coi thi chi tiết dạng văn bản .txt"
@@ -3086,7 +3186,7 @@ export const ContestManager: React.FC = () => {
                   onClick={() => {
                     const printWindow = window.open('', '_blank');
                     if (!printWindow) {
-                      alert('Vui lòng cho phép mở cửa sổ popup để in bảng điểm!');
+                      showToast('error', 'Vui lòng cho phép mở cửa sổ popup để in bảng điểm!');
                       return;
                     }
                     printWindow.document.write(`
@@ -3389,6 +3489,8 @@ export const ContestManager: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowContestPasteModal(false)} style={{ zIndex: 1350 }}>
           <div
             className="glass-panel"
+            role="dialog"
+            aria-modal="true"
             style={{ width: '100%', maxWidth: '720px', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -3397,7 +3499,7 @@ export const ContestManager: React.FC = () => {
                 <FileText size={18} color="var(--accent-emerald)" />
                 <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Dán Văn Bản Toàn Bộ Đề Thi Để Bóc Tách</h3>
               </div>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowContestPasteModal(false)}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setShowContestPasteModal(false)}>
                 <X size={15} />
               </button>
             </div>
@@ -3443,6 +3545,68 @@ export const ContestManager: React.FC = () => {
           </div>
         </div>,
         document.body
+      )}
+
+      {confirmDialog && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
+          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '22px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
+              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
+                <X size={14} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
+              {confirmDialog.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>Hủy</button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={confirmBusy}
+                onClick={async () => {
+                  setConfirmBusy(true);
+                  try {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  } catch (err: any) {
+                    showToast('error', err?.message || 'Thao tác thất bại');
+                  } finally {
+                    setConfirmBusy(false);
+                  }
+                }}
+              >
+                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 10001,
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '0.85rem',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            background: toast.type === 'success' ? 'var(--status-ac-bg)' : 'var(--status-wa-bg)',
+            border: `1px solid ${toast.type === 'success' ? 'var(--status-ac-border)' : 'var(--status-wa-border)'}`,
+            color: toast.type === 'success' ? 'var(--status-ac-text)' : 'var(--status-wa-text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>{toast.message}</span>
+        </div>
       )}
     </div>
   );

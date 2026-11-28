@@ -81,25 +81,29 @@ export const VerdictBadge: React.FC<Props> = ({
         return {
           label: 'COMPILING · Biên dịch...',
           title: 'Đang biên dịch mã nguồn',
-          className: 'badge-tle',
+          className: 'badge-judging',
           icon: <RefreshCw size={sizeCfg.icon} className="animate-spin" aria-hidden="true" />,
         };
       case 'JUDGING':
         return {
           label: 'JUDGING · Đang chấm...',
           title: 'Đang chấm bài trên hệ thống',
-          className: 'badge-tle',
+          className: 'badge-judging',
           icon: <RefreshCw size={sizeCfg.icon} className="animate-spin" aria-hidden="true" />,
         };
       case 'QUEUED':
+        return {
+          label: 'QUEUED · Đang chờ',
+          title: 'Đang chờ trong hàng đợi chấm',
+          className: 'badge-queued',
+          icon: <Hourglass size={sizeCfg.icon} aria-hidden="true" />,
+        };
       default:
         return {
           label: 'QUEUED · Đang chờ',
           title: 'Đang chờ trong hàng đợi chấm',
           className: 'badge-ce',
-          icon: status === 'QUEUED'
-            ? <Hourglass size={sizeCfg.icon} aria-hidden="true" />
-            : <AlertCircle size={sizeCfg.icon} aria-hidden="true" />,
+          icon: <AlertCircle size={sizeCfg.icon} aria-hidden="true" />,
         };
     }
   };

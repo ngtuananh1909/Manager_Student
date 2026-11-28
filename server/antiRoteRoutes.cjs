@@ -439,8 +439,8 @@ function requireHost(req, res, next) {
   next();
 }
 
-// Lấy cấu hình anti-rote
-router.get('/config', requireHost, async (req, res) => {
+// Read anti-rote configuration (accessible to any authenticated user, e.g. student roadmap)
+router.get('/config', requireAuth, async (req, res) => {
   try {
     const config = await settingsRepo.getAntiRoteConfig();
     res.json(config);
