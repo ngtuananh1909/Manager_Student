@@ -9,7 +9,7 @@ import { isReducedMotionActive } from '../../context/ThemeContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
 import { triggerCelebration3D } from '../../components/Celebration3D';
-import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
+import { attachSmartSuggestDismiss, registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import {
   FlaskConical,
   Plus,
@@ -1553,6 +1553,7 @@ export const CustomContestSandbox: React.FC = () => {
                   setCodeByProblem(prev => ({ ...prev, [activeProblem.id]: v }));
                 }}
                 onMount={(editor, monaco) => {
+                  attachSmartSuggestDismiss(editor);
                   try { registerCppSuggestions(monaco); } catch {}
                   if (monaco) {
                     // Bind Ctrl+Enter (Run/Grade), Ctrl+Shift+Enter (Submit), and Ctrl+S (Save)

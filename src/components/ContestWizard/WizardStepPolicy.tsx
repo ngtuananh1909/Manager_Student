@@ -245,9 +245,9 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
                 value={formContest.scoringMode || 'LIVE_BEST'}
                 onChange={e => setFormContest(prev => ({ ...prev, scoringMode: e.target.value as any }))}
               >
-                <option value="LIVE_BEST">Điểm cao nhất (LIVE_BEST)</option>
-                <option value="OLYMPIC_LATEST">Olympic — Bài nộp cuối (OLYMPIC_LATEST)</option>
-                <option value="PRETEST">Chấm thử (PRETEST)</option>
+                <option value="LIVE_BEST">Vừa chấm vừa nộp — Điểm cao nhất (LIVE_BEST)</option>
+                <option value="OLYMPIC_LATEST">Olympic Truyền Thống — Thu bài cuối giờ (OLYMPIC_LATEST)</option>
+                <option value="PRETEST">Thi thử — Không tính điểm chính thức (PRETEST)</option>
               </select>
             </div>
             <div>
@@ -263,6 +263,42 @@ export const WizardStepPolicy: React.FC<WizardStepPolicyProps> = ({
                 onChange={e => setFormContest(prev => ({ ...prev, memoryLimit: Math.max(16, Number(e.target.value) || 256) }))}
               />
             </div>
+          </div>
+
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '8px',
+              fontSize: '0.77rem',
+              lineHeight: 1.5,
+              background:
+                formContest.scoringMode === 'OLYMPIC_LATEST'
+                  ? 'rgba(168, 85, 247, 0.1)'
+                  : formContest.scoringMode === 'PRETEST'
+                    ? 'rgba(234, 179, 8, 0.1)'
+                    : 'rgba(59, 130, 246, 0.08)',
+              border:
+                formContest.scoringMode === 'OLYMPIC_LATEST'
+                  ? '1px solid rgba(168, 85, 247, 0.35)'
+                  : formContest.scoringMode === 'PRETEST'
+                    ? '1px solid rgba(234, 179, 8, 0.35)'
+                    : '1px solid rgba(59, 130, 246, 0.3)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {formContest.scoringMode === 'OLYMPIC_LATEST' ? (
+              <>
+                <strong style={{ color: '#c084fc' }}>Olympic Truyền Thống:</strong> Thí sinh tự tạo tệp &amp; tự làm bài từ đầu (IDE ngoài hoặc IDE trong app), không chấm giữa giờ. Khi hết giờ (có <strong>5 phút ân hạn</strong>) hoặc khi kết thúc sớm, giao diện <strong>Thu Bài Thi</strong> sẽ mở ra để kéo-thả thư mục/tệp <code>.CPP</code> nộp 1 lần rồi hệ thống chấm hàng loạt.
+              </>
+            ) : formContest.scoringMode === 'PRETEST' ? (
+              <>
+                <strong style={{ color: '#facc15' }}>Pretest (Thi Thử):</strong> Chấm bài trực tiếp để học sinh làm quen hệ thống và tự kiểm tra, kết quả không tính vào bảng điểm chính thức.
+              </>
+            ) : (
+              <>
+                <strong style={{ color: '#60a5fa' }}>Vừa Chấm Vừa Nộp (LIVE_BEST):</strong> Học sinh nộp lẻ từng bài trong giờ, nhận kết quả AC/WA/TLE ngay lập tức và hệ thống tự lấy điểm cao nhất của mỗi bài.
+              </>
+            )}
           </div>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-primary)', cursor: 'pointer' }}>

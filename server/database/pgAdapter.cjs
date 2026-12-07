@@ -17,6 +17,7 @@ const roadmapRepo = require('./repos/roadmap.cjs');
 const cosmeticsStore = require('./cosmeticsStore.cjs');
 const { resolveProblemSubmission } = require('../scoring.cjs');
 const { computeStudentRoadmapState, computeClassRoadmapMatrix } = require('../roadmapEngine.cjs');
+const { evaluateStudentAchievements } = require('../achievementsData.cjs');
 
 let _roadmapDataCache = null;
 function getRoadmapData() {
@@ -3030,6 +3031,25 @@ class PgAdapter {
     return award;
   }
 
+  recordCustomRun(studentId) {
+    if (!studentId) return 0;
+    const user = this.getUserById(studentId) || this.getUser(studentId);
+    if (!user) return 0;
+    const baseCount = Math.max(
+      Number(user.customRunCount) || 0,
+      achievementsRepo.getCustomRunCountSync(user.id)
+    );
+    const nextCount = baseCount + 1;
+    user.customRunCount = nextCount;
+    this._enqueueWrite('Lỗi cập nhật customRunCount vào SQLite', () => {
+      const dbCount = achievementsRepo.incrementCustomRunCountSync(user.id);
+      if (dbCount > (Number(user.customRunCount) || 0)) {
+        user.customRunCount = dbCount;
+      }
+    });
+    return nextCount;
+  }
+
   checkAndAwardAchievements(studentId) {
     if (!studentId) return [];
     const user = this.getUserById(studentId) || this.getUser(studentId);
@@ -3040,57 +3060,104 @@ class PgAdapter {
     );
 
     const submissions = this.getSubmissions({ userId: user.id });
-    const acSubmissions = submissions.filter(
-      s => s.status === 'AC' || s.status === 'Accepted'
+    const problemsById = new Map((this.cache.problems || []).map(p => [p.id, p]));
+    const contestsById = new Map((this.cache.contests || []).map(c => [c.id, c]));
+    const problemOpenMap = achievementsRepo.getProblemOpenMapSync(user.id);
+
+    const attendedContestIds = [];
+    const userRealContestIds = new Set(
+      submissions.filter(s => s.contestId && !s.isVirtual).map(s => s.contestId)
     );
-    const solvedProblemIds = new Set(acSubmissions.map(s => s.problemId).filter(Boolean));
-    const contestIds = new Set(submissions.filter(s => s.contestId).map(s => s.contestId));
+    const attRoot = this.cache.contest_attendance || {};
+    for (const [cid, attMap] of Object.entries(attRoot)) {
+      const rec = attMap?.[user.id];
+      if (rec && (rec.status === 'present' || rec.status === 'submitted' || rec.joinedAt)) {
+        attendedContestIds.push(cid);
+        if (userRealContestIds.has(cid) || rec.status === 'submitted') {
+          userRealContestIds.add(cid);
+        }
+      }
+    }
+
+    const nowMs = Date.now();
+    const contestResults = [];
+    for (const cid of userRealContestIds) {
+      const contest = contestsById.get(cid);
+      if (!contest) continue;
+      const lb = this.getContestLeaderboard(cid, false);
+      const rows = Array.isArray(lb) ? lb : (lb?.rows || []);
+      const activeRows = rows.filter(r => (Number(r.totalSubmissions) || 0) > 0);
+      const myIdx = activeRows.findIndex(r => r.userId === user.id);
+      const myEntry = myIdx >= 0 ? activeRows[myIdx] : null;
+      const problemScoreSum = Array.isArray(contest.problemIds) && contest.problemIds.length > 0
+        ? contest.problemIds.reduce((sum, pId) => sum + (Number(problemsById.get(pId)?.points) || 100), 0)
+        : 0;
+      const maxScore = problemScoreSum > 0 ? problemScoreSum : (Number(contest.totalScore) || 100);
+      const endMs = contest.endTime ? Date.parse(contest.endTime) : NaN;
+      const isEnded = contest.status === 'ended' || (Number.isFinite(endMs) && endMs <= nowMs);
+      let rank = null;
+      if (myEntry && (Number(myEntry.totalScore) || 0) > 0) {
+        rank = myIdx + 1;
+        while (
+          rank > 1 &&
+          activeRows[rank - 2] &&
+          Number(activeRows[rank - 2].totalScore) === Number(myEntry.totalScore) &&
+          Number(activeRows[rank - 2].problemsSolved) === Number(myEntry.problemsSolved)
+        ) {
+          rank -= 1;
+        }
+      }
+      contestResults.push({
+        contestId: cid,
+        score: myEntry ? (Number(myEntry.totalScore) || 0) : 0,
+        maxScore,
+        rank,
+        isEnded,
+        totalSubmissions: myEntry ? (Number(myEntry.totalSubmissions) || 0) : 0
+      });
+    }
+
+    const customRunCount = Math.max(
+      Number(user.customRunCount) || 0,
+      achievementsRepo.getCustomRunCountSync(user.id)
+    );
+    const { toAward, metrics } = evaluateStudentAchievements({
+      achievements: this.getAchievements(),
+      existingAwardIds: existingAwards,
+      user: { ...user, customRunCount },
+      submissions,
+      problemsById,
+      contestsById,
+      problemOpenMap,
+      attendedContestIds,
+      contestResults,
+      now: nowMs
+    });
+
+    if (metrics?.streakInfo) {
+      const existingStreak = Number(user.streak) || 0;
+      const { currentStreak, maxStreak } = metrics.streakInfo;
+      let desiredStreak = existingStreak;
+      if (currentStreak > 0) {
+        desiredStreak = existingStreak > maxStreak ? existingStreak : currentStreak;
+      } else if (existingStreak <= maxStreak || (submissions.length === 0 && existingStreak <= 1)) {
+        desiredStreak = 0;
+      }
+      if (desiredStreak !== existingStreak) {
+        user.streak = desiredStreak;
+        this.bumpCacheVersion('users');
+        this._enqueueWrite('Lỗi cập nhật streak user vào SQLite', () =>
+          usersRepo.updateUser(user.id, { streak: desiredStreak })
+        );
+      }
+    }
 
     const newlyAwarded = [];
-    const allAchievements = this.getAchievements();
-
-    for (const ach of allAchievements) {
-      if (ach.isActive === false) continue;
-      if (existingAwards.has(ach.id)) continue;
-
-      let eligible = false;
-      const targetVal = Number(ach.conditionValue) || 1;
-
-      switch (ach.conditionType) {
-        case 'FIRST_SUBMISSION':
-          eligible = submissions.length >= 1;
-          break;
-        case 'FIRST_AC':
-          eligible = acSubmissions.length >= 1;
-          break;
-        case 'AC_COUNT':
-          eligible = acSubmissions.length >= targetVal;
-          break;
-        case 'SUBMISSION_COUNT':
-          eligible = submissions.length >= targetVal;
-          break;
-        case 'SOLVE_COUNT':
-          eligible = solvedProblemIds.size >= targetVal;
-          break;
-        case 'CONTEST_COUNT':
-          eligible = contestIds.size >= targetVal;
-          break;
-        case 'POINTS':
-          eligible = (Number(user.points) || 0) >= targetVal;
-          break;
-        case 'STREAK':
-          eligible = (Number(user.streak) || 0) >= targetVal;
-          break;
-        default:
-          break;
-      }
-
-      if (eligible) {
-        const award = this.awardAchievement(user.id, ach.id);
-        if (award) {
-          existingAwards.add(ach.id);
-          newlyAwarded.push({ ...award, achievement: ach });
-        }
+    for (const ach of toAward) {
+      const award = this.awardAchievement(user.id, ach.id);
+      if (award) {
+        existingAwards.add(ach.id);
+        newlyAwarded.push({ ...award, achievement: ach });
       }
     }
 

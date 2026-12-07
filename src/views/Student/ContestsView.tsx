@@ -12,6 +12,8 @@ import { ConfirmModal, StatusBanner } from '../../components/ui';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { ExamUnsealOverlay3D, is3DMotionAllowed } from '../../components/SplitFlap3D';
+import { OlympicFinalSubmitModal } from '../../components/OlympicFinalSubmitModal';
+import { OlympicCodeBlocksWorkbench, OlympicVirtualFile } from '../../components/OlympicCodeBlocksWorkbench';
 import {
   Trophy,
   Wifi,
@@ -38,7 +40,9 @@ import {
   Eye,
   RefreshCw,
   LogOut,
-  Users
+  Users,
+  HelpCircle,
+  FolderUp
 } from 'lucide-react';
 
 export const ContestsView: React.FC = () => {
@@ -114,6 +118,14 @@ export const ContestsView: React.FC = () => {
 
   // ConfirmModal & StatusBanner states (Step 2)
   const [showFinishConfirmModal, setShowFinishConfirmModal] = useState(false);
+  const [showOlympicSubmitModal, setShowOlympicSubmitModal] = useState(false);
+  const [isOlympicTimeUpGrace, setIsOlympicTimeUpGrace] = useState(false);
+  const [olympicGraceDeadlineMs, setOlympicGraceDeadlineMs] = useState<number | null>(null);
+  const [isOlympicGraceActive, setIsOlympicGraceActive] = useState(false);
+  const olympicGraceDeadlineRef = useRef<number | null>(null);
+  const [extraTimeMs, setExtraTimeMs] = useState(0);
+  const [olympicVirtualFiles, setOlympicVirtualFiles] = useState<OlympicVirtualFile[]>([]);
+  const [showModesGuide, setShowModesGuide] = useState(false);
   const [isFinishingExam, setIsFinishingExam] = useState(false);
   const [contestStatusBanner, setContestStatusBanner] = useState<{
     variant: 'info' | 'warning' | 'error' | 'success';
@@ -198,8 +210,36 @@ export const ContestsView: React.FC = () => {
       socket.on('contest:updated', (updated: Contest) => {
         setContests(prev => prev.map(c => c.id === updated.id ? updated : c));
         if (activeContest && activeContest.id === updated.id) {
+          const isOlympic = !activeVirtualSession && (
+            updated.scoringMode === 'OLYMPIC_LATEST' ||
+            updated.gradingMode === 'batch_after_deadline' ||
+            activeContest.scoringMode === 'OLYMPIC_LATEST' ||
+            activeContest.gradingMode === 'batch_after_deadline'
+          );
+          const alreadyCompleted = Boolean(
+            user && localStorage.getItem(`schooljudge_contest_completed_${updated.id}_${user.id}`) === 'true'
+          );
           if (activeContest.status !== 'ended' && updated.status === 'ended') {
-            alert('📢 Giám thị đã kết thúc kỳ thi! Cổng nộp bài hiện đã đóng.');
+            if (isOlympic && !alreadyCompleted) {
+              const now = getServerNow ? getServerNow() : Date.now();
+              const rawEnd = updated.effectiveEndTime
+                ? new Date(updated.effectiveEndTime).getTime()
+                : new Date(updated.endTime).getTime();
+              const baseEnd = Math.min(Number.isFinite(rawEnd) ? rawEnd : Infinity, now);
+              const deadline = Math.min(
+                olympicGraceDeadlineRef.current ?? Infinity,
+                baseEnd + 5 * 60 * 1000
+              );
+              if (now <= deadline) {
+                olympicGraceDeadlineRef.current = deadline;
+                setOlympicGraceDeadlineMs(deadline);
+                setIsOlympicGraceActive(true);
+                setIsOlympicTimeUpGrace(true);
+                setShowOlympicSubmitModal(true);
+              }
+            } else {
+              alert('📢 Giám thị đã kết thúc kỳ thi! Cổng nộp bài hiện đã đóng.');
+            }
           }
           const preservedProblems = (updated.problems && updated.problems.length > 0)
             ? updated.problems
@@ -226,8 +266,13 @@ export const ContestsView: React.FC = () => {
       });
 
       socket.on('contest:extra_time', (data: { contestId: string; extraMinutes: number; totalExtraMinutes: number }) => {
-        alert(`Giám thị đã cộng thêm ${data.extraMinutes} phút làm bài thi cho bạn!`);
-        setRemainingSeconds(prev => (prev !== null ? prev + data.extraMinutes * 60 : null));
+        if (activeContest && data.contestId && data.contestId !== activeContest.id) return;
+        const addedMin = Number(data.extraMinutes) || 0;
+        alert(`Giám thị đã cộng thêm ${addedMin} phút làm bài thi cho bạn!`);
+        if (addedMin > 0) {
+          setExtraTimeMs(prev => prev + addedMin * 60 * 1000);
+          setRemainingSeconds(prev => (prev !== null ? prev + addedMin * 60 : null));
+        }
       });
 
       socket.on('contest:suspended', (data: { contestId: string; reason: string }) => {
@@ -547,12 +592,24 @@ export const ContestsView: React.FC = () => {
     }
   }, [activeContest, activeProblem, activeVirtualSession, user]);
 
+  // Reset extra-time & Olympic grace tracking whenever switching to a different contest
+  useEffect(() => {
+    setExtraTimeMs(0);
+    setOlympicGraceDeadlineMs(null);
+    setIsOlympicGraceActive(false);
+    olympicGraceDeadlineRef.current = null;
+  }, [activeContest?.id]);
+
   // Accurate Countdown timer calculation based on durationMinutes and start timestamp
   useEffect(() => {
     if (!activeContest) {
       setRemainingSeconds(null);
       return;
     }
+
+    const OLYMPIC_GRACE_MS = 5 * 60 * 1000;
+    const isOlympicContest = !activeVirtualSession &&
+      (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline');
 
     const getTargetTime = () => {
       if (activeVirtualSession) {
@@ -582,14 +639,60 @@ export const ContestsView: React.FC = () => {
       return contestEnd;
     };
 
-    const targetEndTime = getTargetTime();
+    const targetEndTime = getTargetTime() + extraTimeMs;
 
     const updateTimer = () => {
       const now = getServerNow ? getServerNow() : Date.now();
       const diffSec = Math.max(0, Math.floor((targetEndTime - now) / 1000));
       setRemainingSeconds(diffSec);
 
+      const alreadyCompleted = Boolean(
+        user && localStorage.getItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`) === 'true'
+      );
+
+      if (isOlympicContest && !alreadyCompleted) {
+        let graceDeadline: number | null = olympicGraceDeadlineRef.current;
+        if (activeContest.status !== 'ended') {
+          if (Number.isFinite(targetEndTime)) {
+            graceDeadline = targetEndTime + OLYMPIC_GRACE_MS;
+          }
+        } else {
+          // Always clamp against actual contest endTime & server now so early teacher "Dừng" or F5 never stretches grace past server policy
+          const contestEndMs = activeContest.effectiveEndTime
+            ? new Date(activeContest.effectiveEndTime).getTime()
+            : new Date(activeContest.endTime).getTime();
+          const baseEnd = Math.min(
+            Number.isFinite(targetEndTime) ? targetEndTime : Infinity,
+            Number.isFinite(contestEndMs) ? contestEndMs : Infinity,
+            now
+          );
+          const boundedDeadline = baseEnd + OLYMPIC_GRACE_MS;
+          graceDeadline = Math.min(olympicGraceDeadlineRef.current ?? Infinity, boundedDeadline);
+        }
+
+        if (graceDeadline && graceDeadline !== olympicGraceDeadlineRef.current) {
+          olympicGraceDeadlineRef.current = graceDeadline;
+          setOlympicGraceDeadlineMs(graceDeadline);
+        }
+
+        const inGrace = Boolean(graceDeadline && now <= graceDeadline && (diffSec === 0 || activeContest.status === 'ended'));
+        setIsOlympicGraceActive(inGrace);
+
+        if (inGrace) {
+          // Chế độ Olympic Truyền Thống: giữ nguyên bàn máy thi & bật UI Thu Bài trong 5 phút ân hạn
+          setIsOlympicTimeUpGrace(true);
+          setShowOlympicSubmitModal(true);
+          return;
+        }
+      } else {
+        setIsOlympicGraceActive(false);
+      }
+
       if (diffSec === 0) {
+        if (isOlympicContest) {
+          setIsOlympicTimeUpGrace(false);
+          setShowOlympicSubmitModal(false);
+        }
         if (activeVirtualSession) {
           apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/finish`, {
             method: 'POST',
@@ -607,7 +710,7 @@ export const ContestsView: React.FC = () => {
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [activeContest, activeVirtualSession, user]);
+  }, [activeContest, activeVirtualSession, user, extraTimeMs]);
 
   const fetchContests = async (forceRefresh = false, silent = false) => {
     if (!silent) {
@@ -941,9 +1044,17 @@ export const ContestsView: React.FC = () => {
     }
   };
 
-  // Nút "NỘP BÀI & THOÁT KỲ THI" - Open ConfirmModal -> Chốt nộp bài
+  // Nút "NỘP BÀI & THOÁT KỲ THI" - Open Olympic Collector Modal (if Olympic) or ConfirmModal
   const handleFinishExam = () => {
     if (!activeContest) return;
+    const isOlympicActive = !activeVirtualSession &&
+      (activeContest.status !== 'ended' || isOlympicGraceActive) &&
+      (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline');
+    if (isOlympicActive) {
+      setIsOlympicTimeUpGrace(remainingSeconds === 0 || isOlympicGraceActive);
+      setShowOlympicSubmitModal(true);
+      return;
+    }
     setShowFinishConfirmModal(true);
   };
 
@@ -995,17 +1106,43 @@ export const ContestsView: React.FC = () => {
   const handleFinishVirtualSession = handleFinishExam;
 
   const finishExamModal = (
-    <ConfirmModal
-      isOpen={showFinishConfirmModal}
-      title="Xác nhận kết thúc phiên thi sớm?"
-      description="Bạn sắp kết thúc phiên thi sớm. Các bài đã nộp vẫn được giữ điểm, nhưng bạn sẽ không thể nộp thêm."
-      confirmLabel="Nộp bài & Kết thúc"
-      cancelLabel="Tiếp tục làm bài"
-      variant="danger"
-      isLoading={isFinishingExam}
-      onConfirm={executeFinishExam}
-      onCancel={() => setShowFinishConfirmModal(false)}
-    />
+    <>
+      <ConfirmModal
+        isOpen={showFinishConfirmModal}
+        title="Xác nhận kết thúc phiên thi sớm?"
+        description="Bạn sắp kết thúc phiên thi sớm. Các bài đã nộp vẫn được giữ điểm, nhưng bạn sẽ không thể nộp thêm."
+        confirmLabel="Nộp bài & Kết thúc"
+        cancelLabel="Tiếp tục làm bài"
+        variant="danger"
+        isLoading={isFinishingExam}
+        onConfirm={executeFinishExam}
+        onCancel={() => setShowFinishConfirmModal(false)}
+      />
+      {activeContest && (
+        <OlympicFinalSubmitModal
+          isOpen={showOlympicSubmitModal}
+          contest={activeContest}
+          problems={(activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : (activeContest.problems || [])}
+          virtualFiles={olympicVirtualFiles}
+          studentLabel={(user?.fullName || user?.username || 'ThiSinh').replace(/\s+/g, '_')}
+          serverUrl={serverUrl}
+          virtualSessionId={activeVirtualSession?.id || null}
+          remainingSeconds={remainingSeconds}
+          isTimeUpGrace={isOlympicTimeUpGrace}
+          graceDeadlineMs={olympicGraceDeadlineMs}
+          getServerNow={getServerNow}
+          onClose={() => {
+            if (!isOlympicTimeUpGrace) setShowOlympicSubmitModal(false);
+          }}
+          onComplete={() => {
+            setShowOlympicSubmitModal(false);
+            setIsOlympicTimeUpGrace(false);
+            setIsOlympicGraceActive(false);
+            void executeFinishExam();
+          }}
+        />
+      )}
+    </>
   );
 
   // View Virtual Leaderboard for an ended contest
@@ -1035,6 +1172,52 @@ export const ContestsView: React.FC = () => {
     }
     return `${pad(mins)}:${pad(secs)}`;
   };
+
+  // ── Isolated Fresh-PC Code::Blocks Environment for Active Olympic Contests ──
+  const isActiveOlympicEnvironment = Boolean(
+    activeContest &&
+    user?.id &&
+    !activeVirtualSession &&
+    (activeContest.status !== 'ended' || isOlympicGraceActive) &&
+    (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline')
+  );
+
+  if (activeContest && isActiveOlympicEnvironment) {
+    const antiCheatWarning = activeContest.mode === 'online' && activeContest.antiCheat?.preventTabSwitch
+      ? `Cảnh báo rời tab: ${tabViolations}/${activeContest.antiCheat.maxTabViolations}`
+      : null;
+
+    return (
+      <>
+        <ExamLockOverlay isLocked={isExamLocked} reason={examLockReason} lockedAt={examLockedAt} />
+        <OlympicCodeBlocksWorkbench
+          key={`olympic_${activeContest.id}_${user?.id || 'guest'}`}
+          contest={activeContest}
+          problems={(activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : (activeContest.problems || [])}
+          userId={user!.id}
+          studentLabel={user?.fullName || user?.username || 'Thí sinh'}
+          serverUrl={serverUrl}
+          remainingSeconds={remainingSeconds}
+          isLocked={isExamLocked || isOlympicTimeUpGrace || remainingSeconds === 0}
+          antiCheatWarning={antiCheatWarning}
+          onFilesChange={setOlympicVirtualFiles}
+          onCallProctorUsb={(latestFiles) => {
+            setOlympicVirtualFiles(latestFiles);
+            setIsOlympicTimeUpGrace(remainingSeconds === 0 || isOlympicGraceActive);
+            setShowOlympicSubmitModal(true);
+          }}
+          onLeaveTemporarily={() => {
+            const confirmMsg = 'Bạn đang tạm rời môi trường máy thi Olympic.\n\n⚠️ Chú ý: Đồng hồ làm bài vẫn tiếp tục đếm ngược!\nCác tệp trong C:\\ThiSinh\\ vẫn được giữ nguyên khi bạn quay lại.\n\nBạn có muốn tạm rời?';
+            if (!window.confirm(confirmMsg)) return;
+            setActiveContest(null);
+            setActiveProblem(null);
+            navigate('/contests');
+          }}
+        />
+        {finishExamModal}
+      </>
+    );
+  }
 
   // If student is currently coding a specific problem inside the contest arena:
   if (activeContest && activeProblem) {
@@ -1205,12 +1388,55 @@ export const ContestsView: React.FC = () => {
               className="btn btn-danger btn-sm"
               onClick={handleFinishExam}
               style={{ fontWeight: 600, padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              title="Nộp toàn bộ bài làm và kết thúc kỳ thi"
+              title={
+                (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline')
+                  ? 'Mở giao diện thu bài Olympic để bỏ các tệp bài làm và nộp 1 lần'
+                  : 'Nộp toàn bộ bài làm và kết thúc kỳ thi'
+              }
             >
-              <LogOut size={13} /> NỘP BÀI & THOÁT
+              {(activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline') ? (
+                <>
+                  <FolderUp size={13} /> THU BÀI &amp; NỘP THI
+                </>
+              ) : (
+                <>
+                  <LogOut size={13} /> NỘP BÀI &amp; THOÁT
+                </>
+              )}
             </button>
           </div>
         </div>
+
+        {(activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline') && activeContest.status !== 'ended' && !activeVirtualSession && (
+          <div
+            style={{
+              margin: '0 0 14px',
+              padding: '12px 16px',
+              borderRadius: '10px',
+              background: 'rgba(168, 85, 247, 0.1)',
+              border: '1px solid rgba(168, 85, 247, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
+              <strong style={{ color: '#c084fc' }}>Chế độ Olympic Truyền Thống:</strong>{' '}
+              Bạn tự tạo tệp, tự lập trình &amp; kiểm thử từ đầu (trên Code::Blocks / Dev-C++ hoặc bấm vào từng bài để dùng IDE trong ứng dụng).
+              Không chấm điểm giữa giờ — khi làm xong hoặc khi đồng hồ về <code style={{ fontFamily: 'var(--font-mono)' }}>00:00</code> (có <strong>5 phút ân hạn</strong>), giao diện <strong>Thu Bài Thi</strong> sẽ mở ra để bạn kéo-thả thư mục/tệp <code style={{ fontFamily: 'var(--font-mono)' }}>.CPP</code> nộp một lần.
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleFinishExam}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
+            >
+              <FolderUp size={13} /> Mở Giao Diện Nộp Bài
+            </button>
+          </div>
+        )}
 
         {/* ── LINEAR MASTER-DETAIL PROBLEM TABLE ── */}
         {(() => {
@@ -1497,6 +1723,22 @@ export const ContestsView: React.FC = () => {
           <button
             type="button"
             className="btn btn-outline btn-sm"
+            onClick={() => setShowModesGuide(prev => !prev)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderColor: showModesGuide ? 'var(--primary)' : undefined,
+              color: showModesGuide ? 'var(--primary)' : undefined,
+            }}
+            title="Xem giải thích các chế độ thi: Vừa chấm vừa nộp, Olympic Truyền Thống, Pretest"
+          >
+            <HelpCircle size={13} /> Các Chế Độ Thi
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
             onClick={() => { setShowJoinClassModal(true); setJoinClassError(''); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             title="Nhập tên lớp của bạn (vd: 11C7) để nhận đề thi phân loại theo lớp"
@@ -1516,6 +1758,67 @@ export const ContestsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {showModesGuide && (
+        <div
+          className="card"
+          style={{
+            marginBottom: '18px',
+            padding: '16px 18px',
+            border: '1px solid var(--border-subtle)',
+            background: 'var(--bg-elevated)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)' }}>
+              <HelpCircle size={16} style={{ color: 'var(--primary)' }} />
+              Phân Biệt Các Chế Độ Thi Trong Hệ Thống
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ padding: '4px 8px' }}
+              onClick={() => setShowModesGuide(false)}
+            >
+              <X size={13} /> Đóng
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+            <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                <span className="badge badge-mode-live" style={{ background: 'rgba(59, 130, 246, 0.18)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.35)' }}>
+                  VỪA CHẤM VỪA NỘP
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.79rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Nộp từng bài trực tiếp trong giờ thi và nhận kết quả (<strong>AC / WA / TLE</strong>) ngay lập tức. Hệ thống tự động giữ <strong>điểm cao nhất</strong> trong các lần nộp. Phù hợp luyện tập và thi lập trình trực tuyến.
+              </p>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid rgba(168, 85, 247, 0.35)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                <span className="badge badge-mode-olympic" style={{ background: 'rgba(168, 85, 247, 0.18)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.4)' }}>
+                  OLYMPIC TRUYỀN THỐNG
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.79rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Mô phỏng kỳ thi HSG thật: thí sinh <strong>tự tạo file &amp; tự kiểm thử từ đầu</strong> (bằng IDE ngoài hoặc IDE trong app), không chấm điểm giữa giờ. Khi kết thúc giờ làm bài (có <strong>5 phút ân hạn</strong>), giao diện <strong>Thu Bài</strong> bật lên để kéo-thả thư mục/tệp <code style={{ fontFamily: 'var(--font-mono)' }}>.CPP</code> nộp một lần; hệ thống chấm hàng loạt sau khi đóng cổng.
+              </p>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid rgba(234, 179, 8, 0.35)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                <span className="badge badge-mode-pretest" style={{ background: 'rgba(234, 179, 8, 0.18)', color: '#facc15', border: '1px solid rgba(234, 179, 8, 0.4)' }}>
+                  PRETEST (THI THỬ)
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.79rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Kỳ thi thử / làm quen đề và kiểm tra hệ thống trước kỳ thi thật. Vẫn chấm điểm trực tiếp để thí sinh tự đánh giá năng lực, nhưng kết quả <strong>không tính vào bảng điểm chính thức</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {contestStatusBanner && (
         <div style={{ marginBottom: '16px' }}>

@@ -1,0 +1,497 @@
+/* Hall of Fame — fully theme-aware (uses the app's CSS variables & font stack, no hard-coded dark panels). */
+.hof-root {
+  --hof-gold: #f59e0b;
+  --hof-gold-soft: color-mix(in srgb, #f59e0b 16%, transparent);
+  --hof-line: var(--border-subtle, color-mix(in srgb, var(--text-main, #888) 14%, transparent));
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 4px 2px 40px;
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+  color: var(--text-main, #e8ecf8);
+  line-height: 1.5;
+}
+.hof-root button,
+.hof-root input,
+.hof-root textarea {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+.hof-overlay,
+.hof-overlay button,
+.hof-overlay input,
+.hof-overlay textarea {
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+}
+
+/* ───────── Hero ───────── */
+.hof-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl, 20px);
+  padding: 26px 28px;
+  background:
+    radial-gradient(520px 200px at 0% 0%, var(--hof-gold-soft), transparent 70%),
+    radial-gradient(520px 220px at 100% 0%, color-mix(in srgb, var(--primary, #6366f1) 14%, transparent), transparent 70%),
+    var(--bg-card, var(--bg-surface, rgba(255, 255, 255, 0.04)));
+  border: 1px solid color-mix(in srgb, var(--hof-gold) 35%, var(--hof-line));
+  box-shadow: var(--shadow-md, 0 18px 40px -28px rgba(0, 0, 0, 0.5));
+}
+.hof-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.hof-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hof-gold);
+}
+.hof-title {
+  margin: 6px 0 4px;
+  padding-bottom: 2px;
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-main, #fff);
+}
+.hof-title em {
+  font-style: normal;
+  color: var(--hof-gold);
+}
+.hof-subtitle {
+  margin: 0;
+  max-width: 560px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-secondary, #aab3cc);
+}
+.hof-hero-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.hof-hero-stat {
+  min-width: 104px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hof-line);
+}
+.hof-hero-stat b {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text-main, #fff);
+  font-variant-numeric: tabular-nums;
+}
+.hof-hero-stat span { font-size: 12px; color: var(--text-muted, #8f99b5); }
+
+.hof-me-banner {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--hof-gold-soft);
+  border: 1px dashed color-mix(in srgb, var(--hof-gold) 55%, transparent);
+}
+.hof-me-banner.is-on {
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  border: 1px solid color-mix(in srgb, #10b981 40%, transparent);
+}
+.hof-me-banner p { margin: 0; font-size: 13.5px; color: var(--text-main, #fff); }
+.hof-me-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.hof-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: var(--radius-md, 10px);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.hof-btn:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 2px; }
+.hof-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.hof-btn-gold {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #231600;
+  box-shadow: 0 8px 20px -10px rgba(245, 158, 11, 0.9);
+}
+.hof-btn-gold:hover:not(:disabled) { transform: translateY(-1px); }
+.hof-btn-ghost {
+  background: var(--bg-surface, rgba(255, 255, 255, 0.06));
+  color: var(--text-main, #fff);
+  border-color: var(--hof-line);
+}
+.hof-btn-ghost:hover:not(:disabled) { background: var(--bg-surface-elevated, rgba(255, 255, 255, 0.1)); }
+
+/* ───────── Toolbar ───────── */
+.hof-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.hof-search { position: relative; flex: 1 1 240px; }
+.hof-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted, #8f99b5);
+  pointer-events: none;
+}
+.hof-search input {
+  width: 100%;
+  padding: 10px 14px 10px 38px;
+  border-radius: var(--radius-md, 10px);
+  font-size: 14px;
+  color: var(--text-main, #e8ecf8);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hof-line);
+}
+.hof-search input:focus { outline: 2px solid var(--primary, #6366f1); outline-offset: 1px; }
+.hof-sorts { display: flex; gap: 6px; flex-wrap: wrap; }
+.hof-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--text-secondary, #aab3cc);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hof-line);
+  transition: all 0.15s ease;
+}
+.hof-chip:hover { color: var(--text-main, #fff); }
+.hof-chip.is-active {
+  color: #231600;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  border-color: transparent;
+}
+.hof-chip:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 2px; }
+
+/* ───────── Member grid ───────── */
+.hof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.hof-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-lg, 16px);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  color: var(--text-main, #e8ecf8);
+  background: var(--bg-card, var(--bg-surface, rgba(255, 255, 255, 0.04)));
+  border: 1px solid var(--hof-line);
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease;
+}
+.hof-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--hof-tier, #9ca3af);
+}
+.hof-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--hof-tier, var(--hof-gold));
+  box-shadow: 0 16px 32px -22px var(--hof-tier, rgba(245, 158, 11, 0.6));
+}
+.hof-card:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 2px; }
+.hof-card-head { display: flex; gap: 12px; align-items: center; }
+.hof-card-name { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.hof-card-class { font-size: 12px; color: var(--text-muted, #8f99b5); }
+.hof-card-motto {
+  margin: 0;
+  font-size: 12.5px;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--text-secondary, #aab3cc);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.9em;
+}
+.hof-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hof-card-stats { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted, #8f99b5); }
+.hof-card-stats b { color: var(--text-main, #fff); font-variant-numeric: tabular-nums; }
+.hof-tier-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--hof-tier);
+  background: color-mix(in srgb, var(--hof-tier) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hof-tier) 38%, transparent);
+}
+.hof-top-honor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: var(--radius-md, 10px);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  background: var(--hof-gold-soft);
+  color: var(--text-main, #fff);
+}
+.hof-me-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #231600;
+  background: var(--hof-gold);
+  vertical-align: middle;
+}
+.hof-badge-row { display: flex; gap: 5px; font-size: 18px; }
+.hof-empty {
+  padding: 44px 20px;
+  text-align: center;
+  border-radius: var(--radius-lg, 16px);
+  color: var(--text-secondary, #aab3cc);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+  border: 1px dashed var(--border-medium, rgba(255, 255, 255, 0.2));
+}
+.hof-empty .hof-empty-icon { font-size: 42px; margin-bottom: 8px; }
+
+/* ───────── Profile modal ───────── */
+.hof-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(4, 7, 18, 0.62);
+  backdrop-filter: blur(6px);
+  animation: hof-fade 0.2s ease both;
+}
+.hof-profile {
+  --hof-tier: #9ca3af;
+  position: relative;
+  width: min(780px, 100%);
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  border-radius: 22px;
+  color: var(--text-main, #eef1fb);
+  background: var(--bg-surface-elevated, var(--bg-card, #131b38));
+  border: 1px solid color-mix(in srgb, var(--hof-tier) 55%, var(--hof-line));
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.7), 0 0 50px -24px var(--hof-tier);
+  animation: hof-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+.hof-profile-cover {
+  height: 118px;
+  background:
+    radial-gradient(420px 160px at 20% 0%, color-mix(in srgb, var(--hof-tier) 45%, transparent), transparent 70%),
+    radial-gradient(360px 160px at 90% 10%, color-mix(in srgb, var(--primary, #6366f1) 30%, transparent), transparent 70%),
+    var(--bg-surface, rgba(255, 255, 255, 0.05));
+}
+.hof-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--text-main, #fff);
+  background: color-mix(in srgb, var(--bg-surface, #000) 80%, transparent);
+  border: 1px solid var(--hof-line);
+}
+.hof-close:hover { background: var(--bg-surface-elevated, rgba(0, 0, 0, 0.5)); }
+.hof-close:focus-visible { outline: 2px solid var(--primary, #6366f1); }
+.hof-profile-id { display: flex; gap: 18px; align-items: flex-end; padding: 0 26px; margin-top: -48px; position: relative; }
+.hof-profile-name { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.25; }
+.hof-profile-sub { margin-top: 4px; font-size: 13px; color: var(--text-secondary, #aab3cc); }
+.hof-profile-body { padding: 18px 26px 26px; display: flex; flex-direction: column; gap: 18px; }
+.hof-motto-big {
+  margin: 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--hof-tier);
+  border-radius: 4px 12px 12px 4px;
+  font-size: 14.5px;
+  font-style: italic;
+  line-height: 1.6;
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+}
+.hof-bio { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--text-secondary, #aab3cc); white-space: pre-wrap; }
+.hof-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+.hof-stat {
+  padding: 12px 14px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hof-line);
+}
+.hof-stat b { display: block; font-size: 22px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.hof-stat span { font-size: 11.5px; color: var(--text-muted, #8f99b5); }
+.hof-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hof-gold);
+}
+.hof-spark {
+  width: 100%;
+  height: 92px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--hof-line);
+}
+
+/* Honors timeline */
+.hof-honors { display: flex; flex-direction: column; gap: 14px; }
+.hof-year { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; }
+.hof-year-label {
+  position: sticky;
+  top: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--hof-gold);
+  font-variant-numeric: tabular-nums;
+}
+.hof-honor-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hof-honor {
+  --hof-honor: #94a3b8;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, var(--hof-honor) 10%, var(--bg-surface, transparent));
+  border: 1px solid color-mix(in srgb, var(--hof-honor) 40%, transparent);
+}
+.hof-honor.tier-gold { --hof-honor: #f59e0b; }
+.hof-honor.tier-silver { --hof-honor: #94a3b8; }
+.hof-honor.tier-bronze { --hof-honor: #d97706; }
+.hof-honor.tier-special { --hof-honor: #8b5cf6; }
+.hof-honor-medal {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 20px;
+  background: color-mix(in srgb, var(--hof-honor) 18%, transparent);
+}
+.hof-honor-title { font-size: 13.5px; font-weight: 800; line-height: 1.3; }
+.hof-honor-event { font-size: 12.5px; line-height: 1.4; color: var(--text-secondary, #aab3cc); }
+
+.hof-badge-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.hof-badge {
+  --hof-rarity: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-lg, 14px);
+  text-align: left;
+  color: inherit;
+  background: color-mix(in srgb, var(--hof-rarity) 12%, var(--bg-surface, transparent));
+  border: 1px solid color-mix(in srgb, var(--hof-rarity) 45%, transparent);
+}
+button.hof-badge { cursor: pointer; }
+.hof-badge.is-featured { box-shadow: 0 0 0 2px var(--hof-gold); }
+.hof-badge-icon { font-size: 26px; line-height: 1.1; }
+.hof-badge-name { font-size: 12.5px; font-weight: 800; line-height: 1.3; }
+.hof-badge-rarity { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--hof-rarity); }
+
+.hof-edit-grid { display: grid; gap: 12px; }
+.hof-field label { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 700; color: var(--text-secondary, #aab3cc); }
+.hof-field input,
+.hof-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 11px);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-main, #eef1fb);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--hof-line);
+  resize: vertical;
+}
+.hof-field input:focus,
+.hof-field textarea:focus { outline: 2px solid var(--primary, #6366f1); outline-offset: 1px; }
+.hof-count { float: right; font-weight: 600; opacity: 0.65; }
+.hof-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hof-line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hof-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--text-main, #888) 28%, transparent);
+  border: none;
+  transition: background 0.2s ease;
+}
+.hof-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s ease;
+}
+.hof-switch[aria-checked='true'] { background: #10b981; }
+.hof-switch[aria-checked='true']::after { transform: translateX(20px); }
+.hof-switch:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 2px; }
+.hof-error {
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 12px);
+  font-size: 13px;
+  color: var(--danger, #ef4444);
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  border: 1px solid color-mix(in srgb, #ef4444 38%, transparent);
+}
+.hof-loading { padding: 60px 0; text-align: center; color: var(--text-secondary, #aab3cc); }
+
+@keyframes hof-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hof-pop { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 720px) {
+  .hof-hero { padding: 20px 16px; }
+  .hof-profile-id { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .hof-year { grid-template-columns: 1fr; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hof-overlay, .hof-profile { animation: none; }
+  .hof-card, .hof-btn { transition: none; }
+}

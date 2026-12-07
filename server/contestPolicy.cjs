@@ -112,7 +112,16 @@ function effectiveEndTime(contest, attendance, now = Date.now()) {
   return now + (extraMinutes > 0 ? extraMinutes * 60 * 1000 : 3600 * 1000);
 }
 
-function assertTimingAllowed(contest, attendance, now) {
+const OLYMPIC_SUBMIT_GRACE_MS = 5 * 60 * 1000;
+
+function isOlympicContest(contest) {
+  return Boolean(
+    contest &&
+    (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline')
+  );
+}
+
+function assertTimingAllowed(contest, attendance, now, options = {}) {
   const start = new Date(contest.startTime).getTime();
   const end = effectiveEndTime(contest, attendance, now);
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
@@ -126,9 +135,13 @@ function assertTimingAllowed(contest, attendance, now) {
     throw new ContestPolicyError('CONTEST_NOT_STARTED', 'Kỳ thi chưa bắt đầu.');
   }
   const manuallyReopened = !!attendance?.reopened;
-  const isTimeExpired = contest.manualEndOnly !== true && now > end;
-  const isStudentExpired = !!attendance?.joinedAt && now > end;
-  if (((isTimeExpired || isStudentExpired) || contest.status === 'ended') && !manuallyReopened) {
+  const allowGrace = Boolean(options.allowOlympicGrace && isOlympicContest(contest));
+  const submitDeadline = allowGrace ? (end + OLYMPIC_SUBMIT_GRACE_MS) : end;
+  const isWithinOlympicGrace = allowGrace && now <= submitDeadline;
+  const isTimeExpired = contest.manualEndOnly !== true && now > submitDeadline;
+  const isStudentExpired = !!attendance?.joinedAt && now > submitDeadline;
+  const isEndedLocked = contest.status === 'ended' && !isWithinOlympicGrace;
+  if (((isTimeExpired || isStudentExpired) || isEndedLocked) && !manuallyReopened) {
     throw new ContestPolicyError('CONTEST_ENDED', 'Kỳ thi đã kết thúc hoặc hết giờ làm bài.');
   }
   if (attendance?.status === 'suspended') {
@@ -139,7 +152,7 @@ function assertTimingAllowed(contest, attendance, now) {
 function assertJoinAllowed({ contest, user, suppliedPin = '', attendance = null, now = Date.now() }) {
   assertIdentityEligible(contest, user);
   if (user?.role !== 'host' && user?.role !== 'admin') {
-    assertTimingAllowed(contest, attendance, now);
+    assertTimingAllowed(contest, attendance, now, { allowOlympicGrace: false });
     if (contest.pinCode && !pinsMatch(contest.pinCode, suppliedPin)) {
       throw new ContestPolicyError('INVALID_CONTEST_PIN', 'Mã PIN kỳ thi không đúng.');
     }
@@ -153,7 +166,7 @@ function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.
     throw new ContestPolicyError('CONTEST_JOIN_REQUIRED', 'Bạn phải vào phòng thi trước khi nộp bài.');
   }
   if (user?.role !== 'host' && user?.role !== 'admin') {
-    assertTimingAllowed(contest, attendance, now);
+    assertTimingAllowed(contest, attendance, now, { allowOlympicGrace: true });
   }
   if (!Array.isArray(contest.problemIds) || !contest.problemIds.includes(problemId)) {
     throw new ContestPolicyError('PROBLEM_NOT_IN_CONTEST', 'Bài tập không thuộc kỳ thi này.');
@@ -163,6 +176,8 @@ function assertSubmissionAllowed({ contest, user, attendance = null, now = Date.
 
 module.exports = {
   ContestPolicyError,
+  OLYMPIC_SUBMIT_GRACE_MS,
+  isOlympicContest,
   assertIdentityEligible,
   assertJoinAllowed,
   assertSubmissionAllowed,

@@ -104,15 +104,15 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   });
 
-  it('1. 8-tier Codeforces catalog has exact 101 items across 7 categories (80 legacy IDs intact + 21 VFX slots), weights=1000, 12 presets & LGM shards-only', () => {
+  it('1. 8-tier Codeforces catalog has exact 121 items across 7 categories (97 core slots + 24 VFX slots), weights=1000, 12 presets & LGM shards-only', () => {
     assert.equal(catalog.RARITY_TIERS.length, 8);
     assert.equal(catalog.TOTAL_GACHA_WEIGHT, 1000);
     assert.equal(catalog.COSMETIC_CATEGORIES.length, 7);
-    assert.equal(catalog.COSMETIC_ITEMS.length, 101);
-    assert.equal(catalog.DEFAULT_FREE_ITEM_IDS.length, 7);
+    assert.equal(catalog.COSMETIC_ITEMS.length, 121);
+    assert.equal(catalog.DEFAULT_FREE_ITEM_IDS.length, 15);
     assert.equal(catalog.AVATAR_PRESETS.length, 12);
 
-    // Every Gacha pool tier must strictly exclude isDefaultFree items (94 gacha items total)
+    // Every Gacha pool tier must strictly exclude isDefaultFree items (106 gacha items total)
     let gachaPoolCount = 0;
     for (const tier of catalog.RARITY_TIERS) {
       const poolItems = catalog.ITEMS_BY_RARITY[tier.id];
@@ -123,7 +123,7 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
       }
       gachaPoolCount += poolItems.length;
     }
-    assert.equal(gachaPoolCount, 94);
+    assert.equal(gachaPoolCount, 106);
 
     const lgmTier = catalog.getRarity('legendary_grandmaster');
     assert.equal(lgmTier.weight, 5);
@@ -148,22 +148,35 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     const legacyCategoryCount = catalog.COSMETIC_ITEMS.filter(
       it => ['ac_effect', 'avatar_frame', 'nameplate', 'profile_aura'].includes(it.category)
     ).length;
-    assert.equal(legacyCategoryCount, 80);
+    assert.equal(legacyCategoryCount, 97);
 
     const expectedNewIds = [
-      'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula', 'tk_pixel_parade',
+      'ac_anime_eclipse_sever',
+      'ac_anime_gojo_purple',
+      'ac_lgm_event_horizon_crownfall',
+      'ac_anime_frieren_zoltraak', 'ac_anime_bluelock_egoist', 'ac_anime_edgerunners_sandevistan',
+      'ac_anime_sololeveling_arise', 'ac_anime_demonslayer_hinokami', 'ac_anime_sukuna_shrine',
+      'ac_anime_naruto_rasenshuriken', 'ac_anime_aot_paths', 'ac_anime_onepiece_gear5',
+      'ac_anime_bleach_tensa', 'ac_anime_eva_horizon',
+      'frame_eclipse_sever', 'name_eclipse_sever', 'aura_eclipse_sever',
+      'tk_eclipse_sever', 'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula', 'tk_pixel_parade',
       'tk_constellation_laser', 'tk_golden_code_rain', 'tk_prism_shatter', 'tk_arcane_lightning', 'tk_black_hole',
-      'vb_cute_corners', 'vb_sakura_petals', 'vb_frost_ice', 'vb_streak_aura', 'vb_cyber_circuit', 'vb_galaxy_nebula',
-      'ct_stardust', 'ct_cat_paws', 'ct_pastel_rainbow', 'ct_sakura_blossom', 'ct_cyber_plasma', 'ct_celestial_comet'
+      'vb_eclipse_sever', 'vb_cute_corners', 'vb_sakura_petals', 'vb_frost_ice', 'vb_streak_aura', 'vb_cyber_circuit', 'vb_galaxy_nebula',
+      'ct_eclipse_sever', 'ct_stardust', 'ct_cat_paws', 'ct_pastel_rainbow', 'ct_sakura_blossom', 'ct_cyber_plasma', 'ct_celestial_comet'
     ];
     for (const id of expectedNewIds) {
       assert.ok(catalog.getItem(id), `Expected new VFX cosmetic item ${id} to exist`);
     }
 
     const expectedFreeIds = [
-      'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula',
-      'vb_cute_corners', 'vb_sakura_petals',
-      'ct_stardust', 'ct_cat_paws'
+      'ac_anime_eclipse_sever',
+      'ac_anime_gojo_purple',
+      'frame_eclipse_sever',
+      'name_eclipse_sever',
+      'aura_eclipse_sever',
+      'tk_eclipse_sever', 'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula',
+      'vb_eclipse_sever', 'vb_cute_corners', 'vb_sakura_petals',
+      'ct_eclipse_sever', 'ct_stardust', 'ct_cat_paws'
     ];
     assert.deepEqual([...catalog.DEFAULT_FREE_ITEM_IDS].sort(), [...expectedFreeIds].sort());
     for (const fid of expectedFreeIds) {
@@ -485,7 +498,23 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
       assert.ok(initState.ownedItemIds.includes(fid), `Fresh student should auto-own free starter ${fid}`);
     }
 
-    // 2. Equipping free starters succeeds immediately with 0 points & persists to public cache
+    // 2. Equipping free starters (including full 7-slot Eclipse Sever pack) succeeds immediately with 0 points & persists to public cache
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'ac_effect', itemId: 'ac_anime_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'avatar_frame', itemId: 'frame_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'nameplate', itemId: 'name_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'profile_aura', itemId: 'aura_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'viewport_border', itemId: 'vb_eclipse_sever' });
+    cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: 'ct_eclipse_sever' });
+    const pubEclipse = cosmeticsStore.getPublicProfileCosmetics(freshStudent.id);
+    assert.equal(pubEclipse.equipped.ac_effect, 'ac_anime_eclipse_sever');
+    assert.equal(pubEclipse.equipped.avatar_frame, 'frame_eclipse_sever');
+    assert.equal(pubEclipse.equipped.nameplate, 'name_eclipse_sever');
+    assert.equal(pubEclipse.equipped.profile_aura, 'aura_eclipse_sever');
+    assert.equal(pubEclipse.equipped.screen_takeover, 'tk_eclipse_sever');
+    assert.equal(pubEclipse.equipped.viewport_border, 'vb_eclipse_sever');
+    assert.equal(pubEclipse.equipped.cursor_trail, 'ct_eclipse_sever');
+
     cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_kawaii_rain' });
     cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'viewport_border', itemId: 'vb_cute_corners' });
     cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'cursor_trail', itemId: 'ct_cat_paws' });
@@ -598,5 +627,134 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     // Re-equipping after legacy upgrade persists cleanly
     cosmeticsStore.equipCosmetic(freshStudent.id, { category: 'screen_takeover', itemId: 'tk_black_hole' });
     assert.equal(cosmeticsStore.getPublicProfileCosmetics(freshStudent.id).equipped.screen_takeover, 'tk_black_hole');
+  });
+
+  it('9. Apex Anime AC Cutscene ac_anime_eclipse_sever & full non-AC Eclipse Sever VFX pack are synced across backend catalog, types, CSS, and VfxStudio', () => {
+    const rootDir = path.join(__dirname, '..');
+    const eclipsePackIds = [
+      'ac_anime_eclipse_sever',
+      'frame_eclipse_sever',
+      'name_eclipse_sever',
+      'aura_eclipse_sever',
+      'tk_eclipse_sever',
+      'vb_eclipse_sever',
+      'ct_eclipse_sever'
+    ];
+    for (const eid of eclipsePackIds) {
+      const catItem = catalog.getItem(eid);
+      assert.ok(catItem, `Expected ${eid} in server/cosmeticsCatalog.cjs`);
+      assert.equal(catItem.rarity, 'legendary_grandmaster');
+      assert.equal(catItem.isDefaultFree, true);
+      assert.equal(catItem.palette.style, 'eclipse_sever');
+    }
+
+    const tsCosmetics = fs.readFileSync(path.join(rootDir, 'src', 'types', 'cosmetics.ts'), 'utf8');
+    assert.ok(tsCosmetics.includes("eclipse_sever: { primary: '#ff1e42'"), 'Expected eclipse_sever palette in src/types/cosmetics.ts');
+    for (const eid of eclipsePackIds) {
+      assert.ok(tsCosmetics.includes(`id: '${eid}'`), `Expected ${eid} in src/types/cosmetics.ts`);
+    }
+
+    const vfxCfg = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'vfxConfig.ts'), 'utf8');
+    for (const tok of ['tk_eclipse_sever', 'vb_eclipse_sever', 'ct_eclipse_sever', 'eclipse_embers', 'eclipse_slash']) {
+      assert.ok(vfxCfg.includes(`'${tok}'`), `Expected '${tok}' in vfxConfig.ts`);
+    }
+
+    const takeoverSrc = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'FullscreenTakeoverCanvas.tsx'), 'utf8');
+    assert.ok(takeoverSrc.includes("effectId === 'tk_eclipse_sever'"));
+
+    const viewportSrc = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'ViewportVfxLayer.tsx'), 'utf8');
+    assert.ok(viewportSrc.includes("activeBorderStyle === 'vb_eclipse_sever'"));
+    assert.ok(viewportSrc.includes("trailStyle === 'ct_eclipse_sever'"));
+    assert.ok(viewportSrc.includes("style === 'eclipse_embers'"));
+    assert.ok(viewportSrc.includes("burstStyle === 'eclipse_slash'"));
+
+    const cssSrc = fs.readFileSync(path.join(rootDir, 'src', 'styles', 'cosmetics-codeforces.css'), 'utf8');
+    assert.ok(cssSrc.includes('.cf-frame-legendary_grandmaster.cf-style-eclipse_sever'));
+    assert.ok(cssSrc.includes('.cf-name-legendary_grandmaster.cf-style-eclipse_sever'));
+    assert.ok(cssSrc.includes('.cf-aura-legendary_grandmaster.cf-style-eclipse_sever'));
+    assert.ok(cssSrc.includes('.ccj-vfx-frame.style-vb_eclipse_sever'));
+
+    const voidArt = fs.readFileSync(path.join(rootDir, 'src', 'assets', 'anime-scenes', 'eclipse-sever-void.jpg'));
+    const afterArt = fs.readFileSync(path.join(rootDir, 'src', 'assets', 'anime-scenes', 'eclipse-sever-after.jpg'));
+    assert.equal(voidArt[0], 0xff);
+    assert.equal(voidArt[1], 0xd8);
+    assert.equal(afterArt[0], 0xff);
+    assert.equal(afterArt[1], 0xd8);
+
+    const sceneAssets = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'animeSceneAssets.ts'), 'utf8');
+    assert.ok(sceneAssets.includes('eclipse_sever_void'));
+    assert.ok(sceneAssets.includes('eclipse_sever_after'));
+
+    const renderers = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'animeCutsceneRenderers.ts'), 'utf8');
+    assert.ok(renderers.includes('export function drawEclipseSeverCutscene'));
+    assert.ok(renderers.includes('anime_eclipse_sever: drawEclipseSeverCutscene'));
+
+    const sealArt = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'AnimeSealArt.tsx'), 'utf8');
+    assert.ok(sealArt.includes("case 'anime_eclipse_sever':"));
+
+    const studioModal = fs.readFileSync(path.join(rootDir, 'src', 'components', 'VfxStudio', 'VfxStudioModal.tsx'), 'utf8');
+    assert.ok(studioModal.includes('ac_anime_eclipse_sever'));
+    assert.ok(studioModal.includes('Nhật Thực Trảm Không — Eclipse Sever'));
+    assert.ok(studioModal.includes('btn-vfx-apply-eclipse-pack'));
+  });
+
+  it('10. Daily/Weekly Quests, AC Milestones (idempotent claim) & Shard-to-Ticket exchange', () => {
+    const sqlite = pool.dbInstance;
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} 10:00:00`;
+
+    // Seed 3 distinct problems & 3 AC submissions today for student1 (first one is one-shot)
+    const insProb = sqlite.prepare(`
+      INSERT OR IGNORE INTO problems (id, code, title, description, time_limit, memory_limit)
+      VALUES (?, ?, ?, 'desc', 1000, 256)
+    `);
+    const insSub = sqlite.prepare(`
+      INSERT INTO submissions (id, user_id, problem_id, code, status, score, so_lan_nop, submitted_at)
+      VALUES (?, ?, ?, 'int main(){}', 'AC', 100, ?, ?)
+    `);
+    for (let i = 1; i <= 3; i++) {
+      insProb.run(`q_prob_${i}`, `QPROB${i}`, `Quest Problem ${i}`);
+      insSub.run(`q_sub_${i}`, student1.id, `q_prob_${i}`, i === 1 ? 1 : 2, todayStr);
+    }
+
+    const qBefore = cosmeticsStore.getUserQuestsState(student1.id);
+    const daily1 = qBefore.quests.find(q => q.id === 'daily_ac_1');
+    const daily3 = qBefore.quests.find(q => q.id === 'daily_ac_3');
+    const oneshot = qBefore.quests.find(q => q.id === 'daily_oneshot');
+    assert.equal(daily1.claimable, true);
+    assert.equal(daily3.claimable, true);
+    assert.equal(oneshot.claimable, true);
+
+    const ptsBefore = cosmeticsStore.getUserCosmeticsState(student1.id).points;
+    const tkBefore = cosmeticsStore.getUserCosmeticsState(student1.id).tickets;
+
+    const claimed = cosmeticsStore.claimUserQuest(student1.id, 'daily_ac_3');
+    assert.equal(claimed.points, ptsBefore + 80);
+    assert.equal(claimed.tickets, tkBefore + 1);
+
+    // Double-claim must reject with 409
+    assert.throws(
+      () => cosmeticsStore.claimUserQuest(student1.id, 'daily_ac_3'),
+      (err) => err.status === 409
+    );
+
+    // Incomplete milestone (10 AC) must reject with 400
+    assert.throws(
+      () => cosmeticsStore.claimUserQuest(student1.id, 'milestone_ac_10'),
+      (err) => err.status === 400
+    );
+
+    // Shard -> Ticket exchange (100 shards = 1 ticket)
+    sqlite.prepare('UPDATE user_cosmetics_profile SET shards = 250 WHERE user_id = ?').run(student1.id);
+    const exRes = cosmeticsStore.exchangeShardsForTickets(student1.id, 2);
+    assert.equal(exRes.shardsSpent, 200);
+    assert.equal(exRes.shards, 50);
+    assert.equal(exRes.exchangedTickets, 2);
+
+    // Insufficient shards -> 400
+    assert.throws(
+      () => cosmeticsStore.exchangeShardsForTickets(student1.id, 1),
+      (err) => err.status === 400
+    );
   });
 });

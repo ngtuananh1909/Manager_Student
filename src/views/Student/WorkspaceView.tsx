@@ -15,6 +15,7 @@ import {
   Eye,
   FlaskConical,
   Folder,
+  FolderOpen,
   Gauge,
   Globe,
   Hammer,
@@ -48,6 +49,7 @@ import {
   IDE_SKIN_PRESET_MAP,
   applySkinPreset,
   getIdeSurfaceThemeKey,
+  getIdeCompletionMonacoOptions,
   loadIdeStudioSettings,
   registerIdeMonacoThemes,
   resolveIdeMonacoTheme,
@@ -57,6 +59,7 @@ import {
 } from '../../components/IdeStudio/ideStudioConfig';
 import {
   PERSONAL_WORKSPACE_EXTENSIONS,
+  PERSONAL_WORKSPACE_IMPORT_EXTENSIONS,
   addBlankFileToProject,
   generateNextUntitledFileName,
   addFileToProject,
@@ -113,6 +116,7 @@ import { MathText } from '../../components/MathText';
 import { EditorPowerModeOverlay } from '../../components/VfxStudio/EditorPowerModeOverlay';
 import { openVfxStudioModal, triggerVfxCheer } from '../../components/VfxStudio/vfxConfig';
 import {
+  attachSmartSuggestDismiss,
   registerCppSuggestions,
   setCppWorkspaceContextProvider,
 } from '../../lib/monacoCppSuggestions';
@@ -837,7 +841,7 @@ export const WorkspaceView: React.FC = () => {
           } else if (kind === 'problem-side') {
             next.problemSideWidth = Math.max(
               320,
-              Math.min(720, Math.round(startSizes.problemSideWidth - dx))
+              Math.min(720, Math.round(startSizes.problemSideWidth + dx))
             );
           }
           layoutSizesRef.current = next;
@@ -1098,6 +1102,7 @@ export const WorkspaceView: React.FC = () => {
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const decorationsRef = useRef<string[]>([]);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTabName, setEditingTabName] = useState<string>('');
@@ -1727,17 +1732,60 @@ export const WorkspaceView: React.FC = () => {
     }
   };
 
-  // ── 5. Import .cpp/.h/.inp/.out/.txt/.md/.zip into Active Project ──────────
+  // ── 5. Import Files / Archive / OS Folder into Active Project ────────────
+  const commitImportedEntries = (
+    entries: Array<{ name: string; content: string; folder?: string }>,
+    skippedInitial: string[] = [],
+    preserveFolders = false
+  ) => {
+    if (entries.length === 0) {
+      setWorkspaceNotice({
+        type: 'err',
+        text: skippedInitial.length > 0
+          ? `Không có tệp văn bản/mã nguồn hợp lệ (đã bỏ qua ${skippedInitial.length} tệp nhị phân hoặc không hỗ trợ).`
+          : 'Không tìm thấy tệp hợp lệ để nhập.',
+      });
+      return;
+    }
+
+    const res = importFilesIntoProject(wsRef.current, activeProject.id, entries, { preserveFolders });
+    commitWsImmediate(res.state);
+    const updatedProj = res.state.projects.find((p) => p.id === activeProject.id);
+    if (updatedProj) {
+      for (const f of updatedProj.files) {
+        syncMonacoModelValue(`personal/${updatedProj.id}/${f.id}/${f.name}`, f.content);
+      }
+    }
+    const totalSkipped = skippedInitial.length + res.skipped.length;
+    if (res.importedCount > 0) {
+      setWorkspaceNotice({
+        type: 'ok',
+        text: `Đã mở ${res.importedCount} tệp vào ${activeProject.name}${
+          totalSkipped > 0 ? ` (bỏ qua ${totalSkipped})` : ''
+        }`,
+      });
+    } else {
+      setWorkspaceNotice({
+        type: 'err',
+        text: `Không nhập được tệp nào (hỗ trợ C/C++, Python, JS/TS, Java, Pascal, Go, Rust, C#, Web/Config, Testcase .inp/.out/.txt/.md).`,
+      });
+    }
+  };
+
   const handleImportFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     const entries: Array<{ name: string; content: string }> = [];
+    let hasArchiveWithFolders = false;
 
     for (const file of Array.from(fileList)) {
       if (file.name.toLowerCase().endsWith('.zip')) {
         try {
           const ab = await file.arrayBuffer();
           const extracted = await extractTextEntriesFromZip(ab);
+          if (extracted.some((item) => item.name.includes('/') || item.name.includes('\\'))) {
+            hasArchiveWithFolders = true;
+          }
           entries.push(...extracted);
         } catch {
           setWorkspaceNotice({ type: 'err', text: `Không thể giải nén ${file.name}` });
@@ -1752,33 +1800,54 @@ export const WorkspaceView: React.FC = () => {
       }
     }
     e.target.value = '';
+    commitImportedEntries(entries, [], hasArchiveWithFolders);
+  };
 
-    if (entries.length === 0) {
-      setWorkspaceNotice({ type: 'err', text: 'Không tìm thấy tệp hợp lệ để nhập.' });
-      return;
-    }
+  const handleImportFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
 
-    const res = importFilesIntoProject(wsRef.current, activeProject.id, entries);
-    commitWsImmediate(res.state);
-    const updatedProj = res.state.projects.find((p) => p.id === activeProject.id);
-    if (updatedProj) {
-      for (const f of updatedProj.files) {
-        syncMonacoModelValue(`personal/${updatedProj.id}/${f.id}/${f.name}`, f.content);
+    const ignoredDirs = new Set([
+      'node_modules',
+      '.git',
+      '.hg',
+      '.svn',
+      '__pycache__',
+      'dist',
+      'build',
+      '.next',
+      '.vs',
+      '.idea',
+    ]);
+    const allowedExtSet = new Set<string>(PERSONAL_WORKSPACE_IMPORT_EXTENSIONS);
+    const entries: Array<{ name: string; content: string; folder?: string }> = [];
+    const skipped: string[] = [];
+
+    for (const file of Array.from(fileList)) {
+      const relRaw = String((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name);
+      const segments = relRaw.replace(/\\/g, '/').split('/').filter(Boolean);
+      if (segments.some((seg) => ignoredDirs.has(seg.toLowerCase()))) {
+        continue;
+      }
+      const dot = file.name.lastIndexOf('.');
+      const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
+      if (!allowedExtSet.has(ext)) {
+        skipped.push(relRaw);
+        continue;
+      }
+
+      // Strip the outer picked directory name so inner hierarchy maps cleanly into project root
+      const innerDirs = segments.length > 2 ? segments.slice(1, -1) : [];
+      const folder = innerDirs.join('/');
+      try {
+        const text = await file.text();
+        entries.push({ name: file.name, folder, content: text });
+      } catch {
+        skipped.push(relRaw);
       }
     }
-    if (res.importedCount > 0) {
-      setWorkspaceNotice({
-        type: 'ok',
-        text: `Đã nhập ${res.importedCount} tệp vào ${activeProject.name}${
-          res.skipped.length > 0 ? ` (bỏ qua ${res.skipped.length})` : ''
-        }`,
-      });
-    } else {
-      setWorkspaceNotice({
-        type: 'err',
-        text: `Không nhập được tệp nào (chỉ hỗ trợ ${PERSONAL_WORKSPACE_EXTENSIONS.join(', ')}).`,
-      });
-    }
+    e.target.value = '';
+    commitImportedEntries(entries, skipped, true);
   };
 
   // ── 7. Instant Blank File (VS Code style: main.cpp, main2.cpp...) & Quick Create ──
@@ -2092,6 +2161,7 @@ export const WorkspaceView: React.FC = () => {
   // Monaco Editor Mount (ONE permanent mount!)
   const handleEditorMount = (editor: any, monacoInstance: any) => {
     editorRef.current = editor;
+    attachSmartSuggestDismiss(editor);
     registerIdeMonacoThemes(monacoInstance);
     registerCppSuggestions(monacoInstance);
     monacoInstance.editor.setTheme(resolvedMonacoTheme);
@@ -2542,14 +2612,24 @@ export const WorkspaceView: React.FC = () => {
         border: 'none',
       }}
     >
-      {/* Hidden File Input for Project Import */}
+      {/* Hidden File & Folder Inputs for Project Import */}
       <input
         ref={importInputRef}
         type="file"
         multiple
-        accept=".cpp,.h,.hpp,.inp,.out,.txt,.md,.zip"
+        accept={`${PERSONAL_WORKSPACE_IMPORT_EXTENSIONS.join(',')},.zip`}
         style={{ display: 'none' }}
+        data-testid="workspace-files-input"
         onChange={handleImportFilesChange}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+        multiple
+        style={{ display: 'none' }}
+        data-testid="workspace-folder-input"
+        onChange={handleImportFolderChange}
       />
 
       {/* 1. 40px Standalone ChauCao IDE Unified TopBar */}
@@ -2792,9 +2872,20 @@ export const WorkspaceView: React.FC = () => {
           <button
             type="button"
             className="ide-unified-icon-btn"
+            data-testid="btn-workspace-open-folder"
+            onClick={() => folderInputRef.current?.click()}
+            title="Mở cả thư mục (folder) từ máy tính vào project (giữ nguyên cấu trúc cây thư mục)"
+          >
+            <FolderOpen size={13} />
+            <span className="ide-compact-hide-label">Mở folder</span>
+          </button>
+
+          <button
+            type="button"
+            className="ide-unified-icon-btn"
             data-testid="btn-workspace-import-files"
             onClick={() => importInputRef.current?.click()}
-            title="Nhập tệp (.cpp, .h, .inp, .out, .txt, .md, .zip) vào project"
+            title="Nhập nhiều định dạng tệp (.cpp, .py, .js, .ts, .java, .json, .html, .md, .inp, .out, .zip...)"
           >
             <Upload size={13} />
             <span className="ide-compact-hide-label">Nhập file</span>
@@ -3156,6 +3247,74 @@ export const WorkspaceView: React.FC = () => {
             className={`cc-resize-sash-v ${activeSash === 'sidebar' ? 'is-dragging' : ''}`}
             onPointerDown={e => startSashDrag('sidebar', e)}
           />
+          </>
+        )}
+
+        {/* Docked Problem Statement Side Pane — LEFT of the editor, same as contest/exam view (statement left, code right) */}
+        {isProblemLinkOpen && (
+          <>
+            <div
+              style={{
+                width: `${layoutSizes.problemSideWidth}px`,
+                minWidth: '320px',
+                maxWidth: '720px',
+                flexShrink: 0,
+                height: '100%',
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+              }}
+            >
+              <WorkspaceProblemLinkDrawer
+                renderMode="docked"
+                isOpen={true}
+                serverUrl={serverUrl || ''}
+                linkedProblemId={activeProject.linkedProblemId || null}
+                onChangeLinkedProblem={pid => {
+                  commitWsImmediate(prev => setProjectLinkedProblem(prev, activeProject.id, pid));
+                  if (!pid) setLinkedProblemMeta(null);
+                }}
+                linkedWebProblem={activeProject?.linkedWebProblem ?? null}
+                onChangeLinkedWebProblem={handleChangeLinkedWebProblem}
+                onLoadAllSamples={handleLoadAllSamples}
+                onProblemLoaded={meta => setLinkedProblemMeta(meta)}
+                activeCppFile={
+                  activeCppForRunner
+                    ? {
+                        id: activeCppForRunner.id,
+                        name: activeCppForRunner.name,
+                        content: activeCppForRunner.content,
+                      }
+                    : null
+                }
+                getLatestCppContent={() =>
+                  activeCppForRunner ? getLatestFileContent(activeCppForRunner.id) : undefined
+                }
+                onClose={() => setIsProblemLinkOpen(false)}
+                onLoadSampleToStdin={sampleInput => {
+                  setExternalStdinInject(prev => ({
+                    seq: (prev?.seq || 0) + 1,
+                    input: sampleInput,
+                  }));
+                  setActiveConsoleTab('runner');
+                  setIsConsoleCollapsed(false);
+                  setWorkspaceNotice({ type: 'ok', text: 'Đã nạp Sample Input vào khung Tests & I/O!' });
+                }}
+                onCreateSampleTestPair={(name, input, expected) => {
+                  handleCreateTestPair(name, input, expected);
+                }}
+                onNotify={(type, text) => setWorkspaceNotice({ type, text })}
+              />
+            </div>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Kéo để thay đổi chiều rộng khung Đề bài"
+              data-testid="resize-sash-problem-side"
+              className={`cc-resize-sash-v ${activeSash === 'problem-side' ? 'is-dragging' : ''}`}
+              onPointerDown={e => startSashDrag('problem-side', e)}
+            />
           </>
         )}
 
@@ -3562,6 +3721,7 @@ export const WorkspaceView: React.FC = () => {
                         scrollBeyondLastLine: false,
                         renderLineHighlight: 'all',
                         padding: { top: 8, bottom: 10 },
+                        ...getIdeCompletionMonacoOptions(ideSettings.codeCompletion !== false),
                       }}
                     />
                   </div>
@@ -3754,6 +3914,7 @@ export const WorkspaceView: React.FC = () => {
                         defaultValue={secondaryFile.content}
                         onMount={(editor, monacoInstance) => {
                           secondaryEditorRef.current = editor;
+                          attachSmartSuggestDismiss(editor);
                           registerIdeMonacoThemes(monacoInstance);
                           monacoInstance.editor.setTheme(resolvedMonacoTheme);
                           requestAnimationFrame(() => editor.layout());
@@ -3776,6 +3937,7 @@ export const WorkspaceView: React.FC = () => {
                           scrollBeyondLastLine: false,
                           renderLineHighlight: 'all',
                           padding: { top: 8, bottom: 10 },
+                          ...getIdeCompletionMonacoOptions(ideSettings.codeCompletion !== false),
                         }}
                       />
                     </div>
@@ -4363,73 +4525,6 @@ export const WorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        {/* Docked Non-Blocking Resizable Problem Statement Side Pane (Read Statement & Code Simultaneously!) */}
-        {isProblemLinkOpen && (
-          <>
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Kéo để thay đổi chiều rộng khung Đề bài"
-              data-testid="resize-sash-problem-side"
-              className={`cc-resize-sash-v ${activeSash === 'problem-side' ? 'is-dragging' : ''}`}
-              onPointerDown={e => startSashDrag('problem-side', e)}
-            />
-            <div
-              style={{
-                width: `${layoutSizes.problemSideWidth}px`,
-                minWidth: '320px',
-                maxWidth: '720px',
-                flexShrink: 0,
-                height: '100%',
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-              }}
-            >
-              <WorkspaceProblemLinkDrawer
-                renderMode="docked"
-                isOpen={true}
-                serverUrl={serverUrl || ''}
-                linkedProblemId={activeProject.linkedProblemId || null}
-                onChangeLinkedProblem={pid => {
-                  commitWsImmediate(prev => setProjectLinkedProblem(prev, activeProject.id, pid));
-                  if (!pid) setLinkedProblemMeta(null);
-                }}
-                linkedWebProblem={activeProject?.linkedWebProblem ?? null}
-                onChangeLinkedWebProblem={handleChangeLinkedWebProblem}
-                onLoadAllSamples={handleLoadAllSamples}
-                onProblemLoaded={meta => setLinkedProblemMeta(meta)}
-                activeCppFile={
-                  activeCppForRunner
-                    ? {
-                        id: activeCppForRunner.id,
-                        name: activeCppForRunner.name,
-                        content: activeCppForRunner.content,
-                      }
-                    : null
-                }
-                getLatestCppContent={() =>
-                  activeCppForRunner ? getLatestFileContent(activeCppForRunner.id) : undefined
-                }
-                onClose={() => setIsProblemLinkOpen(false)}
-                onLoadSampleToStdin={sampleInput => {
-                  setExternalStdinInject(prev => ({
-                    seq: (prev?.seq || 0) + 1,
-                    input: sampleInput,
-                  }));
-                  setActiveConsoleTab('runner');
-                  setIsConsoleCollapsed(false);
-                  setWorkspaceNotice({ type: 'ok', text: 'Đã nạp Sample Input vào khung Tests & I/O!' });
-                }}
-                onCreateSampleTestPair={(name, input, expected) => {
-                  handleCreateTestPair(name, input, expected);
-                }}
-                onNotify={(type, text) => setWorkspaceNotice({ type, text })}
-              />
-            </div>
-          </>
-        )}
       </div>
 
       {/* 3. 24px IDE Status Bar */}
@@ -4499,6 +4594,35 @@ export const WorkspaceView: React.FC = () => {
               Ln {cursorPos.line}, Col {cursorPos.col}
             </span>
             <span>Spaces: {ideSettings.tabSize}</span>
+            <button
+              type="button"
+              data-testid="workspace-statusbar-toggle-code-completion"
+              onClick={() =>
+                updateIdeSettings({
+                  ...ideSettings,
+                  codeCompletion: ideSettings.codeCompletion === false,
+                })
+              }
+              title={
+                ideSettings.codeCompletion !== false
+                  ? 'Đang bật gợi ý code (Code Completion) — Nhấn để tắt'
+                  : 'Đang tắt gợi ý code (Code Completion) — Nhấn để bật'
+              }
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: '0 4px',
+                margin: 0,
+                color: 'inherit',
+                font: 'inherit',
+                fontWeight: 600,
+                cursor: 'pointer',
+                opacity: ideSettings.codeCompletion !== false ? 0.95 : 0.65,
+                textDecoration: ideSettings.codeCompletion !== false ? 'none' : 'line-through',
+              }}
+            >
+              Gợi ý: {ideSettings.codeCompletion !== false ? 'Bật' : 'Tắt'}
+            </button>
             <span>C++17 (g++ -O2)</span>
             <span className="ide-compact-hide-label" style={{ opacity: 0.78 }}>
               Ctrl+P Tìm · Ctrl+F9 Build · F9 Run · Alt+\ Chia đôi

@@ -120,6 +120,15 @@ function ensureCosmeticsTables(db) {
       claimed_at TEXT NOT NULL,
       PRIMARY KEY (user_id, achievement_id)
     );
+
+    CREATE TABLE IF NOT EXISTS cosmetic_quest_claims (
+      user_id TEXT NOT NULL,
+      quest_key TEXT NOT NULL,
+      reward_points INTEGER DEFAULT 0,
+      reward_tickets INTEGER DEFAULT 0,
+      claimed_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, quest_key)
+    );
   `);
 
   // Idempotent column auto-upgrade for existing DBs & restored older backups (zero migrations modified)
@@ -984,9 +993,293 @@ function getAdminOverview() {
   };
 }
 
+const SHARD_TO_TICKET_RATE = 100;
+
+function getLocalDateKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getIsoWeekInfo(now = new Date()) {
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  const weekKey = `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+
+  // Start of ISO week (Monday 00:00:00 local)
+  const localDay = now.getDay() || 7;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (localDay - 1));
+  const weekStartDate = getLocalDateKey(monday);
+  return { weekKey, weekStartDate };
+}
+
+function buildUserQuestsSnapshot(db, userId, now = new Date()) {
+  const uid = String(userId);
+  const todayKey = getLocalDateKey(now);
+  const { weekKey, weekStartDate } = getIsoWeekInfo(now);
+
+  const dailyDistinctRow = db.prepare(`
+    SELECT COUNT(DISTINCT problem_id) AS cnt
+    FROM submissions
+    WHERE user_id = ? AND status = 'AC' AND substr(submitted_at, 1, 10) = ?
+  `).get(uid, todayKey);
+  const dailyAcCount = Number(dailyDistinctRow?.cnt) || 0;
+
+  const dailyOneShotRow = db.prepare(`
+    SELECT COUNT(DISTINCT problem_id) AS cnt
+    FROM submissions
+    WHERE user_id = ? AND status = 'AC' AND COALESCE(so_lan_nop, 1) <= 1 AND substr(submitted_at, 1, 10) = ?
+  `).get(uid, todayKey);
+  const dailyOneShotCount = Number(dailyOneShotRow?.cnt) || 0;
+
+  const weeklyDistinctRow = db.prepare(`
+    SELECT COUNT(DISTINCT problem_id) AS cnt
+    FROM submissions
+    WHERE user_id = ? AND status = 'AC' AND substr(submitted_at, 1, 10) >= ?
+  `).get(uid, weekStartDate);
+  const weeklyAcCount = Number(weeklyDistinctRow?.cnt) || 0;
+
+  const weeklyDaysRow = db.prepare(`
+    SELECT COUNT(DISTINCT substr(submitted_at, 1, 10)) AS cnt
+    FROM submissions
+    WHERE user_id = ? AND status = 'AC' AND substr(submitted_at, 1, 10) >= ?
+  `).get(uid, weekStartDate);
+  const weeklyActiveDays = Number(weeklyDaysRow?.cnt) || 0;
+
+  const totalDistinctRow = db.prepare(`
+    SELECT COUNT(DISTINCT problem_id) AS cnt
+    FROM submissions
+    WHERE user_id = ? AND status = 'AC'
+  `).get(uid);
+  const totalAcProblems = Number(totalDistinctRow?.cnt) || 0;
+
+  const claimedRows = db.prepare(
+    'SELECT quest_key FROM cosmetic_quest_claims WHERE user_id = ?'
+  ).all(uid);
+  const claimedSet = new Set(claimedRows.map(r => String(r.quest_key)));
+
+  const quests = [
+    {
+      id: 'daily_ac_1',
+      questKey: `daily_ac_1:${todayKey}`,
+      cadence: 'daily',
+      title: 'Khởi động hôm nay',
+      description: 'Đạt AC ít nhất 1 bài trong ngày hôm nay.',
+      progress: Math.min(dailyAcCount, 1),
+      target: 1,
+      rewardPoints: 30,
+      rewardTickets: 0
+    },
+    {
+      id: 'daily_ac_3',
+      questKey: `daily_ac_3:${todayKey}`,
+      cadence: 'daily',
+      title: 'Cày đều mỗi ngày',
+      description: 'Đạt AC 3 bài khác nhau trong ngày hôm nay.',
+      progress: Math.min(dailyAcCount, 3),
+      target: 3,
+      rewardPoints: 80,
+      rewardTickets: 1
+    },
+    {
+      id: 'daily_oneshot',
+      questKey: `daily_oneshot:${todayKey}`,
+      cadence: 'daily',
+      title: 'Một phát ăn ngay (One-Shot)',
+      description: 'Đạt AC một bài ngay ở lần nộp đầu tiên trong hôm nay.',
+      progress: Math.min(dailyOneShotCount, 1),
+      target: 1,
+      rewardPoints: 60,
+      rewardTickets: 0
+    },
+    {
+      id: 'weekly_ac_10',
+      questKey: `weekly_ac_10:${weekKey}`,
+      cadence: 'weekly',
+      title: 'Chiến binh tuần',
+      description: 'Đạt AC 10 bài khác nhau trong tuần này.',
+      progress: Math.min(weeklyAcCount, 10),
+      target: 10,
+      rewardPoints: 200,
+      rewardTickets: 2
+    },
+    {
+      id: 'weekly_days_3',
+      questKey: `weekly_days_3:${weekKey}`,
+      cadence: 'weekly',
+      title: 'Giữ nhịp 3 ngày',
+      description: 'Có bài AC ở ít nhất 3 ngày khác nhau trong tuần này.',
+      progress: Math.min(weeklyActiveDays, 3),
+      target: 3,
+      rewardPoints: 120,
+      rewardTickets: 1
+    }
+  ].map(q => {
+    const claimed = claimedSet.has(q.questKey);
+    return {
+      ...q,
+      claimed,
+      claimable: !claimed && q.progress >= q.target
+    };
+  });
+
+  const milestones = [
+    { id: 'milestone_ac_10', target: 10, rewardPoints: 100, rewardTickets: 1, title: 'Mốc 10 bài AC' },
+    { id: 'milestone_ac_25', target: 25, rewardPoints: 200, rewardTickets: 2, title: 'Mốc 25 bài AC' },
+    { id: 'milestone_ac_50', target: 50, rewardPoints: 400, rewardTickets: 3, title: 'Mốc 50 bài AC' },
+    { id: 'milestone_ac_100', target: 100, rewardPoints: 800, rewardTickets: 5, title: 'Mốc 100 bài AC' },
+    { id: 'milestone_ac_250', target: 250, rewardPoints: 1500, rewardTickets: 8, title: 'Mốc 250 bài AC' }
+  ].map(m => {
+    const questKey = m.id;
+    const claimed = claimedSet.has(questKey);
+    return {
+      ...m,
+      questKey,
+      cadence: 'milestone',
+      description: `Hoàn thành tổng cộng ${m.target} bài tập AC khác nhau.`,
+      progress: Math.min(totalAcProblems, m.target),
+      claimed,
+      claimable: !claimed && totalAcProblems >= m.target
+    };
+  });
+
+  const claimableCount =
+    quests.filter(q => q.claimable).length + milestones.filter(m => m.claimable).length;
+
+  return {
+    todayKey,
+    weekKey,
+    totalAcProblems,
+    shardToTicketRate: SHARD_TO_TICKET_RATE,
+    claimableCount,
+    quests,
+    milestones
+  };
+}
+
+function getUserQuestsState(userId) {
+  const db = getDb();
+  const uid = String(userId);
+  ensureProfileRow(db, uid);
+  return buildUserQuestsSnapshot(db, uid);
+}
+
+function claimUserQuest(userId, questId) {
+  const db = getDb();
+  const uid = String(userId);
+  const targetId = String(questId || '').trim();
+  if (!targetId) {
+    throw makeHttpError(400, 'Thiếu mã nhiệm vụ hoặc mốc thưởng.');
+  }
+
+  const tx = db.transaction(() => {
+    const profile = ensureProfileRow(db, uid);
+    const snapshot = buildUserQuestsSnapshot(db, uid);
+    const entry = [...snapshot.quests, ...snapshot.milestones].find(
+      item => item.id === targetId || item.questKey === targetId
+    );
+    if (!entry) {
+      throw makeHttpError(404, 'Không tìm thấy nhiệm vụ hoặc mốc thưởng.');
+    }
+    if (entry.claimed) {
+      throw makeHttpError(409, 'Bạn đã nhận thưởng mục này rồi.');
+    }
+    if (entry.progress < entry.target) {
+      throw makeHttpError(400, `Chưa đủ tiến độ (${entry.progress}/${entry.target}).`);
+    }
+
+    const nowIso = new Date().toISOString();
+    const insertRes = db.prepare(`
+      INSERT OR IGNORE INTO cosmetic_quest_claims (user_id, quest_key, reward_points, reward_tickets, claimed_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(uid, entry.questKey, entry.rewardPoints, entry.rewardTickets, nowIso);
+
+    if (insertRes.changes === 0) {
+      throw makeHttpError(409, 'Bạn đã nhận thưởng mục này rồi.');
+    }
+
+    const currentPoints = readUserPoints(db, uid);
+    const newPoints = entry.rewardPoints > 0
+      ? writeUserPoints(db, uid, currentPoints + entry.rewardPoints)
+      : currentPoints;
+
+    let newTickets = Number(profile.tickets) || 0;
+    if (entry.rewardTickets > 0) {
+      newTickets += entry.rewardTickets;
+      db.prepare(`
+        UPDATE user_cosmetics_profile
+        SET tickets = ?, updated_at = ?
+        WHERE user_id = ?
+      `).run(newTickets, nowIso, uid);
+    }
+
+    return {
+      claimedQuest: {
+        id: entry.id,
+        title: entry.title,
+        rewardPoints: entry.rewardPoints,
+        rewardTickets: entry.rewardTickets
+      },
+      points: newPoints,
+      tickets: newTickets,
+      questsState: buildUserQuestsSnapshot(db, uid),
+      state: getUserCosmeticsState(uid)
+    };
+  });
+
+  return tx();
+}
+
+function exchangeShardsForTickets(userId, rawCount = 1) {
+  const db = getDb();
+  const uid = String(userId);
+  const count = Math.floor(Number(rawCount) || 0);
+  if (!Number.isFinite(count) || count < 1 || count > 50) {
+    throw makeHttpError(400, 'Số lượng Vé muốn đổi phải từ 1 đến 50.');
+  }
+
+  const totalCost = count * SHARD_TO_TICKET_RATE;
+
+  const tx = db.transaction(() => {
+    const profile = ensureProfileRow(db, uid);
+    const currentShards = Number(profile.shards) || 0;
+    if (currentShards < totalCost) {
+      throw makeHttpError(
+        400,
+        `Không đủ Mảnh Tinh Hoa (cần ${totalCost} shard, hiện có ${currentShards}).`
+      );
+    }
+
+    const newShards = currentShards - totalCost;
+    const newTickets = (Number(profile.tickets) || 0) + count;
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE user_cosmetics_profile
+      SET shards = ?, tickets = ?, updated_at = ?
+      WHERE user_id = ?
+    `).run(newShards, newTickets, nowIso, uid);
+
+    return {
+      exchangedTickets: count,
+      shardsSpent: totalCost,
+      shards: newShards,
+      tickets: newTickets,
+      state: getUserCosmeticsState(uid)
+    };
+  });
+
+  return tx();
+}
+
 module.exports = {
   MAX_AVATAR_BYTES,
   SAFE_AVATAR_FILENAME_RE,
+  SHARD_TO_TICKET_RATE,
   DEFAULT_COSMETICS_CONFIG: EFFECTIVE_DEFAULT_COSMETICS_CONFIG,
   getAvatarsDir,
   setPointsSyncHooks,
@@ -996,6 +1289,9 @@ module.exports = {
   getCosmeticsConfig,
   saveCosmeticsConfig,
   getUserCosmeticsState,
+  getUserQuestsState,
+  claimUserQuest,
+  exchangeShardsForTickets,
   rollGacha,
   claimBadgeTickets,
   buyCosmeticItem,

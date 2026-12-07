@@ -18,6 +18,7 @@ import {
   saveIdeStudioSettings,
   applySkinPreset,
   getIdeSurfaceThemeKey,
+  getIdeCompletionMonacoOptions,
   registerIdeMonacoThemes,
   resolveIdeMonacoTheme,
   formatContestFolderName,
@@ -63,7 +64,7 @@ import { EditorPowerModeOverlay } from '../../components/VfxStudio/EditorPowerMo
 import { openVfxStudioModal, triggerVfxCheer, updateVfxStreakCount } from '../../components/VfxStudio/vfxConfig';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { Problem, Submission, Verdict, Contest } from '../../types';
-import { registerCppSuggestions, setCppWorkspaceContextProvider } from '../../lib/monacoCppSuggestions';
+import { attachSmartSuggestDismiss, registerCppSuggestions, setCppWorkspaceContextProvider } from '../../lib/monacoCppSuggestions';
 import { scanCppSymbols, scanWorkspaceCppSymbols, CppWorkspaceSymbolIndex } from '../../lib/cppWorkspaceSymbols';
 import { analyzeCppCpLint } from '../../lib/cppCpLint';
 import { useAuth } from '../../context/AuthContext';
@@ -268,9 +269,9 @@ export const ProblemDetail: React.FC<Props> = ({
   const [quickOpenInitialMode, setQuickOpenInitialMode] = useState<'files' | 'search'>('files');
 
   // Real-IDE Workspace View Mode ('full-ide' | 'statement' | 'split') & 0ms Quick-Peek Drawer
-  const [viewMode, setViewMode] = useState<IdeWorkspaceViewMode>(
-    () => ideSettings.defaultViewMode || 'split'
-  );
+  // Contest / exam / practice problem pages ALWAYS open as statement-left + IDE-right split view
+  // (a previously persisted 'full-ide' / 'statement' preference must not hide the statement on entry).
+  const [viewMode, setViewMode] = useState<IdeWorkspaceViewMode>('split');
   const [isPeekStatementOpen, setIsPeekStatementOpen] = useState<boolean>(false);
 
   // Full-Viewport IDE Shell Lifecycle (hides outer App Sidebar/Topbar/StatusBar while mounted)
@@ -557,6 +558,7 @@ export const ProblemDetail: React.FC<Props> = ({
 
   const handleEditorDidMount = (editor: any, monacoInstance: any) => {
     editorRef.current = editor;
+    attachSmartSuggestDismiss(editor);
     if (monacoInstance) {
       registerIdeMonacoThemes(monacoInstance);
       registerCppSuggestions(monacoInstance);
@@ -1995,6 +1997,15 @@ export const ProblemDetail: React.FC<Props> = ({
     flushCodeDraft();
     if (!user) {
       showUiToast('error', 'Vui lòng đăng nhập trước khi nộp bài');
+      return;
+    }
+
+    // Chế độ Olympic Truyền Thống: không nộp lẻ từng bài giữa giờ — lưu nháp và nộp tập trung cuối giờ
+    if (contestId && !virtualSessionId && activeScoringMode === 'OLYMPIC_LATEST') {
+      showUiToast(
+        'info',
+        'Đã lưu bài làm cục bộ! Trong chế độ Olympic Truyền Thống, bạn sẽ nộp tập trung toàn bộ bài thi qua giao diện Thu Bài khi bấm "Thu Bài & Nộp Thi" hoặc khi hết giờ.'
+      );
       return;
     }
 
@@ -4376,13 +4387,7 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           autoIndent: 'brackets',
                           formatOnType: false,
                           formatOnPaste: true,
-                          quickSuggestions: { other: true, comments: false, strings: true },
-                          suggestOnTriggerCharacters: true,
-                          acceptSuggestionOnCommitCharacter: false,
-                          wordBasedSuggestions: 'allDocuments',
-                          tabCompletion: 'on',
-                          snippetSuggestions: 'top',
-                          acceptSuggestionOnEnter: 'smart',
+                          ...getIdeCompletionMonacoOptions(ideSettings.codeCompletion !== false),
                           readOnly: isExamLocked
                         }}
                       />
@@ -6221,6 +6226,37 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                   <span style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>Ln {cursorPos.line}, Col {cursorPos.col}</span>
                   <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>Spaces: {ideSettings.tabSize}</span>
+                  <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
+                  <button
+                    type="button"
+                    data-testid="statusbar-toggle-code-completion"
+                    onClick={() =>
+                      updateIdeSettings({
+                        ...ideSettings,
+                        codeCompletion: ideSettings.codeCompletion === false,
+                      })
+                    }
+                    title={
+                      ideSettings.codeCompletion !== false
+                        ? 'Đang bật gợi ý code (Code Completion) — Nhấn để tắt'
+                        : 'Đang tắt gợi ý code (Code Completion) — Nhấn để bật'
+                    }
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      padding: '0 4px',
+                      margin: 0,
+                      color: 'inherit',
+                      font: 'inherit',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      opacity: ideSettings.codeCompletion !== false ? 0.95 : 0.65,
+                      textDecoration: ideSettings.codeCompletion !== false ? 'none' : 'line-through',
+                    }}
+                  >
+                    Gợi ý: {ideSettings.codeCompletion !== false ? 'Bật' : 'Tắt'}
+                  </button>
                   <span style={{ opacity: 0.45, flexShrink: 0 }}>•</span>
                   <span style={{ flexShrink: 0 }}>C++17 (g++ -O2)</span>
                 </div>

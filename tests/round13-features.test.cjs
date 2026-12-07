@@ -159,19 +159,20 @@ after(async () => {
 });
 
 describe('Round 13: 80-Item Multi-Palette Cosmetics, Theme Sharing Hub & Strictly-Private Personal Contest Studio (WU-1M)', () => {
-  it('1. 101-item catalog preserves all 32 legacy IDs, enforces 20/cat on 4 core + 9/6/6 on 3 VFX slots & weights=1000, carries bespoke palettes, and supports buy/equip/roll', () => {
-    assert.equal(catalog.COSMETIC_ITEMS.length, 101);
+  it('1. 121-item catalog preserves all 32 legacy IDs, enforces 34 ac_effect + 21/cat on 3 core + 10/7/7 on 3 VFX slots & weights=1000, carries bespoke palettes, and supports buy/equip/roll', () => {
+    assert.equal(catalog.COSMETIC_ITEMS.length, 121);
     assert.equal(catalog.TOTAL_GACHA_WEIGHT, 1000);
     assert.equal(catalog.RARITY_TIERS.length, 8);
 
-    // 20 items per core category + 9/6/6 across Round 17 VFX categories
+    // 21 items per core category (34 in ac_effect) + 10/7/7 across VFX categories
     for (const cat of ['ac_effect', 'avatar_frame', 'nameplate', 'profile_aura']) {
       const catItems = catalog.COSMETIC_ITEMS.filter((it) => it.category === cat);
-      assert.equal(catItems.length, 20, `Category ${cat} must have 20 items`);
+      const expected = cat === 'ac_effect' ? 34 : 21;
+      assert.equal(catItems.length, expected, `Category ${cat} must have ${expected} items`);
     }
-    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'screen_takeover').length, 9);
-    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'viewport_border').length, 6);
-    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'cursor_trail').length, 6);
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'screen_takeover').length, 10);
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'viewport_border').length, 7);
+    assert.equal(catalog.COSMETIC_ITEMS.filter((it) => it.category === 'cursor_trail').length, 7);
 
     // All 32 legacy IDs intact
     const legacyIds = [
@@ -194,7 +195,7 @@ describe('Round 13: 80-Item Multi-Palette Cosmetics, Theme Sharing Hub & Strictl
       for (const k of ['primary', 'secondary', 'accent', 'glow', 'style']) {
         assert.ok(typeof item.palette[k] === 'string' && item.palette[k].length > 0, `${item.id}.palette.${k} missing`);
       }
-      if (item.rarity === 'legendary_grandmaster') {
+      if (item.rarity === 'legendary_grandmaster' && !item.isDefaultFree) {
         assert.equal(item.pointsPrice, null);
         assert.equal(item.shardPrice, 2400);
       }

@@ -1413,7 +1413,417 @@ const DEFAULT_REWARDS = [
   }
 ];
 
+const DEFAULT_ACHIEVEMENT_BY_ID = new Map(DEFAULT_ACHIEVEMENTS.map(a => [a.id, a]));
+
+function isAcceptedStatus(status) {
+  return status === 'AC' || status === 'Accepted';
+}
+
+function normalizeDifficultyTier(difficulty) {
+  const raw = String(difficulty || '').trim().toLowerCase();
+  if (!raw) return 'unknown';
+  if (raw.includes('khó') || raw.includes('hard') || raw.includes('nâng cao')) return 'hard';
+  if (raw.includes('trung bình') || raw.includes('medium')) return 'medium';
+  if (raw.includes('dễ') || raw.includes('cơ bản') || raw.includes('easy')) return 'easy';
+  return 'unknown';
+}
+
+function getDateParts(ts, tzOffsetMinutes = null) {
+  const ms = typeof ts === 'number' ? ts : Date.parse(ts);
+  if (!Number.isFinite(ms)) return null;
+  if (typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)) {
+    const shifted = new Date(ms + tzOffsetMinutes * 60 * 1000);
+    return {
+      dayIndex: Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86400000),
+      hour: shifted.getUTCHours(),
+      dayOfWeek: shifted.getUTCDay(),
+      ms
+    };
+  }
+  const d = new Date(ms);
+  return {
+    dayIndex: Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000),
+    hour: d.getHours(),
+    dayOfWeek: d.getDay(),
+    ms
+  };
+}
+
+function computeActivityStreak(submissions = [], options = {}) {
+  const tzOffsetMinutes = options.tzOffsetMinutes ?? null;
+  const daySet = new Set();
+  for (const s of submissions) {
+    const parts = getDateParts(s?.submittedAt || s?.createdAt, tzOffsetMinutes);
+    if (parts) daySet.add(parts.dayIndex);
+  }
+  if (daySet.size === 0) {
+    return { currentStreak: 0, maxStreak: 0, activeDays: 0 };
+  }
+
+  const days = Array.from(daySet).sort((a, b) => a - b);
+  let maxStreak = 1;
+  let run = 1;
+  for (let i = 1; i < days.length; i++) {
+    if (days[i] === days[i - 1] + 1) {
+      run += 1;
+      if (run > maxStreak) maxStreak = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const nowParts = getDateParts(options.now ?? Date.now(), tzOffsetMinutes);
+  const todayIdx = nowParts ? nowParts.dayIndex : days[days.length - 1];
+  const lastDay = days[days.length - 1];
+  let currentStreak = 0;
+  if (lastDay >= todayIdx - 1) {
+    currentStreak = 1;
+    for (let i = days.length - 2; i >= 0; i--) {
+      if (days[i] === days[i + 1] - 1) {
+        currentStreak += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return { currentStreak, maxStreak, activeDays: days.length };
+}
+
+function buildStudentAchievementMetrics({
+  user = null,
+  submissions = [],
+  problemsById = new Map(),
+  contestsById = new Map(),
+  problemOpenMap = new Map(),
+  attendedContestIds = [],
+  contestResults = [],
+  now = Date.now(),
+  tzOffsetMinutes = null
+} = {}) {
+  const sortedSubs = submissions
+    .map((sub, idx) => {
+      const ms = Date.parse(sub?.submittedAt || sub?.createdAt || '');
+      return { sub, idx, ms: Number.isFinite(ms) ? ms : idx };
+    })
+    .sort((a, b) => (a.ms - b.ms) || (a.idx - b.idx))
+    .map(item => item.sub);
+
+  const acSubmissions = [];
+  const solvedProblemIds = new Set();
+  const subsByProblem = new Map();
+  const participatedContestIds = new Set(
+    Array.isArray(attendedContestIds) ? attendedContestIds.filter(Boolean) : []
+  );
+
+  let maxPassedTests = 0;
+  let totalAcPassedTests = 0;
+  let hasFastExecMs = false;
+  let hasLowMemoryMb = false;
+  let hasNightOwl = false;
+  let hasEarlyBird = false;
+  let hasWeekendAc = false;
+  let hasComebackKid = false;
+  let consecutiveFailures = 0;
+
+  for (const s of sortedSubs) {
+    if (!s) continue;
+    if (s.contestId) participatedContestIds.add(s.contestId);
+    if (s.problemId) {
+      if (!subsByProblem.has(s.problemId)) subsByProblem.set(s.problemId, []);
+      subsByProblem.get(s.problemId).push(s);
+    }
+
+    const accepted = isAcceptedStatus(s.status);
+    if (accepted) {
+      acSubmissions.push(s);
+      if (s.problemId) solvedProblemIds.add(s.problemId);
+      const passed = Number(s.passedTests) || 0;
+      if (passed > maxPassedTests) maxPassedTests = passed;
+      totalAcPassedTests += passed;
+      if (consecutiveFailures >= 5) hasComebackKid = true;
+      consecutiveFailures = 0;
+
+      if (s.executionTime !== null && s.executionTime !== undefined && s.executionTime !== '') {
+        const execMs = Number(s.executionTime);
+        if (Number.isFinite(execMs) && execMs >= 0 && execMs < 10) {
+          hasFastExecMs = true;
+        }
+      }
+      if (s.memoryUsed !== null && s.memoryUsed !== undefined && s.memoryUsed !== '') {
+        const memMb = Number(s.memoryUsed);
+        if (Number.isFinite(memMb) && memMb >= 0 && memMb < 5) {
+          hasLowMemoryMb = true;
+        }
+      }
+
+      const parts = getDateParts(s.submittedAt || s.createdAt, tzOffsetMinutes);
+      if (parts) {
+        if (parts.hour >= 22 || parts.hour < 6) hasNightOwl = true;
+        if (parts.hour < 7) hasEarlyBird = true;
+        if (parts.dayOfWeek === 0 || parts.dayOfWeek === 6) hasWeekendAc = true;
+      }
+    } else {
+      consecutiveFailures += 1;
+    }
+  }
+
+  let easySolvedCount = 0;
+  let mediumSolvedCount = 0;
+  let hardSolvedCount = 0;
+  for (const pid of solvedProblemIds) {
+    const prob = problemsById instanceof Map ? problemsById.get(pid) : problemsById?.[pid];
+    const tier = normalizeDifficultyTier(prob?.difficulty);
+    if (tier === 'easy') easySolvedCount += 1;
+    else if (tier === 'medium') mediumSolvedCount += 1;
+    else if (tier === 'hard') hardSolvedCount += 1;
+  }
+
+  let oneShotProblemCount = 0;
+  let maxConsecutiveOneShot = 0;
+  let currentOneShotRun = 0;
+  let noWaSolvedCount = 0;
+  let noTleSolvedCount = 0;
+  let noCeSolvedCount = 0;
+  let bugHunterSolvedCount = 0;
+  let fastSolveCount = 0;
+  let hasLuckySeven = false;
+
+  for (const [pid, pSubs] of subsByProblem.entries()) {
+    const firstAcIdx = pSubs.findIndex(s => isAcceptedStatus(s.status));
+    const isSolved = firstAcIdx !== -1;
+    if (pSubs.length >= 7 && isAcceptedStatus(pSubs[6]?.status)) {
+      hasLuckySeven = true;
+    }
+
+    if (!isSolved) {
+      currentOneShotRun = 0;
+      continue;
+    }
+
+    if (firstAcIdx === 0) {
+      oneShotProblemCount += 1;
+      currentOneShotRun += 1;
+      if (currentOneShotRun > maxConsecutiveOneShot) maxConsecutiveOneShot = currentOneShotRun;
+    } else {
+      currentOneShotRun = 0;
+      bugHunterSolvedCount += 1;
+    }
+
+    if (!pSubs.some(s => s.status === 'WA' || s.status === 'Wrong Answer')) noWaSolvedCount += 1;
+    if (!pSubs.some(s => s.status === 'TLE' || s.status === 'Time Limit Exceeded')) noTleSolvedCount += 1;
+    if (!pSubs.some(s => s.status === 'CE' || s.status === 'Compile Error')) noCeSolvedCount += 1;
+
+    const firstAcSub = pSubs[firstAcIdx];
+    const acMs = Date.parse(firstAcSub?.submittedAt || firstAcSub?.createdAt || '');
+    if (Number.isFinite(acMs)) {
+      const openedRaw = problemOpenMap instanceof Map ? problemOpenMap.get(pid) : problemOpenMap?.[pid];
+      const openedMs = openedRaw ? Date.parse(openedRaw) : NaN;
+      const contestObj = firstAcSub?.contestId
+        ? (contestsById instanceof Map ? contestsById.get(firstAcSub.contestId) : contestsById?.[firstAcSub.contestId])
+        : null;
+      const contestStartMs = contestObj?.startTime ? Date.parse(contestObj.startTime) : NaN;
+      const firstSubMs = Date.parse(pSubs[0]?.submittedAt || pSubs[0]?.createdAt || '');
+
+      const fastFromOpen = Number.isFinite(openedMs) && acMs >= openedMs && (acMs - openedMs) <= 300000;
+      const fastFromContest = Number.isFinite(contestStartMs) && acMs >= contestStartMs && (acMs - contestStartMs) <= 300000;
+      const fastFromRetry = pSubs.length >= 2 && Number.isFinite(firstSubMs) && acMs >= firstSubMs && (acMs - firstSubMs) <= 300000;
+      if (fastFromOpen || fastFromContest || fastFromRetry) {
+        fastSolveCount += 1;
+      }
+    }
+  }
+
+  let perfectContestCount = 0;
+  let bestEndedRank = null;
+  for (const cr of Array.isArray(contestResults) ? contestResults : []) {
+    if (!cr || (Number(cr.totalSubmissions) || 0) <= 0) continue;
+    if (Number(cr.maxScore) > 0 && Number(cr.score) >= Number(cr.maxScore)) {
+      perfectContestCount += 1;
+    }
+    if (cr.isEnded && Number.isFinite(Number(cr.rank)) && Number(cr.rank) >= 1) {
+      const r = Number(cr.rank);
+      if (bestEndedRank === null || r < bestEndedRank) bestEndedRank = r;
+    }
+  }
+
+  const streakInfo = computeActivityStreak(sortedSubs, { now, tzOffsetMinutes });
+  const totalSubmissions = sortedSubs.length;
+
+  return {
+    totalSubmissions,
+    acSubmissionsCount: acSubmissions.length,
+    solvedCount: solvedProblemIds.size,
+    participatedContestCount: participatedContestIds.size,
+    easySolvedCount,
+    mediumSolvedCount,
+    hardSolvedCount,
+    oneShotProblemCount,
+    maxConsecutiveOneShot,
+    noWaSolvedCount,
+    noTleSolvedCount,
+    noCeSolvedCount,
+    bugHunterSolvedCount,
+    maxPassedTests,
+    totalAcPassedTests,
+    acRate: totalSubmissions > 0 ? acSubmissions.length / totalSubmissions : 0,
+    perfectContestCount,
+    bestEndedRank,
+    fastSolveCount,
+    hasFastExecMs,
+    hasLowMemoryMb,
+    hasNightOwl,
+    hasEarlyBird,
+    hasWeekendAc,
+    hasComebackKid,
+    hasLuckySeven,
+    streakInfo,
+    effectiveStreak: Math.max(Number(user?.streak) || 0, streakInfo.maxStreak),
+    customRunCount: Number(user?.customRunCount) || 0
+  };
+}
+
+function evaluateAchievement(ach, metrics, context = {}) {
+  if (!ach || ach.isActive === false) return false;
+  const targetVal = Number(ach.conditionValue) || 1;
+  const points = Number(context.currentPoints ?? 0) || 0;
+  const earnedCount = Number(context.earnedCount ?? 0) || 0;
+  const code = String(ach.code || '');
+
+  switch (ach.conditionType) {
+    case 'FIRST_SUBMISSION':
+      return metrics.totalSubmissions >= 1;
+    case 'FIRST_AC':
+      return metrics.acSubmissionsCount >= 1;
+    case 'SUBMISSION_COUNT':
+      return metrics.totalSubmissions >= targetVal;
+    case 'SOLVE_COUNT':
+      return metrics.solvedCount >= targetVal;
+    case 'AC_COUNT': {
+      switch (code) {
+        case 'ACC_ONE_SHOT_1':
+          return metrics.oneShotProblemCount >= targetVal;
+        case 'ACC_ONE_SHOT_3':
+        case 'ACC_ONE_SHOT_5':
+          return metrics.maxConsecutiveOneShot >= targetVal;
+        case 'ACC_ONE_SHOT_10':
+          return metrics.oneShotProblemCount >= targetVal;
+        case 'NO_WA_3':
+          return metrics.noWaSolvedCount >= targetVal;
+        case 'NO_TLE_5':
+          return metrics.noTleSolvedCount >= targetVal;
+        case 'CLEAN_CODE':
+          return metrics.noCeSolvedCount >= targetVal;
+        case 'BUG_HUNTER':
+          return metrics.bugHunterSolvedCount >= targetVal;
+        case 'MASTER_TRAP':
+          return metrics.maxPassedTests >= targetVal || metrics.totalAcPassedTests >= targetVal;
+        case 'PERFECTIONIST':
+          return metrics.totalSubmissions >= 5 && metrics.acRate >= 0.8;
+        case 'DIFF_CONQUEROR':
+        case 'TRIPLE_DIFF':
+          return metrics.hardSolvedCount >= targetVal;
+        case 'ALL_ROUNDER':
+          return (
+            metrics.solvedCount >= targetVal &&
+            metrics.easySolvedCount >= 1 &&
+            metrics.mediumSolvedCount >= 1 &&
+            metrics.hardSolvedCount >= 1
+          );
+        case 'ALGO_MASTER':
+          return points >= 500 || metrics.solvedCount >= targetVal;
+        case 'GRANDMASTER':
+          return points >= 1000 && metrics.solvedCount >= targetVal;
+        case 'PROFESSOR':
+          return metrics.participatedContestCount >= 10 && metrics.solvedCount >= targetVal;
+        case 'HALL_OF_FAME':
+          return earnedCount >= targetVal;
+        default:
+          if (DEFAULT_ACHIEVEMENT_BY_ID.has(ach.id) || code.startsWith('SOLVE_')) {
+            return metrics.solvedCount >= targetVal;
+          }
+          return metrics.acSubmissionsCount >= targetVal;
+      }
+    }
+    case 'CONTEST_COUNT':
+      if (code === 'CONTEST_TOP2') {
+        return metrics.bestEndedRank !== null && metrics.bestEndedRank <= 2;
+      }
+      if (code === 'CONTEST_TOP3') {
+        return metrics.bestEndedRank !== null && metrics.bestEndedRank <= 3;
+      }
+      return metrics.participatedContestCount >= targetVal;
+    case 'PERFECT_SCORE':
+      if (code === 'CONTEST_TOP1') {
+        return metrics.bestEndedRank === 1;
+      }
+      return metrics.perfectContestCount >= targetVal;
+    case 'STREAK':
+      return metrics.effectiveStreak >= targetVal;
+    case 'FAST_SOLVE':
+      if (code === 'TIME_LIMIT_PRO') return metrics.hasFastExecMs;
+      if (code === 'MEM_OPTIMIZER') return metrics.hasLowMemoryMb;
+      return metrics.fastSolveCount >= targetVal;
+    case 'CUSTOM':
+      switch (code) {
+        case 'NIGHT_OWL':
+          return metrics.hasNightOwl;
+        case 'EARLY_BIRD':
+          return metrics.hasEarlyBird;
+        case 'COMEBACK_KID':
+          return metrics.hasComebackKid;
+        case 'CUSTOM_RUNNER':
+          return metrics.customRunCount >= targetVal;
+        case 'SUNDAY_WARRIOR':
+          return metrics.hasWeekendAc;
+        case 'LUCKY_SEVEN':
+          return metrics.hasLuckySeven;
+        default:
+          return false;
+      }
+    case 'POINTS':
+      return points >= targetVal;
+    default:
+      return false;
+  }
+}
+
+function evaluateStudentAchievements({
+  achievements = [],
+  existingAwardIds = new Set(),
+  user = null,
+  ...metricsInput
+} = {}) {
+  const metrics = buildStudentAchievementMetrics({ user, ...metricsInput });
+  const earnedSet = new Set(existingAwardIds);
+  let currentPoints = Number(user?.points) || 0;
+  const toAward = [];
+
+  for (let pass = 0; pass < 3; pass++) {
+    let passCount = 0;
+    for (const ach of achievements) {
+      if (!ach || ach.isActive === false) continue;
+      if (earnedSet.has(ach.id)) continue;
+      if (evaluateAchievement(ach, metrics, { currentPoints, earnedCount: earnedSet.size })) {
+        earnedSet.add(ach.id);
+        currentPoints += Number(ach.points) || 0;
+        toAward.push(ach);
+        passCount += 1;
+      }
+    }
+    if (passCount === 0) break;
+  }
+
+  return { toAward, metrics };
+}
+
 module.exports = {
   DEFAULT_ACHIEVEMENTS,
-  DEFAULT_REWARDS
+  DEFAULT_ACHIEVEMENT_BY_ID,
+  DEFAULT_REWARDS,
+  isAcceptedStatus,
+  computeActivityStreak,
+  buildStudentAchievementMetrics,
+  evaluateAchievement,
+  evaluateStudentAchievements
 };

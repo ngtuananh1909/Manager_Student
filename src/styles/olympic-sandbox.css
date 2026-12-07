@@ -1,0 +1,1083 @@
+/* ============================================================================
+   OLYMPIC EXAM SANDBOX — AUTHENTIC WINDOWS 11 & MACOS SEQUOIA/SONOMA THEMES
+   100% isolated from ChauCaoJudge Dark / Light / Pastel global theme rules.
+   ============================================================================ */
+
+.win-olympic-sandbox {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 99990;
+  display: flex;
+  flex-direction: column;
+  font-family: "Segoe UI Variable", "Segoe UI", Tahoma, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  user-select: none;
+  overflow: hidden;
+  background: #061835;
+  color-scheme: light;
+}
+
+.win-olympic-sandbox[data-os="macos"] {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+}
+
+.win-olympic-sandbox * {
+  box-sizing: border-box;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   AUTHENTIC WALLPAPERS (WINDOWS 11 BLOOM vs MACOS SEQUOIA/SONOMA WAVES)
+   ════════════════════════════════════════════════════════════════════════════ */
+.win-desktop-surface {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 46% 52% at 50% 48%, rgba(56, 189, 248, 0.52) 0%, rgba(37, 99, 235, 0.34) 40%, transparent 72%),
+    radial-gradient(ellipse 36% 42% at 62% 38%, rgba(96, 165, 250, 0.48) 0%, rgba(29, 78, 216, 0.25) 48%, transparent 74%),
+    radial-gradient(ellipse 42% 38% at 38% 58%, rgba(14, 165, 233, 0.36) 0%, rgba(30, 58, 138, 0.24) 55%, transparent 78%),
+    linear-gradient(145deg, #04122b 0%, #092556 46%, #061838 100%);
+}
+
+/* Iconic Windows 11 central translucent Bloom petals */
+.win-desktop-surface::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 560px;
+  height: 420px;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  border-radius: 58% 42% 62% 38% / 44% 58% 42% 56%;
+  background:
+    radial-gradient(circle at 38% 36%, rgba(125, 211, 252, 0.44), rgba(37, 99, 235, 0.28) 46%, rgba(15, 23, 42, 0) 75%);
+  filter: blur(22px);
+  pointer-events: none;
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-desktop-surface {
+  background:
+    radial-gradient(ellipse 64% 58% at 22% 28%, rgba(236, 72, 153, 0.52) 0%, rgba(139, 92, 246, 0.32) 45%, transparent 74%),
+    radial-gradient(ellipse 60% 56% at 78% 72%, rgba(251, 146, 60, 0.46) 0%, rgba(244, 63, 94, 0.26) 44%, transparent 76%),
+    radial-gradient(ellipse 58% 52% at 76% 22%, rgba(45, 212, 191, 0.42) 0%, rgba(59, 130, 246, 0.24) 48%, transparent 76%),
+    linear-gradient(135deg, #121034 0%, #1e1b4b 45%, #312e81 100%);
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-desktop-surface::before {
+  width: 680px;
+  height: 460px;
+  background: radial-gradient(circle at 52% 48%, rgba(244, 114, 182, 0.32), rgba(99, 102, 241, 0.2) 52%, transparent 76%);
+}
+
+/* ── DESKTOP ICONS ── */
+.win-desktop-icons {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-desktop-icons {
+  left: auto;
+  right: 16px;
+  top: 18px;
+}
+
+.win-desktop-icon {
+  width: 90px;
+  padding: 7px 4px;
+  border-radius: 6px;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: pre-line;
+  text-align: center;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.win-desktop-icon span {
+  color: #ffffff !important;
+}
+
+.win-desktop-icon:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+.win-desktop-icon.is-selected {
+  background: rgba(96, 165, 250, 0.34) !important;
+  border-color: rgba(147, 197, 253, 0.8) !important;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   MACOS TOP MENU BAR (26px TRANSLUCENT GLASS)
+   ════════════════════════════════════════════════════════════════════════════ */
+.macos-menubar {
+  height: 28px;
+  background: rgba(24, 24, 34, 0.72);
+  backdrop-filter: blur(22px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 12px;
+  z-index: 9550;
+  flex-shrink: 0;
+}
+
+.macos-menubar-left,
+.macos-menubar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.macos-menu-pill {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: transparent !important;
+  border: none !important;
+  color: #f8fafc !important;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.macos-menu-pill:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+
+.macos-menu-pill.is-app-name {
+  font-weight: 700;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   FLOATING WINDOWS (WINDOWS 11 vs MACOS)
+   ════════════════════════════════════════════════════════════════════════════ */
+.win-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #0f172a !important;
+  color-scheme: light;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  border-radius: 8px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+  overflow: hidden;
+  transition: box-shadow 0.14s ease;
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-window {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+.win-window.is-focused {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(59, 130, 246, 0.55);
+}
+
+.win-window.is-maximized {
+  inset: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-window.is-maximized {
+  top: 6px !important;
+  left: 8px !important;
+  width: calc(100% - 16px) !important;
+  height: calc(100% - 92px) !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+.win-window table,
+.win-window th,
+.win-window td {
+  background-color: transparent;
+}
+
+.win-titlebar {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 0 12px;
+  gap: 8px;
+  flex-shrink: 0;
+  cursor: move;
+}
+
+.win-olympic-sandbox[data-os="macos"] .win-titlebar {
+  padding: 0 12px;
+}
+
+.win-titlebar.is-light {
+  background: #f3f4f6;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a !important;
+}
+
+.win-titlebar.is-light span {
+  color: #0f172a !important;
+}
+
+.win-titlebar.is-cb {
+  height: 34px;
+  background: linear-gradient(180deg, #1e3a5f 0%, #142844 100%);
+  color: #ffffff !important;
+}
+
+.win-titlebar.is-cb span {
+  color: #ffffff !important;
+}
+
+.win-titlebar.is-devcpp {
+  height: 34px;
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+  color: #ffffff !important;
+}
+
+.win-titlebar.is-devcpp span {
+  color: #ffffff !important;
+}
+
+.win-titlebar.is-devcpp .win-ide-badge-cpp {
+  color: #1d4ed8 !important;
+  background: #ffffff !important;
+}
+
+/* Windows 11 authentic full-height right caption buttons */
+.win-caption-group {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.win-caption-btn {
+  width: 40px;
+  height: 100%;
+  border-radius: 0;
+  background: transparent !important;
+  border: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.win-caption-btn.is-snap {
+  width: 30px;
+}
+
+.win-caption-btn.is-light {
+  color: #334155 !important;
+}
+
+.win-caption-btn.is-light:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.win-caption-btn.is-dark {
+  color: #e2e8f0 !important;
+}
+
+.win-caption-btn.is-dark:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.win-caption-btn.is-close:hover {
+  background: #c42b1c !important;
+  color: #ffffff !important;
+}
+
+/* macOS Traffic Light Buttons (Top-Left) */
+.macos-traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.macos-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.18) !important;
+  padding: 0 !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: transparent !important;
+  transition: filter 0.1s ease, color 0.1s ease;
+}
+
+.macos-traffic-lights:hover .macos-dot {
+  color: rgba(0, 0, 0, 0.65) !important;
+}
+
+.macos-dot.is-red {
+  background: #ff5f56 !important;
+}
+
+.macos-dot.is-yellow {
+  background: #ffbd2e !important;
+}
+
+.macos-dot.is-green {
+  background: #27c93f !important;
+}
+
+/* ── RESIZE HANDLES ── */
+.win-resize-r {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  width: 5px;
+  bottom: 14px;
+  cursor: ew-resize;
+  z-index: 25;
+}
+
+.win-resize-b {
+  position: absolute;
+  left: 0;
+  right: 14px;
+  bottom: 0;
+  height: 5px;
+  cursor: ns-resize;
+  z-index: 25;
+}
+
+.win-resize-br {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 15px;
+  height: 15px;
+  cursor: nwse-resize;
+  z-index: 30;
+}
+
+.win-resize-br::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid rgba(100, 116, 139, 0.55);
+  border-bottom: 2px solid rgba(100, 116, 139, 0.55);
+}
+
+/* ── CLASSIC IDE MENU BAR & TOOLBAR ── */
+.win-menubar {
+  height: 24px;
+  background: #f0f0f0;
+  border-bottom: 1px solid #d1d5db;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  gap: 2px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 35;
+}
+
+.win-menu-trigger {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #111827 !important;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.win-menu-trigger:hover,
+.win-menu-trigger.is-open {
+  background: #dbeafe !important;
+  border-color: #93c5fd !important;
+}
+
+.win-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 245px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+  padding: 4px 0;
+  z-index: 60;
+}
+
+.win-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  background: #ffffff !important;
+  border: none !important;
+  text-align: left;
+  font-size: 12px;
+  color: #111827 !important;
+  cursor: pointer;
+}
+
+.win-menu-item:hover:not(:disabled) {
+  background: #dbeafe !important;
+}
+
+.win-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.win-menu-sep {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 4px 0;
+}
+
+.win-toolbar {
+  min-height: 32px;
+  background: #f3f4f6;
+  border-bottom: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 3px 8px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.win-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  height: 24px;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #0f172a !important;
+  cursor: pointer;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.win-tool-btn:hover:not(:disabled) {
+  background: #eff6ff !important;
+  border-color: #93c5fd !important;
+}
+
+.win-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.win-tool-btn.is-primary {
+  background: #dbeafe !important;
+  border-color: #60a5fa !important;
+  color: #1e3a8a !important;
+  font-weight: 700;
+}
+
+.win-tool-btn.is-primary:hover:not(:disabled) {
+  background: #bfdbfe !important;
+}
+
+.win-tool-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 4px;
+  color: #334155 !important;
+  cursor: pointer;
+}
+
+.win-tool-icon-btn:hover:not(:disabled) {
+  background: #eff6ff !important;
+  border-color: #93c5fd !important;
+}
+
+.win-tool-icon-btn.is-active {
+  background: #dbeafe !important;
+  border-color: #3b82f6 !important;
+  color: #1d4ed8 !important;
+}
+
+.win-tool-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.win-tool-sep {
+  width: 1px;
+  height: 18px;
+  background: #cbd5e1;
+  margin: 0 2px;
+}
+
+/* ── FILE TREE, TABS & EXPLORER ── */
+.win-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  color: #0f172a !important;
+  transition: background 0.08s ease;
+}
+
+.win-tree-row:hover {
+  background: #f1f5f9;
+}
+
+.win-tree-row.is-active {
+  background: #dbeafe;
+  font-weight: 600;
+}
+
+.win-tree-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.win-tree-row:hover .win-tree-actions,
+.win-tree-row.is-active .win-tree-actions {
+  opacity: 1;
+}
+
+.win-tabbar {
+  height: 28px;
+  background: #e5e7eb;
+  border-bottom: 1px solid #cbd5e1;
+  display: flex;
+  align-items: flex-end;
+  overflow-x: auto;
+  padding: 0 4px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.win-editor-tab {
+  height: 24px;
+  padding: 0 9px;
+  background: #d1d5db;
+  border: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  border-radius: 4px 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: #334155 !important;
+  flex-shrink: 0;
+}
+
+.win-editor-tab:hover {
+  background: #e5e7eb;
+}
+
+.win-editor-tab.is-active {
+  background: #ffffff;
+  border-bottom-color: #ffffff;
+  margin-bottom: -1px;
+  font-weight: 700;
+  color: #0f172a !important;
+}
+
+.win-h-splitter {
+  height: 5px;
+  background: #e2e8f0;
+  border-top: 1px solid #cbd5e1;
+  cursor: ns-resize;
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+}
+
+.win-h-splitter:hover {
+  background: #93c5fd;
+}
+
+.win-explorer-row {
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+  color: #0f172a !important;
+  transition: background 0.08s ease;
+}
+
+.win-explorer-row:hover {
+  background: #eff6ff;
+}
+
+/* ── CONTEXT MENU ── */
+.win-context-menu {
+  position: fixed;
+  z-index: 99999;
+  min-width: 215px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(16px);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  padding: 4px;
+  color: #0f172a !important;
+}
+
+.win-context-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: none !important;
+  background: transparent !important;
+  color: #0f172a !important;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.win-context-item:hover:not(:disabled) {
+  background: #dbeafe !important;
+}
+
+.win-context-item.is-danger {
+  color: #dc2626 !important;
+}
+
+.win-context-item.is-danger:hover:not(:disabled) {
+  background: #fee2e2 !important;
+}
+
+.win-context-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   DARK CHROME (WINDOWS 11 TASKBAR / START MENU / MACOS DOCK & MENUBAR)
+   ════════════════════════════════════════════════════════════════════════════ */
+.win-dark-chrome,
+.win-dark-chrome button,
+.win-dark-chrome span {
+  color: #f8fafc !important;
+}
+
+.win-dark-chrome .win-muted-label {
+  color: #94a3b8 !important;
+}
+
+.win-dark-chrome .win-timer-chip {
+  color: #fde047 !important;
+}
+
+.win-dark-chrome .win-timer-chip.is-urgent {
+  color: #fee2e2 !important;
+}
+
+.win-dark-chrome .win-leave-btn {
+  color: #fecaca !important;
+}
+
+/* Windows 11 Centered Taskbar (Left Widgets/OS | Center Apps | Right System Tray) */
+.win11-taskbar {
+  height: 48px;
+  background: rgba(20, 24, 34, 0.86);
+  backdrop-filter: blur(24px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 12px;
+  gap: 8px;
+  flex-shrink: 0;
+  z-index: 9500;
+}
+
+.win11-taskbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.win11-taskbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.win11-taskbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.win-taskbar-btn {
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: transparent !important;
+  border: none !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.12s ease, transform 0.1s ease;
+}
+
+.win-taskbar-btn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.win-taskbar-btn.is-active {
+  background: rgba(255, 255, 255, 0.16) !important;
+  font-weight: 600;
+}
+
+.win-taskbar-btn.is-open::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 3px;
+  border-radius: 99px;
+  background: #94a3b8;
+  transition: width 0.15s ease, background 0.15s ease;
+}
+
+.win-taskbar-btn.is-active::after {
+  width: 18px;
+  background: #60a5fa;
+}
+
+/* Windows 11 Authentic Centered Acrylic Start Menu */
+.win11-start-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: 500px;
+  max-width: calc(100vw - 24px);
+  background: rgba(24, 29, 40, 0.92);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  z-index: 9600;
+}
+
+.win11-start-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 14px 18px 18px;
+}
+
+.win11-start-tile {
+  padding: 12px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid transparent !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: center;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.win11-start-tile:hover {
+  background: rgba(255, 255, 255, 0.13) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* macOS Floating Glass Dock */
+.macos-dock-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 9520;
+  pointer-events: auto;
+}
+
+.macos-dock {
+  height: 62px;
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.35) inset;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.macos-dock-item {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
+}
+
+.macos-dock-item.is-finder {
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%) !important;
+}
+
+.macos-dock-item.is-preview {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%) !important;
+}
+
+.macos-dock-item.is-cb {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%) !important;
+}
+
+.macos-dock-item.is-devcpp {
+  background: linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%) !important;
+}
+
+.macos-dock-item.is-split {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important;
+}
+
+.macos-dock-item.is-usb {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%) !important;
+}
+
+.macos-dock-item:hover {
+  transform: translateY(-7px) scale(1.16);
+  filter: brightness(1.08);
+}
+
+/* Clean Markdown / KaTeX problem sheet inside Exam Window (isolated light tokens against dark app themes) */
+.win-problem-sheet {
+  --text-main: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f1f5f9;
+  --bg-code: #f8fafc;
+  --border-subtle: #cbd5e1;
+  --border-medium: #94a3b8;
+  --accent-cyan: #0369a1;
+  --accent-amber: #b45309;
+  --accent-emerald: #047857;
+  --accent-purple: #7e22ce;
+  padding: 20px 24px 32px;
+  color: #0f172a !important;
+  background: #ffffff;
+  font-size: 13.5px;
+  line-height: 1.7;
+  user-select: text;
+}
+
+.win-problem-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 12.5px;
+}
+
+.win-problem-sheet th,
+.win-problem-sheet td {
+  border: 1px solid #cbd5e1;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.win-problem-sheet th {
+  background: #f1f5f9 !important;
+  font-weight: 700;
+  color: #0f172a !important;
+}
+
+.win-problem-sheet pre,
+.win-problem-sheet code {
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.win-problem-sheet pre {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 12.5px;
+}
+
+.macos-dock-item.is-open::after {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.macos-dock-sep {
+  width: 1px;
+  height: 36px;
+  background: rgba(255, 255, 255, 0.24);
+  margin: 0 2px;
+}
+
+/* ── OS THEME SWITCHER PILL ── */
+.os-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.os-switcher-btn {
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: none !important;
+  background: transparent !important;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: background 0.12s ease, opacity 0.12s ease;
+}
+
+.os-switcher-btn.is-active {
+  background: rgba(59, 130, 246, 0.78) !important;
+  opacity: 1;
+}
+
+/* ── EXAM CHECKLIST STRIP ── */
+.win-exam-checklist {
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #475569 !important;
+  flex-shrink: 0;
+}
+
+.win-exam-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1;
+}
+
+.win-exam-file-pill.is-ready {
+  background: #dcfce7;
+  color: #166534 !important;
+  border-color: #86efac;
+}
+
+/* ── LIGHT FLUENT MODAL BUTTONS ── */
+.win-btn-secondary {
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.win-btn-secondary:hover:not(:disabled) {
+  background: #e2e8f0 !important;
+}
+
+.win-btn-primary {
+  padding: 6px 16px;
+  border-radius: 6px;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.win-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8 !important;
+}

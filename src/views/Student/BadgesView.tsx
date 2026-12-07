@@ -315,7 +315,42 @@ export const BadgesView: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
   const { ui3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
 
-  const [activeTab, setActiveTab] = useState<'achievements' | 'gacha' | 'effects' | 'rewards'>('achievements');
+  const [activeTab, setActiveTab] = useState<'achievements' | 'quests' | 'gacha' | 'effects' | 'rewards'>('achievements');
+  const [questsState, setQuestsState] = useState<{
+    todayKey: string;
+    weekKey: string;
+    totalAcProblems: number;
+    shardToTicketRate: number;
+    claimableCount: number;
+    quests: Array<{
+      id: string;
+      questKey: string;
+      cadence: 'daily' | 'weekly' | 'milestone';
+      title: string;
+      description: string;
+      progress: number;
+      target: number;
+      rewardPoints: number;
+      rewardTickets: number;
+      claimed: boolean;
+      claimable: boolean;
+    }>;
+    milestones: Array<{
+      id: string;
+      questKey: string;
+      cadence: 'milestone';
+      title: string;
+      description: string;
+      progress: number;
+      target: number;
+      rewardPoints: number;
+      rewardTickets: number;
+      claimed: boolean;
+      claimable: boolean;
+    }>;
+  } | null>(null);
+  const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
+  const [exchangingShards, setExchangingShards] = useState(false);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [studentAchievements, setStudentAchievements] = useState<StudentAchievement[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
@@ -439,13 +474,14 @@ export const BadgesView: React.FC = () => {
   const fetchData = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const [achRes, myAchRes, rewRes, redRes, cosMeRes, cosCatRes] = await Promise.all([
+      const [achRes, myAchRes, rewRes, redRes, cosMeRes, cosCatRes, questsRes] = await Promise.all([
         apiFetch(`${serverUrl}/api/achievements`),
         apiFetch(`${serverUrl}/api/student/achievements`),
         apiFetch(`${serverUrl}/api/rewards`),
         apiFetch(`${serverUrl}/api/rewards/redemptions`),
         apiFetch(`${serverUrl}/api/cosmetics/me`).catch(() => null),
         apiFetch(`${serverUrl}/api/cosmetics/catalog`).catch(() => null),
+        apiFetch(`${serverUrl}/api/cosmetics/quests`).catch(() => null),
       ]);
 
       if (achRes.ok) {
@@ -456,6 +492,16 @@ export const BadgesView: React.FC = () => {
         setStudentAchievements(myData.earned || []);
         if (myData.points !== undefined) {
           setMyPoints(myData.points);
+        }
+        if (myData.points !== undefined || myData.streak !== undefined) {
+          window.dispatchEvent(
+            new CustomEvent('schooljudge:user-stats-updated', {
+              detail: {
+                ...(myData.points !== undefined ? { points: myData.points } : {}),
+                ...(myData.streak !== undefined ? { streak: myData.streak } : {}),
+              },
+            })
+          );
         }
       }
       if (rewRes.ok) {
@@ -483,6 +529,9 @@ export const BadgesView: React.FC = () => {
             }
           }));
         }
+      }
+      if (questsRes && questsRes.ok) {
+        setQuestsState(await questsRes.json());
       }
     } catch (e) {
       console.error('Error fetching gamification data:', e);
@@ -585,6 +634,64 @@ export const BadgesView: React.FC = () => {
       showToast('error', err?.message || 'Lỗi kết nối máy chủ');
     } finally {
       setClaimingTickets(false);
+    }
+  };
+
+  // ── CLAIM DAILY / WEEKLY QUEST OR AC MILESTONE ──
+  const handleClaimQuest = async (questId: string) => {
+    try {
+      setClaimingQuestId(questId);
+      const res = await apiFetch(`${serverUrl}/api/cosmetics/quests/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.questsState) setQuestsState(data.questsState);
+        if (data.state) applyCosmeticsMePayload(data.state);
+        if (typeof data.points === 'number') {
+          setMyPoints(data.points);
+          window.dispatchEvent(
+            new CustomEvent('schooljudge:user-stats-updated', {
+              detail: { points: data.points },
+            })
+          );
+        }
+        const ptsText = data.claimedQuest?.rewardPoints ? `+${data.claimedQuest.rewardPoints} điểm` : '';
+        const tktText = data.claimedQuest?.rewardTickets ? `+${data.claimedQuest.rewardTickets} Vé` : '';
+        const rewardLabel = [ptsText, tktText].filter(Boolean).join(' · ');
+        showToast('success', `Đã nhận thưởng "${data.claimedQuest?.title || 'Nhiệm vụ'}": ${rewardLabel}`);
+      } else {
+        showToast('error', data.error || 'Không thể nhận thưởng nhiệm vụ lúc này.');
+      }
+    } catch (err: any) {
+      showToast('error', err?.message || 'Lỗi kết nối máy chủ');
+    } finally {
+      setClaimingQuestId(null);
+    }
+  };
+
+  // ── EXCHANGE EXCESS SHARDS -> GACHA TICKETS ──
+  const handleExchangeShards = async (count: number) => {
+    try {
+      setExchangingShards(true);
+      const res = await apiFetch(`${serverUrl}/api/cosmetics/exchange-shards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.state) applyCosmeticsMePayload(data.state);
+        showToast('success', `Đã đổi ${data.shardsSpent} Shard lấy +${data.exchangedTickets} Vé Quay Gacha!`);
+      } else {
+        showToast('error', data.error || 'Không thể đổi Mảnh Tinh Hoa lúc này.');
+      }
+    } catch (err: any) {
+      showToast('error', err?.message || 'Lỗi kết nối máy chủ');
+    } finally {
+      setExchangingShards(false);
     }
   };
 
@@ -1359,6 +1466,21 @@ export const BadgesView: React.FC = () => {
 
         <button
           type="button"
+          data-testid="badges-tab-quests"
+          className={`btn ${activeTab === 'quests' ? 'btn-primary' : 'btn-outline'}`}
+          style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
+          onClick={() => setActiveTab('quests')}
+        >
+          <Flame size={15} /> Nhiệm Vụ & Cày Điểm
+          {questsState && questsState.claimableCount > 0 && (
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 6px', borderRadius: '999px', background: 'var(--accent-emerald)', color: '#052e16' }}>
+              +{questsState.claimableCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           data-testid="badges-tab-gacha"
           className={`btn ${activeTab === 'gacha' ? 'btn-primary' : 'btn-outline'}`}
           style={{ borderRadius: '8px 8px 0 0', borderBottom: 'none', padding: '10px 16px', display: 'inline-flex', alignItems: 'center', gap: '7px', fontWeight: 600 }}
@@ -1649,6 +1771,240 @@ export const BadgesView: React.FC = () => {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          TAB 1B: NHIỆM VỤ CÀY ĐIỂM, MỐC AC & ĐỔI SHARD -> VÉ GACHA
+          ═══════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'quests' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }} data-testid="quests-grind-panel">
+          {/* 1. Nhiệm vụ Ngày & Tuần */}
+          <div className="glass-card" style={{ padding: '18px 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Flame size={18} color="var(--accent-amber)" /> Nhiệm Vụ Ngày & Tuần
+                </h3>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  Cày bài AC đều mỗi ngày & mỗi tuần để nhận thêm điểm đổi hiệu ứng và Vé Gacha (tự động reset theo ngày/tuần).
+                </div>
+              </div>
+              {questsState && (
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
+                  Ngày {questsState.todayKey} · Tuần {questsState.weekKey}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '12px' }}>
+              {(questsState?.quests || []).map(q => {
+                const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+                return (
+                  <div
+                    key={q.id}
+                    data-testid={`quest-card-${q.id}`}
+                    style={{
+                      padding: '14px 15px',
+                      borderRadius: '12px',
+                      background: 'var(--bg-surface-elevated)',
+                      border: q.claimable ? '1px solid var(--accent-emerald)' : '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                      <div>
+                        <span
+                          style={{
+                            fontSize: '0.66rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            background: q.cadence === 'daily' ? 'rgba(59,130,246,0.16)' : 'rgba(168,85,247,0.16)',
+                            color: q.cadence === 'daily' ? '#60a5fa' : '#c084fc',
+                          }}
+                        >
+                          {q.cadence === 'daily' ? 'Hằng ngày' : 'Hằng tuần'}
+                        </span>
+                        <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)', marginTop: '6px' }}>{q.title}</div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>{q.description}</div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                        <span>Tiến độ</span>
+                        <strong style={{ color: 'var(--text-main)' }}>{q.progress}/{q.target}</strong>
+                      </div>
+                      <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(148,163,184,0.18)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${pct}%`,
+                            height: '100%',
+                            borderRadius: '999px',
+                            background: q.claimed ? 'var(--accent-emerald)' : 'var(--primary)',
+                            transition: 'width 0.25s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: '0.75rem', fontWeight: 700 }}>
+                        {q.rewardPoints > 0 && (
+                          <span style={{ padding: '3px 8px', borderRadius: '6px', background: 'rgba(245,158,11,0.14)', color: 'var(--accent-amber)' }}>
+                            +{q.rewardPoints} điểm
+                          </span>
+                        )}
+                        {q.rewardTickets > 0 && (
+                          <span style={{ padding: '3px 8px', borderRadius: '6px', background: 'rgba(16,185,129,0.14)', color: 'var(--accent-emerald)' }}>
+                            +{q.rewardTickets} Vé
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid={`claim-quest-${q.id}`}
+                        className={`btn btn-sm ${q.claimable ? 'btn-primary' : 'btn-outline'}`}
+                        disabled={!q.claimable || claimingQuestId === q.id}
+                        onClick={() => handleClaimQuest(q.id)}
+                        style={{ minWidth: '100px' }}
+                      >
+                        {q.claimed ? 'Đã nhận' : claimingQuestId === q.id ? 'Đang nhận...' : q.claimable ? 'Nhận thưởng' : 'Chưa đủ'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Mốc Thưởng AC (Milestones) & Đổi Shard dư -> Vé Gacha */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+            {/* Mốc Thưởng AC */}
+            <div className="glass-card" style={{ padding: '18px 20px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Trophy size={17} color="var(--accent-amber)" /> Mốc Thưởng Số Bài AC
+                  </h3>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                    Tổng số bài AC khác nhau hiện tại: <strong style={{ color: 'var(--text-main)' }}>{questsState?.totalAcProblems ?? 0} bài</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+                {(questsState?.milestones || []).map(m => {
+                  const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
+                  return (
+                    <div
+                      key={m.id}
+                      data-testid={`milestone-card-${m.id}`}
+                      style={{
+                        padding: '11px 13px',
+                        borderRadius: '10px',
+                        background: 'var(--bg-surface-elevated)',
+                        border: m.claimable ? '1px solid var(--accent-emerald)' : '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>{m.title}</span>
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                            {m.progress}/{m.target} · +{m.rewardPoints}đ · +{m.rewardTickets} Vé
+                          </span>
+                        </div>
+                        <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(148,163,184,0.18)', overflow: 'hidden', marginTop: '6px' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', borderRadius: '999px', background: m.claimed ? 'var(--accent-emerald)' : 'var(--accent-amber)' }} />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`claim-quest-${m.id}`}
+                        className={`btn btn-sm ${m.claimable ? 'btn-primary' : 'btn-outline'}`}
+                        disabled={!m.claimable || claimingQuestId === m.id}
+                        onClick={() => handleClaimQuest(m.id)}
+                        style={{ flexShrink: 0, minWidth: '88px' }}
+                      >
+                        {m.claimed ? 'Đã nhận' : claimingQuestId === m.id ? '...' : m.claimable ? 'Nhận mốc' : 'Khóa'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Đổi Shard dư -> Vé Gacha */}
+            <div className="glass-card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Ticket size={17} color="var(--accent-emerald)" /> Đổi Mảnh Tinh Hoa → Vé Quay
+                </h3>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.5 }}>
+                  Mảnh Tinh Hoa (Shard) tích từ vật phẩm trùng lặp trong Gacha có thể đổi ngược thành Vé Quay để tiếp tục săn hiệu ứng bậc cao.
+                </div>
+
+                <div
+                  style={{
+                    marginTop: '14px',
+                    padding: '14px',
+                    borderRadius: '12px',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '10px',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Shard hiện có</div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
+                      {cosmetics.shards.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Tỷ giá quy đổi</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--accent-emerald)', marginTop: '4px' }}>
+                      {questsState?.shardToTicketRate ?? 100} Shard = 1 Vé
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  data-testid="exchange-shards-1-btn"
+                  className="btn btn-primary"
+                  disabled={exchangingShards || cosmetics.shards < (questsState?.shardToTicketRate ?? 100)}
+                  onClick={() => handleExchangeShards(1)}
+                  style={{ flex: 1 }}
+                >
+                  {exchangingShards ? 'Đang đổi...' : `Đổi 1 Vé (${questsState?.shardToTicketRate ?? 100} Shard)`}
+                </button>
+                <button
+                  type="button"
+                  data-testid="exchange-shards-5-btn"
+                  className="btn btn-outline"
+                  disabled={exchangingShards || cosmetics.shards < (questsState?.shardToTicketRate ?? 100) * 5}
+                  onClick={() => handleExchangeShards(5)}
+                  style={{ flex: 1 }}
+                >
+                  Đổi 5 Vé ({(questsState?.shardToTicketRate ?? 100) * 5} Shard)
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

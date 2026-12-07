@@ -6,14 +6,24 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  type CutsceneSceneTheme,
+  CUTSCENE_ABORT_EVENT,
+  formatCutsceneEventRibbon,
+  formatCutsceneEyebrow,
+  resolveCutsceneSceneTheme,
+  resolveCutsceneTiming,
+  resolveEffectiveRankOrder,
+  stripSlopText
+} from './cutsceneConfig';
+import {
   type FullscreenTakeoverPayload,
   TAKEOVER_EFFECT_META,
   type TakeoverEffectId,
   VFX_SPEED_MULTIPLIER,
   VFX_TAKEOVER_EVENT,
   getActiveIconKeys,
-  isValidTakeoverEffectId,
   isVfxSuppressedByExamOrMotion,
+  normalizeTakeoverEffectId,
   useVfxSettings,
   useVfxSuppressed
 } from './vfxConfig';
@@ -34,11 +44,309 @@ export interface FullscreenTakeoverCanvasProps {
 
 interface ActiveBannerState {
   effectId: TakeoverEffectId;
+  eyebrow: string;
+  ribbon: string | null;
   title: string;
   subtitle: string;
   accent: string;
   iconKey: VfxSpriteKey;
   leaving: boolean;
+  isPreviewLetterbox: boolean;
+  letterboxHeight: string;
+}
+
+interface SceneBackdropPalette {
+  skyRgb: string;
+  horizonRgb: string;
+  rayRgb: string;
+  ringRgb: string;
+  accentHex: string;
+}
+
+const SCENE_BACKDROP_PALETTES: Record<CutsceneSceneTheme, SceneBackdropPalette> = {
+  studio_dawn: {
+    skyRgb: '15, 23, 42',
+    horizonRgb: '148, 163, 184',
+    rayRgb: '226, 232, 240',
+    ringRgb: '148, 163, 184',
+    accentHex: '#94a3b8'
+  },
+  emerald_glade: {
+    skyRgb: '6, 40, 28',
+    horizonRgb: '34, 197, 94',
+    rayRgb: '134, 239, 172',
+    ringRgb: '74, 222, 128',
+    accentHex: '#22c55e'
+  },
+  aqua_prism: {
+    skyRgb: '8, 47, 56',
+    horizonRgb: '45, 212, 191',
+    rayRgb: '103, 232, 249',
+    ringRgb: '45, 212, 191',
+    accentHex: '#2dd4bf'
+  },
+  cobalt_sanctum: {
+    skyRgb: '12, 27, 68',
+    horizonRgb: '59, 130, 246',
+    rayRgb: '147, 197, 253',
+    ringRgb: '96, 165, 250',
+    accentHex: '#3b82f6'
+  },
+  amethyst_eclipse: {
+    skyRgb: '36, 12, 62',
+    horizonRgb: '192, 38, 211',
+    rayRgb: '240, 171, 252',
+    ringRgb: '232, 121, 249',
+    accentHex: '#e879f9'
+  },
+  solar_citadel: {
+    skyRgb: '48, 20, 6',
+    horizonRgb: '249, 115, 22',
+    rayRgb: '253, 224, 71',
+    ringRgb: '251, 146, 60',
+    accentHex: '#ff8c00'
+  },
+  crimson_vault: {
+    skyRgb: '46, 8, 14',
+    horizonRgb: '239, 68, 68',
+    rayRgb: '252, 211, 77',
+    ringRgb: '248, 113, 113',
+    accentHex: '#ef4444'
+  },
+  astral_singularity: {
+    skyRgb: '18, 6, 36',
+    horizonRgb: '220, 38, 38',
+    rayRgb: '253, 224, 71',
+    ringRgb: '244, 114, 182',
+    accentHex: '#ef4444'
+  },
+  chronostasis_zero_hour: {
+    skyRgb: '2, 10, 20',
+    horizonRgb: '121, 231, 226',
+    rayRgb: '246, 217, 139',
+    ringRgb: '213, 255, 255',
+    accentHex: '#f6d98b'
+  },
+  sakura_shrine: {
+    skyRgb: '46, 14, 34',
+    horizonRgb: '244, 114, 182',
+    rayRgb: '251, 207, 232',
+    ringRgb: '249, 168, 212',
+    accentHex: '#f472b6'
+  },
+  cyber_metropolis: {
+    skyRgb: '8, 18, 46',
+    horizonRgb: '6, 182, 212',
+    rayRgb: '34, 211, 238',
+    ringRgb: '236, 72, 153',
+    accentHex: '#22d3ee'
+  },
+  anime_eclipse_sever: {
+    skyRgb: '14, 3, 10',
+    horizonRgb: '255, 30, 66',
+    rayRgb: '255, 209, 102',
+    ringRgb: '251, 113, 133',
+    accentHex: '#ffd166'
+  },
+  gojo_hollow_purple: {
+    skyRgb: '24, 14, 58',
+    horizonRgb: '168, 85, 247',
+    rayRgb: '240, 171, 252',
+    ringRgb: '56, 189, 248',
+    accentHex: '#e879f9'
+  },
+  anime_frieren: {
+    skyRgb: '10, 22, 54',
+    horizonRgb: '56, 189, 248',
+    rayRgb: '254, 240, 138',
+    ringRgb: '125, 211, 252',
+    accentHex: '#fde047'
+  },
+  anime_bluelock: {
+    skyRgb: '4, 14, 38',
+    horizonRgb: '14, 165, 233',
+    rayRgb: '34, 211, 238',
+    ringRgb: '59, 130, 246',
+    accentHex: '#38bdf8'
+  },
+  anime_sandevistan: {
+    skyRgb: '14, 8, 32',
+    horizonRgb: '163, 230, 53',
+    rayRgb: '34, 211, 238',
+    ringRgb: '244, 63, 94',
+    accentHex: '#a3e635'
+  },
+  anime_sololeveling: {
+    skyRgb: '16, 6, 34',
+    horizonRgb: '124, 58, 237',
+    rayRgb: '56, 189, 248',
+    ringRgb: '192, 132, 252',
+    accentHex: '#a855f7'
+  },
+  anime_demonslayer: {
+    skyRgb: '28, 8, 12',
+    horizonRgb: '249, 115, 22',
+    rayRgb: '253, 224, 71',
+    ringRgb: '56, 189, 248',
+    accentHex: '#fb923c'
+  },
+  anime_sukuna: {
+    skyRgb: '26, 4, 8',
+    horizonRgb: '220, 38, 38',
+    rayRgb: '254, 202, 202',
+    ringRgb: '248, 113, 113',
+    accentHex: '#ef4444'
+  },
+  anime_naruto: {
+    skyRgb: '6, 16, 36',
+    horizonRgb: '56, 189, 248',
+    rayRgb: '224, 242, 254',
+    ringRgb: '125, 211, 252',
+    accentHex: '#38bdf8'
+  },
+  anime_aot: {
+    skyRgb: '12, 10, 30',
+    horizonRgb: '245, 158, 11',
+    rayRgb: '253, 224, 71',
+    ringRgb: '251, 191, 36',
+    accentHex: '#fde047'
+  },
+  anime_onepiece: {
+    skyRgb: '12, 18, 38',
+    horizonRgb: '251, 113, 133',
+    rayRgb: '248, 250, 252',
+    ringRgb: '253, 230, 138',
+    accentHex: '#f8fafc'
+  },
+  anime_bleach: {
+    skyRgb: '12, 4, 14',
+    horizonRgb: '185, 28, 28',
+    rayRgb: '248, 250, 252',
+    ringRgb: '248, 113, 113',
+    accentHex: '#ef4444'
+  },
+  anime_eva: {
+    skyRgb: '28, 4, 10',
+    horizonRgb: '239, 68, 68',
+    rayRgb: '253, 230, 138',
+    ringRgb: '252, 165, 165',
+    accentHex: '#ef4444'
+  }
+};
+
+function isUi3dDisabled(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-ui-3d') === 'off';
+}
+
+function drawAtmosphericStageBackdrop(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  sceneTheme: CutsceneSceneTheme,
+  rankOrder: number,
+  progress: number,
+  elapsedSec: number,
+  anticipationIntensity: number
+): void {
+  const palette = SCENE_BACKDROP_PALETTES[sceneTheme] || SCENE_BACKDROP_PALETTES.cobalt_sanctum;
+  const cx = w * 0.5;
+  const horizonY = h * 0.68;
+  const rankFactor = Math.max(0.3, Math.min(1, rankOrder / 8));
+  const stageAlpha = (0.38 + 0.34 * rankFactor) * Math.min(1, anticipationIntensity + 0.35);
+
+  ctx.save();
+
+  // 1. Environmental sky dome & vignette wash
+  const skyGrad = ctx.createRadialGradient(cx, horizonY * 0.78, 24, cx, horizonY * 0.78, Math.hypot(w, h) * 0.66);
+  skyGrad.addColorStop(0, `rgba(${palette.horizonRgb}, ${(0.18 * stageAlpha).toFixed(3)})`);
+  skyGrad.addColorStop(0.45, `rgba(${palette.skyRgb}, ${(0.36 * stageAlpha).toFixed(3)})`);
+  skyGrad.addColorStop(1, `rgba(2, 6, 23, ${(0.54 * stageAlpha).toFixed(3)})`);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 2. Volumetric god-rays from upper stage zenith
+  const rayCount = rankOrder >= 7 ? 12 : rankOrder >= 4 ? 8 : rankOrder >= 2 ? 5 : 3;
+  const rayOriginY = h * 0.24;
+  const rayRadius = Math.hypot(w, h) * 0.75;
+  for (let i = 0; i < rayCount; i++) {
+    const baseAngle = (i / rayCount) * Math.PI * 2 + elapsedSec * 0.14 * (i % 2 === 0 ? 1 : -0.6);
+    const spread = 0.045 + 0.025 * Math.sin(elapsedSec * 1.4 + i);
+    const rayAlpha = (0.045 + 0.05 * rankFactor) * (0.65 + 0.35 * Math.sin(elapsedSec * 2.2 + i * 1.3));
+    const x1 = cx + Math.cos(baseAngle - spread) * rayRadius;
+    const y1 = rayOriginY + Math.sin(baseAngle - spread) * rayRadius;
+    const x2 = cx + Math.cos(baseAngle + spread) * rayRadius;
+    const y2 = rayOriginY + Math.sin(baseAngle + spread) * rayRadius;
+
+    const rGrad = ctx.createLinearGradient(cx, rayOriginY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
+    rGrad.addColorStop(0, `rgba(${palette.rayRgb}, ${(rayAlpha * 1.35).toFixed(3)})`);
+    rGrad.addColorStop(0.6, `rgba(${palette.horizonRgb}, ${(rayAlpha * 0.45).toFixed(3)})`);
+    rGrad.addColorStop(1, `rgba(${palette.skyRgb}, 0)`);
+
+    ctx.fillStyle = rGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, rayOriginY);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 3. Horizon glow & perspective floor rays
+  const hGlow = ctx.createLinearGradient(0, horizonY - 48, 0, horizonY + 90);
+  hGlow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  hGlow.addColorStop(0.45, `rgba(${palette.horizonRgb}, ${(0.22 * stageAlpha).toFixed(3)})`);
+  hGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = hGlow;
+  ctx.fillRect(0, horizonY - 48, w, 138);
+
+  if (rankOrder >= 2) {
+    const spokeCount = rankOrder >= 6 ? 12 : 8;
+    ctx.lineWidth = 1;
+    for (let i = -spokeCount; i <= spokeCount; i++) {
+      const ratio = i / spokeCount;
+      const bottomX = cx + ratio * w * 0.92;
+      ctx.strokeStyle = `rgba(${palette.ringRgb}, ${(0.12 * stageAlpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(cx + ratio * 34, horizonY);
+      ctx.lineTo(bottomX, h);
+      ctx.stroke();
+    }
+  }
+
+  // 4. Perspective elliptical depth rings anchored on the arena floor
+  const ringCount = rankOrder >= 7 ? 4 : rankOrder >= 4 ? 3 : rankOrder >= 2 ? 2 : 1;
+  const maxRingRx = Math.min(w * 0.44, 520);
+  for (let r = 0; r < ringCount; r++) {
+    const pulse = 1 + 0.03 * Math.sin(elapsedSec * 2.4 - r * 0.9);
+    const rx = maxRingRx * (0.34 + r * 0.22) * pulse;
+    const ry = rx * 0.25;
+    ctx.save();
+    ctx.translate(cx, horizonY + 18);
+    ctx.strokeStyle =
+      r % 2 === 0
+        ? `rgba(${palette.ringRgb}, ${(0.34 * stageAlpha).toFixed(3)})`
+        : `rgba(${palette.rayRgb}, ${(0.22 * stageAlpha).toFixed(3)})`;
+    ctx.lineWidth = r === 0 ? 2 : 1.25;
+    if (rankOrder >= 4 && r > 0) {
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = elapsedSec * (r % 2 === 0 ? -28 : 24);
+    }
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Subtle horizon line crisp accent
+  ctx.strokeStyle = `rgba(${palette.rayRgb}, ${(0.26 * stageAlpha * (1 - progress * 0.2)).toFixed(3)})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.08, horizonY);
+  ctx.lineTo(w * 0.92, horizonY);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 // ─── Geometric Constellation Font for "ACCEPTED" ────────────────────────────
@@ -195,6 +503,334 @@ function buildTakeoverSimulation(
 ): (ctx: CanvasRenderingContext2D, progress: number, dt: number, elapsedSec: number) => void {
   const cx = w * 0.5;
   const cy = h * 0.46;
+
+  // 0. ECLIPSE SEVER ("Nhật Thực Trảm Không" — Bisected Astral Guillotine Ring + 3-Pass Meridian Slash + Space Shards + ACCEPTED)
+  if (effectId === 'tk_eclipse_sever') {
+    const severAt = 0.38;
+    const slashAngle = -Math.PI * 0.39; // Steep crimson-gold meridian (-70.2 deg)
+    const dirX = Math.cos(slashAngle);
+    const dirY = Math.sin(slashAngle);
+    const normX = -dirY;
+    const normY = dirX;
+    const diag = Math.hypot(w, h);
+
+    const shardCount = Math.round(38 + 42 * densityScale);
+    const shards = Array.from({ length: shardCount }, (_, i) => {
+      const side = i % 2 === 0 ? 1 : -1;
+      const along = rand(-diag * 0.42, diag * 0.42);
+      const speed = rand(210, Math.max(w, h) * 0.68);
+      const spread = slashAngle + side * (Math.PI * 0.5 + rand(-0.42, 0.42));
+      return {
+        initX: cx + dirX * along + normX * side * rand(2, 16),
+        initY: cy + dirY * along + normY * side * rand(2, 16),
+        x: 0,
+        y: 0,
+        vx: Math.cos(spread) * speed,
+        vy: Math.sin(spread) * speed,
+        r: rand(12, 34),
+        rot: rand(0, Math.PI * 2),
+        vRot: rand(-6.4, 6.4),
+        flip: rand(0, Math.PI * 2),
+        vFlip: rand(4.5, 9.2),
+        spawned: false,
+        fill: i % 3 === 0 ? '#ffd166' : i % 3 === 1 ? '#ff1e42' : '#1f0612',
+        rim: i % 2 === 0 ? '#fffbeb' : '#fb7185'
+      };
+    });
+
+    const emberCount = Math.round(44 + 44 * densityScale);
+    const embers = Array.from({ length: emberCount }, (_, i) => ({
+      x: rand(0, w),
+      y: rand(0, h),
+      vy: rand(-95, -36),
+      vx: rand(-28, 28),
+      r: rand(1.6, 4.2),
+      phase: rand(0, Math.PI * 2),
+      color: i % 3 === 0 ? '#ffd166' : i % 3 === 1 ? '#ff3b5c' : '#fde68a'
+    }));
+
+    // Precompute crisp ACCEPTED vector strokes in lower-mid stage
+    const word = 'ACCEPTED';
+    const wordW = Math.min(w * 0.62, 680);
+    const gap = wordW * 0.028;
+    const lw = (wordW - gap * (word.length - 1)) / word.length;
+    const lh = Math.min(h * 0.11, lw * 1.38);
+    const wx0 = (w - wordW) * 0.5;
+    const wy0 = h * 0.66;
+    const wordSegments: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    for (let li = 0; li < word.length; li++) {
+      const strokes = CONSTELLATION_LETTERS[word[li]] || [];
+      const ox = wx0 + li * (lw + gap);
+      for (const poly of strokes) {
+        for (let k = 1; k < poly.length; k++) {
+          wordSegments.push({
+            x1: ox + poly[k - 1][0] * lw,
+            y1: wy0 + poly[k - 1][1] * lh,
+            x2: ox + poly[k][0] * lw,
+            y2: wy0 + poly[k][1] * lh
+          });
+        }
+      }
+    }
+
+    return (ctx, p, dt, elapsed) => {
+      // 1. Deep obsidian-crimson eclipse vignette
+      const vigAlpha = p < severAt ? 0.58 * Math.min(1, p * 4.2) : 0.52 * (1 - (p - severAt) / (1 - severAt));
+      const vig = ctx.createRadialGradient(cx, cy, 24, cx, cy, diag * 0.62);
+      vig.addColorStop(0, `rgba(18, 4, 10, ${(vigAlpha * 1.15).toFixed(3)})`);
+      vig.addColorStop(0.46, `rgba(136, 19, 55, ${(vigAlpha * 0.68).toFixed(3)})`);
+      vig.addColorStop(1, 'rgba(9, 2, 6, 0)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      // Suspended crimson-gold eclipse embers
+      for (const em of embers) {
+        if (p >= severAt) {
+          em.x += em.vx * dt * 1.6;
+          em.y += em.vy * dt * 1.8;
+        } else {
+          em.y += em.vy * dt * 0.22;
+        }
+        if (em.y < -16) em.y = h + 16;
+        const tw = 0.45 + 0.55 * Math.abs(Math.sin(elapsed * 4.8 + em.phase));
+        drawFourPointStar(ctx, em.x, em.y, em.r * (0.8 + tw * 0.5), em.color, tw * 0.9);
+      }
+
+      // 2. Counter-Rotating Astral Guillotine Ring (splits cleanly in half at severAt!)
+      const baseRingR = Math.min(w, h) * 0.21;
+      const splitProgress = p < severAt ? 0 : Math.min(1, (p - severAt) / (1 - severAt));
+      const splitOffset = Math.pow(splitProgress, 0.62) * 38;
+      const ringAlpha = Math.max(0, 1 - splitProgress * 0.78);
+
+      const drawRingHalf = (halfSign: -1 | 1) => {
+        ctx.save();
+        // Clip half-plane along the meridian slash
+        ctx.beginPath();
+        const ox = cx + normX * halfSign * splitOffset + dirX * halfSign * splitOffset * 0.32;
+        const oy = cy + normY * halfSign * splitOffset + dirY * halfSign * splitOffset * 0.32;
+        ctx.moveTo(ox - dirX * diag, oy - dirY * diag);
+        ctx.lineTo(ox + dirX * diag, oy + dirY * diag);
+        ctx.lineTo(ox + dirX * diag + normX * halfSign * diag, oy + dirY * diag + normY * halfSign * diag);
+        ctx.lineTo(ox - dirX * diag + normX * halfSign * diag, oy - dirY * diag + normY * halfSign * diag);
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.translate(ox, oy);
+        ctx.globalAlpha *= ringAlpha;
+
+        // Eclipse dark core + solar-corona rim
+        const corona = ctx.createRadialGradient(0, 0, baseRingR * 0.66, 0, 0, baseRingR * 1.28);
+        corona.addColorStop(0, '#090206');
+        corona.addColorStop(0.56, '#12040a');
+        corona.addColorStop(0.72, '#ff1e42');
+        corona.addColorStop(0.84, '#ffd166');
+        corona.addColorStop(1, 'rgba(255, 30, 66, 0)');
+        ctx.fillStyle = corona;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseRingR * 1.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer clockwise crimson guillotine ring + 8 blade ticks
+        ctx.save();
+        ctx.rotate(elapsed * 1.9);
+        ctx.strokeStyle = '#ff1e42';
+        ctx.lineWidth = 3.2;
+        ctx.shadowColor = '#ff1e42';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseRingR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const rIn = k % 2 === 0 ? baseRingR * 0.86 : baseRingR * 0.92;
+          const rOut = k % 2 === 0 ? baseRingR * 1.18 : baseRingR * 1.09;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+          ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Inner counter-rotating gold astral ring
+        ctx.save();
+        ctx.rotate(-elapsed * 2.7);
+        ctx.setLineDash([16, 9]);
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = '#ffd166';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseRingR * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      };
+
+      drawRingHalf(-1);
+      drawRingHalf(1);
+
+      // Pre-sever charging meridian hairline (anticipation)
+      if (p < severAt) {
+        const charge = p / severAt;
+        const reach = diag * 0.56 * Math.pow(charge, 1.5);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(255, 209, 102, ${(0.35 + 0.65 * charge).toFixed(3)})`;
+        ctx.lineWidth = 1.4 + charge * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - dirX * reach, cy - dirY * reach);
+        ctx.lineTo(cx + dirX * reach, cy + dirY * reach);
+        ctx.stroke();
+        drawFourPointStar(ctx, cx, cy, 10 + charge * 22, '#ffd166', 0.85 * charge);
+        ctx.restore();
+        return;
+      }
+
+      // 3. Shougeki-e Impact Flash + 3-Pass Meridian Katana Slash
+      const bp = splitProgress;
+      if (bp < 0.14) {
+        const flashA = (1 - bp / 0.14) * 0.52;
+        ctx.save();
+        ctx.fillStyle = bp < 0.05 ? `rgba(255, 250, 240, ${flashA.toFixed(3)})` : `rgba(255, 30, 66, ${(flashA * 0.72).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+
+      // 3-Pass Glow Meridian Slash (outer crimson aura -> mid solar gold -> hot white core)
+      const slashFade = Math.max(0, 1 - Math.pow(bp, 0.82));
+      if (slashFade > 0.02) {
+        const halfSpan = diag * 0.58;
+        const x1 = cx - dirX * halfSpan;
+        const y1 = cy - dirY * halfSpan;
+        const x2 = cx + dirX * halfSpan;
+        const y2 = cy + dirY * halfSpan;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+
+        // Pass 1: Crimson plasma bloom
+        ctx.strokeStyle = `rgba(255, 30, 66, ${(0.78 * slashFade).toFixed(3)})`;
+        ctx.lineWidth = 30 * slashFade;
+        ctx.shadowColor = '#ff1e42';
+        ctx.shadowBlur = 28;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Pass 2: Imperial gold blade edge
+        ctx.strokeStyle = `rgba(255, 209, 102, ${(0.92 * slashFade).toFixed(3)})`;
+        ctx.lineWidth = 10.5 * slashFade;
+        ctx.shadowColor = '#ffd166';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Pass 3: White-hot razor core
+        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, slashFade * 1.15).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, 3.6 * slashFade);
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Cross-hilt specular flare at eclipse center
+        drawFourPointStar(ctx, cx, cy, 46 * slashFade, '#ffd166', slashFade * 0.9);
+        drawFourPointStar(ctx, cx, cy, 24 * slashFade, '#ffffff', slashFade);
+        ctx.restore();
+      }
+
+      // Expanding crimson-gold shockwave rings
+      for (let k = 0; k < 2; k++) {
+        const delay = k * 0.09;
+        if (bp > delay) {
+          const rp = Math.min(1, (bp - delay) / (1 - delay));
+          const rr = baseRingR * 0.8 + Math.pow(rp, 0.7) * diag * 0.48;
+          ctx.save();
+          ctx.strokeStyle = k === 0 ? '#ff1e42' : '#ffd166';
+          ctx.globalAlpha *= Math.max(0, (1 - rp) * 0.85);
+          ctx.lineWidth = Math.max(1.4, (7 - k * 2) * (1 - rp));
+          ctx.beginPath();
+          ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 4. Flying Astral Glass / Space Shards
+      for (const s of shards) {
+        if (!s.spawned) {
+          s.x = s.initX;
+          s.y = s.initY;
+          s.spawned = true;
+        }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vx *= 0.986;
+        s.vy = s.vy * 0.986 + 135 * dt;
+        s.rot += s.vRot * dt;
+        s.flip += s.vFlip * dt;
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.scale(1, 0.26 + 0.74 * Math.abs(Math.cos(s.flip)));
+        ctx.globalAlpha *= Math.max(0, 0.88 * (1 - bp * 0.65));
+        ctx.fillStyle = s.fill;
+        ctx.beginPath();
+        ctx.moveTo(0, -s.r);
+        ctx.lineTo(s.r * 0.72, s.r * 0.24);
+        ctx.lineTo(s.r * 0.16, s.r * 0.92);
+        ctx.lineTo(-s.r * 0.64, s.r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = s.rim;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. Crisp ACCEPTED Crimson-Gold Reveal
+      const revealT = Math.min(1, bp / 0.46);
+      const visibleSegs = revealT * wordSegments.length;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha *= Math.max(0, 1 - Math.max(0, bp - 0.82) / 0.18);
+      for (let i = 0; i < wordSegments.length; i++) {
+        if (i > visibleSegs) break;
+        const seg = wordSegments[i];
+        const segT = Math.min(1, visibleSegs - i);
+        const ex = seg.x1 + (seg.x2 - seg.x1) * segT;
+        const ey = seg.y1 + (seg.y2 - seg.y1) * segT;
+
+        ctx.strokeStyle = '#ff1e42';
+        ctx.shadowColor = '#ff1e42';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffd166';
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+  }
 
   // 1. BLACK HOLE SINGULARITY
   if (effectId === 'tk_black_hole') {
@@ -950,16 +1586,19 @@ function buildTakeoverSimulation(
 }
 
 function resolveTakeoverEffect(
-  payloadEffect: TakeoverEffectId | null | undefined,
+  payloadEffect: TakeoverEffectId | string | null | undefined,
   configuredEffect: 'auto' | TakeoverEffectId,
   equippedTakeoverId: string | null | undefined,
   themePack: 'auto' | 'cosmic' | 'cute' | 'cyber'
 ): TakeoverEffectId {
-  if (isValidTakeoverEffectId(payloadEffect)) return payloadEffect;
-  if (configuredEffect !== 'auto' && isValidTakeoverEffectId(configuredEffect)) {
-    return configuredEffect;
+  const fromPayload = normalizeTakeoverEffectId(payloadEffect);
+  if (fromPayload) return fromPayload;
+  if (configuredEffect !== 'auto') {
+    const fromConfig = normalizeTakeoverEffectId(configuredEffect);
+    if (fromConfig) return fromConfig;
   }
-  if (isValidTakeoverEffectId(equippedTakeoverId)) return equippedTakeoverId;
+  const fromEquipped = normalizeTakeoverEffectId(equippedTakeoverId);
+  if (fromEquipped) return fromEquipped;
   if (themePack === 'cosmic') return 'tk_meteor_nebula';
   if (themePack === 'cyber') return 'tk_golden_code_rain';
   return 'tk_kawaii_rain';
@@ -967,6 +1606,8 @@ function resolveTakeoverEffect(
 
 function getIconForEffect(effectId: TakeoverEffectId): VfxSpriteKey {
   switch (effectId) {
+    case 'tk_eclipse_sever':
+      return 'crown';
     case 'tk_kawaii_rain':
       return 'cat';
     case 'tk_sakura_rainbow':
@@ -995,24 +1636,44 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
 }) => {
   const { settings } = useVfxSettings();
   const suppressed = useVfxSuppressed();
+  const [ui3dOff, setUi3dOff] = useState<boolean>(() => isUi3dDisabled());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const abortStartRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   const equippedRef = useRef(equippedTakeoverId);
   const [banner, setBanner] = useState<ActiveBannerState | null>(null);
+  const [activeEffectId, setActiveEffectId] = useState<TakeoverEffectId | ''>('');
+  const [isOrchestrated, setIsOrchestrated] = useState(false);
   const [isActive, setIsActive] = useState(false);
+
+  const effectiveSuppressed = suppressed || ui3dOff;
 
   settingsRef.current = settings;
   equippedRef.current = equippedTakeoverId;
+
+  // Observe `data-ui-3d="off"` changes on documentElement
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncUi3d = () => setUi3dOff(isUi3dDisabled());
+    syncUi3d();
+    const observer = new MutationObserver(syncUi3d);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-ui-3d']
+    });
+    return () => observer.disconnect();
+  }, []);
 
   // Preload offline SVG sprites lazily once
   useEffect(() => {
     preloadVfxSprites();
   }, []);
 
-  // Immediately abort & clear if Exam Focus or Reduced Motion turns ON mid-animation
+  // Immediately abort & clear if Exam Focus, Reduced Motion, or UI 3D Off turns ON mid-animation
   useEffect(() => {
-    if (!suppressed) return;
+    if (!effectiveSuppressed) return;
+    abortStartRef.current = null;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -1023,14 +1684,17 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
       ctx?.clearRect(0, 0, canvas.width, canvas.height);
     }
     setBanner(null);
+    setActiveEffectId('');
+    setIsOrchestrated(false);
     setIsActive(false);
-  }, [suppressed]);
+  }, [effectiveSuppressed]);
 
-  // Listen for `ccj-vfx-takeover` events
+  // Listen for `ccj-vfx-takeover` and `chaucao-cutscene-abort` events
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const stopCurrent = () => {
+      abortStartRef.current = null;
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -1042,13 +1706,30 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
       }
     };
 
+    const handleAbortEvent = () => {
+      if (rafRef.current === null) {
+        setBanner(null);
+        setActiveEffectId('');
+        setIsOrchestrated(false);
+        setIsActive(false);
+        return;
+      }
+      if (abortStartRef.current === null) {
+        abortStartRef.current = performance.now();
+      }
+      setBanner((prev) => (prev ? { ...prev, leaving: true } : null));
+    };
+
     const handleTakeoverEvent = (ev: Event) => {
-      if (isVfxSuppressedByExamOrMotion()) return;
       const curSettings = settingsRef.current;
       const payload = (ev as CustomEvent<FullscreenTakeoverPayload>).detail || {};
 
-      // Respect takeoverEnabled toggle for gameplay triggers (allow explicit studio 'preview' click)
-      if (!curSettings.takeoverEnabled && payload.reason !== 'preview') {
+      if (isVfxSuppressedByExamOrMotion() || isUi3dDisabled() || payload.isOfficialExam) {
+        return;
+      }
+
+      // Respect preset === 'off' and takeoverEnabled toggle for auto-takeovers (allow explicit studio 'preview')
+      if ((curSettings.preset === 'off' || !curSettings.takeoverEnabled) && payload.reason !== 'preview') {
         return;
       }
 
@@ -1061,13 +1742,50 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
 
       const meta = TAKEOVER_EFFECT_META.find((m) => m.id === effectId);
       const speedMult = VFX_SPEED_MULTIPLIER[curSettings.speed] || 1;
-      const baseDuration = Math.max(1200, Math.min(6000, Number(payload.durationMs) || 3000));
-      const durationMs = Math.round(baseDuration / (speedMult > 1 ? 1.1 : speedMult < 1 ? 0.9 : 1));
+      const eventType =
+        payload.eventType ??
+        (payload.reason === 'gacha'
+          ? 'gacha'
+          : payload.reason === 'preview'
+          ? 'preview'
+          : 'ac');
+
+      const rankOrder =
+        typeof payload.rankOrder === 'number' && Number.isFinite(payload.rankOrder)
+          ? Math.max(1, Math.min(8, Math.round(payload.rankOrder)))
+          : resolveEffectiveRankOrder({
+              eventType,
+              comboStreak: payload.streakCount,
+              overrideIntensity: 'medium'
+            });
+
+      const timing = resolveCutsceneTiming({
+        rankOrder,
+        vfxSpeed: curSettings.speed,
+        eventType,
+        reducedMotion: false
+      });
+
+      const requestedDuration = Number(payload.durationMs);
+      const rawDuration =
+        Number.isFinite(requestedDuration) && requestedDuration > 0
+          ? requestedDuration
+          : timing.totalDurationMs;
+      const durationMs =
+        rankOrder >= 4 && eventType !== 'theory'
+          ? Math.max(3000, Math.min(8000, Math.round(rawDuration)))
+          : Math.max(1200, Math.min(6000, Math.round(rawDuration)));
+
+      const delayStartMs = Math.max(0, Math.min(durationMs - 400, Number(payload.delayStartMs) || 0));
+      const orchestrated = Boolean(payload.orchestratedByCutscene);
+      const backdropOnly = Boolean(payload.backdropOnly);
+      const sceneTheme = resolveCutsceneSceneTheme(rankOrder, effectId, eventType);
+
       const densityScale = Math.max(0.2, Math.min(1, (curSettings.density || 65) / 100));
       const maxOpacity = Math.max(0.15, Math.min(1, (curSettings.opacity || 80) / 100));
 
-      // Sound cue
-      if (curSettings.soundEnabled && curSettings.soundVolume > 0) {
+      // Sound cue (defer to Celebration3D synchronized audio when running as cutscene backdrop)
+      if (!(orchestrated && backdropOnly) && curSettings.soundEnabled && curSettings.soundVolume > 0) {
         const chimeMap: Record<string, VfxChimeKind> = {
           ac: 'ac',
           streak: 'streak',
@@ -1080,27 +1798,43 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
 
       stopCurrent();
 
-      const title =
-        payload.title ||
-        (payload.reason === 'gacha'
-          ? 'LEGENDARY DROP!'
+      const fallbackTitle =
+        payload.reason === 'gacha'
+          ? 'PHẦN THƯỞNG MỚI'
           : payload.reason === 'rank'
-          ? 'THĂNG HẠNG MỚI!'
+          ? 'THĂNG HẠNG MỚI'
           : payload.streakCount && payload.streakCount >= 3
-          ? `ACCEPTED · COMBO x${payload.streakCount}!`
-          : 'ACCEPTED · +100%');
+          ? `ACCEPTED · CHUỖI ${payload.streakCount} AC`
+          : 'ACCEPTED · +100%';
 
-      const subtitle = payload.subtitle || meta?.label || 'VFX Studio';
-
-      setIsActive(true);
-      setBanner({
-        effectId,
-        title,
-        subtitle,
-        accent: meta?.accent || '#38bdf8',
-        iconKey: getIconForEffect(effectId),
-        leaving: false
+      const cleanTitle = stripSlopText(payload.title) || fallbackTitle;
+      const cleanSubtitle = stripSlopText(payload.subtitle) || meta?.label || 'VFX Studio';
+      const eyebrow = formatCutsceneEyebrow(rankOrder, meta?.label);
+      const ribbon = formatCutsceneEventRibbon({
+        comboStreak: payload.streakCount,
+        eventType
       });
+
+      setIsOrchestrated(orchestrated);
+      setActiveEffectId(effectId);
+      setIsActive(true);
+
+      if (backdropOnly) {
+        setBanner(null);
+      } else {
+        setBanner({
+          effectId,
+          eyebrow,
+          ribbon,
+          title: cleanTitle,
+          subtitle: cleanSubtitle,
+          accent: meta?.accent || SCENE_BACKDROP_PALETTES[sceneTheme].accentHex || '#38bdf8',
+          iconKey: getIconForEffect(effectId),
+          leaving: false,
+          isPreviewLetterbox: payload.reason === 'preview',
+          letterboxHeight: timing.letterboxHeight
+        });
+      }
 
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -1122,9 +1856,11 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
       let markedLeaving = false;
 
       const tick = (now: number) => {
-        if (isVfxSuppressedByExamOrMotion()) {
+        if (isVfxSuppressedByExamOrMotion() || isUi3dDisabled()) {
           stopCurrent();
           setBanner(null);
+          setActiveEffectId('');
+          setIsOrchestrated(false);
           setIsActive(false);
           return;
         }
@@ -1136,12 +1872,22 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
         const progress = Math.min(1, elapsedMs / durationMs);
         const fadeWindowMs = 450;
         const remainingMs = durationMs - elapsedMs;
-        const fadeFactor =
+        let fadeFactor =
           elapsedMs < 140
             ? elapsedMs / 140
             : remainingMs < fadeWindowMs
             ? Math.max(0, remainingMs / fadeWindowMs)
             : 1;
+
+        let abortedOut = false;
+        if (abortStartRef.current !== null) {
+          const abortElapsed = now - abortStartRef.current;
+          const abortFade = Math.max(0, 1 - abortElapsed / 220);
+          fadeFactor *= abortFade;
+          if (abortFade <= 0) {
+            abortedOut = true;
+          }
+        }
 
         if (!markedLeaving && remainingMs <= fadeWindowMs) {
           markedLeaving = true;
@@ -1150,17 +1896,46 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, width, height);
-        ctx.save();
-        ctx.globalAlpha = maxOpacity * fadeFactor;
-        drawFrame(ctx, progress, dt, (elapsedMs / 1000) * speedMult);
-        ctx.restore();
 
-        if (elapsedMs < durationMs) {
+        if (!abortedOut && fadeFactor > 0) {
+          ctx.save();
+          ctx.globalAlpha = maxOpacity * fadeFactor;
+
+          const anticipationIntensity =
+            delayStartMs > 0 && elapsedMs < delayStartMs
+              ? Math.min(1, elapsedMs / delayStartMs)
+              : 1;
+
+          drawAtmosphericStageBackdrop(
+            ctx,
+            width,
+            height,
+            sceneTheme,
+            rankOrder,
+            progress,
+            (elapsedMs / 1000) * speedMult,
+            anticipationIntensity
+          );
+
+          if (elapsedMs >= delayStartMs) {
+            const burstElapsedMs = elapsedMs - delayStartMs;
+            const burstSpanMs = Math.max(1, durationMs - delayStartMs);
+            const burstProgress = Math.min(1, burstElapsedMs / burstSpanMs);
+            drawFrame(ctx, burstProgress, dt, (burstElapsedMs / 1000) * speedMult);
+          }
+
+          ctx.restore();
+        }
+
+        if (!abortedOut && elapsedMs < durationMs) {
           rafRef.current = requestAnimationFrame(tick);
         } else {
           ctx.clearRect(0, 0, width, height);
+          abortStartRef.current = null;
           rafRef.current = null;
           setBanner(null);
+          setActiveEffectId('');
+          setIsOrchestrated(false);
           setIsActive(false);
         }
       };
@@ -1169,13 +1944,15 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
     };
 
     window.addEventListener(VFX_TAKEOVER_EVENT, handleTakeoverEvent);
+    window.addEventListener(CUTSCENE_ABORT_EVENT, handleAbortEvent);
     return () => {
       window.removeEventListener(VFX_TAKEOVER_EVENT, handleTakeoverEvent);
+      window.removeEventListener(CUTSCENE_ABORT_EVENT, handleAbortEvent);
       stopCurrent();
     };
   }, []);
 
-  if (suppressed) {
+  if (effectiveSuppressed) {
     return null;
   }
 
@@ -1184,11 +1961,12 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
       className="ccj-vfx-root"
       aria-hidden="true"
       data-active={isActive ? 'true' : 'false'}
-      data-effect={banner?.effectId || ''}
+      data-effect={activeEffectId}
+      data-orchestrated={isOrchestrated ? 'true' : 'false'}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 9998,
+        zIndex: isOrchestrated ? 2501 : 9998,
         pointerEvents: 'none',
         overflow: 'hidden',
         visibility: isActive || banner ? 'visible' : 'hidden'
@@ -1207,12 +1985,51 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
         }}
       />
 
+      {banner?.isPreviewLetterbox && (
+        <>
+          <div
+            data-testid="vfx-preview-letterbox-top"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: banner.letterboxHeight,
+              background: '#020617',
+              transformOrigin: 'top center',
+              transform: banner.leaving ? 'scaleY(0)' : 'scaleY(1)',
+              opacity: banner.leaving ? 0 : 0.94,
+              transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+              pointerEvents: 'none',
+              borderBottom: `1px solid ${banner.accent}44`
+            }}
+          />
+          <div
+            data-testid="vfx-preview-letterbox-bottom"
+            style={{
+              position: 'fixed',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: banner.letterboxHeight,
+              background: '#020617',
+              transformOrigin: 'bottom center',
+              transform: banner.leaving ? 'scaleY(0)' : 'scaleY(1)',
+              opacity: banner.leaving ? 0 : 0.94,
+              transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+              pointerEvents: 'none',
+              borderTop: `1px solid ${banner.accent}44`
+            }}
+          />
+        </>
+      )}
+
       {banner && (
         <div
           data-testid="vfx-takeover-banner"
           style={{
             position: 'fixed',
-            top: '68px',
+            top: banner.isPreviewLetterbox ? `calc(${banner.letterboxHeight} + 22px)` : '68px',
             left: '50%',
             transform: banner.leaving
               ? 'translate3d(-50%, -14px, 0) scale(0.95)'
@@ -1223,23 +2040,56 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
             display: 'inline-flex',
             alignItems: 'center',
             gap: '12px',
-            padding: '10px 22px',
-            borderRadius: '999px',
-            background: 'rgba(15, 23, 42, 0.88)',
+            padding: banner.isPreviewLetterbox ? '11px 24px' : '10px 22px',
+            borderRadius: banner.isPreviewLetterbox ? '14px' : '999px',
+            background: 'rgba(15, 23, 42, 0.9)',
             border: `1.5px solid ${banner.accent}`,
-            boxShadow: `0 12px 36px rgba(2, 6, 23, 0.48), 0 0 24px ${banner.accent}55`,
+            boxShadow: `0 12px 36px rgba(2, 6, 23, 0.52), 0 0 24px ${banner.accent}44`,
             backdropFilter: 'blur(10px)',
             WebkitBackdropFilter: 'blur(10px)'
           }}
         >
-          <img
-            src={getVfxSpriteDataUrl(banner.iconKey)}
-            alt=""
-            width={30}
-            height={30}
-            style={{ width: 30, height: 30, flexShrink: 0, display: 'block' }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+          {!banner.isPreviewLetterbox && (
+            <img
+              src={getVfxSpriteDataUrl(banner.iconKey)}
+              alt=""
+              width={30}
+              height={30}
+              style={{ width: 30, height: 30, flexShrink: 0, display: 'block' }}
+            />
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
+            {banner.isPreviewLetterbox && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    letterSpacing: '0.14em',
+                    textTransform: 'uppercase',
+                    color: banner.accent
+                  }}
+                >
+                  {banner.eyebrow}
+                </span>
+                {banner.ribbon && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      color: '#f8fafc',
+                      padding: '1px 6px',
+                      borderRadius: '4px',
+                      background: `${banner.accent}33`,
+                      border: `1px solid ${banner.accent}66`
+                    }}
+                  >
+                    {banner.ribbon}
+                  </span>
+                )}
+              </div>
+            )}
             <span
               style={{
                 fontSize: '15px',
@@ -1254,7 +2104,7 @@ export const FullscreenTakeoverCanvas: React.FC<FullscreenTakeoverCanvasProps> =
               style={{
                 fontSize: '11.5px',
                 fontWeight: 600,
-                color: banner.accent
+                color: banner.isPreviewLetterbox ? 'rgba(203, 213, 225, 0.88)' : banner.accent
               }}
             >
               {banner.subtitle}

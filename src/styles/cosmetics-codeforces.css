@@ -317,6 +317,57 @@
   border-right-color: #ec4899;
 }
 
+/* Apex LGM: Nhật Thực Trảm Không — Bisected Crimson-Gold Eclipse Ring (`frame_eclipse_sever`) */
+.cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-inner {
+  border: 3px solid #ff1e42;
+  box-shadow:
+    0 0 0 2px #12040a,
+    0 0 28px rgba(255, 30, 66, 0.88),
+    inset 0 0 10px rgba(255, 209, 102, 0.28);
+}
+.cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-ring-a {
+  inset: -6.5px;
+  background: conic-gradient(
+    from -32deg,
+    #12040a 0deg 142deg,
+    #ff1e42 152deg 175deg,
+    #ffffff 178deg 182deg,
+    #ffd166 185deg 214deg,
+    #ff1e42 228deg 344deg,
+    #12040a 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.8px), #000 calc(100% - 3.2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.8px), #000 calc(100% - 3.2px));
+  box-shadow: 0 0 20px rgba(255, 30, 66, 0.82);
+  animation: cf-orbit-3d-a 2.5s linear infinite;
+}
+.cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-ring-b {
+  inset: -9px;
+  border: 2.5px solid rgba(18, 4, 10, 0.85);
+  border-top-color: #ffd166;
+  border-bottom-color: #ff1e42;
+  border-right-color: #ffffff;
+  box-shadow: 0 0 16px rgba(255, 209, 102, 0.52);
+  animation: cf-orbit-3d-b 2.9s linear infinite;
+}
+.cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-ring-b::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -4px;
+  right: -4px;
+  height: 1.6px;
+  margin-top: -0.8px;
+  background: linear-gradient(90deg, transparent 0%, #ff1e42 18%, #ffd166 48%, #ffffff 50%, #ffd166 52%, #ff1e42 82%, transparent 100%);
+  transform: rotate(-32deg);
+  opacity: 0.88;
+  pointer-events: none;
+}
+.cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-ring-b::after {
+  background: #ffd166;
+  box-shadow: 0 0 12px 3px #ff1e42, 0 0 5px 1px #ffffff;
+}
+
 @keyframes cf-crown-float {
   0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
   50% { transform: translateX(-50%) translateY(-3px) scale(1.06); }
@@ -460,6 +511,27 @@
   animation: cf-name-sheen 2.5s linear infinite;
 }
 
+/* Tier 8 Apex LGM: Nhật Thực Trảm Không (`name_eclipse_sever`) — Obsidian-Crimson + Gold Meridian Streak */
+.cf-name-legendary_grandmaster.cf-style-eclipse_sever {
+  font-weight: 900;
+  background-image: linear-gradient(
+    108deg,
+    #ff1e42 0%,
+    #fb7185 26%,
+    #ffd166 46%,
+    #ffffff 50%,
+    #ffd166 54%,
+    #ff1e42 76%,
+    #9f1239 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 30, 66, 0.56));
+  animation: cf-name-sheen 2.3s linear infinite;
+}
+
 @keyframes cf-name-sheen {
   0% { background-position: 180% 0; }
   100% { background-position: -40% 0; }
@@ -520,6 +592,14 @@ html[data-theme="cozy"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon,
 html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon,
 html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster.cf-style-sakura_dragon {
   background-image: linear-gradient(105deg, #9f1239 0%, #be123c 36%, #b45309 62%, #881337 100%);
+  filter: none;
+}
+
+html[data-theme="light"] .cf-name-legendary_grandmaster.cf-style-eclipse_sever,
+html[data-theme="cozy"] .cf-name-legendary_grandmaster.cf-style-eclipse_sever,
+html[data-theme="custom"][data-custom-base="light"] .cf-name-legendary_grandmaster.cf-style-eclipse_sever,
+html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaster.cf-style-eclipse_sever {
+  background-image: linear-gradient(108deg, #881337 0%, #be123c 34%, #b45309 50%, #9f1239 74%, #1f0612 100%);
   filter: none;
 }
 
@@ -632,6 +712,37 @@ html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaste
     transparent 80%
   );
   background-size: 240% 100%;
+}
+
+/* Apex LGM: Nhật Thực Trảm Không Solar Corona + Eclipse Embers (`aura_eclipse_sever`) */
+.cf-aura-legendary_grandmaster.cf-style-eclipse_sever {
+  box-shadow:
+    0 0 0 2.5px #ff1e42,
+    0 0 0 5.5px rgba(18, 4, 10, 0.92),
+    0 18px 48px -4px rgba(255, 30, 66, 0.62),
+    inset 0 0 22px rgba(255, 209, 102, 0.14);
+}
+.cf-aura-legendary_grandmaster.cf-style-eclipse_sever::before {
+  background: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(255, 30, 66, 0.24) 44%,
+    rgba(255, 209, 102, 0.36) 49%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 209, 102, 0.32) 51%,
+    rgba(255, 30, 66, 0.22) 56%,
+    transparent 76%
+  );
+  background-size: 240% 100%;
+  animation: cf-aura-sweep-move 3.6s ease-in-out infinite;
+}
+.cf-aura-legendary_grandmaster.cf-style-eclipse_sever::after {
+  background-image:
+    radial-gradient(circle 2.6px at 12% 24%, #ffd166 0%, transparent 100%),
+    radial-gradient(circle 2.2px at 34% 78%, #ff1e42 0%, transparent 100%),
+    radial-gradient(circle 3px at 62% 20%, #ffd166 0%, transparent 100%),
+    radial-gradient(circle 2.2px at 82% 74%, #ff3b5c 0%, transparent 100%),
+    radial-gradient(circle 2.4px at 91% 32%, #fffbeb 0%, transparent 100%);
 }
 
 /* Floating GPU ambient stardust motes on high-tier auras */
@@ -953,6 +1064,109 @@ html[data-theme="cozy"] .cert-holo-foil {
 }
 
 /* --------------------------------------------------------------------------
+   6F. VIEWPORT BORDER: vb_eclipse_sever (Solar-Corona Plasma + 4 Astral Blade Sigils)
+   -------------------------------------------------------------------------- */
+.ccj-vfx-frame.style-vb_eclipse_sever .ccj-vfx-edge-glow {
+  box-shadow:
+    inset 0 0 28px rgba(255, 30, 66, 0.4),
+    inset 0 0 68px rgba(255, 209, 102, 0.16);
+  animation: cf-eclipse-corona-breathe 4.2s ease-in-out infinite;
+}
+
+.ccj-vfx-eclipse-rail {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.88;
+  will-change: opacity, transform;
+  animation: cf-eclipse-corona-breathe 3.4s ease-in-out infinite;
+}
+
+.ccj-vfx-eclipse-rail.top,
+.ccj-vfx-eclipse-rail.bottom {
+  left: 38px;
+  right: 38px;
+  height: 2.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #ff1e42 18%,
+    #ffd166 47%,
+    #ffffff 50%,
+    #ffd166 53%,
+    #ff1e42 82%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px rgba(255, 30, 66, 0.78);
+}
+.ccj-vfx-eclipse-rail.top { top: 0; }
+.ccj-vfx-eclipse-rail.bottom { bottom: 0; animation-delay: -1.7s; }
+
+.ccj-vfx-eclipse-rail.left,
+.ccj-vfx-eclipse-rail.right {
+  top: 38px;
+  bottom: 38px;
+  width: 2.5px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    #ff1e42 18%,
+    #ffd166 47%,
+    #ffffff 50%,
+    #ffd166 53%,
+    #ff1e42 82%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px rgba(255, 30, 66, 0.78);
+}
+.ccj-vfx-eclipse-rail.left { left: 0; animation-delay: -0.85s; }
+.ccj-vfx-eclipse-rail.right { right: 0; animation-delay: -2.55s; }
+
+.ccj-vfx-eclipse-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(255, 30, 66, 0.78));
+  will-change: transform, opacity;
+}
+
+.ccj-vfx-eclipse-corner.tl { top: 4px; left: 4px; }
+.ccj-vfx-eclipse-corner.tr { top: 4px; right: 4px; transform: scaleX(-1); }
+.ccj-vfx-eclipse-corner.bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+.ccj-vfx-eclipse-corner.br { bottom: 4px; right: 4px; transform: scale(-1); }
+
+html[data-ide-fullscreen="true"] .ccj-vfx-eclipse-corner {
+  display: none;
+}
+
+.ccj-vfx-eclipse-flare {
+  background: radial-gradient(circle, rgba(255, 209, 102, 0.82) 0%, rgba(255, 30, 66, 0.45) 48%, transparent 72%);
+}
+
+.ccj-vfx-frame.style-vb_eclipse_sever.ccj-vfx-cheering .ccj-vfx-edge-glow {
+  box-shadow:
+    inset 0 0 42px rgba(255, 30, 66, 0.68),
+    inset 0 0 88px rgba(255, 209, 102, 0.34);
+}
+
+.ccj-vfx-frame.style-vb_eclipse_sever.ccj-vfx-cheering .ccj-vfx-eclipse-sigil-svg {
+  animation: cf-eclipse-sigil-pulse 520ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+@keyframes cf-eclipse-corona-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes cf-eclipse-sigil-pulse {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.22) rotate(8deg); }
+}
+
+/* --------------------------------------------------------------------------
    7. STRICT GUARDS: data-ui-3d="off", EXAM FOCUS, REDUCED MOTION
    -------------------------------------------------------------------------- */
 html[data-ui-3d="off"] .cf-avatar-ring-a,
@@ -995,8 +1209,14 @@ html[data-reduced-motion="true"] .pd-plasma-fill::after {
 }
 
 html[data-ui-3d="off"] .ccj-click-ripple,
+html[data-ui-3d="off"] .ccj-vfx-eclipse-rail,
+html[data-ui-3d="off"] .ccj-vfx-eclipse-corner,
 html[data-exam-focus="true"] .ccj-click-ripple,
-html[data-reduced-motion="true"] .ccj-click-ripple {
+html[data-exam-focus="true"] .ccj-vfx-eclipse-rail,
+html[data-exam-focus="true"] .ccj-vfx-eclipse-corner,
+html[data-reduced-motion="true"] .ccj-click-ripple,
+html[data-reduced-motion="true"] .ccj-vfx-eclipse-rail,
+html[data-reduced-motion="true"] .ccj-vfx-eclipse-corner {
   display: none !important;
 }
 
@@ -1012,7 +1232,9 @@ html[data-reduced-motion="true"] .ccj-click-ripple {
   .cf-aura-wrap::before,
   .cf-aura-wrap::after,
   .sub-row-ac-shimmer,
-  .pd-plasma-fill::after {
+  .pd-plasma-fill::after,
+  .ccj-vfx-eclipse-rail,
+  .ccj-vfx-eclipse-sigil-svg {
     animation: none !important;
   }
   .ccj-click-ripple {

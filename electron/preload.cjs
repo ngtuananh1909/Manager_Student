@@ -68,6 +68,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   migrateDataDirectory: (targetDir) => ipcRenderer.invoke('storage:migrate-and-relaunch', targetDir),
   openDataDirectory: () => ipcRenderer.invoke('storage:open-data-dir'),
 
+  // Olympic Real-PC Sandbox APIs (launch real installed Code::Blocks / Dev-C++ & Win32 docked split-screen)
+  olympicInitSandbox: (opts) => ipcRenderer.invoke('olympic:init-sandbox', opts),
+  olympicOpenExplorer: (opts) => ipcRenderer.invoke('olympic:open-explorer', opts),
+  olympicLaunchRealIde: (opts) => ipcRenderer.invoke('olympic:launch-real-ide', opts),
+  olympicScanSandbox: (opts) => ipcRenderer.invoke('olympic:scan-sandbox', opts),
+  olympicEnterDockedMode: (opts) => ipcRenderer.invoke('olympic:enter-docked-mode', opts),
+  olympicExitDockedMode: () => ipcRenderer.invoke('olympic:exit-docked-mode'),
+  olympicLockRealIdes: () => ipcRenderer.invoke('olympic:lock-real-ides'),
+
   // Competitive Companion Listener & Official OJ Submit Window APIs
   startCompetitiveCompanion: (port) => ipcRenderer.invoke('oj:companion-start', port),
   stopCompetitiveCompanion: () => ipcRenderer.invoke('oj:companion-stop'),

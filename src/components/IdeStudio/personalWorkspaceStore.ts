@@ -46,6 +46,49 @@ export const PERSONAL_WORKSPACE_EXTENSIONS = [
   '.md'
 ] as const;
 
+export const PERSONAL_WORKSPACE_IMPORT_EXTENSIONS = [
+  '.cpp',
+  '.cc',
+  '.cxx',
+  '.c',
+  '.h',
+  '.hpp',
+  '.hh',
+  '.py',
+  '.js',
+  '.jsx',
+  '.ts',
+  '.tsx',
+  '.java',
+  '.pas',
+  '.go',
+  '.rs',
+  '.cs',
+  '.inp',
+  '.in',
+  '.out',
+  '.ans',
+  '.txt',
+  '.log',
+  '.csv',
+  '.md',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.xml',
+  '.html',
+  '.css',
+  '.sql',
+  '.sh',
+  '.bat',
+  '.ps1',
+  '.toml',
+  '.env',
+  '.cmake'
+] as const;
+
+const IMPORT_EXT_SET = new Set<string>(PERSONAL_WORKSPACE_IMPORT_EXTENSIONS);
+
 export const MAX_PERSONAL_PROJECTS = 100;
 export const MAX_PERSONAL_FILES_PER_PROJECT = 100;
 export const MAX_PERSONAL_FILE_BYTES = 5 * 1024 * 1024;
@@ -137,19 +180,48 @@ function getExtensionLower(name: string): string {
 
 export function inferPersonalFileKind(name: string): PersonalFileKind {
   const ext = getExtensionLower(name.trim());
-  if (ext === '.cpp') return 'cpp';
-  if (ext === '.h' || ext === '.hpp') return 'header';
-  if (ext === '.inp') return 'input';
-  if (ext === '.out') return 'output';
+  if (ext === '.cpp' || ext === '.cc' || ext === '.cxx' || ext === '.c') return 'cpp';
+  if (ext === '.h' || ext === '.hpp' || ext === '.hh') return 'header';
+  if (ext === '.inp' || ext === '.in') return 'input';
+  if (ext === '.out' || ext === '.ans') return 'output';
   if (ext === '.md') return 'markdown';
   return 'text';
 }
 
-export function getPersonalMonacoLanguage(name: string): 'cpp' | 'markdown' | 'plaintext' {
-  const kind = inferPersonalFileKind(name);
-  if (kind === 'cpp' || kind === 'header') return 'cpp';
-  if (kind === 'markdown') return 'markdown';
-  return 'plaintext';
+const MONACO_LANG_BY_EXT: Record<string, string> = {
+  '.cpp': 'cpp',
+  '.cc': 'cpp',
+  '.cxx': 'cpp',
+  '.c': 'c',
+  '.h': 'cpp',
+  '.hpp': 'cpp',
+  '.hh': 'cpp',
+  '.py': 'python',
+  '.js': 'javascript',
+  '.jsx': 'javascript',
+  '.ts': 'typescript',
+  '.tsx': 'typescript',
+  '.java': 'java',
+  '.pas': 'pascal',
+  '.go': 'go',
+  '.rs': 'rust',
+  '.cs': 'csharp',
+  '.json': 'json',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.xml': 'xml',
+  '.html': 'html',
+  '.css': 'css',
+  '.sql': 'sql',
+  '.sh': 'shell',
+  '.bat': 'bat',
+  '.ps1': 'powershell',
+  '.md': 'markdown',
+};
+
+export function getPersonalMonacoLanguage(name: string): string {
+  const ext = getExtensionLower(name.trim());
+  return MONACO_LANG_BY_EXT[ext] || 'plaintext';
 }
 
 export function validatePersonalProjectName(
@@ -198,10 +270,10 @@ export function validatePersonalFileName(
     };
   }
   const ext = getExtensionLower(name);
-  if (!(PERSONAL_WORKSPACE_EXTENSIONS as readonly string[]).includes(ext)) {
+  if (!IMPORT_EXT_SET.has(ext)) {
     return {
       ok: false,
-      error: `Chỉ hỗ trợ đuôi: ${PERSONAL_WORKSPACE_EXTENSIONS.join(', ')}.`
+      error: `Đuôi tệp "${ext || '(không có)'}" chưa được hỗ trợ trong Workspace.`
     };
   }
   const targetFolder = typeof folder === 'string' ? folder.trim() : '';
@@ -416,7 +488,7 @@ function sanitizeProject(raw: unknown, seenProjectIds: Set<string>): PersonalWor
       fName.includes('..') ||
       !/^[A-Za-z0-9._-]+$/.test(fName) ||
       fName.startsWith('.') ||
-      !(PERSONAL_WORKSPACE_EXTENSIONS as readonly string[]).includes(ext)
+      !IMPORT_EXT_SET.has(ext)
     ) {
       continue;
     }
@@ -852,22 +924,31 @@ function deduplicateFileName(baseName: string, existingNamesLower: Set<string>):
 export function importFilesIntoProject(
   state: PersonalWorkspaceState,
   projectId: string,
-  entries: Array<{ name: string; content: string }>
+  entries: Array<{ name: string; content: string; folder?: string }>,
+  options?: { preserveFolders?: boolean }
 ): { state: PersonalWorkspaceState; importedCount: number; skipped: string[] } {
   const project = state.projects.find((p) => p.id === projectId);
   if (!project) {
     return { state, importedCount: 0, skipped: entries.map((e) => e.name) };
   }
 
+  const preserveFolders = Boolean(options?.preserveFolders);
   const now = Date.now();
   const nextFiles = [...project.files];
-  const existingLower = new Set(nextFiles.map((f) => f.name.toLowerCase()));
+  const nextFolders = [...(project.folders || [])];
+  const seenFoldersLower = new Set(nextFolders.map((f) => f.toLowerCase()));
+  const existingKeysLower = new Set(
+    nextFiles.map((f) => `${(f.folder || '').toLowerCase()}/${f.name.toLowerCase()}`)
+  );
   const skipped: string[] = [];
   const addedFiles: PersonalWorkspaceFile[] = [];
 
   for (const entry of entries) {
     if (!entry || typeof entry.name !== 'string' || typeof entry.content !== 'string') continue;
-    const rawBase = entry.name.split(/[/\\]/).pop()?.trim() || '';
+
+    const normalizedRawPath = entry.name.replace(/\\/g, '/').trim();
+    const parts = normalizedRawPath.split('/').filter(Boolean);
+    const rawBase = parts.pop() || '';
     const cleanedBase = rawBase.replace(/[^A-Za-z0-9._-]/g, '_');
     const ext = getExtensionLower(cleanedBase);
 
@@ -875,14 +956,14 @@ export function importFilesIntoProject(
       !cleanedBase ||
       cleanedBase.startsWith('.') ||
       cleanedBase.includes('..') ||
-      !(PERSONAL_WORKSPACE_EXTENSIONS as readonly string[]).includes(ext)
+      !IMPORT_EXT_SET.has(ext)
     ) {
       skipped.push(entry.name);
       continue;
     }
 
     if (entry.content.length > MAX_PERSONAL_FILE_BYTES) {
-      skipped.push(`${entry.name} (> 512 KB)`);
+      skipped.push(`${entry.name} (> 5 MB)`);
       continue;
     }
 
@@ -891,12 +972,51 @@ export function importFilesIntoProject(
       continue;
     }
 
-    const finalName = deduplicateFileName(cleanedBase, existingLower);
-    existingLower.add(finalName.toLowerCase());
+    let resolvedFolder = '';
+    if (preserveFolders) {
+      const rawFolderSource =
+        typeof entry.folder === 'string' && entry.folder.trim()
+          ? entry.folder.replace(/\\/g, '/').trim()
+          : parts.join('/');
+      if (rawFolderSource) {
+        const sanitizedSegs = rawFolderSource
+          .split('/')
+          .filter(Boolean)
+          .slice(0, MAX_FOLDER_DEPTH)
+          .map((seg) => seg.replace(/[^A-Za-z0-9._-]/g, '_'))
+          .filter((seg) => seg && !seg.startsWith('.'));
+        if (sanitizedSegs.length > 0) {
+          const check = sanitizeFolderPath(sanitizedSegs.join('/'));
+          if (check.ok && check.folder) {
+            resolvedFolder = check.folder;
+            // Register each intermediate ancestor folder so ChauCaoExplorerTree displays nested tree cleanly
+            for (let depth = 1; depth <= sanitizedSegs.length; depth++) {
+              const ancestor = sanitizedSegs.slice(0, depth).join('/');
+              const ancLower = ancestor.toLowerCase();
+              if (!seenFoldersLower.has(ancLower) && nextFolders.length < MAX_FOLDERS_PER_PROJECT) {
+                seenFoldersLower.add(ancLower);
+                nextFolders.push(ancestor);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const folderExistingNamesLower = new Set(
+      nextFiles
+        .filter((f) => (f.folder || '').toLowerCase() === resolvedFolder.toLowerCase())
+        .map((f) => f.name.toLowerCase())
+    );
+    const finalName = deduplicateFileName(cleanedBase, folderExistingNamesLower);
+    const finalKey = `${resolvedFolder.toLowerCase()}/${finalName.toLowerCase()}`;
+    if (existingKeysLower.has(finalKey)) continue;
+    existingKeysLower.add(finalKey);
 
     const newFile: PersonalWorkspaceFile = {
       id: makeId('file'),
       name: finalName,
+      ...(resolvedFolder ? { folder: resolvedFolder } : {}),
       content: entry.content,
       updatedAt: now
     };
@@ -915,6 +1035,7 @@ export function importFilesIntoProject(
           ...p,
           updatedAt: now,
           files: nextFiles,
+          folders: nextFolders,
           openTabIds: p.openTabIds.includes(firstAdded.id)
             ? p.openTabIds
             : [...p.openTabIds, firstAdded.id],

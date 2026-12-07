@@ -22,7 +22,7 @@ const ROADMAP_TOPICS_LIST = [
 ];
 
 import React, { useState, useEffect, useRef } from 'react';
-import { apiFetch, downloadAuthenticatedFile } from '../../lib/api';
+import { apiFetch, downloadAuthenticatedFile, getAccessToken } from '../../lib/api';
 import { DiagnosticsInfo } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import {
@@ -229,11 +229,16 @@ export const JudgeSettings: React.FC = () => {
   }, [showDeviceModal, confirmDialog, confirmBusy]);
 
   // Auto-Update State
-  const [currentAppVersion, setCurrentAppVersion] = useState<string>('1.9.0');
+  const [currentAppVersion, setCurrentAppVersion] = useState<string>('2.1.3');
   const [updateServerInfo, setUpdateServerInfo] = useState<any>(null);
   const [publishMessage, setPublishMessage] = useState<string>('');
   const [tunnelCompatStatus, setTunnelCompatStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [verifyingTunnelCompat, setVerifyingTunnelCompat] = useState<boolean>(false);
+  const [customUpdatesDirInput, setCustomUpdatesDirInput] = useState<string>('');
+  const [savingUpdatesDir, setSavingUpdatesDir] = useState<boolean>(false);
+  const [uploadingUpdatePct, setUploadingUpdatePct] = useState<number | null>(null);
+  const [broadcastingUpdate, setBroadcastingUpdate] = useState<boolean>(false);
+  const updateFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Docker PostgreSQL / SQL Dump -> SQLite Migration State
   const [pgDetectLoading, setPgDetectLoading] = useState<boolean>(false);
@@ -1048,6 +1053,7 @@ export const JudgeSettings: React.FC = () => {
       if (res.ok) {
         const info = await res.json();
         setUpdateServerInfo(info);
+        setCustomUpdatesDirInput(typeof info?.customUpdatesDir === 'string' ? info.customUpdatesDir : '');
         if (!(window as any).electronAPI?.getAppVersion && info?.serverVersion) {
           setCurrentAppVersion(info.serverVersion);
         }
@@ -1093,6 +1099,90 @@ export const JudgeSettings: React.FC = () => {
       });
     } finally {
       setVerifyingTunnelCompat(false);
+    }
+  };
+
+  const handleSaveCustomUpdatesDir = async () => {
+    setSavingUpdatesDir(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/update/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customUpdatesDir: customUpdatesDirInput.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        showToast('success', data.customUpdatesDir
+          ? `Đã lưu thư mục cập nhật tùy chỉnh: ${data.customUpdatesDir}`
+          : `Đã đặt lại thư mục cập nhật mặc định: ${data.updatesDir}`);
+        fetchUpdateInfo();
+      } else {
+        showToast('error', data.error || 'Không thể lưu thư mục cập nhật.');
+      }
+    } catch (err: any) {
+      showToast('error', err?.message || 'Lỗi kết nối máy chủ.');
+    } finally {
+      setSavingUpdatesDir(false);
+    }
+  };
+
+  const handleUploadUpdateFile = async (file: File) => {
+    if (!file) return;
+    setUploadingUpdatePct(0);
+    setPublishMessage('');
+    try {
+      const token = getAccessToken();
+      const result: any = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${serverUrl}/api/update/upload`);
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-Update-Filename', encodeURIComponent(file.name));
+        xhr.setRequestHeader('X-Update-Broadcast', '1');
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            setUploadingUpdatePct(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+          }
+        };
+        xhr.onload = () => {
+          let parsed: any = {};
+          try { parsed = JSON.parse(xhr.responseText || '{}'); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300 && parsed.success) {
+            resolve(parsed);
+          } else {
+            reject(new Error(parsed.error || `HTTP ${xhr.status}`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Lỗi mạng khi tải file bộ cài lên máy chủ.'));
+        xhr.send(file);
+      });
+      setUploadingUpdatePct(100);
+      setPublishMessage(`Đã tải lên & phát thông báo cập nhật v${result.manifest?.version || ''}: ${result.fileName} (${result.sizeMB} MB)`);
+      showToast('success', `Đã phát hành ${result.fileName} và gửi thông báo tới toàn bộ học sinh!`);
+      fetchUpdateInfo();
+      setTimeout(() => setPublishMessage(''), 7000);
+    } catch (err: any) {
+      showToast('error', `Lỗi tải lên bộ cài: ${err?.message || 'Không xác định'}`);
+    } finally {
+      setUploadingUpdatePct(null);
+      if (updateFileInputRef.current) updateFileInputRef.current.value = '';
+    }
+  };
+
+  const handleBroadcastUpdateNow = async () => {
+    setBroadcastingUpdate(true);
+    try {
+      const res = await apiFetch(`${serverUrl}/api/update/broadcast`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        showToast('success', `Đã phát thông báo cập nhật v${data.latest?.version || ''} tới toàn bộ máy học sinh đang kết nối!`);
+      } else {
+        showToast('error', data.message || data.error || 'Chưa có file cài đặt để phát thông báo.');
+      }
+    } catch (err: any) {
+      showToast('error', err?.message || 'Lỗi phát thông báo cập nhật.');
+    } finally {
+      setBroadcastingUpdate(false);
     }
   };
 
@@ -2923,13 +3013,75 @@ export const JudgeSettings: React.FC = () => {
               </div>
             )}
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            {/* Custom Updates Directory Configuration */}
+            <div style={{
+              marginBottom: '16px',
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-subtle)'
+            }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '6px' }}>
+                Thư mục chứa bộ cài cập nhật (Tùy chỉnh)
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
+                Đang sử dụng: <code>{updateServerInfo?.updatesDir || '%APPDATA%\\SchoolJudge LAN\\updates'}</code>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  data-testid="input-custom-updates-dir"
+                  className="form-input"
+                  value={customUpdatesDirInput}
+                  onChange={(e) => setCustomUpdatesDirInput(e.target.value)}
+                  placeholder="Để trống = mặc định (%APPDATA%\SchoolJudge LAN\updates), VD: D:\updates"
+                  style={{ flex: 1, minWidth: '260px', fontSize: '0.82rem' }}
+                />
+                <button
+                  type="button"
+                  data-testid="btn-save-custom-updates-dir"
+                  className="btn btn-outline btn-sm"
+                  disabled={savingUpdatesDir}
+                  onClick={handleSaveCustomUpdatesDir}
+                >
+                  {savingUpdatesDir ? 'Đang lưu...' : 'Lưu Thư Mục'}
+                </button>
+              </div>
+            </div>
+
+            <input
+              ref={updateFileInputRef}
+              type="file"
+              accept=".exe,.deb,.AppImage,.tar.gz"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUploadUpdateFile(f);
+              }}
+            />
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                data-testid="btn-upload-update-installer"
                 className="btn btn-primary"
-                onClick={handlePublishUpdate}
+                disabled={uploadingUpdatePct !== null}
+                onClick={() => updateFileInputRef.current?.click()}
               >
-                <UploadCloud size={16} /> Chọn File .exe Để Phát Hành Cập Nhật
+                <UploadCloud size={16} />{' '}
+                {uploadingUpdatePct !== null
+                  ? `Đang tải lên (${uploadingUpdatePct}%)...`
+                  : 'Tải Lên Bộ Cài (.exe) & Phát Cập Nhật Ngay'}
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-broadcast-update-now"
+                className="btn btn-outline"
+                disabled={broadcastingUpdate || !updateServerInfo?.latestInstaller}
+                onClick={handleBroadcastUpdateNow}
+              >
+                <RefreshCw size={15} /> {broadcastingUpdate ? 'Đang phát...' : 'Phát Thông Báo Tới Học Sinh'}
               </button>
 
               <button

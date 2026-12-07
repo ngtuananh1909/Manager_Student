@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import katex from 'katex';
 import DOMPurify from 'dompurify';
+import { repairStatementMath, stripLeadingEmoji, tidyStatementMarkdown } from '../lib/mathRepair';
 
 interface MathTextProps {
   content?: string | null;
@@ -159,7 +160,16 @@ const KNOWN_LATEX_CMDS =
 const DOUBLE_BACKSLASH_CMD_RE = new RegExp(`(?<!\\\\)\\\\\\\\(${KNOWN_LATEX_CMDS})\\b`, 'g');
 
 const SAFE_HTML_TAG_DETECT_RE =
-  /<(?:p|div|br|b|strong|i|em|u|ul|ol|li|table|tr|td|th|thead|tbody|sup|sub|h[1-6]|span|pre|code|hr|blockquote)\b[^>]*>/i;
+  /<(?:p|div|br|b|strong|i|em|u|ul|ol|li|table|tr|td|th|thead|tbody|sup|sub|h[1-6]|span|pre|code|hr|blockquote)(?:\s+[a-z][a-z0-9-]*(?:\s*=\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s>"'\n]+))?)*\s*\/?>/i;
+
+function containsSafeHtmlTags(text: string): boolean {
+  if (!text) return false;
+  const stripped = text.replace(
+    /```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n\r]+?\$|`[^`\n\r]+?`/g,
+    ' '
+  );
+  return SAFE_HTML_TAG_DETECT_RE.test(stripped);
+}
 
 const STATEMENT_ALLOWED_TAGS = [
   'p',
@@ -237,6 +247,41 @@ export function normalizeStatementTypography(raw: string): string {
 }
 
 /**
+ * Some imported statements (Word/PDF -> text) arrive with every newline lost, so Markdown headings,
+ * tables and code fences end up glued into one giant paragraph. Re-insert line breaks conservatively.
+ * Only runs on near-single-line text that clearly contains Markdown structure.
+ */
+export function reflowFlatMarkdown(text: string): string {
+  if (!text || text.length < 200) return text;
+  const lineCount = text.split('\n').filter((l) => l.trim()).length;
+  if (lineCount > 3) return text;
+  const hasHeading = /\s#{1,6}\s+\S/.test(text);
+  const hasTable = /\|\s*:?-{3,}:?\s*\|/.test(text);
+  const hasFence = text.includes('```');
+  if (!hasHeading && !hasTable && !hasFence) return text;
+
+  return text
+    .split(/(```[\s\S]*?```)/g)
+    .map((seg) => {
+      if (seg.startsWith('```') && seg.endsWith('```') && seg.length >= 6) {
+        return `\n${seg}\n`;
+      }
+      let s = seg;
+      s = s.replace(/[ \t]+(#{1,6})[ \t]+(?=\S)/g, '\n\n$1 ');
+      if (hasTable) {
+        s = s.replace(/\|[ \t]+\|/g, '|\n|');
+        s = s.replace(/([^\n|])[ \t]+(\|[ \t]*[^|\n]+\|)/, '$1\n\n$2');
+      }
+      s = s.replace(/[ \t]+(?=\*\*(?:Đầu vào|Đầu ra|Giải thích)\b)/g, '\n');
+      s = s.replace(/[ \t]+(?=\d\.[ \t]+(?:Dữ liệu|Kết quả|Ràng buộc|Yêu cầu|Bài toán|Ví dụ)\b)/g, '\n\n');
+      return s;
+    })
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
  * Clean and normalize a single LaTeX math expression (ONLY called on content inside $...$ / $$...$$).
  * Strict negative lookbehind (?<!\\) guarantees \le NEVER turns into \\le.
  */
@@ -255,6 +300,7 @@ export function cleanMath(raw: string): string {
   expr = expr.replace(/(?<!\\)\bge\b/g, '\\ge');
   expr = expr.replace(/(?<!\\)\bne\b/g, '\\ne');
   expr = expr.replace(/(?<!\\)\bdots\b/g, '\\dots');
+  expr = expr.replace(/<=/g, '\\le ').replace(/>=/g, '\\ge ');
   expr = expr.replace(/(?<!\\)\bin\b/g, '\\in');
 
   // 4. Escape unescaped % after numbers (e.g. "50%" -> "50\%")
@@ -282,10 +328,48 @@ export function renderMathToString(latex: string, displayMode: boolean): string 
  */
 export function fixCorruptedMath(text: string): string {
   if (!text) return '';
-  let s = normalizeStatementTypography(text);
+  let s = repairStatementMath(normalizeStatementTypography(text));
 
   // 1. Fix literal tab + imes anywhere (corrupted \times from TSV)
   s = s.replace(/\t\s*imes\b/g, ' \\times ');
+
+  // 1a. Close an unterminated inline math span, e.g. "Cho $1 \le M \le 10^{14} và ..." (missing closing $)
+  s = s
+    .split('\n')
+    .map((line) => {
+      if (line.includes('$$') || line.includes('```')) return line;
+      const dollars = line.match(/(?<!\\)\$/g);
+      if (!dollars || dollars.length % 2 === 0) return line;
+      const at = line.lastIndexOf('$');
+      const head = line.slice(0, at + 1);
+      const tail = line.slice(at + 1);
+      const parts = tail.split(/(\s+)/);
+      let used = 0;
+      let lastMathEnd = 0;
+      for (let k = 0; k < parts.length; k++) {
+        const tok = parts[k];
+        if (/^\s*$/.test(tok)) {
+          used += tok.length;
+          continue;
+        }
+        const core = tok.replace(/[.,;:!?)]+$/, '');
+        const looksMath = /[\\^_=<>{}\d]/.test(core) || core.length === 1;
+        if (!core || !looksMath) break;
+        used += core.length;
+        lastMathEnd = used;
+        if (core.length !== tok.length) break;
+        used += tok.length - core.length;
+      }
+      if (lastMathEnd === 0 || !/\\[a-zA-Z]+|\^|_|[=<>]/.test(tail.slice(0, lastMathEnd))) return line;
+      return `${head}${tail.slice(0, lastMathEnd)}$${tail.slice(lastMathEnd)}`;
+    })
+    .join('\n');
+
+  // 1b. Repair broken delimiters such as "$1 \le M <=$10^{14}" (closing $ stuck before the operand)
+  s = s.replace(
+    /(\$[^$\n\r]*?(?:\\le|\\ge|<=|>=|=|<|>)[ \t]*)\$(?=[0-9\\{(A-Za-z])([^\s$]+)(\$?)/g,
+    (_m, head: string, operand: string) => `${head}${operand}$`
+  );
 
   // 2. Process math segments individually so we NEVER match across two separate $ blocks
   const mathParts: string[] = [];
@@ -393,12 +477,12 @@ function preWrapMath(text: string): string {
     }
   );
 
-  // 1. Fix corrupted powers after comparison operators or range (e.g. \le 109 -> \le 10^9)
-  s = s.replace(/(\\le|\\ge|<=|>=|<|>|=)\s*109\b/g, '$1 10^9');
-  s = s.replace(/(\\le|\\ge|<=|>=|<|>|=)\s*105\b/g, '$1 10^5');
-  s = s.replace(/(\\le|\\ge|<=|>=|<|>|=)\s*106\b/g, '$1 10^6');
-  s = s.replace(/(\\le|\\ge|<=|>=|<|>|=)\s*2x105\b/g, '$1 2 \\times 10^5');
-  s = s.replace(/(\\le|\\ge|<=|>=|<|>|=)\s*1018\b/g, '$1 10^{18}');
+  // 1. Fix corrupted powers after inequality operators (e.g. \le 109 -> \le 10^9) without mangling literal = 105 / = 109
+  s = s.replace(/(\\le|\\ge|<=|>=)\s*109\b/g, '$1 10^9');
+  s = s.replace(/(\\le|\\ge|<=|>=)\s*105\b/g, '$1 10^5');
+  s = s.replace(/(\\le|\\ge|<=|>=)\s*106\b/g, '$1 10^6');
+  s = s.replace(/(\\le|\\ge|<=|>=)\s*2x105\b/g, '$1 2 \\times 10^5');
+  s = s.replace(/(\\le|\\ge|<=|>=)\s*1018\b/g, '$1 10^{18}');
 
   // 2. Auto-wrap unwrapped expressions with LaTeX commands
   s = s.replace(
@@ -517,12 +601,16 @@ function renderInline(raw: string, keyPrefix: string): React.ReactNode[] {
 // Tokenize text into blocks: Safe HTML OR Markdown tables, headings, code blocks, dividers, paragraphs
 export const MathText: React.FC<MathTextProps> = ({ content, className = '', style = {} }) => {
   const normalized = useMemo(
-    () => (content ? normalizeStatementTypography(String(content)) : ''),
+    () => {
+      if (!content) return '';
+      const base = normalizeStatementTypography(String(content));
+      return containsSafeHtmlTags(base) ? base : tidyStatementMarkdown(reflowFlatMarkdown(base));
+    },
     [content]
   );
 
   const isHtmlStatement = useMemo(
-    () => Boolean(normalized && SAFE_HTML_TAG_DETECT_RE.test(normalized)),
+    () => Boolean(normalized && containsSafeHtmlTags(normalized)),
     [normalized]
   );
 
@@ -710,7 +798,7 @@ export const MathText: React.FC<MathTextProps> = ({ content, className = '', sty
         flushTextBuffer();
         flushTable();
         const level = headingMatch[1].length;
-        const headingTitle = headingMatch[2].trim();
+        const headingTitle = stripLeadingEmoji(headingMatch[2].trim()) || headingMatch[2].trim();
         const upper = headingTitle.toUpperCase();
 
         let headingColor = 'var(--accent-cyan, #06b6d4)';
@@ -734,6 +822,12 @@ export const MathText: React.FC<MathTextProps> = ({ content, className = '', sty
         } else if (upper.includes('VÍ DỤ') || upper.includes('SAMPLE')) {
           headingColor = 'var(--accent-purple, #a855f7)';
           icon = '💡';
+        } else if (upper.includes('KẾT QUẢ')) {
+          headingColor = 'var(--accent-emerald, #10b981)';
+          icon = '📤';
+        } else if (upper.includes('BÀI TOÁN')) {
+          headingColor = 'var(--accent-cyan, #06b6d4)';
+          icon = '📘';
         }
 
         blocks.push(

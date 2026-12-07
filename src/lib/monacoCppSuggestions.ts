@@ -585,8 +585,7 @@ export function registerCppSuggestions(monaco: any): void {
       }
 
       const word = model.getWordUntilPosition(position);
-      const trimmedBefore = textBefore.trimEnd();
-      const isHashTrigger = trimmedBefore.endsWith('#');
+      const isHashTrigger = textBefore.endsWith('#');
       if (!word.word && !isHashTrigger) {
         return { suggestions: [] };
       }
@@ -834,6 +833,7 @@ export function registerCppSuggestions(monaco: any): void {
       for (const sn of essentialSnippets) {
         pushUnique({
           label: sn.label,
+          filterText: sn.label.includes(' ') ? sn.label.split(' ')[0] : sn.label,
           kind: CompletionItemKind.Snippet,
           insertText: sn.insertText,
           insertTextRules: sn.insertText.includes('${') ? CompletionItemInsertTextRule.InsertAsSnippet : undefined,
@@ -853,6 +853,7 @@ export function registerCppSuggestions(monaco: any): void {
       for (const kw of keywords) {
         pushUnique({
           label: kw,
+          filterText: kw.includes(' ') ? kw.split(' ')[0] : kw,
           kind: CompletionItemKind.Keyword,
           insertText: kw === 'sizeof' ? 'sizeof(${1:val})' : kw,
           insertTextRules: kw === 'sizeof' ? CompletionItemInsertTextRule.InsertAsSnippet : undefined,
@@ -1090,4 +1091,76 @@ export function registerCppSuggestions(monaco: any): void {
       }
     });
   }
+}
+
+const SMART_DISMISS_BOUNDARY_CHARS = new Set([' ', ';', ',', ')', ']', '}', '{', '=']);
+const attachedDismissEditors = new WeakSet<object>();
+
+/**
+ * Dismisses Monaco's open suggest widget immediately when the user types a
+ * token/statement delimiter (space, `;`, `,`, `)`, `]`, `}`, `{`, `=`),
+ * preventing stale completion popups from lingering and hijacking the next Enter key.
+ */
+export function attachSmartSuggestDismiss(editor: any): { dispose: () => void } {
+  if (!editor || typeof editor.onDidChangeModelContent !== 'function') {
+    return { dispose: () => {} };
+  }
+  if (typeof editor === 'object' && attachedDismissEditors.has(editor)) {
+    return { dispose: () => {} };
+  }
+  if (typeof editor === 'object') {
+    attachedDismissEditors.add(editor);
+  }
+
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const hideIfStillAtBoundary = () => {
+    try {
+      const model = editor.getModel?.();
+      const pos = editor.getPosition?.();
+      if (!model || !pos || pos.column <= 1) return;
+      const line: string = model.getLineContent(pos.lineNumber);
+      const prevChar = line[pos.column - 2];
+      if (prevChar && SMART_DISMISS_BOUNDARY_CHARS.has(prevChar)) {
+        editor.trigger('ccj-smart-dismiss', 'hideSuggestWidget', {});
+      }
+    } catch {
+      // Ignore disposed editor race
+    }
+  };
+
+  const contentDisposable = editor.onDidChangeModelContent((e: any) => {
+    if (!e || !Array.isArray(e.changes) || e.changes.length !== 1) return;
+    const text = e.changes[0]?.text;
+    if (typeof text !== 'string' || text.length === 0 || text.length > 2) return;
+    if (!SMART_DISMISS_BOUNDARY_CHARS.has(text[0])) return;
+
+    try {
+      editor.trigger('ccj-smart-dismiss', 'hideSuggestWidget', {});
+    } catch {
+      // Ignore
+    }
+
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+    }
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      hideIfStillAtBoundary();
+    }, 20);
+  });
+
+  const disposeAll = () => {
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    contentDisposable?.dispose?.();
+  };
+
+  if (typeof editor.onDidDispose === 'function') {
+    editor.onDidDispose(disposeAll);
+  }
+
+  return { dispose: disposeAll };
 }

@@ -1141,3 +1141,70 @@ html[data-ide-fullscreen="true"] .ccj-vfx-corner-cluster {
     transform: none !important;
   }
 }
+
+/* Custom Video Cutscene Studio Box */
+.vfx-studio-video-box {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vfx-studio-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.vfx-studio-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vfx-studio-video-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vfx-studio-video-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.vfx-studio-video-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.vfx-studio-video-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vfx-studio-video-sub {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}

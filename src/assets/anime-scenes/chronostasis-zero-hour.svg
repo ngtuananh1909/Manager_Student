@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" fill="none">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="48%" r="72%">
+      <stop offset="0" stop-color="#102a43"/>
+      <stop offset="0.48" stop-color="#071525"/>
+      <stop offset="1" stop-color="#02050c"/>
+    </radialGradient>
+    <linearGradient id="horizon" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#071525" stop-opacity="0"/>
+      <stop offset="0.2" stop-color="#79e7e2" stop-opacity="0.25"/>
+      <stop offset="0.5" stop-color="#f6d98b" stop-opacity="0.9"/>
+      <stop offset="0.8" stop-color="#79e7e2" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#071525" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="dial" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#f6d98b" stop-opacity="0.18"/>
+      <stop offset="0.58" stop-color="#79e7e2" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#79e7e2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="building" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#18344a"/>
+      <stop offset="1" stop-color="#030810"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g opacity="0.42" filter="url(#soft)">
+    <ellipse cx="640" cy="340" rx="310" ry="190" fill="#2e858d"/>
+    <ellipse cx="640" cy="352" rx="145" ry="118" fill="#f6d98b" opacity="0.55"/>
+  </g>
+  <g stroke="#79e7e2" stroke-opacity="0.14" stroke-width="1">
+    <path d="M90 110H1190M70 160H1210M58 210H1222M42 260H1238"/>
+    <path d="M160 80L450 330M1120 80L830 330M250 36L520 330M1030 36L760 330"/>
+  </g>
+  <g opacity="0.56" stroke="#f6d98b" stroke-width="2">
+    <circle cx="640" cy="330" r="190" stroke-dasharray="2 22"/>
+    <circle cx="640" cy="330" r="156" stroke-dasharray="54 12 4 12"/>
+    <circle cx="640" cy="330" r="114" stroke="#79e7e2" stroke-opacity="0.55" stroke-dasharray="2 10"/>
+  </g>
+  <circle cx="640" cy="330" r="102" fill="url(#dial)"/>
+  <g stroke="#f6d98b" stroke-opacity="0.72" stroke-width="3" stroke-linecap="round">
+    <path d="M640 228V252M640 408V432M538 330H562M718 330H742"/>
+    <path d="M568 258L585 275M695 385L712 402M712 258L695 275M585 385L568 402"/>
+  </g>
+  <path d="M0 486C184 462 332 495 492 480C668 464 818 493 1000 474C1112 462 1202 470 1280 456V720H0Z" fill="#02060c"/>
+  <g fill="url(#building)" stroke="#79e7e2" stroke-opacity="0.18">
+    <path d="M60 720V540L94 510L126 540V720Z"/>
+    <path d="M142 720V574L180 534L218 574V720Z"/>
+    <path d="M236 720V526L274 492L312 526V720Z"/>
+    <path d="M334 720V588L365 555L396 588V720Z"/>
+    <path d="M890 720V575L925 536L960 575V720Z"/>
+    <path d="M980 720V518L1022 482L1064 518V720Z"/>
+    <path d="M1088 720V562L1126 526L1164 562V720Z"/>
+    <path d="M1184 720V532L1220 498L1256 532V720Z"/>
+  </g>
+  <g fill="#f6d98b" opacity="0.52">
+    <path d="M94 568h5v8h-5zM180 606h5v8h-5zM274 560h5v8h-5zM365 620h5v8h-5zM925 600h5v8h-5zM1022 556h5v8h-5zM1126 604h5v8h-5zM1220 570h5v8h-5z"/>
+  </g>
+  <rect y="475" width="1280" height="8" fill="url(#horizon)"/>
+  <g opacity="0.48" stroke="#f6d98b" stroke-width="1.5">
+    <path d="M180 456L510 354M1100 456L770 354"/>
+    <path d="M310 472L548 376M970 472L732 376"/>
+  </g>
+  <g fill="#d5ffff">
+    <circle cx="170" cy="126" r="2"/><circle cx="308" cy="82" r="1.6"/><circle cx="926" cy="122" r="2"/><circle cx="1080" cy="186" r="1.4"/><circle cx="1128" cy="72" r="1.5"/><circle cx="202" cy="254" r="1.3"/>
+  </g>
+</svg>

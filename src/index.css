@@ -1135,6 +1135,16 @@ input[type="radio"] {
   width: 100%;
 }
 
+.rail-top {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rail-bottom {
+  flex-shrink: 0;
+}
+
 .activity-rail.expanded .rail-top,
 .activity-rail.expanded .rail-bottom {
   align-items: stretch;

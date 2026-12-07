@@ -14,6 +14,7 @@ function getAntiRoteHook() {
 class SubmissionQueue {
   constructor() {
     this.queue = [];
+    this.enqueuedIds = new Set();
     this.isProcessing = false;
     const cpuCount = os.cpus()?.length || 4;
     this.concurrency = Math.min(8, Math.max(4, Math.floor(cpuCount / 2))); // Adaptive parallel workers
@@ -48,6 +49,10 @@ class SubmissionQueue {
   }
 
   enqueue(submissionId) {
+    if (!submissionId || this.enqueuedIds.has(submissionId)) {
+      return;
+    }
+    this.enqueuedIds.add(submissionId);
     this.queue.push(submissionId);
     if (this.io) {
       this.io.emit('queue:status', {
@@ -72,6 +77,7 @@ class SubmissionQueue {
     } catch (err) {
       console.error('Error handling submission in queue:', err);
     } finally {
+      this.enqueuedIds.delete(submissionId);
       this.activeWorkers--;
       if (this.io) {
         this.io.emit('queue:status', {
@@ -205,9 +211,19 @@ class SubmissionQueue {
     // Check dynamic achievements system
     try {
       const newAchievements = db.checkAndAwardAchievements(userId);
-      if (newAchievements && newAchievements.length > 0 && this.io) {
-        for (const item of newAchievements) {
-          this.io.to(`user:${user.id}`).emit('achievement:unlocked', item);
+      const refreshedUser = typeof db.getUserById === 'function' ? db.getUserById(userId) : db.getUser(userId);
+      if (this.io) {
+        if (newAchievements && newAchievements.length > 0) {
+          for (const item of newAchievements) {
+            this.io.to(`user:${user.id}`).emit('achievement:unlocked', item);
+          }
+        }
+        if (refreshedUser) {
+          this.io.to(`user:${user.id}`).emit('user:stats_updated', {
+            userId: refreshedUser.id,
+            points: Number(refreshedUser.points) || 0,
+            streak: Number(refreshedUser.streak) || 0
+          });
         }
       }
     } catch (e) {

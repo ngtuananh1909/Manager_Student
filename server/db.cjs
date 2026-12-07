@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { DEFAULT_ACHIEVEMENTS, DEFAULT_REWARDS } = require('./achievementsData.cjs');
+const { DEFAULT_ACHIEVEMENTS, DEFAULT_REWARDS, evaluateStudentAchievements } = require('./achievementsData.cjs');
 const { ALGORITHM_ROADMAP_TOPICS, migrateAndSeedRoadmapState, STAGES_SEED, LESSONS_SEED, SKILLS_SEED, ALL_ROADMAP_PROBLEMS_SEED } = require('./roadmapData.cjs');
 const { computeStudentRoadmapState, computeClassRoadmapMatrix } = require('./roadmapEngine.cjs');
 const { resolveProblemSubmission, SCORING_MODES } = require('./scoring.cjs');
@@ -2147,6 +2147,15 @@ class Database {
     return award;
   }
 
+  recordCustomRun(studentId) {
+    if (!studentId) return 0;
+    const user = this.getUser(studentId);
+    if (!user) return 0;
+    user.customRunCount = (Number(user.customRunCount) || 0) + 1;
+    this.save();
+    return user.customRunCount;
+  }
+
   checkAndAwardAchievements(studentId) {
     if (!studentId) return [];
     const user = this.getUser(studentId);
@@ -2154,57 +2163,84 @@ class Database {
 
     const existingAwards = new Set(
       (this.data.student_achievements || [])
-        .filter(sa => sa.studentId === studentId)
+        .filter(sa => sa.studentId === studentId || sa.studentId === user.id)
         .map(sa => sa.achievementId)
     );
 
-    const submissions = this.getSubmissions({ userId: studentId });
-    const acSubmissions = submissions.filter(s => s.status === 'Accepted');
-    const solvedProblemIds = new Set(acSubmissions.map(s => s.problemId));
-    const contestIds = new Set(submissions.filter(s => s.contestId).map(s => s.contestId));
+    const submissions = this.getSubmissions({ userId: user.id });
+    const problemsById = new Map((this.data.problems || []).map(p => [p.id, p]));
+    const contestsById = new Map((this.data.contests || []).map(c => [c.id, c]));
+
+    const nowMs = Date.now();
+    const contestResults = [];
+    const realContestIds = new Set(submissions.filter(s => s.contestId && !s.isVirtual).map(s => s.contestId));
+    for (const cid of realContestIds) {
+      const contest = contestsById.get(cid);
+      if (!contest) continue;
+      const lb = typeof this.getContestLeaderboard === 'function' ? this.getContestLeaderboard(cid, false) : [];
+      const activeRows = Array.isArray(lb) ? lb.filter(r => (Number(r.totalSubmissions) || 0) > 0) : [];
+      const myIdx = activeRows.findIndex(r => r.userId === user.id);
+      const myEntry = myIdx >= 0 ? activeRows[myIdx] : null;
+      const problemScoreSum = Array.isArray(contest.problemIds) && contest.problemIds.length > 0
+        ? contest.problemIds.reduce((sum, pId) => sum + (Number(problemsById.get(pId)?.points) || 100), 0)
+        : 0;
+      const maxScore = problemScoreSum > 0 ? problemScoreSum : (Number(contest.totalScore) || 100);
+      const endMs = contest.endTime ? Date.parse(contest.endTime) : NaN;
+      const isEnded = contest.status === 'ended' || (Number.isFinite(endMs) && endMs <= nowMs);
+      let rank = null;
+      if (myEntry && (Number(myEntry.totalScore) || 0) > 0) {
+        rank = myIdx + 1;
+        while (
+          rank > 1 &&
+          activeRows[rank - 2] &&
+          Number(activeRows[rank - 2].totalScore) === Number(myEntry.totalScore) &&
+          Number(activeRows[rank - 2].problemsSolved) === Number(myEntry.problemsSolved)
+        ) {
+          rank -= 1;
+        }
+      }
+      contestResults.push({
+        contestId: cid,
+        score: myEntry ? (Number(myEntry.totalScore) || 0) : 0,
+        maxScore,
+        rank,
+        isEnded,
+        totalSubmissions: myEntry ? (Number(myEntry.totalSubmissions) || 0) : 0
+      });
+    }
+
+    const { toAward, metrics } = evaluateStudentAchievements({
+      achievements: this.getAchievements(),
+      existingAwardIds: existingAwards,
+      user,
+      submissions,
+      problemsById,
+      contestsById,
+      contestResults,
+      now: nowMs
+    });
+
+    if (metrics?.streakInfo) {
+      const existingStreak = Number(user.streak) || 0;
+      const { currentStreak, maxStreak } = metrics.streakInfo;
+      let desiredStreak = existingStreak;
+      if (currentStreak > 0) {
+        desiredStreak = existingStreak > maxStreak ? existingStreak : currentStreak;
+      } else if (existingStreak <= maxStreak || (submissions.length === 0 && existingStreak <= 1)) {
+        desiredStreak = 0;
+      }
+      if (desiredStreak !== existingStreak) {
+        user.streak = desiredStreak;
+        this.save();
+      }
+    }
 
     const newlyAwarded = [];
-    const allAchievements = this.getAchievements();
-
-    for (const ach of allAchievements) {
-      if (!ach.isActive) continue;
-      if (existingAwards.has(ach.id)) continue;
-
-      let eligible = false;
-      const targetVal = ach.conditionValue || 1;
-
-      switch (ach.conditionType) {
-        case 'FIRST_SUBMISSION':
-          eligible = submissions.length >= 1;
-          break;
-        case 'FIRST_AC':
-          eligible = acSubmissions.length >= 1;
-          break;
-        case 'AC_COUNT':
-          eligible = acSubmissions.length >= targetVal;
-          break;
-        case 'SUBMISSION_COUNT':
-          eligible = submissions.length >= targetVal;
-          break;
-        case 'SOLVE_COUNT':
-          eligible = solvedProblemIds.size >= targetVal;
-          break;
-        case 'CONTEST_COUNT':
-          eligible = contestIds.size >= targetVal;
-          break;
-        case 'POINTS':
-          eligible = (user.points || 0) >= targetVal;
-          break;
-        default:
-          break;
-      }
-
-      if (eligible) {
-        const award = this.awardAchievement(studentId, ach.id);
-        if (award) {
-          existingAwards.add(ach.id);
-          newlyAwarded.push({ ...award, achievement: ach });
-        }
+    for (const ach of toAward) {
+      const award = this.awardAchievement(user.id, ach.id);
+      if (award) {
+        existingAwards.add(ach.id);
+        newlyAwarded.push({ ...award, achievement: ach });
       }
     }
 

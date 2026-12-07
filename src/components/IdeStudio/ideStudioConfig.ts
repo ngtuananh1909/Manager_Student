@@ -42,6 +42,7 @@ export interface IdeStudioSettings {
   showSidebar: boolean;
   showStatusBar: boolean;
   showConsoleRunnerFooter?: boolean;
+  codeCompletion?: boolean;
   tabSize: 2 | 4;
   showQuickActions: IdeQuickActionsConfig;
 }
@@ -116,6 +117,7 @@ export const DEFAULT_IDE_STUDIO_SETTINGS: IdeStudioSettings = {
   showSidebar: false,
   showStatusBar: true,
   showConsoleRunnerFooter: true,
+  codeCompletion: true,
   tabSize: 4,
   showQuickActions: { ...DEFAULT_IDE_QUICK_ACTIONS },
 };
@@ -436,6 +438,8 @@ export function sanitizeIdeStudioSettings(raw: unknown): IdeStudioSettings {
       typeof obj.showStatusBar === 'boolean' ? obj.showStatusBar : DEFAULT_IDE_STUDIO_SETTINGS.showStatusBar,
     showConsoleRunnerFooter:
       typeof obj.showConsoleRunnerFooter === 'boolean' ? obj.showConsoleRunnerFooter : true,
+    codeCompletion:
+      typeof obj.codeCompletion === 'boolean' ? obj.codeCompletion : true,
     tabSize,
     showQuickActions: {
       cpTemplate: typeof rawQa.cpTemplate === 'boolean' ? rawQa.cpTemplate : DEFAULT_IDE_QUICK_ACTIONS.cpTemplate,
@@ -753,4 +757,18 @@ export function resolveIdeMonacoTheme(
   }
 
   return colorScheme;
+}
+
+export function getIdeCompletionMonacoOptions(enabled: boolean) {
+  return {
+    quickSuggestions: enabled ? { other: true, comments: false, strings: true } : false,
+    suggestOnTriggerCharacters: enabled,
+    acceptSuggestionOnCommitCharacter: false,
+    wordBasedSuggestions: (enabled ? 'allDocuments' : 'off') as 'allDocuments' | 'off',
+    tabCompletion: (enabled ? 'on' : 'off') as 'on' | 'off',
+    snippetSuggestions: (enabled ? 'top' : 'none') as 'top' | 'none',
+    acceptSuggestionOnEnter: (enabled ? 'smart' : 'off') as 'smart' | 'off',
+    parameterHints: { enabled },
+    inlineSuggest: { enabled },
+  };
 }

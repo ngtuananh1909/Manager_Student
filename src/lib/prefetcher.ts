@@ -15,6 +15,7 @@ export const viewLoaders = {
   SubmissionsHistory: () => import('../views/Student/SubmissionsHistory'),
   LeaderboardView: () => import('../views/Student/LeaderboardView'),
   BadgesView: () => import('../views/Student/BadgesView'),
+  HallOfFameView: () => import('../views/Student/HallOfFameView'),
   RoadmapView: () => import('../views/Student/RoadmapView'),
   CustomContestSandbox: () => import('../views/Student/CustomContestSandbox'),
   ArenaTournamentView: () => import('../views/Student/ArenaTournamentView'),
@@ -40,13 +41,12 @@ const STUDENT_CHUNKS: ViewLoaderKey[] = [
   'ContestsView',
   'ProblemsView',
   'RoadmapView',
-  'ArenaTournamentView',
-  'CustomContestSandbox',
+  'BadgesView',
   'LeaderboardView',
   'SubmissionsHistory',
-  'BadgesView',
+  'ArenaTournamentView',
+  'CustomContestSandbox',
   'StudentTranscriptView',
-  'ProblemDetail',
 ];
 
 const TEACHER_CHUNKS: ViewLoaderKey[] = [
@@ -99,6 +99,8 @@ const TAB_PREFETCH_MAP: Record<string, { chunks: ViewLoaderKey[]; endpoints: str
   leaderboard: { chunks: ['LeaderboardView'], endpoints: ['/api/leaderboard', '/api/classes'] },
   submissions: { chunks: ['SubmissionsHistory'], endpoints: ['/api/submissions'] },
   badges: { chunks: ['BadgesView'], endpoints: ['/api/achievements'] },
+  'hall-of-fame': { chunks: ['HallOfFameView'], endpoints: ['/api/hall-of-fame'] },
+  'teacher-hall-of-fame': { chunks: ['HallOfFameView'], endpoints: ['/api/hall-of-fame'] },
   transcript: { chunks: ['StudentTranscriptView'], endpoints: ['/api/submissions', '/api/contests'] },
 
   // Teacher tab IDs (matching DesktopShell teacherNav)
@@ -179,9 +181,36 @@ function warmEndpoints(serverUrl: string, endpoints: string[]): void {
   }
 }
 
+let activePrefetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleStaggeredPrefetch(tasks: Array<() => void>, batchSize = 2, stepDelayMs = 220): void {
+  if (activePrefetchTimer !== null) {
+    clearTimeout(activePrefetchTimer);
+    activePrefetchTimer = null;
+  }
+  let index = 0;
+  const runNextBatch = () => {
+    const end = Math.min(index + batchSize, tasks.length);
+    for (; index < end; index++) {
+      try {
+        tasks[index]();
+      } catch {}
+    }
+    if (index < tasks.length) {
+      activePrefetchTimer = setTimeout(runNextBatch, stepDelayMs);
+    } else {
+      activePrefetchTimer = null;
+    }
+  };
+  // Defer initial background prefetch by 900ms so the active screen's own API & chunk
+  // never contend with 15+ background requests on the browser's 6-connection HTTP/1.1 pool!
+  activePrefetchTimer = setTimeout(runNextBatch, 900);
+}
+
 /**
- * Aggressively preloads ALL lazy JS chunks + core GET API data for the authenticated role
- * right after initial paint so subsequent tab switches render in 0ms with zero spinners.
+ * Staggered background preloader for secondary JS chunks + core GET API data.
+ * Waits for the active screen to finish its critical first-paint fetch before drip-feeding
+ * secondary tabs in small batches so initial load stays fast on both LAN and Tunnel.
  */
 export function prefetchRoleWorkspace(role: Role, serverUrl: string): void {
   const token = getAccessToken();
@@ -191,13 +220,24 @@ export function prefetchRoleWorkspace(role: Role, serverUrl: string): void {
   if (lastWorkspacePrefetchKey === prefetchKey) return;
   lastWorkspacePrefetchKey = prefetchKey;
 
-  if (role === 'host') {
-    preloadChunks(TEACHER_CHUNKS);
-    warmEndpoints(serverUrl, TEACHER_ENDPOINTS);
-  } else {
-    preloadChunks(STUDENT_CHUNKS);
-    warmEndpoints(serverUrl, STUDENT_ENDPOINTS);
+  const base = (serverUrl || '').replace(/\/+$/, '');
+  const chunks = role === 'host' ? TEACHER_CHUNKS : STUDENT_CHUNKS;
+  const endpoints = role === 'host' ? TEACHER_ENDPOINTS : STUDENT_ENDPOINTS;
+
+  const tasks: Array<() => void> = [];
+  for (const ep of endpoints) {
+    tasks.push(() => {
+      if (!getAccessToken()) return;
+      void apiFetch(`${base}${ep}`).catch(() => {});
+    });
   }
+  for (const key of chunks) {
+    tasks.push(() => {
+      void preloadChunk(key).catch(() => {});
+    });
+  }
+
+  scheduleStaggeredPrefetch(tasks, 2, 220);
 }
 
 /**

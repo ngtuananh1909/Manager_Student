@@ -65,6 +65,9 @@ export const UpdateNotification: React.FC = () => {
 
   const electronAPI = (window as any).electronAPI;
   const timerRef = useRef<any>(null);
+  const statusRef = useRef<UpdateStatus>(status);
+  statusRef.current = status;
+  const lastAutoCheckRef = useRef<number>(0);
   const isTunnel = useMemo(() => isTunnelEndpoint(serverUrl), [serverUrl]);
 
   // Helper check if student is actively taking an exam or solving a problem
@@ -164,27 +167,66 @@ export const UpdateNotification: React.FC = () => {
     }
   }, [serverUrl]);
 
-  // Fast auto-check when connected (2s after connection)
+  // Fast auto-check when connected (2s after connection) + periodic/focus re-check so late admin updates are never missed
   useEffect(() => {
     if (!isConnected || !electronAPI?.checkForUpdate || !serverUrl) return;
-    if (status !== 'idle') return;
-    if (isExamActive()) return;
 
-    const timer = setTimeout(() => {
+    const runAutoCheckIfReady = (minGapMs = 0) => {
+      if (isExamActive()) return;
+      const cur = statusRef.current;
+      if (cur === 'checking' || cur === 'downloading' || cur === 'downloaded' || cur === 'installing' || cur === 'available') {
+        return;
+      }
+      const now = Date.now();
+      if (minGapMs > 0 && now - lastAutoCheckRef.current < minGapMs) return;
+      lastAutoCheckRef.current = now;
       handleCheckUpdate(false);
+    };
+
+    const initialTimer = setTimeout(() => {
+      runAutoCheckIfReady(0);
     }, 2000);
 
-    return () => clearTimeout(timer);
+    const periodicTimer = setInterval(() => {
+      runAutoCheckIfReady(170000);
+    }, 180000);
+
+    const onWindowFocus = () => {
+      runAutoCheckIfReady(60000);
+    };
+    window.addEventListener('focus', onWindowFocus);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(periodicTimer);
+      window.removeEventListener('focus', onWindowFocus);
+    };
   }, [isConnected, serverUrl, handleCheckUpdate]);
 
-  // Real-time update broadcast from Teacher Host via Socket.IO
+  // Real-time update broadcast from Teacher Host via Socket.IO (works on BOTH Electron Desktop & Web Browser!)
   useEffect(() => {
     if (!socket) return;
     const onBroadcastUpdate = (data: any) => {
       if (isExamActive()) return;
       console.log('[Auto-Update] Received broadcast from server:', data);
+      const broadcastVer = data?.version ? String(data.version) : '';
+      if (broadcastVer) {
+        try { localStorage.removeItem(`ccj_skip_update_${broadcastVer}`); } catch {}
+      }
       setDismissed(false);
-      handleCheckUpdate(true);
+      if (electronAPI?.checkForUpdate) {
+        handleCheckUpdate(true);
+      } else if (broadcastVer) {
+        setUpdateInfo({
+          updateAvailable: true,
+          latestVersion: broadcastVer,
+          fileName: data?.fileName,
+          fileSize: data?.fileSize,
+          fileSizeMB: data?.fileSizeMB,
+          message: `Giáo viên vừa phát hành phiên bản mới v${broadcastVer}.`
+        });
+        setStatus('available');
+      }
     };
     socket.on('system:update_available', onBroadcastUpdate);
     return () => {
@@ -205,7 +247,14 @@ export const UpdateNotification: React.FC = () => {
   }, [handleCheckUpdate]);
 
   const handleDownload = useCallback(async () => {
-    if (!electronAPI?.downloadUpdate || !serverUrl) return;
+    if (!serverUrl) return;
+    if (!electronAPI?.downloadUpdate) {
+      // Browser fallback: trigger direct download from Admin's LAN/Tunnel server
+      window.open(`${serverUrl}/api/update/download?platform=win32`, '_blank', 'noopener,noreferrer');
+      setDismissed(true);
+      setStatus('idle');
+      return;
+    }
 
     setStatus('downloading');
     setProgress({ percent: 0, downloadedMB: '0', totalMB: '0', version: '' });
@@ -290,9 +339,6 @@ export const UpdateNotification: React.FC = () => {
     setDismissed(true);
     setStatus('idle');
   };
-
-  // Don't render in non-Electron environments
-  if (!electronAPI?.checkForUpdate) return null;
 
   // Don't render if dismissed or idle/checking
   if (dismissed && status !== 'downloading' && status !== 'downloaded' && status !== 'installing') return null;

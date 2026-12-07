@@ -14,8 +14,41 @@ import { useEffect, useRef } from 'react';
 
 export const CACHE_UPDATED_EVENT = 'schooljudge:cache-updated';
 export const TAB_ACTIVATED_EVENT = 'schooljudge:tab-activated';
-const SWR_FRESH_MS = 2500;
+const SWR_FRESH_MS = 15000;
 const MAX_CACHE_ENTRIES = 250;
+const PERSIST_STORAGE_KEY = 'schooljudge_api_snapshot_v1';
+const PERSIST_MAX_ENTRIES = 28;
+const PERSIST_MAX_ENTRY_CHARS = 320_000;
+const PERSIST_MAX_TOTAL_CHARS = 2_200_000;
+const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const PERSISTABLE_API_PREFIXES = [
+  '/api/contests',
+  '/api/problems',
+  '/api/roadmap',
+  '/api/leaderboard',
+  '/api/classes',
+  '/api/achievements',
+  '/api/student/achievements',
+  '/api/student/virtual-sessions',
+  '/api/cosmetics/catalog',
+  '/api/cosmetics/me',
+  '/api/cosmetics/quests',
+  '/api/rewards',
+  '/api/settings',
+  '/api/users',
+  '/api/submissions',
+  '/api/custom-contests',
+  '/api/arena/profile',
+];
+
+function isPersistableApiPath(apiPath: string): boolean {
+  const lower = apiPath.toLowerCase();
+  if (lower.includes('/testcases') || lower.startsWith('/api/auth') || lower.startsWith('/api/update')) {
+    return false;
+  }
+  return PERSISTABLE_API_PREFIXES.some(pref => lower === pref || lower.startsWith(`${pref}/`));
+}
 
 export interface CacheEntry {
   key: string;
@@ -206,6 +239,85 @@ class ClientApiCache {
   private inFlight = new Map<string, Promise<InFlightResult>>();
   private revalidating = new Set<string>();
   private epoch = 0;
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.hydrateFromStorage();
+  }
+
+  private hydrateFromStorage(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const raw = window.localStorage.getItem(PERSIST_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.entries)) return;
+      const now = Date.now();
+      for (const item of parsed.entries) {
+        if (!item || typeof item.key !== 'string' || typeof item.bodyText !== 'string') continue;
+        if (typeof item.savedAt === 'number' && now - item.savedAt > PERSIST_MAX_AGE_MS) continue;
+        if (!isPersistableApiPath(String(item.apiPath || ''))) continue;
+        // Hydrate with cachedAt = 0 so first paint is 0ms instant AND triggers silent ETag revalidation
+        this.entries.set(item.key, {
+          key: item.key,
+          url: String(item.url || ''),
+          apiPath: String(item.apiPath || ''),
+          tokenFingerprint: String(item.tokenFingerprint || 'anon'),
+          status: Number(item.status) || 200,
+          statusText: String(item.statusText || 'OK'),
+          headers: Array.isArray(item.headers) ? item.headers : [],
+          bodyText: item.bodyText,
+          etag: typeof item.etag === 'string' ? item.etag : null,
+          cachedAt: 0,
+        });
+      }
+    } catch {
+      // Ignore corrupt or restricted localStorage
+    }
+  }
+
+  private schedulePersist(): void {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (this.persistTimer !== null) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      this.flushPersistNow();
+    }, 250);
+  }
+
+  private flushPersistNow(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const now = Date.now();
+      // Walk newest-first (tail of Map) and keep compact persistable snapshots within budget
+      const allEntries = Array.from(this.entries.values()).reverse();
+      const selected: Array<CacheEntry & { savedAt: number }> = [];
+      let totalChars = 0;
+
+      for (const entry of allEntries) {
+        if (selected.length >= PERSIST_MAX_ENTRIES) break;
+        if (entry.status !== 200) continue;
+        if (!isPersistableApiPath(entry.apiPath)) continue;
+        if (entry.bodyText.length > PERSIST_MAX_ENTRY_CHARS) continue;
+        if (totalChars + entry.bodyText.length > PERSIST_MAX_TOTAL_CHARS) continue;
+        selected.push({ ...entry, savedAt: now });
+        totalChars += entry.bodyText.length;
+      }
+
+      if (selected.length === 0) {
+        window.localStorage.removeItem(PERSIST_STORAGE_KEY);
+        return;
+      }
+
+      window.localStorage.setItem(
+        PERSIST_STORAGE_KEY,
+        JSON.stringify({ v: 1, savedAt: now, entries: selected.reverse() })
+      );
+    } catch {
+      // QuotaExceededError or private mode — drop snapshot silently, RAM cache still works
+      try { window.localStorage.removeItem(PERSIST_STORAGE_KEY); } catch {}
+    }
+  }
 
   // Lightweight telemetry counters useful for diagnostics/tests
   public stats = {
@@ -253,6 +365,9 @@ class ClientApiCache {
       }
     }
     this.entries.set(entry.key, entry);
+    if (isPersistableApiPath(entry.apiPath)) {
+      this.schedulePersist();
+    }
   }
 
   public clearAll(): void {
@@ -261,6 +376,15 @@ class ClientApiCache {
     this.inFlight.clear();
     this.revalidating.clear();
     this.stats.clears++;
+    if (this.persistTimer !== null) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(PERSIST_STORAGE_KEY);
+      }
+    } catch {}
   }
 
   public invalidateByPrefixes(prefixes: string[]): number {
@@ -286,6 +410,9 @@ class ClientApiCache {
         this.inFlight.delete(key);
       }
     }
+    if (removed > 0) {
+      this.schedulePersist();
+    }
     return removed;
   }
 
@@ -297,7 +424,9 @@ class ClientApiCache {
 
   public deleteExact(rawUrl: string, token: string | null): boolean {
     const { key } = this.makeKey(rawUrl, token);
-    return this.entries.delete(key);
+    const deleted = this.entries.delete(key);
+    if (deleted) this.schedulePersist();
+    return deleted;
   }
 
   /**

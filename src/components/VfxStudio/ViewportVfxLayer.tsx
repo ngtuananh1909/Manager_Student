@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import '../../styles/vfx-studio.css';
+import '../../styles/cosmetics-codeforces.css';
 import {
+  normalizeCursorTrailStyleId,
+  normalizeViewportBorderStyleId,
   useVfxSettings,
   useVfxSuppressed,
   ViewportBorderStyleId,
@@ -14,24 +17,6 @@ export interface ViewportVfxLayerProps {
   equippedCursorTrailId?: string | null;
   streakCount?: number;
 }
-
-const VALID_BORDERS = new Set<ViewportBorderStyleId>([
-  'vb_galaxy_nebula',
-  'vb_cute_corners',
-  'vb_streak_aura',
-  'vb_frost_ice',
-  'vb_sakura_petals',
-  'vb_cyber_circuit',
-]);
-
-const VALID_TRAILS = new Set<CursorTrailStyleId>([
-  'ct_stardust',
-  'ct_cat_paws',
-  'ct_pastel_rainbow',
-  'ct_sakura_blossom',
-  'ct_cyber_plasma',
-  'ct_celestial_comet',
-]);
 
 const FALLBACK_ICON_KEYS: VfxIconKey[] = ['cat', 'star_smile', 'heart', 'sparkle'];
 
@@ -47,6 +32,7 @@ interface AmbientParticle {
   alpha: number;
   iconKey: VfxSpriteKey;
   color: string;
+  isRune?: boolean;
 }
 
 interface PooledParticle {
@@ -62,7 +48,24 @@ interface PooledParticle {
   maxLife: number;
   color: string;
   spriteKey: VfxSpriteKey | null;
-  shape: 'dot' | 'star' | 'heart' | 'spark' | 'sprite';
+  shape: 'dot' | 'star' | 'heart' | 'spark' | 'sprite' | 'crescent' | 'ink_fleck';
+}
+
+interface KatanaRibbonNode {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
+interface EclipseSlashBurst {
+  active: boolean;
+  x: number;
+  y: number;
+  rot: number;
+  radius: number;
+  life: number;
+  maxLife: number;
 }
 
 interface RippleRing {
@@ -107,6 +110,113 @@ function drawMiniHeart(ctx: CanvasRenderingContext2D, x: number, y: number, sz: 
   ctx.restore();
 }
 
+function drawCrescentSpark(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, rot: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, -Math.PI * 0.62, Math.PI * 0.62, false);
+  ctx.quadraticCurveTo(r * 0.28, 0, Math.cos(-Math.PI * 0.62) * r, Math.sin(-Math.PI * 0.62) * r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAstralRune(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, rot: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.25;
+  // Outer diamond sigil
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(r * 0.72, 0);
+  ctx.lineTo(0, r);
+  ctx.lineTo(-r * 0.72, 0);
+  ctx.closePath();
+  ctx.stroke();
+  // Inner eclipse ring + meridian tick
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+  ctx.moveTo(0, -r * 1.25);
+  ctx.lineTo(0, r * 1.25);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawEclipseCrossSlash(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  t: number,
+  baseRot: number,
+  globalAlpha: number
+) {
+  const fade = Math.max(0, 1 - t);
+  const reach = radius * (0.45 + 0.55 * Math.pow(t, 0.45));
+  const angles = [baseRot - 0.56, baseRot + 0.92];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < angles.length; i++) {
+    const a = angles[i];
+    const len = i === 0 ? reach : reach * 0.76;
+    const dx = Math.cos(a) * len;
+    const dy = Math.sin(a) * len;
+
+    // Pass 1: Crimson plasma aura
+    ctx.globalAlpha = fade * 0.78 * globalAlpha;
+    ctx.strokeStyle = '#ff1e42';
+    ctx.lineWidth = (i === 0 ? 9 : 6.5) * fade;
+    ctx.beginPath();
+    ctx.moveTo(x - dx, y - dy);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.stroke();
+
+    // Pass 2: Solar gold blade
+    ctx.globalAlpha = fade * 0.92 * globalAlpha;
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = (i === 0 ? 3.8 : 2.8) * fade;
+    ctx.beginPath();
+    ctx.moveTo(x - dx * 0.92, y - dy * 0.92);
+    ctx.lineTo(x + dx * 0.92, y + dy * 0.92);
+    ctx.stroke();
+
+    // Pass 3: White-hot razor core
+    ctx.globalAlpha = Math.min(1, fade * 1.1) * globalAlpha;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1, 1.4 * fade);
+    ctx.beginPath();
+    ctx.moveTo(x - dx * 0.78, y - dy * 0.78);
+    ctx.lineTo(x + dx * 0.78, y + dy * 0.78);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const AstralCornerBladeSigil: React.FC<{ pos: 'tl' | 'tr' | 'bl' | 'br' }> = ({ pos }) => (
+  <div className={`ccj-vfx-eclipse-corner ${pos}`}>
+    <span className="ccj-vfx-cheer-spark ccj-vfx-eclipse-flare" />
+    <svg
+      viewBox="0 0 48 48"
+      width="42"
+      height="42"
+      fill="none"
+      className="ccj-vfx-eclipse-sigil-svg"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="18" r="10.5" stroke="#ff1e42" strokeWidth="1.8" strokeDasharray="18 5" />
+      <circle cx="18" cy="18" r="7" fill="#12040a" stroke="#ffd166" strokeWidth="1.3" />
+      <path d="M4 4 L42 14 L18 18 L14 42 Z" fill="rgba(255, 30, 66, 0.24)" stroke="#ffd166" strokeWidth="1.35" strokeLinejoin="round" />
+      <line x1="3" y1="3" x2="36" y2="36" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="18" cy="18" r="2.2" fill="#ffd166" />
+    </svg>
+  </div>
+);
+
 export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
   equippedBorderId,
   equippedCursorTrailId,
@@ -123,24 +233,24 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
   settingsRef.current = settings;
 
   const activeBorderStyle = useMemo<ViewportBorderStyleId>(() => {
-    if (settings.viewportBorderStyle !== 'auto' && VALID_BORDERS.has(settings.viewportBorderStyle)) {
-      return settings.viewportBorderStyle;
+    if (settings.viewportBorderStyle !== 'auto') {
+      const explicit = normalizeViewportBorderStyleId(settings.viewportBorderStyle);
+      if (explicit) return explicit;
     }
-    if (equippedBorderId && VALID_BORDERS.has(equippedBorderId as ViewportBorderStyleId)) {
-      return equippedBorderId as ViewportBorderStyleId;
-    }
+    const equipped = normalizeViewportBorderStyleId(equippedBorderId);
+    if (equipped) return equipped;
     if (settings.themePack === 'cosmic') return 'vb_galaxy_nebula';
     if (settings.themePack === 'cyber') return 'vb_cyber_circuit';
     return 'vb_cute_corners';
   }, [settings.viewportBorderStyle, settings.themePack, equippedBorderId]);
 
   const activeTrailStyle = useMemo<CursorTrailStyleId>(() => {
-    if (settings.cursorTrailStyle !== 'auto' && VALID_TRAILS.has(settings.cursorTrailStyle)) {
-      return settings.cursorTrailStyle;
+    if (settings.cursorTrailStyle !== 'auto') {
+      const explicit = normalizeCursorTrailStyleId(settings.cursorTrailStyle);
+      if (explicit) return explicit;
     }
-    if (equippedCursorTrailId && VALID_TRAILS.has(equippedCursorTrailId as CursorTrailStyleId)) {
-      return equippedCursorTrailId as CursorTrailStyleId;
-    }
+    const equipped = normalizeCursorTrailStyleId(equippedCursorTrailId);
+    if (equipped) return equipped;
     if (settings.themePack === 'cosmic') return 'ct_celestial_comet';
     if (settings.themePack === 'cyber') return 'ct_cyber_plasma';
     if (settings.themePack === 'cute') return 'ct_cat_paws';
@@ -238,7 +348,9 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
     // Fixed-size pools (zero GC churn during rapid pointer movement)
     const TRAIL_POOL_SIZE = 120;
     const BURST_POOL_SIZE = 96;
-    const RIPPLE_POOL_SIZE = 12;
+    const RIPPLE_POOL_SIZE = 16;
+    const SLASH_POOL_SIZE = 8;
+    const MAX_RIBBON_NODES = 14;
 
     const trailPool: PooledParticle[] = Array.from({ length: TRAIL_POOL_SIZE }, () => ({
       active: false,
@@ -285,6 +397,19 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
     }));
     let rippleCursor = 0;
 
+    const slashPool: EclipseSlashBurst[] = Array.from({ length: SLASH_POOL_SIZE }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      rot: 0,
+      radius: 38,
+      life: 0,
+      maxLife: 16,
+    }));
+    let slashCursor = 0;
+
+    const katanaRibbon: KatanaRibbonNode[] = [];
+
     const ambientParticles: AmbientParticle[] = [];
 
     const speedMult = () => {
@@ -303,14 +428,18 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
       const icons = enabledIconsRef.current;
 
       while (ambientParticles.length < targetCount) {
+        const idx = ambientParticles.length;
         const style = s.ambientStyle;
-        const iconKey = style === 'sakura' ? 'sakura' : icons[ambientParticles.length % icons.length];
+        const iconKey = style === 'sakura' ? 'sakura' : icons[idx % icons.length];
         const colors =
-          style === 'stars'
+          style === 'eclipse_embers'
+            ? ['#ff1e42', '#ffd166', '#fb7185', '#fde68a']
+            : style === 'stars'
             ? ['#e0f2fe', '#c4b5fd', '#fde68a', '#ffffff']
             : style === 'snow'
             ? ['#ffffff', '#e0f2fe', '#bae6fd']
             : ['#f9a8d4', '#fbcfe8', '#fde68a', '#93c5fd'];
+        const isRune = style === 'eclipse_embers' && idx % 5 === 0;
 
         ambientParticles.push({
           x: Math.random() * width,
@@ -320,15 +449,23 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
               ? 0.35 + Math.random() * 0.55
               : style === 'snow'
               ? (Math.random() - 0.5) * 0.45
+              : style === 'eclipse_embers'
+              ? (Math.random() - 0.5) * 0.38
               : (Math.random() - 0.5) * 0.32,
           vy:
-            style === 'stars'
+            style === 'eclipse_embers'
+              ? -(0.28 + Math.random() * 0.48)
+              : style === 'stars'
               ? -(0.12 + Math.random() * 0.25)
               : style === 'cute_float'
               ? -(0.22 + Math.random() * 0.36)
               : 0.45 + Math.random() * 0.72,
           size:
-            style === 'cute_float'
+            isRune
+              ? 6.5 + Math.random() * 4.5
+              : style === 'eclipse_embers'
+              ? 1.8 + Math.random() * 2.8
+              : style === 'cute_float'
               ? 14 + Math.random() * 10
               : style === 'sakura'
               ? 11 + Math.random() * 7
@@ -336,11 +473,12 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
               ? 2 + Math.random() * 2.8
               : 1.5 + Math.random() * 2.4,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 0.025,
+          vrot: (Math.random() - 0.5) * (isRune ? 0.015 : 0.025),
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.35 + Math.random() * 0.55,
+          alpha: isRune ? 0.28 + Math.random() * 0.32 : 0.35 + Math.random() * 0.55,
           iconKey,
-          color: colors[ambientParticles.length % colors.length],
+          color: colors[idx % colors.length],
+          isRune,
         });
       }
       if (ambientParticles.length > targetCount) {
@@ -372,6 +510,13 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
       lastPtrY = e.clientY;
 
       const trailStyle = activeTrailRef.current;
+      if (trailStyle === 'ct_eclipse_sever') {
+        katanaRibbon.push({ x: e.clientX, y: e.clientY, life: 0, maxLife: 16 });
+        if (katanaRibbon.length > MAX_RIBBON_NODES) {
+          katanaRibbon.shift();
+        }
+      }
+
       const spawnCount = settingsRef.current.density >= 75 ? 2 : 1;
       for (let n = 0; n < spawnCount; n++) {
         const p = trailPool[trailCursor];
@@ -384,7 +529,16 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
         p.vrot = (Math.random() - 0.5) * 0.08;
         p.spriteKey = null;
 
-        if (trailStyle === 'ct_cat_paws') {
+        if (trailStyle === 'ct_eclipse_sever') {
+          const isInk = n % 2 === 1 || Math.random() < 0.32;
+          p.vx = -dx * 0.025 + (Math.random() - 0.5) * 1.25;
+          p.vy = -dy * 0.025 - 0.28 + (Math.random() - 0.5) * 1.1;
+          p.size = isInk ? 4.2 : 6.2;
+          p.maxLife = isInk ? 20 : 24;
+          p.shape = isInk ? 'ink_fleck' : 'crescent';
+          p.vrot = (Math.random() - 0.5) * 0.18;
+          p.color = isInk ? '#9f1239' : Math.random() < 0.55 ? '#ffd166' : '#ff1e42';
+        } else if (trailStyle === 'ct_cat_paws') {
           p.vx = 0;
           p.vy = -0.15;
           p.size = 15;
@@ -442,51 +596,105 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
       const x = e.clientX;
       const y = e.clientY;
 
-      if (burstStyle === 'ripple' || burstStyle === 'mixed') {
-        const ring = ripplePool[rippleCursor];
-        rippleCursor = (rippleCursor + 1) % RIPPLE_POOL_SIZE;
-        ring.active = true;
-        ring.x = x;
-        ring.y = y;
-        ring.r = 6;
-        ring.maxR = 46;
-        ring.color = burstStyle === 'mixed' ? '#f472b6' : '#38bdf8';
-        ring.alpha = 0.82;
-      }
+      if (burstStyle === 'eclipse_slash') {
+        const slash = slashPool[slashCursor];
+        slashCursor = (slashCursor + 1) % SLASH_POOL_SIZE;
+        slash.active = true;
+        slash.x = x;
+        slash.y = y;
+        slash.rot = (Math.random() - 0.5) * 0.36;
+        slash.radius = 36 + (settingsRef.current.density / 100) * 16;
+        slash.life = 0;
+        slash.maxLife = 15;
 
-      if (burstStyle !== 'ripple') {
-        const palette =
-          burstStyle === 'hearts'
-            ? ['#f43f5e', '#f472b6', '#fb7185', '#fda4af']
-            : burstStyle === 'stars'
-            ? ['#fde047', '#38bdf8', '#c084fc', '#34d399']
-            : ['#f472b6', '#fde047', '#38bdf8', '#a78bfa', '#34d399'];
+        // Dual concentric eclipse shockwave rings (crimson corona + solar gold inner)
+        const ringOuter = ripplePool[rippleCursor];
+        rippleCursor = (rippleCursor + 1) % RIPPLE_POOL_SIZE;
+        ringOuter.active = true;
+        ringOuter.x = x;
+        ringOuter.y = y;
+        ringOuter.r = 6;
+        ringOuter.maxR = 54;
+        ringOuter.color = '#ff1e42';
+        ringOuter.alpha = 0.9;
+
+        const ringInner = ripplePool[rippleCursor];
+        rippleCursor = (rippleCursor + 1) % RIPPLE_POOL_SIZE;
+        ringInner.active = true;
+        ringInner.x = x;
+        ringInner.y = y;
+        ringInner.r = 3;
+        ringInner.maxR = 36;
+        ringInner.color = '#ffd166';
+        ringInner.alpha = 0.88;
 
         for (let i = 0; i < count; i++) {
           const p = burstPool[burstCursor];
           burstCursor = (burstCursor + 1) % BURST_POOL_SIZE;
-          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-          const spd = 1.9 + Math.random() * 2.8;
+          const axis = i % 2 === 0 ? slash.rot - 0.56 : slash.rot + 0.92;
+          const dir = (i % 4 < 2 ? 1 : -1) * (2.2 + Math.random() * 2.9);
+          const jitter = (Math.random() - 0.5) * 0.55;
           p.active = true;
           p.x = x;
           p.y = y;
-          p.vx = Math.cos(ang) * spd;
-          p.vy = Math.sin(ang) * spd - 0.6;
-          p.size = 5 + Math.random() * 3.5;
-          p.rot = Math.random() * Math.PI * 2;
-          p.vrot = (Math.random() - 0.5) * 0.16;
+          p.vx = Math.cos(axis + jitter) * dir;
+          p.vy = Math.sin(axis + jitter) * dir - 0.35;
+          p.size = 4.6 + Math.random() * 3.2;
+          p.rot = axis + jitter;
+          p.vrot = (Math.random() - 0.5) * 0.2;
           p.life = 0;
-          p.maxLife = 24 + Math.random() * 14;
-          p.color = palette[i % palette.length];
+          p.maxLife = 20 + Math.random() * 10;
+          p.color = i % 3 === 0 ? '#ffd166' : i % 3 === 1 ? '#ff1e42' : '#fffbeb';
           p.spriteKey = null;
-          p.shape =
+          p.shape = i % 2 === 0 ? 'crescent' : 'spark';
+        }
+      } else {
+        if (burstStyle === 'ripple' || burstStyle === 'mixed') {
+          const ring = ripplePool[rippleCursor];
+          rippleCursor = (rippleCursor + 1) % RIPPLE_POOL_SIZE;
+          ring.active = true;
+          ring.x = x;
+          ring.y = y;
+          ring.r = 6;
+          ring.maxR = 46;
+          ring.color = burstStyle === 'mixed' ? '#f472b6' : '#38bdf8';
+          ring.alpha = 0.82;
+        }
+
+        if (burstStyle !== 'ripple') {
+          const palette =
             burstStyle === 'hearts'
-              ? 'heart'
+              ? ['#f43f5e', '#f472b6', '#fb7185', '#fda4af']
               : burstStyle === 'stars'
-              ? 'star'
-              : i % 2 === 0
-              ? 'star'
-              : 'heart';
+              ? ['#fde047', '#38bdf8', '#c084fc', '#34d399']
+              : ['#f472b6', '#fde047', '#38bdf8', '#a78bfa', '#34d399'];
+
+          for (let i = 0; i < count; i++) {
+            const p = burstPool[burstCursor];
+            burstCursor = (burstCursor + 1) % BURST_POOL_SIZE;
+            const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+            const spd = 1.9 + Math.random() * 2.8;
+            p.active = true;
+            p.x = x;
+            p.y = y;
+            p.vx = Math.cos(ang) * spd;
+            p.vy = Math.sin(ang) * spd - 0.6;
+            p.size = 5 + Math.random() * 3.5;
+            p.rot = Math.random() * Math.PI * 2;
+            p.vrot = (Math.random() - 0.5) * 0.16;
+            p.life = 0;
+            p.maxLife = 24 + Math.random() * 14;
+            p.color = palette[i % palette.length];
+            p.spriteKey = null;
+            p.shape =
+              burstStyle === 'hearts'
+                ? 'heart'
+                : burstStyle === 'stars'
+                ? 'star'
+                : i % 2 === 0
+                ? 'star'
+                : 'heart';
+          }
         }
       }
 
@@ -540,10 +748,27 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
           if (p.x > width + 26) p.x = -24;
           else if (p.x < -26) p.x = width + 24;
 
-          const twinkle = style === 'stars' ? 0.55 + 0.45 * Math.sin(p.phase * 1.8) : 1;
+          const twinkle =
+            style === 'stars' || style === 'eclipse_embers'
+              ? 0.55 + 0.45 * Math.sin(p.phase * 1.8)
+              : 1;
           ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha * twinkle * globalAlpha));
 
-          if (style === 'cute_float' || style === 'sakura') {
+          if (style === 'eclipse_embers') {
+            if (p.isRune) {
+              drawAstralRune(ctx, p.x, p.y, p.size, p.color, p.rot);
+            } else {
+              // Glowing crimson-gold ember core + halo
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(p.x + Math.sin(p.phase) * 0.8, p.y, p.size, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.globalAlpha *= 0.45;
+              ctx.beginPath();
+              ctx.arc(p.x + Math.sin(p.phase) * 0.8, p.y, p.size * 2.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (style === 'cute_float' || style === 'sakura') {
             const img = getVfxSpriteImage(p.iconKey);
             if (img && img.complete && img.naturalWidth > 0) {
               ctx.save();
@@ -594,7 +819,23 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
               continue;
             }
           }
-          if (p.shape === 'star') {
+          if (p.shape === 'crescent') {
+            drawCrescentSpark(ctx, p.x, p.y, p.size * (1 - t * 0.32), p.color, p.rot);
+          } else if (p.shape === 'ink_fleck') {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            const s = p.size * (1 - t * 0.4);
+            ctx.moveTo(0, -s * 1.35);
+            ctx.lineTo(s * 0.55, 0);
+            ctx.lineTo(0, s * 1.35);
+            ctx.lineTo(-s * 0.55, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else if (p.shape === 'star') {
             drawMiniStar(ctx, p.x, p.y, p.size * (1 - t * 0.35), p.color, p.rot);
           } else if (p.shape === 'heart') {
             drawMiniHeart(ctx, p.x, p.y, p.size * (1 - t * 0.3), p.color, p.rot);
@@ -616,6 +857,60 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
 
       renderPool(trailPool, 0.02);
       renderPool(burstPool, 0.11);
+
+      // 2B. Tapered Crimson-Gold Katana Light-Ribbon (`ct_eclipse_sever`)
+      for (let i = katanaRibbon.length - 1; i >= 0; i--) {
+        katanaRibbon[i].life += sp;
+        if (katanaRibbon[i].life >= katanaRibbon[i].maxLife) {
+          katanaRibbon.splice(i, 1);
+        }
+      }
+      if (katanaRibbon.length >= 2) {
+        hasWork = true;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < katanaRibbon.length; i++) {
+          const prev = katanaRibbon[i - 1];
+          const curr = katanaRibbon[i];
+          const segRatio = i / katanaRibbon.length;
+          const ageFade = 1 - curr.life / curr.maxLife;
+          const alpha = segRatio * ageFade * globalAlpha;
+          if (alpha <= 0.02) continue;
+
+          // Outer crimson edge
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.strokeStyle = '#ff1e42';
+          ctx.lineWidth = Math.max(1.2, 7.5 * segRatio * ageFade);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+
+          // Inner solar gold + hot tip
+          ctx.globalAlpha = Math.min(1, alpha * 0.95);
+          ctx.strokeStyle = i >= katanaRibbon.length - 2 ? '#ffffff' : '#ffd166';
+          ctx.lineWidth = Math.max(0.8, 2.8 * segRatio * ageFade);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 2C. Click Burst X-Meridian Katana Slashes (`eclipse_slash`)
+      for (let i = 0; i < slashPool.length; i++) {
+        const sl = slashPool[i];
+        if (!sl.active) continue;
+        sl.life += sp;
+        if (sl.life >= sl.maxLife) {
+          sl.active = false;
+          continue;
+        }
+        hasWork = true;
+        drawEclipseCrossSlash(ctx, sl.x, sl.y, sl.radius, sl.life / sl.maxLife, sl.rot, globalAlpha);
+      }
 
       // 3. Click Ripples
       for (let i = 0; i < ripplePool.length; i++) {
@@ -734,6 +1029,19 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
               <span className="ccj-vfx-circuit-bracket tr" />
               <span className="ccj-vfx-circuit-bracket bl" />
               <span className="ccj-vfx-circuit-bracket br" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_eclipse_sever' && (
+            <>
+              <span className="ccj-vfx-eclipse-rail top" />
+              <span className="ccj-vfx-eclipse-rail bottom" />
+              <span className="ccj-vfx-eclipse-rail left" />
+              <span className="ccj-vfx-eclipse-rail right" />
+              <AstralCornerBladeSigil pos="tl" />
+              <AstralCornerBladeSigil pos="tr" />
+              <AstralCornerBladeSigil pos="bl" />
+              <AstralCornerBladeSigil pos="br" />
             </>
           )}
         </div>

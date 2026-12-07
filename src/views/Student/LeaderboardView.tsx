@@ -35,7 +35,7 @@ import {
   X
 } from 'lucide-react';
 
-interface HallOfFameChampion {
+export interface HallOfFameChampion {
   rank: number;
   userId: string;
   username: string;
@@ -161,7 +161,7 @@ interface HallOfFamePodiumStageProps {
   onOpenTranscript?: (champ: HallOfFameChampion) => void;
 }
 
-const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
+export const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
   champions,
   serverUrl,
   onSelectChampion,

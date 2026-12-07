@@ -4,12 +4,14 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import type { CutsceneEventType } from './cutsceneConfig';
 
 export type VfxPresetId = 'off' | 'minimal' | 'standard' | 'overdrive';
 export type VfxSpeedId = 'slow' | 'normal' | 'fast';
 export type VfxThemePackId = 'auto' | 'cosmic' | 'cute' | 'cyber';
 
 export type TakeoverEffectId =
+  | 'tk_eclipse_sever'
   | 'tk_black_hole'
   | 'tk_meteor_nebula'
   | 'tk_constellation_laser'
@@ -21,6 +23,7 @@ export type TakeoverEffectId =
   | 'tk_arcane_lightning';
 
 export type ViewportBorderStyleId =
+  | 'vb_eclipse_sever'
   | 'vb_galaxy_nebula'
   | 'vb_cute_corners'
   | 'vb_streak_aura'
@@ -28,9 +31,10 @@ export type ViewportBorderStyleId =
   | 'vb_sakura_petals'
   | 'vb_cyber_circuit';
 
-export type AmbientStyleId = 'stars' | 'sakura' | 'snow' | 'cute_float';
+export type AmbientStyleId = 'stars' | 'sakura' | 'snow' | 'cute_float' | 'eclipse_embers';
 
 export type CursorTrailStyleId =
+  | 'ct_eclipse_sever'
   | 'ct_stardust'
   | 'ct_cat_paws'
   | 'ct_pastel_rainbow'
@@ -38,7 +42,7 @@ export type CursorTrailStyleId =
   | 'ct_cyber_plasma'
   | 'ct_celestial_comet';
 
-export type ClickBurstStyleId = 'stars' | 'hearts' | 'ripple' | 'mixed';
+export type ClickBurstStyleId = 'stars' | 'hearts' | 'ripple' | 'mixed' | 'eclipse_slash';
 
 export type VfxIconKey =
   | 'cat'
@@ -51,6 +55,33 @@ export type VfxIconKey =
   | 'planet'
   | 'rocket'
   | 'sparkle';
+
+export type CutsceneVideoEndFlashMode = 'whiteout' | 'fade' | 'none';
+
+export interface CustomCutsceneVideoBinding {
+  videoUrl: string;
+  label: string;
+  revealAtMs: number;
+  totalDurationMs: number;
+  endFlashMode: CutsceneVideoEndFlashMode;
+  serverVideoId?: string;
+}
+
+export interface ServerCutsceneVideoRecord {
+  id: string;
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  acEffectId: string;
+  label: string;
+  revealAtMs: number;
+  totalDurationMs: number;
+  endFlashMode: CutsceneVideoEndFlashMode;
+  streamUrl: string;
+  fileExists?: boolean;
+  updatedAt?: string | null;
+}
 
 export interface VfxSettings {
   preset: VfxPresetId;
@@ -72,6 +103,7 @@ export interface VfxSettings {
   cursorTrailStyle: 'auto' | CursorTrailStyleId;
   clickBurstStyle: ClickBurstStyleId;
   enabledIcons: Record<VfxIconKey, boolean>;
+  customCutsceneVideos: Record<string, CustomCutsceneVideoBinding>;
 }
 
 export interface FullscreenTakeoverPayload {
@@ -81,6 +113,12 @@ export interface FullscreenTakeoverPayload {
   subtitle?: string;
   streakCount?: number;
   durationMs?: number;
+  orchestratedByCutscene?: boolean;
+  backdropOnly?: boolean;
+  rankOrder?: number;
+  delayStartMs?: number;
+  eventType?: CutsceneEventType;
+  isOfficialExam?: boolean;
 }
 
 export type VfxCheerIntensity = 'run' | 'submit' | 'ac';
@@ -155,6 +193,14 @@ export const VFX_PRESET_META: VfxPresetMeta[] = [
 
 export const TAKEOVER_EFFECT_META: VfxOptionMeta<TakeoverEffectId>[] = [
   {
+    id: 'tk_eclipse_sever',
+    label: 'Nhật Thực Trảm Không',
+    group: 'cosmic',
+    description: 'Nhát trảm kinh tuyến đỏ–hoàng kim xẻ đôi vòng nhật thực đối chiều cùng mảnh gương không gian.',
+    isDefaultFree: true,
+    accent: '#ff1e42'
+  },
+  {
     id: 'tk_kawaii_rain',
     label: 'Kawaii Sticker Rain',
     group: 'cute',
@@ -224,6 +270,14 @@ export const TAKEOVER_EFFECT_META: VfxOptionMeta<TakeoverEffectId>[] = [
 
 export const VIEWPORT_BORDER_META: VfxOptionMeta<ViewportBorderStyleId>[] = [
   {
+    id: 'vb_eclipse_sever',
+    label: 'Viền Nhật Thực Trảm Không',
+    group: 'cosmic',
+    description: 'Viền plasma nhật hoa đỏ–hoàng kim dọc 4 cạnh kèm 4 ấn kiếm tinh tú ở góc màn hình.',
+    isDefaultFree: true,
+    accent: '#ff1e42'
+  },
+  {
     id: 'vb_cute_corners',
     label: 'Cute Corner Stickers',
     group: 'cute',
@@ -271,6 +325,14 @@ export const VIEWPORT_BORDER_META: VfxOptionMeta<ViewportBorderStyleId>[] = [
 
 export const AMBIENT_STYLE_META: VfxOptionMeta<AmbientStyleId>[] = [
   {
+    id: 'eclipse_embers',
+    label: 'Tàn Lửa Nhật Thực',
+    group: 'cosmic',
+    description: 'Tàn lửa đỏ–hoàng kim lơ lửng chậm cùng cổ tự tinh tú trôi mờ trên nền.',
+    isDefaultFree: true,
+    accent: '#ffd166'
+  },
+  {
     id: 'stars',
     label: 'Sao lấp lánh',
     group: 'cosmic',
@@ -305,6 +367,14 @@ export const AMBIENT_STYLE_META: VfxOptionMeta<AmbientStyleId>[] = [
 ];
 
 export const CURSOR_TRAIL_META: VfxOptionMeta<CursorTrailStyleId>[] = [
+  {
+    id: 'ct_eclipse_sever',
+    label: 'Kiếm Khí Nhật Thực',
+    group: 'cyber',
+    description: 'Dải kiếm khí đỏ–hoàng kim sắc lẹm kéo theo tia trăng khuyết và tàn mực theo con trỏ.',
+    isDefaultFree: true,
+    accent: '#ff1e42'
+  },
   {
     id: 'ct_stardust',
     label: 'Stardust Trail',
@@ -352,6 +422,14 @@ export const CURSOR_TRAIL_META: VfxOptionMeta<CursorTrailStyleId>[] = [
 ];
 
 export const CLICK_BURST_META: VfxOptionMeta<ClickBurstStyleId>[] = [
+  {
+    id: 'eclipse_slash',
+    label: 'Nhát Chém Trảm Không',
+    group: 'cyber',
+    description: 'Nhát trảm chữ X đỏ–hoàng kim sắc lẹm kèm sóng chấn động nhật thực mỗi lần click.',
+    isDefaultFree: true,
+    accent: '#ff1e42'
+  },
   {
     id: 'mixed',
     label: 'Hỗn hợp Sao & Tim',
@@ -431,7 +509,8 @@ export const DEFAULT_VFX_SETTINGS: VfxSettings = {
   ambientStyle: 'stars',
   cursorTrailStyle: 'auto',
   clickBurstStyle: 'mixed',
-  enabledIcons: { ...DEFAULT_ENABLED_ICONS }
+  enabledIcons: { ...DEFAULT_ENABLED_ICONS },
+  customCutsceneVideos: {}
 };
 
 const VALID_PRESETS = new Set<VfxPresetId>(['off', 'minimal', 'standard', 'overdrive']);
@@ -444,16 +523,70 @@ const VALID_TRAIL_IDS = new Set<CursorTrailStyleId>(CURSOR_TRAIL_META.map((m) =>
 const VALID_BURST_IDS = new Set<ClickBurstStyleId>(CLICK_BURST_META.map((m) => m.id));
 const VALID_ICON_KEYS: VfxIconKey[] = VFX_ICON_META.map((m) => m.id);
 
+export const COSMETIC_TO_TAKEOVER: Readonly<Record<string, TakeoverEffectId>> = {
+  tk_eclipse_sever: 'tk_eclipse_sever',
+  eclipse_sever: 'tk_eclipse_sever',
+  tk_black_hole: 'tk_black_hole',
+  tk_meteor_nebula: 'tk_meteor_nebula',
+  tk_constellation_laser: 'tk_constellation_laser',
+  tk_kawaii_rain: 'tk_kawaii_rain',
+  tk_sakura_rainbow: 'tk_sakura_rainbow',
+  tk_pixel_parade: 'tk_pixel_parade',
+  tk_prism_shatter: 'tk_prism_shatter',
+  tk_golden_code_rain: 'tk_golden_code_rain',
+  tk_arcane_lightning: 'tk_arcane_lightning'
+};
+
+export const COSMETIC_TO_BORDER: Readonly<Record<string, ViewportBorderStyleId>> = {
+  vb_eclipse_sever: 'vb_eclipse_sever',
+  eclipse_sever: 'vb_eclipse_sever',
+  vb_galaxy_nebula: 'vb_galaxy_nebula',
+  vb_cute_corners: 'vb_cute_corners',
+  vb_streak_aura: 'vb_streak_aura',
+  vb_frost_ice: 'vb_frost_ice',
+  vb_sakura_petals: 'vb_sakura_petals',
+  vb_cyber_circuit: 'vb_cyber_circuit'
+};
+
+export const COSMETIC_TO_TRAIL: Readonly<Record<string, CursorTrailStyleId>> = {
+  ct_eclipse_sever: 'ct_eclipse_sever',
+  eclipse_sever: 'ct_eclipse_sever',
+  ct_stardust: 'ct_stardust',
+  ct_cat_paws: 'ct_cat_paws',
+  ct_pastel_rainbow: 'ct_pastel_rainbow',
+  ct_sakura_blossom: 'ct_sakura_blossom',
+  ct_cyber_plasma: 'ct_cyber_plasma',
+  ct_celestial_comet: 'ct_celestial_comet'
+};
+
+export function normalizeTakeoverEffectId(value: unknown): TakeoverEffectId | null {
+  if (typeof value !== 'string') return null;
+  if (VALID_TAKEOVER_IDS.has(value as TakeoverEffectId)) return value as TakeoverEffectId;
+  return COSMETIC_TO_TAKEOVER[value] || null;
+}
+
+export function normalizeViewportBorderStyleId(value: unknown): ViewportBorderStyleId | null {
+  if (typeof value !== 'string') return null;
+  if (VALID_BORDER_IDS.has(value as ViewportBorderStyleId)) return value as ViewportBorderStyleId;
+  return COSMETIC_TO_BORDER[value] || null;
+}
+
+export function normalizeCursorTrailStyleId(value: unknown): CursorTrailStyleId | null {
+  if (typeof value !== 'string') return null;
+  if (VALID_TRAIL_IDS.has(value as CursorTrailStyleId)) return value as CursorTrailStyleId;
+  return COSMETIC_TO_TRAIL[value] || null;
+}
+
 export function isValidTakeoverEffectId(value: unknown): value is TakeoverEffectId {
-  return typeof value === 'string' && VALID_TAKEOVER_IDS.has(value as TakeoverEffectId);
+  return normalizeTakeoverEffectId(value) !== null;
 }
 
 export function isValidViewportBorderStyleId(value: unknown): value is ViewportBorderStyleId {
-  return typeof value === 'string' && VALID_BORDER_IDS.has(value as ViewportBorderStyleId);
+  return normalizeViewportBorderStyleId(value) !== null;
 }
 
 export function isValidCursorTrailStyleId(value: unknown): value is CursorTrailStyleId {
-  return typeof value === 'string' && VALID_TRAIL_IDS.has(value as CursorTrailStyleId);
+  return normalizeCursorTrailStyleId(value) !== null;
 }
 
 export function getActiveIconKeys(enabledIcons: Record<VfxIconKey, boolean>): VfxIconKey[] {
@@ -547,6 +680,34 @@ export function sanitizeVfxSettings(raw: unknown): VfxSettings {
     }
   }
 
+  const customCutsceneVideos: Record<string, CustomCutsceneVideoBinding> = {};
+  const rawVideos =
+    obj.customCutsceneVideos && typeof obj.customCutsceneVideos === 'object'
+      ? (obj.customCutsceneVideos as Record<string, unknown>)
+      : {};
+  for (const [k, v] of Object.entries(rawVideos)) {
+    if (!v || typeof v !== 'object') continue;
+    const item = v as Record<string, unknown>;
+    const videoUrl = typeof item.videoUrl === 'string' ? item.videoUrl.trim() : '';
+    if (!videoUrl) continue;
+    const totalDurationMs = clampInt(item.totalDurationMs, 5200, 2000, 20000);
+    const revealAtMs = clampInt(item.revealAtMs, Math.round(totalDurationMs * 0.56), 300, totalDurationMs - 600);
+    const endFlashMode: CutsceneVideoEndFlashMode =
+      item.endFlashMode === 'fade' || item.endFlashMode === 'none' || item.endFlashMode === 'whiteout'
+        ? item.endFlashMode
+        : 'whiteout';
+    customCutsceneVideos[k] = {
+      videoUrl,
+      label: typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 80) : 'Custom Video',
+      revealAtMs,
+      totalDurationMs,
+      endFlashMode,
+      ...(typeof item.serverVideoId === 'string' && item.serverVideoId.trim()
+        ? { serverVideoId: item.serverVideoId.trim() }
+        : {}),
+    };
+  }
+
   return {
     preset: VALID_PRESETS.has(obj.preset as VfxPresetId)
       ? (obj.preset as VfxPresetId)
@@ -581,37 +742,44 @@ export function sanitizeVfxSettings(raw: unknown): VfxSettings {
       ? (obj.themePack as VfxThemePackId)
       : DEFAULT_VFX_SETTINGS.themePack,
     takeoverEffect:
-      obj.takeoverEffect === 'auto' || isValidTakeoverEffectId(obj.takeoverEffect)
-        ? obj.takeoverEffect
-        : DEFAULT_VFX_SETTINGS.takeoverEffect,
+      obj.takeoverEffect === 'auto'
+        ? 'auto'
+        : normalizeTakeoverEffectId(obj.takeoverEffect) ?? DEFAULT_VFX_SETTINGS.takeoverEffect,
     viewportBorderStyle:
-      obj.viewportBorderStyle === 'auto' || isValidViewportBorderStyleId(obj.viewportBorderStyle)
-        ? obj.viewportBorderStyle
-        : DEFAULT_VFX_SETTINGS.viewportBorderStyle,
+      obj.viewportBorderStyle === 'auto'
+        ? 'auto'
+        : normalizeViewportBorderStyleId(obj.viewportBorderStyle) ?? DEFAULT_VFX_SETTINGS.viewportBorderStyle,
     ambientStyle: VALID_AMBIENT_IDS.has(obj.ambientStyle as AmbientStyleId)
       ? (obj.ambientStyle as AmbientStyleId)
       : DEFAULT_VFX_SETTINGS.ambientStyle,
     cursorTrailStyle:
-      obj.cursorTrailStyle === 'auto' || isValidCursorTrailStyleId(obj.cursorTrailStyle)
-        ? obj.cursorTrailStyle
-        : DEFAULT_VFX_SETTINGS.cursorTrailStyle,
+      obj.cursorTrailStyle === 'auto'
+        ? 'auto'
+        : normalizeCursorTrailStyleId(obj.cursorTrailStyle) ?? DEFAULT_VFX_SETTINGS.cursorTrailStyle,
     clickBurstStyle: VALID_BURST_IDS.has(obj.clickBurstStyle as ClickBurstStyleId)
       ? (obj.clickBurstStyle as ClickBurstStyleId)
       : DEFAULT_VFX_SETTINGS.clickBurstStyle,
-    enabledIcons
+    enabledIcons,
+    customCutsceneVideos
   };
 }
 
 export function loadVfxSettings(): VfxSettings {
-  if (typeof window === 'undefined') return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS } };
+  if (typeof window === 'undefined') {
+    return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS }, customCutsceneVideos: {} };
+  }
   try {
     const raw = window.localStorage.getItem(VFX_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS } };
+    if (!raw) {
+      return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS }, customCutsceneVideos: {} };
+    }
     return sanitizeVfxSettings(JSON.parse(raw));
   } catch {
-    return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS } };
+    return { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS }, customCutsceneVideos: {} };
   }
 }
+
+export const readVfxSettings = loadVfxSettings;
 
 export function saveVfxSettings(next: VfxSettings): VfxSettings {
   const clean = sanitizeVfxSettings(next);
@@ -667,7 +835,11 @@ export function useVfxSettings() {
   }, []);
 
   const resetSettings = useCallback(() => {
-    const fresh = { ...DEFAULT_VFX_SETTINGS, enabledIcons: { ...DEFAULT_ENABLED_ICONS } };
+    const fresh = {
+      ...DEFAULT_VFX_SETTINGS,
+      enabledIcons: { ...DEFAULT_ENABLED_ICONS },
+      customCutsceneVideos: {},
+    };
     setSettings(saveVfxSettings(fresh));
   }, []);
 

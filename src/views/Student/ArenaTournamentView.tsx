@@ -7,16 +7,18 @@ import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatementViewer } from '../../components/StatementViewer';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
+import { triggerCelebration3D } from '../../components/Celebration3D';
+import { stripSlopText } from '../../components/VfxStudio/cutsceneConfig';
+import { Emblem3DImg } from '../../components/VfxStudio/emblemAssets';
 import { getRatingTier } from '../../lib/rating';
 import type { EquippedCosmetics } from '../../types/cosmetics';
 import Editor from '@monaco-editor/react';
-import { registerCppSuggestions } from '../../lib/monacoCppSuggestions';
+import { attachSmartSuggestDismiss, registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import {
   Swords,
   Flame,
   Trophy,
   Clock,
-  Shield,
   Zap,
   Play,
   X,
@@ -709,7 +711,28 @@ export const ArenaTournamentView: React.FC = () => {
       fetchProfile();
       fetchLeaderboard();
       if (summary?.winnerId && summary.winnerId === user?.id) {
-        playArenaClashChord();
+        const meSummary =
+          summary.player1?.userId === user?.id
+            ? summary.player1
+            : summary.player2?.userId === user?.id
+              ? summary.player2
+              : null;
+        const myScore = typeof meSummary?.score === 'number' ? meSummary.score : undefined;
+        const winSubtitle =
+          summary.winReason === 'KNOCKOUT_AC'
+            ? 'Chiến thắng Knockout 100 điểm AC'
+            : summary.winReason === 'HIGHEST_SCORE'
+              ? 'Chiến thắng nhờ tổng điểm cao hơn đối thủ'
+              : summary.winReason === 'SURRENDER'
+                ? 'Đối thủ đã đầu hàng'
+                : 'Chiến thắng trận đấu trường';
+        triggerCelebration3D({
+          title: 'Thắng Đấu Trường',
+          subtitle: stripSlopText(winSubtitle),
+          score: myScore,
+          eventType: 'arena_win',
+          isOfficialExam: false,
+        });
       }
     };
 
@@ -1452,6 +1475,7 @@ export const ArenaTournamentView: React.FC = () => {
                 value={code}
                 onChange={(val) => setCode(val || '')}
                 onMount={(editor, monaco) => {
+                  attachSmartSuggestDismiss(editor);
                   if (monaco) {
                     registerCppSuggestions(monaco);
                     // Bind Ctrl+Enter (Run/Grade), Ctrl+Shift+Enter (Submit), and Ctrl+S (Save)
@@ -1521,7 +1545,7 @@ export const ArenaTournamentView: React.FC = () => {
 
                 {submitFeedback.score === 100 && (
                   <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Sparkles size={14} /> KNOCKOUT VICTORY!
+                    <Sparkles size={14} /> ĐẠT 100 ĐIỂM AC
                   </span>
                 )}
               </div>
@@ -1593,12 +1617,17 @@ export const ArenaTournamentView: React.FC = () => {
                       transformStyle: 'preserve-3d'
                     }}
                   >
-                    {isVictory ? <Trophy size={40} strokeWidth={2.4} /> : isDraw ? <Sparkles size={38} /> : <Shield size={38} strokeWidth={2.2} />}
+                    <Emblem3DImg
+                      rankOrder={isVictory ? 6 : isDraw ? 3 : 1}
+                      eventType={isVictory ? 'arena_win' : 'ac'}
+                      size={68}
+                      alt={isVictory ? 'Chiến thắng đấu trường' : isDraw ? 'Hòa trận' : 'Kết thúc trận đấu'}
+                    />
                   </div>
                 </div>
 
                 <div style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.18em', textTransform: 'none', color: accentColor, marginBottom: '4px' }}>
-                  {isVictory ? '★ ARENA CHAMPION ★' : isDraw ? '⚔️ BALANCED CLASH ⚔️' : '🛡️ MATCH CONCLUDED 🛡️'}
+                  {isVictory ? 'ĐẤU TRƯỜNG 1V1' : isDraw ? 'ĐỐI ĐẦU CÂN TÀI' : 'TRẬN ĐẤU ĐÃ KẾT THÚC'}
                 </div>
 
                 <h2
@@ -1610,13 +1639,13 @@ export const ArenaTournamentView: React.FC = () => {
                     textShadow: isVictory ? '0 0 20px rgba(16, 185, 129, 0.35)' : 'none'
                   }}
                 >
-                  {isVictory ? 'CHIẾN THẮNG (VICTORY)!' : isDraw ? 'HÒA (DRAW)!' : 'THẤT BẠI (DEFEAT)'}
+                  {isVictory ? 'CHIẾN THẮNG ĐẤU TRƯỜNG' : isDraw ? 'HÒA TRẬN' : 'KẾT THÚC TRẬN ĐẤU'}
                 </h2>
 
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '0 0 18px 0' }}>
-                  {gameOver.winReason === 'KNOCKOUT_AC' ? 'Chiến thắng Knockout bằng cách đạt 100 điểm AC trước!' :
-                   gameOver.winReason === 'HIGHEST_SCORE' ? 'Hết 15 phút - Chiến thắng nhờ tổng điểm cao hơn đối thủ!' :
-                   gameOver.winReason === 'SURRENDER' ? 'Trận đấu kết thúc do đầu hàng!' : 'Hết 15 phút - Hai bên kết thúc với kết quả hòa!'}
+                  {gameOver.winReason === 'KNOCKOUT_AC' ? 'Chiến thắng Knockout khi đạt 100 điểm AC trước.' :
+                   gameOver.winReason === 'HIGHEST_SCORE' ? 'Hết 15 phút — Chiến thắng nhờ tổng điểm cao hơn đối thủ.' :
+                   gameOver.winReason === 'SURRENDER' ? 'Trận đấu kết thúc do đầu hàng.' : 'Hết 15 phút — Hai bên kết thúc với kết quả hòa.'}
                 </p>
 
                 {/* Duel Matchup Strip with Avatars & Nameplates */}

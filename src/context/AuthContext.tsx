@@ -161,7 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await fetchMeWithQuickRetry();
         if (res.ok) {
           const body = await res.json().catch(() => ({}));
-          if (!cancelled) {
+          if (!cancelled && getAccessToken()) {
             const resolvedUser = body.user || (body.id ? body : null);
             if (resolvedUser) {
               setUser(resolvedUser);
@@ -214,8 +214,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try { localStorage.removeItem('schooljudge_user'); } catch {}
       setUser(null);
     };
+    const handleStatsUpdated = (payload: { userId?: string; points?: number; streak?: number }) => {
+      if (!payload) return;
+      setUser(prev => {
+        if (!prev) return prev;
+        if (payload.userId && payload.userId !== prev.id) return prev;
+        const nextUser: User = {
+          ...prev,
+          ...(payload.points !== undefined ? { points: Number(payload.points) || 0 } : {}),
+          ...(payload.streak !== undefined ? { streak: Number(payload.streak) || 0 } : {}),
+        };
+        try { sessionStorage.setItem('schooljudge_user', JSON.stringify(nextUser)); } catch {}
+        try { localStorage.setItem('schooljudge_user', JSON.stringify(nextUser)); } catch {}
+        return nextUser;
+      });
+    };
+    const handleWindowStats = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail) handleStatsUpdated(detail);
+    };
     socket.on('auth:locked', handleLocked);
-    return () => { socket.off('auth:locked', handleLocked); };
+    socket.on('user:stats_updated', handleStatsUpdated);
+    window.addEventListener('schooljudge:user-stats-updated', handleWindowStats);
+    return () => {
+      socket.off('auth:locked', handleLocked);
+      socket.off('user:stats_updated', handleStatsUpdated);
+      window.removeEventListener('schooljudge:user-stats-updated', handleWindowStats);
+    };
   }, [socket]);
 
   const acceptSession = (body: any) => {
@@ -329,17 +354,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    try {
-      if (getAccessToken()) await apiFetch(`${serverUrl}/api/auth/logout`, { method: 'POST' });
-    } catch {
-      // Local logout still completes if the server is unavailable.
-    } finally {
-      apiCache.clearAll();
-      clearAccessToken();
-      try { sessionStorage.removeItem('schooljudge_user'); } catch {}
-      try { sessionStorage.removeItem('schooljudge_device_role'); } catch {}
-      try { localStorage.removeItem('schooljudge_user'); } catch {}
-      setUser(null);
+    const token = getAccessToken();
+    // Clear local session immediately so logout never hangs when the admin/host server is offline or unreachable.
+    apiCache.clearAll();
+    clearAccessToken();
+    try { sessionStorage.removeItem('schooljudge_user'); } catch {}
+    try { sessionStorage.removeItem('schooljudge_device_role'); } catch {}
+    try { localStorage.removeItem('schooljudge_user'); } catch {}
+    setUser(null);
+
+    if (token && serverUrl) {
+      try {
+        await fetch(`${serverUrl}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(2000),
+        });
+      } catch {
+        // Local logout has already completed cleanly even if the server is unavailable.
+      }
     }
   };
 

@@ -46,6 +46,7 @@ import {
 import { MathText } from '../../components/MathText';
 import { CheckpointTrophy3D } from '../../components/CheckpointTrophy3D';
 import { triggerCelebration3D } from '../../components/Celebration3D';
+import { stripSlopText } from '../../components/VfxStudio/cutsceneConfig';
 import {
   RoadmapOverviewVideoModal,
   RoadmapVideoItem
@@ -317,8 +318,9 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
           if (newlyPassed) {
             stageCheckpointUnlocked = true;
             triggerCelebration3D({
-              title: 'Mở Khóa Checkpoint Thành Công!',
-              subtitle: `${newlyPassed.title} • Đường năng lượng đã thông!`,
+              title: 'Mở khóa chặng',
+              subtitle: stripSlopText(`${newlyPassed.title} • Đường năng lượng đã thông`),
+              eventType: 'checkpoint',
               overrideConfig: {
                 effect: 'supernova3d',
                 colorMode: 'custom',
@@ -326,7 +328,7 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 glowColor: '#34d399',
                 intensity: 'burst',
                 icon: 'trophy',
-                label: `STAGE ${newlyPassed.order} UNLOCKED`
+                label: `CHẶNG ${newlyPassed.order}`
               }
             });
           }
@@ -636,16 +638,17 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
         const stageUnlocked = await fetchAllData(true);
         if (nextReadStatus && !stageUnlocked) {
           triggerCelebration3D({
-            title: 'Đã Tiếp Thu Bài Lý Thuyết!',
-            subtitle: lesson.title,
+            title: 'Đã Tiếp Thu Bài Lý Thuyết',
+            subtitle: stripSlopText(lesson.title),
+            eventType: 'theory',
             overrideConfig: {
               effect: 'warpPortal3d',
               colorMode: 'custom',
               primaryColor: '#10b981',
               glowColor: '#34d399',
-              intensity: 'medium',
+              intensity: 'light',
               icon: 'star',
-              label: 'UNLOCKED!'
+              label: 'HOÀN THÀNH'
             }
           });
         }

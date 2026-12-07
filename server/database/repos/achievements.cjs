@@ -49,6 +49,7 @@ function ensureGamificationSchemaAndSeed(options = {}) {
   ensureColumnSync(db, 'student_custom_contests', 'last_run_result', 'TEXT DEFAULT NULL');
 
   ensureColumnSync(db, 'contests', 'custom_official_report', 'TEXT DEFAULT NULL');
+  ensureColumnSync(db, 'users', 'custom_run_count', 'INTEGER DEFAULT 0');
 
   if (options.skipCatalogSeed) return;
 
@@ -84,24 +85,46 @@ function ensureGamificationSchemaAndSeed(options = {}) {
       }
     });
     seedAchTx(DEFAULT_ACHIEVEMENTS);
-  } else if (addedCondType && Array.isArray(DEFAULT_ACHIEVEMENTS) && DEFAULT_ACHIEVEMENTS.length > 0) {
-    const backfillAch = db.prepare(`
-      UPDATE achievements
-      SET condition_type = ?, condition_value = ?, rarity = ?, is_active = ?
-      WHERE id = ?
-    `);
-    const backfillAchTx = db.transaction((items) => {
-      for (const a of items) {
-        backfillAch.run(
-          a.conditionType || 'MANUAL',
-          Number(a.conditionValue) || 1,
-          a.rarity || 'COMMON',
-          a.isActive === false ? 0 : 1,
-          a.id
-        );
-      }
-    });
-    backfillAchTx(DEFAULT_ACHIEVEMENTS);
+  } else if (Array.isArray(DEFAULT_ACHIEVEMENTS) && DEFAULT_ACHIEVEMENTS.length > 0) {
+    if (addedCondType) {
+      const backfillAch = db.prepare(`
+        UPDATE achievements
+        SET condition_type = ?, condition_value = ?, rarity = ?, is_active = ?
+        WHERE id = ?
+      `);
+      const backfillAchTx = db.transaction((items) => {
+        for (const a of items) {
+          backfillAch.run(
+            a.conditionType || 'MANUAL',
+            Number(a.conditionValue) || 1,
+            a.rarity || 'COMMON',
+            a.isActive === false ? 0 : 1,
+            a.id
+          );
+        }
+      });
+      backfillAchTx(DEFAULT_ACHIEVEMENTS);
+    } else {
+      // Repair seeded default achievements that stayed at condition_type='MANUAL' with updated_at IS NULL
+      const repairAch = db.prepare(`
+        UPDATE achievements
+        SET condition_type = ?, condition_value = ?, rarity = ?, is_active = ?
+        WHERE id = ? AND condition_type = 'MANUAL' AND updated_at IS NULL
+      `);
+      const repairAchTx = db.transaction((items) => {
+        for (const a of items) {
+          if (!a.conditionType || a.conditionType === 'MANUAL') continue;
+          repairAch.run(
+            a.conditionType,
+            Number(a.conditionValue) || 1,
+            a.rarity || 'COMMON',
+            a.isActive === false ? 0 : 1,
+            a.id
+          );
+        }
+      });
+      repairAchTx(DEFAULT_ACHIEVEMENTS);
+    }
   }
 
   // Seed hoặc backfill metadata cho bảng rewards
@@ -763,6 +786,46 @@ async function resetOfficialContestReport(contestId) {
   return true;
 }
 
+function getProblemOpenMapSync(userId) {
+  const map = new Map();
+  const db = pool.dbInstance;
+  if (!db || !db.open || !userId) return map;
+  try {
+    const rows = db.prepare('SELECT problem_id, opened_at FROM problem_open WHERE user_id = ?').all(String(userId));
+    for (const r of rows) {
+      if (r && r.problem_id && r.opened_at) {
+        map.set(r.problem_id, r.opened_at);
+      }
+    }
+  } catch {}
+  return map;
+}
+
+function getCustomRunCountSync(userId) {
+  const db = pool.dbInstance;
+  if (!db || !db.open || !userId) return 0;
+  try {
+    ensureColumnSync(db, 'users', 'custom_run_count', 'INTEGER DEFAULT 0');
+    const row = db.prepare('SELECT custom_run_count FROM users WHERE id = ?').get(String(userId));
+    return Number(row?.custom_run_count) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function incrementCustomRunCountSync(userId) {
+  const db = pool.dbInstance;
+  if (!db || !db.open || !userId) return 0;
+  try {
+    ensureColumnSync(db, 'users', 'custom_run_count', 'INTEGER DEFAULT 0');
+    db.prepare('UPDATE users SET custom_run_count = COALESCE(custom_run_count, 0) + 1 WHERE id = ?').run(String(userId));
+    const row = db.prepare('SELECT custom_run_count FROM users WHERE id = ?').get(String(userId));
+    return Number(row?.custom_run_count) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Tự động kiểm tra và trao các danh hiệu cơ bản (First Blood, Speed Demon,...)
  */
@@ -822,5 +885,8 @@ module.exports = {
   getCustomOfficialReportsMap,
   saveOfficialContestReport,
   resetOfficialContestReport,
-  checkAndAwardAchievements
+  checkAndAwardAchievements,
+  getProblemOpenMapSync,
+  getCustomRunCountSync,
+  incrementCustomRunCountSync
 };

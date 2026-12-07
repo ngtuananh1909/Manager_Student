@@ -1,0 +1,387 @@
+import React, { useEffect, useState } from 'react';
+import { X, Sparkles, FolderOpen, Trophy, ShieldCheck, Layers } from 'lucide-react';
+
+export interface UpdateLogsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+interface LogGroup {
+  title: string;
+  icon: 'vfx' | 'ide' | 'trophy' | 'shield';
+  items: string[];
+}
+
+interface VersionRelease {
+  version: string;
+  tag: string;
+  summary: string;
+  groups: LogGroup[];
+}
+
+const RELEASES: VersionRelease[] = [
+  {
+    version: 'v2.1.3',
+    tag: 'Mới nhất · So với v2.0.0',
+    summary:
+      'Hall of Fame chia sẻ hồ sơ thành tích, phòng thi Olympic với console tương tác và IDE giống thật, sửa hiển thị đề, đồng bộ bố cục đề/IDE. Tối ưu tốc độ tải đầu cho máy học sinh (giãn nhịp prefetch chống nghẽn kết nối), hoàn thiện Auto Update LAN (hỗ trợ cả Desktop & Web + tùy chỉnh thư mục & tải lên .exe), bổ sung Khảo sát trải nghiệm Google Forms cho học sinh, trọn bộ Nhật Thực Trảm Không và hệ thống Nhiệm vụ & Cày điểm.',
+    groups: [
+      {
+        title: 'Hall of Fame — Vinh Danh & Chia Sẻ Hồ Sơ Thành Tích',
+        icon: 'trophy',
+        items: [
+          'Thêm mục Hall of Fame vào menu của cả học sinh và giáo viên.',
+          'Bục Top 3 dùng lại đúng bục 3D của trang Bảng Xếp Hạng, tự đổi màu theo hạng rating.',
+          'Lưới thẻ thành viên: avatar, khung, tên, lớp, châm ngôn, hạng rating, số AC, số kỳ thi, chuỗi ngày và số huy hiệu.',
+          'Thẻ hiển thị giải thưởng cao nhất của thành viên ngay trên thẻ.',
+          'Ô tìm kiếm theo tên hoặc lớp.',
+          '5 kiểu sắp xếp: Rating, Giải thưởng, Huy hiệu, Bài đã giải, Chuỗi ngày.',
+          'Bấm vào thẻ mở hồ sơ cá nhân dạng trading-card, viền và hào quang đổi theo hạng rating.',
+          'Hồ sơ có 9 chỉ số: rating hiện tại, rating cao nhất, bài đã giải (AC), kỳ thi tham gia, hạng tốt nhất, số lần lên bục, chuỗi ngày, số huy hiệu, số giải thưởng.',
+          'Biểu đồ rating theo từng kỳ thi (tối đa 30 kỳ gần nhất).',
+          'Bộ sưu tập huy hiệu phân màu theo độ hiếm: Thường, Khá, Hiếm, Sử thi, Huyền thoại, Thần thoại.',
+          'Mục Thành tích & Giải thưởng chia theo năm, mỗi giải có huy chương Vàng / Bạc / Đồng / Đặc biệt.',
+          'Học sinh tự bật/tắt công khai hồ sơ ngay trên banner đầu trang (mặc định tắt).',
+          'Tự đặt châm ngôn (tối đa 80 ký tự) và phần giới thiệu (tối đa 200 ký tự).',
+          'Chọn tối đa 6 huy hiệu trưng bày, hệ thống chỉ nhận huy hiệu mà học sinh thật sự đã đạt.',
+          'Giáo viên xem được toàn bộ hồ sơ; học sinh chỉ xem hồ sơ của mình và hồ sơ đã công khai.',
+          'Chỉ hiển thị tên, lớp, rating và huy hiệu — không lộ username, bài nộp, mã nguồn hay testcase.',
+          'Dữ liệu cài đặt lưu riêng trong data/hall_of_fame.json, chạy được với cả hai loại cơ sở dữ liệu.',
+          'Giao diện dùng đúng màu, font và bo góc của theme đang chọn (Sáng / Tối / Cozy / Custom), không còn khung tối cố định.',
+          'Có hiệu ứng vào mượt và tự tắt khi hệ thống bật giảm chuyển động; hỗ trợ điều hướng bàn phím với viền focus.',
+        ],
+      },
+      {
+        title: 'Phòng Thi Olympic: Console Chạy Thật Như Terminal',
+        icon: 'ide',
+        items: [
+          'Console tương tác thật: máy chủ biên dịch một lần rồi chạy chương trình như tiến trình sống, stdout/stderr truyền về từng đoạn ngay khi in ra.',
+          'Lời nhắc printf/cout hiện tức thì không cần fflush, giống console thật.',
+          'Nhập dữ liệu trực tiếp trong cửa sổ console, mỗi dòng nhấn Enter, cin/scanf nhận ngay khi cần.',
+          'Ctrl+C dừng chương trình, Ctrl+Z / Ctrl+D báo hết dữ liệu nhập, mũi tên lên/xuống lấy lại dòng đã gõ.',
+          'Kết thúc hiện đúng kiểu từng IDE: "Process returned 0 (0x0) execution time" + "Press any key to continue" (Code::Blocks), "Process exited after … seconds with return value …" (Dev-C++).',
+          'Nhấn phím bất kỳ để đóng console sau khi chạy xong.',
+          'Thanh trạng thái console: Đang biên dịch / Đang chạy (kèm giây) / Đã kết thúc (kèm mã thoát) / Không chạy được; các nút Dừng, Sao chép, Chạy lại.',
+          'Giao diện console theo theme: Windows Terminal (nút đóng đỏ khi rê chuột) hoặc Terminal.app (3 nút tròn, tiêu đề ở giữa).',
+          'Lỗi biên dịch hiện thẳng trong console kèm hướng dẫn sửa rồi chạy lại.',
+          'Giới hạn an toàn: tối đa 10 phút mỗi phiên, output 2 MB, dữ liệu nhập 1 MB; phiên tự dừng khi đóng cửa sổ hoặc mất kết nối.',
+          'Chương trình đọc/ghi tệp bằng freopen / ifstream vẫn dùng tệp .INP / .OUT trong C:\\ThiSinh\\ như cũ.',
+        ],
+      },
+      {
+        title: 'Phòng Thi Olympic: Code::Blocks 20.03 & Dev-C++ 6.3 Giống Thật',
+        icon: 'ide',
+        items: [
+          'Thanh menu Code::Blocks đủ 14 mục: File, Edit, View, Search, Project, Build, Debug, Fortran, wxSmith, Tools, Plugins, DoxyBlocks, Settings, Help.',
+          'Thanh menu Dev-C++ đủ 10 mục: File, Edit, Search, View, Project, Execute, Tools, AStyle, Window, Help.',
+          'Menu có menu con (File → New), dấu ✓ cho mục bật/tắt, rê chuột đổi menu liền, mục không dùng trong phòng thi làm xám.',
+          'Phím tắt đúng từng IDE: Code::Blocks (Ctrl+F9 Build, Ctrl+F10 Run, F9 Build and run, Ctrl+F11 Rebuild); Dev-C++ (F9 Compile, F10 Run, F11 Compile & Run, F12 Rebuild All).',
+          'Thêm Ctrl+Shift+S lưu tất cả, Ctrl+W đóng tệp, Ctrl+Tab chuyển tab (Dev-C++).',
+          'Thanh công cụ icon phẳng kiểu Win32: New, Open, Save, Save all, Undo, Redo, Cut, Copy, Paste, Find, Replace, Build, Run, Build and run, Rebuild, Abort, Debug.',
+          'Panel trái: Projects / Symbols (Code::Blocks) và Project / Classes (Dev-C++).',
+          'Tab Symbols liệt kê hàm, struct, biến toàn cục, macro của tệp đang mở; có ô lọc và bấm để nhảy tới dòng.',
+          'Khung dưới Code::Blocks: Code::Blocks, Search results, Build log, Build messages, Debugger.',
+          'Khung dưới Dev-C++ nằm sát đáy: Compiler, Resource, Compile Log, Debug, Find Results, Console, Close.',
+          'Tìm kiếm trong tất cả các tệp đang mở, hiện file / dòng / nội dung, bấm để nhảy tới.',
+          'Build messages tô màu lỗi và cảnh báo, bấm vào dòng để nhảy tới vị trí lỗi; có mục Jump to first error.',
+          'Thanh trạng thái Code::Blocks: đường dẫn, C/C++, WINDOWS-1252, Line / Col / Pos, Insert, Read/Write, default.',
+          'Thanh trạng thái Dev-C++: Line, Col, Sel, Lines, Length, Insert, "Done parsing in …".',
+          'Trình soạn thảo bật gấp mã, ký hiệu lề, hướng dẫn thụt lề và Ctrl + lăn chuột để phóng to chữ.',
+          'Gợi ý mã giống IDE thật: từ khóa C++, tên thư viện chuẩn, từ trong tệp và tên header sau #include; bật/tắt trong Settings → Editor hoặc Tools → Editor Options.',
+          'Menu AStyle → Format current file căn lại thụt lề toàn bộ tệp.',
+          'Sửa lỗi khởi tạo gợi ý mã (Cannot assign to property of [object Module]) làm màn hình IDE phòng thi bị lỗi.',
+        ],
+      },
+      {
+        title: 'Phòng Thi Olympic: Hiển Thị Đề, Công Thức & Theme macOS',
+        icon: 'ide',
+        items: [
+          'Tự nối lại công thức bị hỏng khi nhập đề, ví dụ "1 \\le N <=$10^{5}$" thành $1 \\le N \\le 10^{5}$.',
+          'Hiển thị đúng ≤, ≥, ≠, lũy thừa và chỉ số dưới; không còn chữ đỏ của KaTeX hay ký tự $ dư.',
+          'Xử lý cả công thức thiếu dấu $ đóng và các chuỗi so sánh không có dấu $ như "1 <= N <= 10^5".',
+          'Các mục "1. Bài toán", "2. Dữ liệu vào", "3. Kết quả", "4. Ràng buộc & Subtasks" thành tiêu đề rõ ràng với biểu tượng riêng.',
+          'Bỏ icon bị lặp trên tiêu đề, bỏ tiêu đề trùng và dòng bảng thừa kiểu "Subtask 5 | - | Ví dụ".',
+          'Ví dụ hiển thị dạng thẻ Input / Output / Giải thích, không còn khối Markdown thô bị lặp (hiện cả dấu * và dấu backtick).',
+          'Đề cũ bị mất xuống dòng được tách lại thành tiêu đề, bảng, khối mã.',
+          'Câu chưa có đề báo rõ "Câu này chưa có nội dung đề trên hệ thống" kèm tên tệp cần nộp thay vì hiện thông báo sai của cả kỳ thi.',
+          'Theme macOS: cửa sổ phóng to dừng trên Dock, không còn bị Dock che thanh trạng thái.',
+          'Theme macOS: biểu tượng Apple hiển thị đúng trên Windows, tiêu đề cửa sổ không còn logo Windows.',
+          'Sửa lỗi nút Mở biểu mẫu khảo sát (Google Forms) không phản ứng trong app Electron: liên kết http/https giờ mở bằng trình duyệt mặc định.',
+        ],
+      },
+      {
+        title: 'Đồng Bộ Bố Cục Đề Bài & IDE',
+        icon: 'shield',
+        items: [
+          'Trang bài tập / kỳ thi luôn mở ở chế độ chia đôi: đề bên trái, IDE bên phải.',
+          'Không còn trường hợp đề bị ẩn do cài đặt chế độ xem lần trước (chỉ IDE hoặc chỉ đề).',
+          'ChauCao IDE: khung đề bài liên kết chuyển sang bên trái editor, thống nhất với trang kỳ thi.',
+          'Thanh kéo đổi độ rộng khung đề đổi hướng cho khớp vị trí mới (kéo sang phải thì khung đề rộng ra).',
+          'Vẫn đổi được chế độ xem trong lúc làm bài; lần vào sau sẽ quay lại chia đôi.',
+        ],
+      },
+      {
+        title: 'Cutscene 2D, Anime VFX & Bộ Nhật Thực Trảm Không (Eclipse Sever)',
+        icon: 'vfx',
+        items: [
+          'Ra mắt siêu phẩm Anime AC Cutscene 4 hồi "Nhật Thực Trảm Không — Eclipse Sever" với 2 tranh nền 16:9 độc quyền, nứt thực tại 3 nhịp, chém tách đôi màn hình theo kinh tuyến, khung impact shougeki-e, ấn SVG song nguyệt riêng và âm thanh WebAudio 4 hồi.',
+          'Bổ sung trọn bộ 7 slot Nhật Thực Trảm Không (121 vật phẩm đồng bộ server) gồm cả hiệu ứng ngoài AC: Screen Takeover, Viền màn hình plasma, Vệt chuột Kiếm Khí, Nền hạt Tàn Lửa, Sóng Click chữ thập, Khung Avatar, Biển Tên & Hào Quang Hồ Sơ kèm nút "Trang bị Trọn Bộ VFX Nhật Thực" 1 chạm trong VFX Studio.',
+          '17 tranh nền Anime & LGM 16:9 (1280×720) bundle offline + 15 hoa văn ấn AC SVG độc bản và 7 phong cách ấn (Orb, Prism, Blade, HUD, Monarch, Reality Fracture, Eclipse).',
+          'Nâng cấp toàn bộ hạng dưới LGM (Newbie → Grandmaster) với 5 tranh nền 2D riêng, biểu tượng vector 2D động phủ màn hình (Phượng hoàng đập cánh, Rồng có cánh, Cánh Băng, Sen Ngọc 2 tầng, Mặt trời Synthwave, Cánh Cực Quang, Cánh Pha Lê, Bướm Linh Hồn), Rank Breaker tách tinh thể và vết nứt 3 nhịp phủ 4 cạnh.',
+          'Tương tác chuột 3D parallax + sóng click trực tiếp trên nền cutscene và hỗ trợ Video Cutscene (.mp4/.webm) qua máy chủ LAN hoặc IndexedDB cá nhân.',
+        ],
+      },
+      {
+        title: 'Hệ Thống Cày Điểm Mới: Nhiệm Vụ, Mốc AC & Đổi Shard',
+        icon: 'trophy',
+        items: [
+          'Thêm tab "Nhiệm Vụ & Cày Điểm" với 5 Nhiệm vụ Ngày & Tuần tự reset (Khởi động hôm nay, Cày đều 3 bài/ngày, One-Shot nộp 1 lần ăn ngay, Chiến binh tuần 10 AC, Giữ nhịp 3 ngày/tuần) thưởng điểm và Vé Gacha.',
+          'Thêm 5 Mốc Thưởng AC dài hạn (10 / 25 / 50 / 100 / 250 bài AC khác nhau) nhận thưởng điểm và Vé Quay tự động chống nhận trùng.',
+          'Thêm tính năng Đổi Mảnh Tinh Hoa (100 Shard → 1 Vé Quay Gacha) giao dịch atomic để tận dụng shard dư từ Gacha.',
+          'Khắc phục lỗi không ghi nhận thành tích đã đạt điều kiện (tự động backfill từ lịch sử nộp bài) và đồng bộ chính xác Streak trên thanh điều hướng.',
+        ],
+      },
+      {
+        title: 'Workspace IDE, Code Completion & Đồng Bộ Theme',
+        icon: 'ide',
+        items: [
+          'Thêm nút bật/tắt nhanh Code Completion (Gợi ý: Bật / Tắt) ngay trên thanh trạng thái và trong modal Tùy chỉnh IDE (cập nhật động không remount Monaco Editor).',
+          'Sửa triệt để lỗi popup gợi ý không tự đóng sau khi gõ dấu cách, dấu chấm phẩy (;), dấu phẩy, ngoặc đóng hoặc dấu bằng khiến bấm Enter bị tự điền nhầm.',
+          'Hỗ trợ mở trực tiếp thư mục cục bộ từ máy tính vào Workspace và chỉnh sửa đa định dạng tệp mã nguồn, dữ liệu test và cấu hình.',
+          'Đồng bộ hoàn toàn màu sắc modal Nhật ký cập nhật (Update Logs) theo mọi theme Sáng / Tối / Cozy / Custom Theme.',
+        ],
+      },
+      {
+        title: 'Hiệu Năng, Auto Update LAN & An Toàn Phòng Thi',
+        icon: 'shield',
+        items: [
+          'Giãn nhịp prefetch nền (Staggered Prefetch): ưu tiên tải xong màn hình chính của học sinh trước rồi mới nạp rải rác các tab phụ, tránh nghẽn giới hạn 6 kết nối HTTP và bỏ preload Monaco 4.5 MB lúc mới vào.',
+          'Persistent Snapshot Cache (apiCache): nạp sẵn dữ liệu danh sách từ đĩa ngay lúc mở app (~10ms không hiện vòng xoay chờ) và tự đối chiếu ngầm bằng ETag 304.',
+          'Auto Update LAN hoàn thiện: cho phép Admin tùy chỉnh thư mục updates (VD: D:\\updates), tải lên trực tiếp file .exe kèm tính SHA-256 tự động tạo manifest và phát thông báo cập nhật ngay tới toàn bộ máy học sinh (cả Electron & trình duyệt Web).',
+          'Bổ sung hộp thoại Khảo sát trải nghiệm ChauCaoJudge (Google Forms) bắt buộc 1 lần cho học sinh, tự ẩn khi đang thi chính thức (Exam Focus).',
+          'Sửa dứt điểm lỗi không thể đăng xuất khi không có máy chủ Admin (logout cục bộ 0ms) và cố định thanh menu tài khoản ở đáy sidebar.',
+          'Preload bất đồng bộ ảnh nền & decal RGBA trong suốt với cache offscreen, tăng tốc codeNormalizer (Rust NAPI có fallback JS), giữ chặt chế độ Exam Focus khi thi chính thức.',
+        ],
+      },
+    ],
+  },
+  {
+    version: 'v2.0.0',
+    tag: 'Phiên bản nền tảng trước đó',
+    summary:
+      'Ra mắt Lộ trình HSG 9 chặng 342 bài tập, ChauCao IDE tích hợp VS Code, thư viện Video LAN và động cơ chấm Rust Win32 Sandbox + SQLite WAL.',
+    groups: [
+      {
+        title: 'Lộ trình, IDE & Học liệu LAN',
+        icon: 'ide',
+        items: [
+          'Lộ trình 9 chặng 342 bài tập chuẩn hóa cùng đồng bộ tiến độ lớp học từ SQLite PgAdapter.',
+          'ChauCao IDE, xuất cấu hình VS Code, nhập đề từ Web OJ và Thư viện Video bài giảng stream nội bộ.',
+        ],
+      },
+      {
+        title: 'Máy chấm Rust Sandbox & Gacha 8 Bậc',
+        icon: 'shield',
+        items: [
+          'Chấm song song Rust Win32 Sandbox (NAPI-RS) + Precompiled Header tăng tốc biên dịch C++.',
+          'Gacha 8 bậc Codeforces, Đấu trường 1v1 và trình xem đề gốc .docx/.pdf chuẩn bản in.',
+        ],
+      },
+    ],
+  },
+];
+
+function renderGroupIcon(icon: LogGroup['icon']) {
+  if (icon === 'vfx') return <Sparkles size={15} />;
+  if (icon === 'ide') return <FolderOpen size={15} />;
+  if (icon === 'trophy') return <Trophy size={15} />;
+  return <ShieldCheck size={15} />;
+}
+
+export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClose }) => {
+  const [selectedVersion, setSelectedVersion] = useState<string>('v2.1.3');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const activeRelease = RELEASES.find((r) => r.version === selectedVersion) || RELEASES[0];
+
+  const accent = 'var(--ccj-primary, var(--primary))';
+  const accentLight = 'var(--primary-light, var(--ccj-primary, var(--primary)))';
+
+  return (
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nhật ký cập nhật ChauCaoJudge"
+      onClick={onClose}
+      style={{ zIndex: 1400, padding: '20px' }}
+    >
+      <div
+        className="glass-panel animate-fade-in"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: 'min(760px, 95vw)',
+          maxHeight: '84vh',
+          display: 'flex',
+          flexDirection: 'column',
+          borderRadius: 'var(--radius-lg)',
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border-medium)',
+          boxShadow: 'var(--shadow-lg)',
+          overflow: 'hidden',
+          color: 'var(--text-main)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '16px 20px',
+            background: 'var(--bg-surface-elevated)',
+            borderBottom: '1px solid var(--border-subtle)',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Layers size={18} style={{ color: accentLight }} />
+            <div>
+              <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.2, color: 'var(--text-main)' }}>
+                Nhật ký cập nhật (Update Logs)
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                So sánh thay đổi giữa phiên bản v2.1.3 và v2.0.0
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {RELEASES.map((rel) => {
+              const active = rel.version === activeRelease.version;
+              return (
+                <button
+                  key={rel.version}
+                  type="button"
+                  onClick={() => setSelectedVersion(rel.version)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '9999px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: active
+                      ? `1px solid ${accent}`
+                      : '1px solid var(--border-medium)',
+                    background: active
+                      ? `color-mix(in oklab, ${accent} 18%, transparent)`
+                      : 'transparent',
+                    color: active ? 'var(--text-main)' : 'var(--text-muted)',
+                  }}
+                >
+                  {rel.version}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={onClose}
+              aria-label="Đóng nhật ký cập nhật"
+              style={{ minHeight: '28px', minWidth: '28px', padding: '4px' }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-md)',
+              background: `color-mix(in oklab, ${accent} 10%, var(--bg-surface-elevated))`,
+              border: `1px solid color-mix(in oklab, ${accent} 32%, var(--border-subtle))`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+              <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                {activeRelease.version}
+              </span>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  padding: '2px 8px',
+                  borderRadius: '9999px',
+                  background: `color-mix(in oklab, ${accent} 20%, transparent)`,
+                  color: accentLight,
+                }}
+              >
+                {activeRelease.tag}
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.55, color: 'var(--text-main)', opacity: 0.88 }}>
+              {activeRelease.summary}
+            </p>
+          </div>
+
+          {activeRelease.groups.map((grp) => (
+            <section
+              key={grp.title}
+              style={{
+                padding: '14px 16px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <h3
+                style={{
+                  margin: '0 0 10px 0',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  color: 'var(--text-main)',
+                }}
+              >
+                <span style={{ color: accentLight, display: 'inline-flex' }}>
+                  {renderGroupIcon(grp.icon)}
+                </span>
+                {grp.title}
+              </h3>
+              <ul
+                style={{
+                  margin: 0,
+                  paddingLeft: '18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  fontSize: '0.83rem',
+                  lineHeight: 1.55,
+                  color: 'var(--text-main)',
+                  opacity: 0.86,
+                }}
+              >
+                {grp.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

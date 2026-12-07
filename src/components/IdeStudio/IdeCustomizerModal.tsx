@@ -721,6 +721,30 @@ export const IdeCustomizerModal: React.FC<IdeCustomizerModalProps> = ({
                   <input type="checkbox" checked={showMinimap} onChange={onToggleMinimap} />
                   <MapIcon size={13} /> Minimap
                 </label>
+
+                <label
+                  style={{
+                    gridColumn: '1 / -1',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    fontSize: '0.77rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    paddingTop: '2px',
+                  }}
+                  title="Tắt để gõ code hoàn toàn thủ công, không hiện popup gợi ý hay tự điền snippet"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="ide-toggle-code-completion"
+                    checked={settings.codeCompletion !== false}
+                    onChange={() =>
+                      onChange({ ...settings, codeCompletion: settings.codeCompletion === false })
+                    }
+                  />
+                  <Code2 size={13} /> Gợi ý code tự động (Code Completion)
+                </label>
               </div>
             </div>
 

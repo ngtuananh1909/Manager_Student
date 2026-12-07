@@ -26,11 +26,12 @@ const { Server } = require('socket.io');
 const db = require('./database/index.cjs');
 const pool = require('./database/pool.cjs');
 const { AuthError, createAuthService, hashPassword, safeUser } = require('./auth.cjs');
-const { ContestPolicyError, assertIdentityEligible, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime, pinsMatch } = require('./contestPolicy.cjs');
+const { ContestPolicyError, OLYMPIC_SUBMIT_GRACE_MS, assertIdentityEligible, assertJoinAllowed, assertSubmissionAllowed, effectiveEndTime, pinsMatch } = require('./contestPolicy.cjs');
 const { compareVersions, hashFileSha256, verifyUpdateArtifact } = require('./updateSecurity.cjs');
 const { createResponseCache } = require('./responseCache.cjs');
 const webProblemImporter = require('./webProblemImporter.cjs');
 const roadmapVideos = require('./roadmapVideos.cjs');
+const cutsceneVideos = require('./cutsceneVideos.cjs');
 const {
   canStudentViewSubmissionDetails,
   sanitizeContestForHost,
@@ -325,7 +326,33 @@ function enrichSubmissionFinishedAndBroadcastSpectacle(payload) {
       }
     }
 
-    const prev = userAcStreakMap.get(uid) || { count: 0, lastProblemId: null, lastAt: 0 };
+    let prev = userAcStreakMap.get(uid);
+    if (!prev) {
+      // Seed recent AC streak from persisted submissions on first check after server restart
+      let seedCount = 0;
+      let seedLastProb = null;
+      let seedLastAt = 0;
+      try {
+        const userSubs = typeof db.getSubmissions === 'function' ? db.getSubmissions({ userId: uid }) : [];
+        const sortedAsc = userSubs
+          .filter(s => s && String(s.id) !== subId && !s.isVirtual)
+          .sort((a, b) => Date.parse(a.submittedAt || 0) - Date.parse(b.submittedAt || 0));
+        for (const s of sortedAsc) {
+          const st = String(s.status || '').toUpperCase();
+          if (st === 'AC' || st === 'ACCEPTED') {
+            if (seedCount === 0 || String(seedLastProb || '') !== String(s.problemId || '')) {
+              seedCount += 1;
+              seedLastProb = s.problemId || null;
+              seedLastAt = Date.parse(s.submittedAt || 0) || Date.now();
+            }
+          } else if (st === 'WA' || st === 'TLE' || st === 'MLE' || st === 'RE' || st === 'CE') {
+            seedCount = 0;
+            seedLastProb = null;
+          }
+        }
+      } catch {}
+      prev = { count: seedCount, lastProblemId: seedLastProb, lastAt: seedLastAt };
+    }
     if (prev.count === 0 || String(prev.lastProblemId || '') !== problemId) {
       acStreak = prev.count + 1;
       isNewStreakIncrement = true;
@@ -430,10 +457,18 @@ function loginRateLimiter(req, res, next) {
 }
 
 function submissionRateLimiter(req, res, next) {
-  const key = req.user?.id || req.ip || req.connection.remoteAddress;
+  const baseKey = req.user?.id || req.ip || req.connection.remoteAddress;
+  const rawProb = typeof req.body?.problemId === 'string' ? req.body.problemId.trim().slice(0, 64) : '';
+  const probKey = /^[A-Za-z0-9_-]{1,64}$/.test(rawProb) ? rawProb : '';
+  const key = probKey ? `${baseKey}:${probKey}` : baseKey;
   const now = Date.now();
+  if (submissionTimestamps.size > 500) {
+    for (const [k, ts] of submissionTimestamps.entries()) {
+      if (now - ts > 30000) submissionTimestamps.delete(k);
+    }
+  }
   const lastTime = submissionTimestamps.get(key) || 0;
-  if (now - lastTime < 2000) { // Max 1 submission every 2 seconds
+  if (now - lastTime < 2000) { // Max 1 submission every 2 seconds per problem
     return res.status(429).json({ error: 'Bạn đang nộp bài quá nhanh. Vui lòng đợi 2 giây trước lần nộp tiếp theo.' });
   }
   submissionTimestamps.set(key, now);
@@ -598,6 +633,9 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   const clientIp = String(socket.handshake.address || '').replace(/^::ffff:/, '');
   const user = socket.data.user;
+
+  // Live interactive console (compile + stream stdin/stdout like a real terminal)
+  try { require('./interactiveTerminal.cjs').attach(socket, judge); } catch (e) { console.error('term attach failed', e); }
 
   socket.join(`user:${user.id}`);
   socket.join(`role:${user.role}`);
@@ -1169,6 +1207,17 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
     } catch (regErr) {
       console.error('[DeviceRegistration] Lỗi tự động đăng ký máy:', regErr.message);
     }
+    if (result?.user?.id && result.user.role === 'user' && typeof db.checkAndAwardAchievements === 'function') {
+      try {
+        db.checkAndAwardAchievements(result.user.id);
+        const syncedUser = (typeof db.getUserById === 'function' ? db.getUserById(result.user.id) : null) || db.getUser(result.user.id);
+        if (syncedUser) {
+          result.user = safeUser(syncedUser);
+        }
+      } catch (achErr) {
+        console.warn('[Login streak/achievement sync warning]:', achErr.message);
+      }
+    }
     res.json(result);
   } catch (error) {
     handleAuthFailure(res, error);
@@ -1176,6 +1225,15 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
 });
 
 app.get('/api/auth/me', auth.authenticate, (req, res) => {
+  if (req.user?.id && req.user.role === 'user' && typeof db.checkAndAwardAchievements === 'function') {
+    try {
+      db.checkAndAwardAchievements(req.user.id);
+      const syncedUser = (typeof db.getUserById === 'function' ? db.getUserById(req.user.id) : null) || db.getUser(req.user.id);
+      if (syncedUser) {
+        return res.json({ user: safeUser(syncedUser) });
+      }
+    } catch {}
+  }
   res.json({ user: req.user });
 });
 
@@ -1208,7 +1266,8 @@ app.use('/api', (req, res, next) => {
     ((req.method === 'GET' || req.method === 'HEAD') && (
       req.path === '/roadmap/overview-video' ||
       req.path === '/roadmap/overview-video/info' ||
-      /^\/roadmap\/videos\/[a-zA-Z0-9_-]+\/stream$/.test(req.path)
+      /^\/roadmap\/videos\/[a-zA-Z0-9_-]+\/stream$/.test(req.path) ||
+      req.path.startsWith('/cutscenes/videos/stream/')
     )) ||
     req.path === '/ai/test-connection'
   );
@@ -1224,18 +1283,18 @@ app.use('/api', (req, res, next) => {
   return auth.authenticate(req, res, next);
 });
 
-// Reject any raw or URL-encoded path traversal on /api/system/backups/* and /api/avatars/* before Express normalizes segments
+// Reject any raw or URL-encoded path traversal on /api/system/backups/*, /api/avatars/* and /api/cutscenes/* before Express normalizes segments
 app.use((req, res, next) => {
   const raw = String(req._rawOriginalUrl || req.originalUrl || req.url || '');
-  if (/^\/api\/avatars(\/|$)/i.test(raw)) {
+  if (/^\/api\/avatars(\/|$)/i.test(raw) || /^\/api\/cutscenes(\/|$)/i.test(raw)) {
     let decoded = raw;
     try {
       decoded = decodeURIComponent(raw);
     } catch {
-      return res.status(400).json({ error: 'Tên file ảnh đại diện không hợp lệ.' });
+      return res.status(400).json({ error: 'Tên file tài nguyên không hợp lệ.' });
     }
     if (decoded.includes('..') || decoded.includes('\\')) {
-      return res.status(400).json({ error: 'Từ chối đường dẫn ảnh đại diện chứa ký tự duyệt thư mục (path traversal).' });
+      return res.status(400).json({ error: 'Từ chối đường dẫn chứa ký tự duyệt thư mục (path traversal).' });
     }
   }
   if (/^\/api\/system\/backups(\/|$)/i.test(raw)) {
@@ -1603,12 +1662,18 @@ app.get('/api/cosmetics/catalog', (req, res) => {
   }
 });
 
-app.get('/api/cosmetics/me', (req, res) => {
+app.get('/api/cosmetics/me', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   if (!req.user?.id) {
     return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
   }
   try {
+    if (typeof db.checkAndAwardAchievements === 'function') {
+      const newlyAwarded = db.checkAndAwardAchievements(req.user.id);
+      if (newlyAwarded && newlyAwarded.length > 0 && typeof db.flushWrites === 'function') {
+        await db.flushWrites();
+      }
+    }
     const cosmeticsStore = getCosmeticsStore();
     return res.json(cosmeticsStore.getUserCosmeticsState(req.user.id));
   } catch (err) {
@@ -1627,6 +1692,47 @@ app.post('/api/cosmetics/claim-badge-tickets', (req, res) => {
     return res.json({ success: true, ...result });
   } catch (err) {
     return sendCosmeticsError(res, err, 'Không thể nhận Vé Quay từ huy hiệu.');
+  }
+});
+
+app.get('/api/cosmetics/quests', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+  }
+  try {
+    const cosmeticsStore = getCosmeticsStore();
+    return res.json(cosmeticsStore.getUserQuestsState(req.user.id));
+  } catch (err) {
+    return sendCosmeticsError(res, err, 'Không thể tải danh sách nhiệm vụ và mốc thưởng.');
+  }
+});
+
+app.post('/api/cosmetics/quests/claim', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+  }
+  try {
+    const cosmeticsStore = getCosmeticsStore();
+    const result = cosmeticsStore.claimUserQuest(req.user.id, req.body?.questId);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return sendCosmeticsError(res, err, 'Không thể nhận thưởng nhiệm vụ.');
+  }
+});
+
+app.post('/api/cosmetics/exchange-shards', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+  }
+  try {
+    const cosmeticsStore = getCosmeticsStore();
+    const result = cosmeticsStore.exchangeShardsForTickets(req.user.id, req.body?.count ?? 1);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return sendCosmeticsError(res, err, 'Không thể đổi Mảnh Tinh Hoa sang Vé Quay.');
   }
 });
 
@@ -2500,6 +2606,7 @@ function docxToPdfViaMsWord(docxPath, expectedPdfPath) {
       '$doc = $null',
       '$spawnedPids = @()',
       'try {',
+      '  try { Unblock-File -LiteralPath $inPath -ErrorAction SilentlyContinue } catch {}',
       '  $word = New-Object -ComObject Word.Application',
       '  $afterPids = @(Get-Process -Name WINWORD -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)',
       '  $spawnedPids = @($afterPids | Where-Object { $beforePids -notcontains $_ })',
@@ -2508,7 +2615,7 @@ function docxToPdfViaMsWord(docxPath, expectedPdfPath) {
       '  try { $word.AutomationSecurity = 3 } catch {}',
       '  $docs = $word.Documents',
       '  $doc = $docs.Open($inPath, $false, $true, $false)',
-      '  $doc.ExportAsFixedFormat($outPath, 17)',
+      '  $doc.ExportAsFixedFormat($outPath, 17, $false, 0)',
       '} finally {',
       '  if ($null -ne $doc) {',
       '    try { $doc.Close($false) } catch { try { $doc.Close() } catch {} }',
@@ -2679,12 +2786,25 @@ function docxToPdf(docxPath, outDir) {
   const baseName = path.basename(docxPath, path.extname(docxPath));
   const expectedPdfPath = path.join(targetDir, `${baseName}.pdf`);
 
+  const isPdfProducedByMsWord = (pdfPath) => {
+    try {
+      const buf = fs.readFileSync(pdfPath);
+      return buf.includes(Buffer.from('Microsoft'));
+    } catch {
+      return false;
+    }
+  };
+
   const isCachedPdfFresh = () => {
     try {
       if (fs.existsSync(expectedPdfPath)) {
         const docxMtime = fs.statSync(docxPath).mtimeMs;
         const pdfStat = fs.statSync(expectedPdfPath);
         if (pdfStat.mtimeMs >= docxMtime && pdfStat.size > 0) {
+          // Nếu máy có Microsoft Word nhưng bản cache cũ lại là từ LibreOffice -> tự nâng cấp lên bản Word chuẩn 100%
+          if (wordBin && !isPdfProducedByMsWord(expectedPdfPath)) {
+            return false;
+          }
           return true;
         }
       }
@@ -2982,6 +3102,32 @@ app.get('/api/contests/:id/statement-pdf', async (req, res) => {
     filePath = resolveStatementFilePath(null, `contest_${contest.id}_`, `${contest.title}.pdf`);
   }
   const rawDoc = resolveStatementFilePath(contest._pdfDiskPath, `contest_${contest.id}_`, contest.pdfFileName);
+  const needsWordUpgrade = Boolean(
+    filePath &&
+    fs.existsSync(filePath) &&
+    rawDoc &&
+    fs.existsSync(rawDoc) &&
+    /\.docx?$/i.test(rawDoc) &&
+    process.platform === 'win32' &&
+    getMsWordExecutable() &&
+    (() => {
+      try { return !fs.readFileSync(filePath).includes(Buffer.from('Microsoft')); } catch { return false; }
+    })()
+  );
+  if (needsWordUpgrade) {
+    try {
+      const upgradedPdf = await docxToPdf(rawDoc, uploadsDir);
+      if (upgradedPdf && fs.existsSync(upgradedPdf)) {
+        filePath = upgradedPdf;
+        db.updateContest(contest.id, {
+          _pdfConvertedDiskPath: upgradedPdf,
+          statementPdf: `/api/contests/${contest.id}/statement-pdf`
+        });
+      }
+    } catch (err) {
+      console.warn('[Upgrade Contest PDF to MS Word]', err.message);
+    }
+  }
   if ((!filePath || !fs.existsSync(filePath) || !filePath.toLowerCase().endsWith('.pdf')) && rawDoc && fs.existsSync(rawDoc)) {
     if (rawDoc.toLowerCase().endsWith('.pdf')) {
       filePath = rawDoc;
@@ -3898,11 +4044,12 @@ app.post('/api/submissions', submissionRateLimiter, async (req, res) => {
   //    -> Bài nộp được ghi nhận (QUEUED), hoãn chấm cho đến khi kết thúc kỳ thi.
   // 2. Mọi trường hợp bài làm bình thường (kho bài luyện tập, lộ trình roadmap, sandbox, tự luyện, hoặc khi kỳ thi đã kết thúc):
   //    -> MẶC ĐỊNH LUÔN VỪA LÀM VỪA CHẤM HẾT (Live Grading).
-  const isContestOlympic = contest &&
+  const olympicEndMs = contest ? effectiveEndTime(contest, att, Date.now()) : 0;
+  const isWithinOlympicWindow = contest &&
     (contest.scoringMode === 'OLYMPIC_LATEST' || contest.gradingMode === 'batch_after_deadline') &&
-    (contest.status !== 'ended');
+    (contest.status !== 'ended' || (Number.isFinite(olympicEndMs) && Date.now() <= olympicEndMs + OLYMPIC_SUBMIT_GRACE_MS));
 
-  const isBatchMode = !isVirtualSubmission && Boolean(isContestOlympic);
+  const isBatchMode = !isVirtualSubmission && Boolean(isWithinOlympicWindow);
 
   if (contest) {
     auditLogger.logExamEvent({
@@ -4061,6 +4208,19 @@ app.post('/api/custom-run', async (req, res) => {
       typeof outputFile === 'string' ? outputFile : '',
       Object.keys(runOptions).length > 0 ? runOptions : undefined
     );
+    if (req.user?.id) {
+      if (typeof db.recordCustomRun === 'function') {
+        db.recordCustomRun(req.user.id);
+      }
+      if (typeof db.checkAndAwardAchievements === 'function') {
+        const newAchievements = db.checkAndAwardAchievements(req.user.id);
+        if (newAchievements && newAchievements.length > 0 && io) {
+          for (const item of newAchievements) {
+            io.to(`user:${req.user.id}`).emit('achievement:unlocked', item);
+          }
+        }
+      }
+    }
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4551,6 +4711,15 @@ app.get('/api/leaderboard/rating', async (req, res) => {
   }
 });
 
+// HALL OF FAME (opt-in public achievement profiles)
+require('./hallOfFame.cjs').register(app, {
+  db,
+  getCosmeticsStore,
+  getDataDir: () => {
+    try { return workspaceStore.getDataDir(); } catch { return path.join(process.cwd(), 'data'); }
+  }
+});
+
 // STUDENT TRANSCRIPT & REPORT CARD
 app.get('/api/student/transcript', async (req, res) => {
   try {
@@ -4826,7 +4995,10 @@ const olympicAutoJudgeInterval = setInterval(() => {
       const isOlympic = c.scoringMode === 'OLYMPIC_LATEST' || c.gradingMode === 'batch_after_deadline';
       if (!isOlympic) continue;
       const dynamic = withDynamicContestStatus(c, now);
-      if (dynamic.status === 'ended') {
+      const endMs = c.endTime ? new Date(c.endTime).getTime() : 0;
+      const isManuallyEnded = c.status === 'ended';
+      const graceElapsed = isManuallyEnded || (Number.isFinite(endMs) && endMs > 0 && now >= endMs + OLYMPIC_SUBMIT_GRACE_MS);
+      if (dynamic.status === 'ended' && graceElapsed) {
         const pending = (db.getSubmissions({ contestId: c.id }) || [])
           .filter(s => s && (!s.status || s.status === 'QUEUED'));
         if (pending.length > 0) {
@@ -7104,7 +7276,21 @@ function ensureDirSafe(dirPath) {
   }
 }
 
+function getConfiguredCustomUpdatesDir() {
+  try {
+    const raw = db?.getSettings?.()?.customUpdatesDir;
+    if (typeof raw === 'string' && raw.trim()) {
+      return path.resolve(raw.trim());
+    }
+  } catch {}
+  return '';
+}
+
 function getUpdatesDir() {
+  const configuredCustom = getConfiguredCustomUpdatesDir();
+  if (configuredCustom && ensureDirSafe(configuredCustom)) {
+    return configuredCustom;
+  }
   if (process.env.SCHOOLJUDGE_UPDATES_DIR) {
     const customDir = path.resolve(process.env.SCHOOLJUDGE_UPDATES_DIR);
     ensureDirSafe(customDir);
@@ -7208,12 +7394,15 @@ function findLatestSignedUpdate(platform = 'win32') {
       } catch {}
     }
 
-    // 2. Quét toàn bộ file cài đặt thực tế trong updatesDir (và release/ khi chạy thực tế)
-    // để đảm bảo file mới (vd 1.9.0) không bao giờ bị che khuất bởi manifest cũ (vd 1.8.4)
+    // 2. Quét toàn bộ file cài đặt thực tế trong updatesDir (và %APPDATA% / release/ khi chạy thực tế)
+    // để đảm bảo file mới (vd 2.1.0) không bao giờ bị che khuất bởi manifest cũ
     const searchDirs = [updatesDir];
     if (process.env.SCHOOLJUDGE_RELEASE_DIR) {
       searchDirs.push(path.resolve(process.env.SCHOOLJUDGE_RELEASE_DIR));
     } else if (!process.env.SCHOOLJUDGE_UPDATES_DIR) {
+      if (process.platform === 'win32' && process.env.APPDATA) {
+        searchDirs.push(path.join(process.env.APPDATA, 'SchoolJudge LAN', 'updates'));
+      }
       searchDirs.push(path.join(__dirname, '..', 'release'));
       searchDirs.push(path.join(process.cwd(), 'release'));
     }
@@ -7377,7 +7566,8 @@ app.get('/api/update/info', requireHost, (req, res) => {
         signed: Boolean(latest.manifest.signature)
       } : null,
       releaseNotes,
-      updatesDir
+      updatesDir,
+      customUpdatesDir: getConfiguredCustomUpdatesDir()
     });
   } catch (err) {
     console.error('[GET /api/update/info Error]:', err);
@@ -7510,6 +7700,177 @@ app.get('/api/download/app', redirectToUpdateDownload);
 app.get('/api/download', redirectToUpdateDownload);
 app.get('/download', redirectToUpdateDownload);
 
+// Save custom updates directory (Host/Admin only; empty string resets to default)
+app.put('/api/update/config', requireHost, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rawDir = typeof req.body?.customUpdatesDir === 'string' ? req.body.customUpdatesDir.trim() : '';
+    let normalized = '';
+    if (rawDir) {
+      if (rawDir.includes('\0') || rawDir.length > 260) {
+        return res.status(400).json({ error: 'Đường dẫn thư mục cập nhật không hợp lệ.' });
+      }
+      normalized = path.resolve(rawDir);
+      if (!ensureDirSafe(normalized)) {
+        return res.status(400).json({ error: `Không thể tạo hoặc truy cập thư mục: ${normalized}` });
+      }
+    }
+    db.updateSettings({ customUpdatesDir: normalized });
+    const effectiveDir = getUpdatesDir();
+    const latest = findLatestSignedUpdate('win32');
+    return res.json({
+      success: true,
+      customUpdatesDir: normalized,
+      updatesDir: effectiveDir,
+      latestInstaller: latest ? {
+        version: latest.manifest.version,
+        fileName: latest.manifest.fileName,
+        fileSize: latest.manifest.size,
+        fileSizeMB: (latest.manifest.size / (1024 * 1024)).toFixed(1),
+        sha256: latest.manifest.sha256,
+        publishedAt: latest.manifest.publishedAt
+      } : null
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Không thể lưu thư mục cập nhật tùy chỉnh.' });
+  }
+});
+
+// Upload installer (.exe / .deb / .AppImage / .tar.gz) directly via HTTP stream (Host/Admin only)
+// Streams directly to updatesDir, computes SHA-256, writes update-manifest.json, and broadcasts to students.
+app.post('/api/update/upload', requireHost, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  req.setTimeout(0);
+
+  const rawHeaderName = String(req.headers['x-update-filename'] || req.query.fileName || '').trim();
+  const decodedName = (() => {
+    try { return decodeURIComponent(rawHeaderName); } catch { return rawHeaderName; }
+  })();
+  const safeFileName = path.basename(decodedName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+  const isLinux = /\.(deb|AppImage|tar\.gz|pacman|pkg\.tar\.zst|rpm)$/i.test(safeFileName);
+
+  if (!safeFileName || !isPlatformInstallerFile(safeFileName, isLinux)) {
+    return res.status(400).json({
+      error: 'Tên file cài đặt không hợp lệ (chỉ chấp nhận .exe trên Windows hoặc .deb/.AppImage/.tar.gz trên Linux).'
+    });
+  }
+
+  const MAX_INSTALLER_BYTES = 512 * 1024 * 1024; // 512 MB cap
+  const updatesDir = getUpdatesDir();
+  if (!ensureDirSafe(updatesDir)) {
+    return res.status(500).json({ error: `Không thể ghi vào thư mục cập nhật: ${updatesDir}` });
+  }
+
+  const targetPath = path.join(updatesDir, safeFileName);
+  const tmpPath = path.join(updatesDir, `.${safeFileName}.${process.pid}.${Date.now()}.tmp`);
+  const hash = crypto.createHash('sha256');
+  const outStream = fs.createWriteStream(tmpPath);
+
+  let totalBytes = 0;
+  let firstTwoBytes = Buffer.alloc(0);
+  let aborted = false;
+
+  const failUpload = (statusCode, message) => {
+    if (aborted) return;
+    aborted = true;
+    try { outStream.destroy(); } catch {}
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    if (!res.headersSent) {
+      res.status(statusCode).json({ error: message });
+    }
+  };
+
+  req.on('data', (chunk) => {
+    if (aborted) return;
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_INSTALLER_BYTES) {
+      failUpload(413, 'File cài đặt vượt quá giới hạn tối đa 512 MB.');
+      req.resume();
+      return;
+    }
+    if (firstTwoBytes.length < 2) {
+      const need = 2 - firstTwoBytes.length;
+      firstTwoBytes = Buffer.concat([firstTwoBytes, chunk.subarray(0, need)]);
+    }
+    hash.update(chunk);
+    if (!outStream.write(chunk)) {
+      req.pause();
+      outStream.once('drain', () => {
+        if (!aborted) req.resume();
+      });
+    }
+  });
+
+  req.on('error', (err) => {
+    failUpload(500, `Lỗi nhận file tải lên: ${err?.message || 'Stream error'}`);
+  });
+
+  outStream.on('error', (err) => {
+    failUpload(500, `Lỗi ghi file xuống đĩa: ${err?.message || 'Write error'}`);
+  });
+
+  req.on('end', () => {
+    if (aborted) return;
+    outStream.end(() => {
+      if (aborted) return;
+      if (totalBytes <= 0) {
+        return failUpload(400, 'File tải lên rỗng (0 bytes).');
+      }
+      // Verify PE/MZ magic bytes for Windows .exe installers
+      if (!isLinux && (firstTwoBytes.length < 2 || firstTwoBytes[0] !== 0x4d || firstTwoBytes[1] !== 0x5a)) {
+        return failUpload(400, 'File .exe không hợp lệ (sai định dạng header PE/MZ).');
+      }
+
+      try {
+        try { if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath); } catch {}
+        fs.renameSync(tmpPath, targetPath);
+
+        const sha256 = hash.digest('hex');
+        const version = extractSemverOrFallback(null, safeFileName);
+        const publishedAt = new Date().toISOString();
+        const manifest = {
+          schemaVersion: 1,
+          appId: 'com.chaucaojudge.lan',
+          version,
+          fileName: safeFileName,
+          url: `updates/${safeFileName}`,
+          size: totalBytes,
+          sha256,
+          publishedAt
+        };
+        const manifestFileName = isLinux ? 'update-manifest-linux.json' : 'update-manifest.json';
+        const manifestPath = path.join(updatesDir, manifestFileName);
+        const tmpManifest = `${manifestPath}.${process.pid}.tmp`;
+        fs.writeFileSync(tmpManifest, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+        fs.renameSync(tmpManifest, manifestPath);
+
+        const shouldBroadcast = String(req.headers['x-update-broadcast'] ?? '1') !== '0';
+        if (shouldBroadcast && io) {
+          io.emit('system:update_available', {
+            version: manifest.version,
+            fileName: manifest.fileName,
+            fileSize: manifest.size,
+            fileSizeMB: (manifest.size / (1024 * 1024)).toFixed(1),
+            signed: false
+          });
+          console.log(`[Auto-Update] Uploaded & broadcasted v${manifest.version} (${safeFileName}) to all clients`);
+        }
+
+        return res.json({
+          success: true,
+          broadcasted: shouldBroadcast,
+          updatesDir,
+          fileName: safeFileName,
+          sizeMB: (totalBytes / (1024 * 1024)).toFixed(1),
+          manifest
+        });
+      } catch (err) {
+        return failUpload(500, `Không thể hoàn tất phát hành bản cập nhật: ${err?.message || 'IO error'}`);
+      }
+    });
+  });
+});
+
 // Broadcast update notification to all connected students via Socket.IO
 app.post('/api/update/broadcast', requireHost, (req, res) => {
   const latest = findLatestSignedUpdate();
@@ -7603,15 +7964,20 @@ app.post('/api/achievements/award', requireHost, (req, res) => {
 });
 
 // Get student's earned achievements
-app.get('/api/student/achievements', auth.authenticate, (req, res) => {
+app.get('/api/student/achievements', auth.authenticate, async (req, res) => {
   try {
     // Automatically check and award any newly met achievements
-    db.checkAndAwardAchievements(req.user.id);
+    const newlyAwarded = db.checkAndAwardAchievements(req.user.id) || [];
+    if (newlyAwarded.length > 0 && typeof db.flushWrites === 'function') {
+      await db.flushWrites();
+    }
     const earned = db.getStudentAchievements(req.user.id);
     const user = db.getUser(req.user.id);
     res.json({
       earned,
-      points: user?.points || 0
+      points: user?.points || 0,
+      streak: user?.streak ?? 0,
+      newlyAwarded
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -8026,6 +8392,66 @@ function handleStreamRoadmapVideoById(req, res) {
 
 app.get('/api/roadmap/videos/:id/stream', handleStreamRoadmapVideoById);
 app.head('/api/roadmap/videos/:id/stream', handleStreamRoadmapVideoById);
+
+// Cutscene custom video endpoints (.mp4 / .webm / .m4v / .mov)
+app.get('/api/cutscenes/videos', (req, res) => {
+  try {
+    const videos = cutsceneVideos.listCutsceneVideos(db);
+    return res.json({ videos });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/cutscenes/videos/upload', requireHost, (req, res) => {
+  return cutsceneVideos.handleUploadCutsceneVideo(db, req, res);
+});
+
+app.put('/api/cutscenes/videos/:id', requireHost, (req, res) => {
+  try {
+    const result = cutsceneVideos.updateCutsceneVideo(db, req.params.id, req.body || {});
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.status(200).json({ video: result.video });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/cutscenes/videos/:id', requireHost, (req, res) => {
+  try {
+    const result = cutsceneVideos.deleteCutsceneVideo(db, req.params.id);
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.status(200).json({ success: true, deletedFile: result.deletedFile });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+function handleStreamCutsceneVideoByName(req, res) {
+  try {
+    const rawName = String(req.params.fileName || '').trim();
+    if (!cutsceneVideos.isSafeCutsceneFileName(rawName)) {
+      return res.status(400).json({ error: 'Tên file video cutscene không hợp lệ.' });
+    }
+    const videoPath = cutsceneVideos.resolveCutsceneFilePath(db, rawName);
+    if (!videoPath) {
+      return res.status(404).json({ error: 'Video cutscene không tồn tại trên máy chủ.' });
+    }
+    const ext = path.extname(videoPath).toLowerCase();
+    const mimeType = roadmapVideos.ALLOWED_VIDEO_EXTENSIONS.get(ext) || 'video/mp4';
+    return roadmapVideos.streamVideoFile(req, res, videoPath, mimeType);
+  } catch (err) {
+    if (!res.headersSent) return res.status(500).json({ error: err.message });
+    return res.end();
+  }
+}
+
+app.get('/api/cutscenes/videos/stream/:fileName', handleStreamCutsceneVideoByName);
+app.head('/api/cutscenes/videos/stream/:fileName', handleStreamCutsceneVideoByName);
 
 app.get('/api/roadmap/stages', async (req, res) => {
   try {

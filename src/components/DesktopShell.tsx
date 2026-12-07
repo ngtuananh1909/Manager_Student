@@ -12,6 +12,7 @@ import { Celebration3D } from './Celebration3D';
 import { GlobalEventBanner3D } from './GlobalEventBanner3D';
 import { UserAvatar3D, CodeforcesNameplate } from './UserAvatar3D';
 import { AvatarPickerModal } from './AvatarPickerModal';
+import { UpdateLogsModal } from './UpdateLogsModal';
 import { FullscreenTakeoverCanvas } from './VfxStudio/FullscreenTakeoverCanvas';
 import { ViewportVfxLayer } from './VfxStudio/ViewportVfxLayer';
 import { VfxStudioModal, type VfxCosmeticCategory } from './VfxStudio/VfxStudioModal';
@@ -21,6 +22,8 @@ import { prefetchTab } from '../lib/prefetcher';
 import { downloadDesktopApp } from '../lib/api';
 import {
   Code2,
+  Crown,
+  History,
   Trophy,
   BarChart3,
   Layers,
@@ -213,6 +216,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     height: 36,
     visible: false,
   });
+  const [isUpdateLogsOpen, setIsUpdateLogsOpen] = useState(false);
 
   // Persistent Sidebar Expanded State (auto-compacts on <=1280px unless explicitly pinned)
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
@@ -303,6 +307,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '7' },
     { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '8' },
     { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '9' },
+    { id: 'hall-of-fame', path: '/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
     { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
   ];
 
@@ -318,6 +323,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
     { id: 'achievements-manage', path: '/teacher/achievements', label: 'Danh Hiệu & Đổi Quà', icon: <Sparkles size={18} /> },
     { id: 'statistics', path: '/teacher/statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
+    { id: 'teacher-hall-of-fame', path: '/teacher/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
     { id: 'teacher-transcript', path: '/teacher/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
     { id: 'settings', path: '/teacher/settings', label: 'Cấu Hình Máy Chấm (Sandbox)', icon: <Settings size={18} />, shortcut: '0' },
   ];
@@ -849,6 +855,29 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}>?</kbd>
             </button>
 
+            {/* Update Logs (v2.1.0 vs v2.0.0) Trigger */}
+            <button
+              type="button"
+              data-testid="btn-open-update-logs"
+              onClick={() => setIsUpdateLogsOpen(true)}
+              className="btn btn-sm btn-ghost"
+              style={{
+                padding: '4px 9px',
+                minHeight: '26px',
+                fontSize: '0.72rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+              title="Xem Nhật ký cập nhật v2.1.3 so với v2.0.0"
+            >
+              <History size={13} style={{ color: 'var(--primary-light)' }} />
+              <span>Update Logs v2.1.3</span>
+            </button>
+
             {/* Quick Personal VFX & Custom Studio Trigger */}
             <button
               type="button"
@@ -1079,6 +1108,12 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
       <AvatarPickerModal
         isOpen={isAvatarPickerOpen}
         onClose={() => setIsAvatarPickerOpen(false)}
+      />
+
+      {/* Version Update Logs Modal (v2.1.0 vs v2.0.0) */}
+      <UpdateLogsModal
+        isOpen={isUpdateLogsOpen}
+        onClose={() => setIsUpdateLogsOpen(false)}
       />
 
       {/* Global Student Monitor Broadcaster */}

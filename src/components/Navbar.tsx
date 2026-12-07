@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
 import { LANDiscoveryModal } from './LANDiscoveryModal';
+import { UpdateLogsModal } from './UpdateLogsModal';
 import {
   Code2,
+  History,
   Wifi,
   Globe,
   Flame,
@@ -31,6 +33,7 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab }) => {
   const { user, role, logout } = useAuth();
   const { networkMode, isConnected, latency, serverUrl } = useNetwork();
   const [showNetworkModal, setShowNetworkModal] = useState(false);
+  const [showUpdateLogs, setShowUpdateLogs] = useState(false);
 
   return (
     <>
@@ -196,6 +199,28 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab }) => {
 
         {/* Right: Authenticated User Profile & Logout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <button
+            type="button"
+            onClick={() => setShowUpdateLogs(true)}
+            title="Xem Nhật ký cập nhật v2.1.0"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 10px',
+              borderRadius: 'var(--radius-full)',
+              background: 'rgba(99, 102, 241, 0.12)',
+              border: '1px solid rgba(99, 102, 241, 0.28)',
+              color: 'var(--ccj-primary, #a5b4fc)',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <History size={13} />
+            <span>v2.1.0</span>
+          </button>
+
           {role === 'user' && user && (
             <div style={{
               display: 'flex',
@@ -210,7 +235,7 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab }) => {
               fontWeight: 600
             }} title="Chuỗi streak ngày làm bài">
               <Flame size={14} fill="#f59e0b" color="#f59e0b" />
-              <span>{user.streak || 1} ngày</span>
+              <span>{user.streak ?? 0} ngày</span>
             </div>
           )}
 
@@ -251,6 +276,7 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab }) => {
       </header>
 
       <LANDiscoveryModal isOpen={showNetworkModal} onClose={() => setShowNetworkModal(false)} />
+      <UpdateLogsModal isOpen={showUpdateLogs} onClose={() => setShowUpdateLogs(false)} />
     </>
   );
 };

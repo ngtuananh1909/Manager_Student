@@ -393,26 +393,13 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
           min-width: 2em !important;
         }
 
-        /* Bảng biểu: Giữ nguyên kích thước cột gốc của Word, thêm padding ô và viền rõ nét */
+        /* Bảng biểu: Tôn trọng 100% màu nền, màu chữ (chữ trắng trên nền xanh navy, tiêu đề đỏ), viền và bảng không viền gốc của Word */
         .docx-viewer-host table {
-          border-collapse: collapse !important;
-          margin: 12px 0 !important;
-          color: #0f172a !important;
-        }
-
-        .docx-viewer-host table td,
-        .docx-viewer-host table th {
-          border: 1px solid #94a3b8 !important;
-          padding: 6px 12px !important;
-          color: #0f172a !important;
+          border-collapse: collapse;
         }
 
         .docx-viewer-host table p {
-          text-indent: 0 !important;
-          margin-top: 2px !important;
-          margin-bottom: 2px !important;
-          line-height: 1.38 !important;
-          color: #0f172a !important;
+          text-indent: 0;
         }
 
         .docx-viewer-host tr {

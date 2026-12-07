@@ -13,6 +13,7 @@ const { pathToFileURL } = require('url');
 const { spawn, execFile } = require('child_process');
 const lan = require('../server/lanDiscovery.cjs');
 const ideBridge = require('./ideBridge.cjs');
+const win32Dock = require('./win32Dock.cjs');
 const dataDirManager = require('./dataDirManager.cjs');
 const competitiveCompanion = require('./competitiveCompanion.cjs');
 const {
@@ -206,7 +207,17 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isTrustedRendererUrl(targetUrl, { packaged: app.isPackaged, packagedEntryUrl })) event.preventDefault();
   });
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        shell.openExternal(parsed.toString()).catch(() => {});
+      }
+    } catch {
+      // deny invalid or empty URLs
+    }
+    return { action: 'deny' };
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -1438,6 +1449,219 @@ ipcMain.handle('ide:update-companion-state', async (event, state = {}) => {
   if (rejection) return rejection;
   pushCompanionState(state);
   return { ok: true };
+});
+
+// ========================================
+// OLYMPIC REAL-PC SANDBOX IPC (Launch real installed Code::Blocks / Dev-C++
+// + real Windows Explorer scoped strictly to Documents/ChauCaoJudge_Olympic)
+// ========================================
+const OLYMPIC_SANDBOX_ROOT = path.join(require('os').homedir(), 'Documents', 'ChauCaoJudge_Olympic');
+const activeOlympicIdePids = new Set();
+let savedPreDockBounds = null;
+let savedPreDockMaximized = false;
+
+function getOlympicSplitBounds(leftRatio = 0.42) {
+  const { screen } = require('electron');
+  const display = screen.getPrimaryDisplay();
+  const wa = display.workArea;
+  const scale = display.scaleFactor || 1;
+  const clamped = Math.min(0.55, Math.max(0.32, Number(leftRatio) || 0.42));
+  const leftW = Math.round(wa.width * clamped);
+  const rightW = wa.width - leftW;
+  return {
+    leftDip: { x: wa.x, y: wa.y, width: leftW, height: wa.height },
+    rightPhysical: {
+      x: Math.round((wa.x + leftW) * scale),
+      y: Math.round(wa.y * scale),
+      width: Math.round(rightW * scale),
+      height: Math.round(wa.height * scale),
+    },
+  };
+}
+
+ipcMain.handle('olympic:enter-docked-mode', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'Main window unavailable' };
+    if (!savedPreDockBounds) {
+      savedPreDockMaximized = mainWindow.isMaximized();
+      savedPreDockBounds = mainWindow.getBounds();
+    }
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    const { leftDip, rightPhysical } = getOlympicSplitBounds(opts.leftRatio);
+    mainWindow.setBounds(leftDip, true);
+    return { ok: true, leftDip, rightPhysical };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('olympic:exit-docked-mode', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+    if (savedPreDockMaximized) {
+      mainWindow.maximize();
+    } else if (savedPreDockBounds) {
+      mainWindow.setBounds(savedPreDockBounds, true);
+    } else {
+      mainWindow.maximize();
+    }
+    savedPreDockBounds = null;
+    savedPreDockMaximized = false;
+    mainWindow.focus();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('olympic:lock-real-ides', async (event) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const pids = Array.from(activeOlympicIdePids);
+    activeOlympicIdePids.clear();
+    if (pids.length > 0) {
+      await win32Dock.lockOrMinimizeIdeProcesses(pids);
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.maximize();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    savedPreDockBounds = null;
+    savedPreDockMaximized = false;
+    return { ok: true, lockedCount: pids.length };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+function resolveOlympicSandboxDir(opts = {}) {
+  const safeContest = ideBridge.sanitizeProblemCode(String(opts.contestId || 'OLYMPIC'));
+  const safeStudent = ideBridge.sanitizeProblemCode(String(opts.studentLabel || 'THISINH'));
+  const dir = path.join(OLYMPIC_SANDBOX_ROOT, `${safeContest}_${safeStudent}`);
+  if (!ideBridge.isPathInsideDir(dir, OLYMPIC_SANDBOX_ROOT)) {
+    throw new Error('Đường dẫn thư mục sandbox Olympic không hợp lệ.');
+  }
+  return dir;
+}
+
+ipcMain.handle('olympic:init-sandbox', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const sandboxDir = resolveOlympicSandboxDir(opts);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+    const prefs = loadIdePrefs();
+    const ides = ideBridge.detectInstalledIdes(prefs.customPaths || {});
+    return { ok: true, sandboxDir, ides };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('olympic:open-explorer', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const sandboxDir = resolveOlympicSandboxDir(opts);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+    await shell.openPath(sandboxDir);
+    return { ok: true, sandboxDir };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('olympic:launch-real-ide', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const sandboxDir = resolveOlympicSandboxDir(opts);
+    fs.mkdirSync(sandboxDir, { recursive: true });
+    const prefs = loadIdePrefs();
+    const ides = ideBridge.detectInstalledIdes(prefs.customPaths || {});
+    const chosenId = String(opts.ideId || 'codeblocks');
+    const ideEntry = ides.find(i => i.id === chosenId && i.installed && i.exePath);
+    if (!ideEntry) {
+      return { ok: false, notInstalled: true, error: `Chưa tìm thấy ${chosenId} được cài đặt trên máy này.` };
+    }
+    const { spawn } = require('child_process');
+    const child = spawn(ideEntry.exePath, [], {
+      cwd: sandboxDir,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    });
+    child.unref();
+    if (child.pid) activeOlympicIdePids.add(child.pid);
+
+    let docked = false;
+    if (opts.dockRight && process.platform === 'win32') {
+      const { rightPhysical } = getOlympicSplitBounds(opts.leftRatio);
+      const procName = path.basename(ideEntry.exePath, path.extname(ideEntry.exePath));
+      const dockRes = await win32Dock.dockIdeWindow({
+        pid: child.pid,
+        processName: procName,
+        x: rightPhysical.x,
+        y: rightPhysical.y,
+        width: rightPhysical.width,
+        height: rightPhysical.height,
+      });
+      docked = dockRes.ok;
+    }
+    return { ok: true, ideId: chosenId, exePath: ideEntry.exePath, sandboxDir, docked };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('olympic:scan-sandbox', async (event, opts = {}) => {
+  const rejection = rejectUntrustedIpc(event);
+  if (rejection) return rejection;
+  try {
+    const sandboxDir = resolveOlympicSandboxDir(opts);
+    if (!fs.existsSync(sandboxDir)) return { ok: true, sandboxDir, files: [] };
+    const collected = [];
+    const ALLOWED_EXT = /\.(cpp|cc|cxx|c|py|pas|java|inp|out|txt)$/i;
+
+    const walk = (dir, relFolder, depth) => {
+      if (depth > 4 || collected.length >= 60) return;
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (collected.length >= 60) break;
+        const full = path.join(dir, entry.name);
+        if (!ideBridge.isPathInsideDir(full, sandboxDir)) continue;
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || entry.name === 'bin' || entry.name === 'obj') continue;
+          walk(full, relFolder ? `${relFolder}\\${entry.name}` : entry.name, depth + 1);
+        } else if (entry.isFile() && ALLOWED_EXT.test(entry.name)) {
+          try {
+            const stat = fs.statSync(full);
+            if (stat.size <= 256 * 1024) {
+              const content = fs.readFileSync(full, 'utf8');
+              collected.push({
+                id: `disk_${relFolder}_${entry.name}`,
+                name: entry.name,
+                folder: relFolder,
+                content,
+                dirty: false
+              });
+            }
+          } catch {}
+        }
+      }
+    };
+
+    walk(sandboxDir, '', 0);
+    return { ok: true, sandboxDir, files: collected };
+  } catch (err) {
+    return { ok: false, error: err.message, files: [] };
+  }
 });
 
 // ========================================

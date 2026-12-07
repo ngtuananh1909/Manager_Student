@@ -3,16 +3,10 @@ import { createPortal } from 'react-dom';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import {
-  Sparkles,
   Check,
   X,
   RotateCcw,
   Layers,
-  Crown,
-  Flame,
-  Zap,
-  Shield,
-  Award,
   Gem,
   Play
 } from 'lucide-react';
@@ -28,7 +22,19 @@ import {
 } from '../types/cosmetics';
 import { UserAvatar3D, CodeforcesNameplate, ProfileAuraWrapper } from './UserAvatar3D';
 import { triggerCelebration3D } from './Celebration3D';
-import { triggerFullscreenTakeover, isValidTakeoverEffectId } from './VfxStudio/vfxConfig';
+import {
+  CUTSCENE_RANK_PROFILES,
+  resolveCutsceneTiming,
+  dispatchCutsceneAbort,
+  stripSlopText,
+  formatCutsceneEyebrow,
+} from './VfxStudio/cutsceneConfig';
+import { Emblem3DImg } from './VfxStudio/emblemAssets';
+import {
+  loadVfxSettings,
+  triggerFullscreenTakeover,
+  isValidTakeoverEffectId,
+} from './VfxStudio/vfxConfig';
 
 gsap.registerPlugin(useGSAP);
 
@@ -102,8 +108,9 @@ export function previewAcEffect3D(itemId: string, itemName?: string): void {
 
   triggerCelebration3D({
     acEffectId: itemId,
-    title: itemName || metaItem?.name || 'AC 3D Effect',
+    title: stripSlopText(itemName || metaItem?.name || 'AC 3D Effect'),
     subtitle: `${rMeta.label} (${rMeta.ratingRange}) • Xem trước hiệu ứng`,
+    eventType: 'preview',
     score: 100,
     maxScore: 100,
     timeMs: 12,
@@ -421,24 +428,6 @@ function getRarityVisualTokens(rarity: CodeforcesRarity, palette?: CosmeticPalet
   };
 }
 
-function renderAcIcon(rarity: CodeforcesRarity, size = 34) {
-  switch (rarity) {
-    case 'legendary_grandmaster':
-      return <Crown size={size} />;
-    case 'grandmaster':
-    case 'master':
-      return <Flame size={size} />;
-    case 'candidate_master':
-      return <Sparkles size={size} />;
-    case 'expert':
-      return <Shield size={size} />;
-    case 'specialist':
-      return <Zap size={size} />;
-    default:
-      return <Award size={size} />;
-  }
-}
-
 // ── 60fps Additive-Bloom Canvas FX Engine Types ──
 interface ShardParticle {
   x: number;
@@ -483,6 +472,7 @@ interface MeteorBeam {
   targetX: number;
   targetY: number;
   progress: number;
+  speedPerFrame?: number;
   color: string;
   secondary: string;
   core: string;
@@ -933,7 +923,8 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           curX = (m.stallX ?? m.targetX) + (Math.random() - 0.5) * jitter;
           curY = (m.stallY ?? m.targetY) + (Math.random() - 0.5) * jitter;
         } else {
-          m.progress = Math.min(1, m.progress + 0.044);
+          const step = m.speedPerFrame ?? 0.028;
+          m.progress = Math.min(1, m.progress + step);
           const ease = m.progress * m.progress;
           curX = m.startX + (m.targetX - m.startX) * ease;
           curY = m.startY + (m.targetY - m.startY) * ease;
@@ -941,29 +932,27 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           const tailX = m.startX + (m.targetX - m.startX) * tailFrac;
           const tailY = m.startY + (m.targetY - m.startY) * tailFrac;
 
-          // Glowing beam trail
-          const beamGrad = ctx.createLinearGradient(tailX, tailY, curX, curY);
-          beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
-          beamGrad.addColorStop(0.55, m.color);
-          beamGrad.addColorStop(1, m.core);
-          ctx.save();
-          ctx.strokeStyle = beamGrad;
-          ctx.lineWidth = 14;
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = 0.92;
-          ctx.beginPath();
-          ctx.moveTo(tailX, tailY);
-          ctx.lineTo(curX, curY);
-          ctx.stroke();
+          if (m.progress < 1) {
+            // Glowing beam trail
+            const beamGrad = ctx.createLinearGradient(tailX, tailY, curX, curY);
+            beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
+            beamGrad.addColorStop(0.55, m.color);
+            beamGrad.addColorStop(1, m.core);
+            ctx.save();
+            ctx.strokeStyle = beamGrad;
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 0.92;
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
 
-          // Outer halo
-          ctx.lineWidth = 34;
-          ctx.globalAlpha = 0.32;
-          ctx.stroke();
-          ctx.restore();
-
-          if (m.progress >= 1) {
-            m.active = false;
+            // Outer halo
+            ctx.lineWidth = 34;
+            ctx.globalAlpha = 0.32;
+            ctx.stroke();
+            ctx.restore();
           }
         }
 
@@ -1215,7 +1204,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
     };
   }, [isOpen, results.length, ui3dLevel]);
 
-  // Orchestrate 4-Stage Opening Cinema (Meteor -> [Rank-Break Fake-Out for GM/LGM] -> Supernova Burst -> Card Reveal)
+  // Orchestrate 4-Stage Opening Cinema (Meteor/Anticipation -> [Rank-Break for GM/LGM] -> Impact/Burst -> Card Reveal)
   useEffect(() => {
     clearWaveTimers();
     const fx = fxStateRef.current;
@@ -1232,13 +1221,22 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
 
     const reduced = isReducedMotionActive() || ui3dLevel === 'off';
     const topRarity = summary.rarest?.rarity || 'newbie';
-    const rankBreak = isRankBreakRarity(topRarity);
+    const topRankOrder = RARITY_RANK_ORDER[topRarity] || 1;
+    const vfxSettings = loadVfxSettings();
+    const timing = resolveCutsceneTiming({
+      rankOrder: topRankOrder,
+      vfxSpeed: vfxSettings.speed,
+      themeSpeed: celebration3d.speed,
+      eventType: 'gacha',
+      reducedMotion: reduced,
+    });
+    const rankBreak = timing.hasRankBreak || isRankBreakRarity(topRarity);
     const pal = getItemFxPalette(topRarity, topItemPalette);
     const cmPal = getRarityFxPalette('candidate_master');
     const cx = typeof window !== 'undefined' ? window.innerWidth * 0.5 : 720;
     const cy = typeof window !== 'undefined' ? window.innerHeight * 0.5 : 450;
 
-    if (reduced) {
+    if (reduced || timing.reduced) {
       setCinemaStage('reveal');
       setIsShaking(false);
       if (results.length > 1) {
@@ -1247,6 +1245,19 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       return;
     }
 
+    const anticipationMs = Math.max(320, timing.anticipationEndMs);
+    const rankBreakEndMs = rankBreak
+      ? Math.max(anticipationMs + 340, timing.rankBreakEndMs)
+      : anticipationMs;
+    const burstAtMs = rankBreak ? rankBreakEndMs : anticipationMs;
+    const minRevealFloorMs = topRankOrder >= 4 ? 3000 : 0;
+    const revealAtMs = Math.max(
+      burstAtMs + 420,
+      minRevealFloorMs,
+      timing.totalDurationMs,
+      timing.impactEndMs
+    );
+
     // Stage 1a: Rarity Meteor / Sky Beam Drop (fakes out in Candidate Master Violet #c026d3 on GM/LGM!)
     setCinemaStage('meteor');
     setIsShaking(false);
@@ -1254,12 +1265,19 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       setFlippedSet(new Set());
     }
     const startPal = rankBreak ? cmPal : pal;
+    const meteorSpeed = Math.max(0.014, Math.min(0.048, 16 / Math.max(260, anticipationMs * 0.65)));
+    fx.godRayCenterX = cx;
+    fx.godRayCenterY = cy;
+    fx.godRayColor = startPal.primary;
+    fx.godRaySecondary = startPal.secondary;
+    fx.godRayAlpha = topRankOrder >= 4 ? 0.24 : 0.14;
     fx.meteor = {
       startX: cx + Math.min(280, cx * 0.42),
       startY: -40,
       targetX: cx,
       targetY: cy,
       progress: 0,
+      speedPerFrame: meteorSpeed,
       color: startPal.primary,
       secondary: startPal.secondary,
       core: startPal.core,
@@ -1272,9 +1290,12 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
     }
 
     if (rankBreak) {
-      // Stage 1b (280..540ms): RANK BREAK FAKE-OUT! Meteor stalls, shatters CM Violet into bespoke GM/LGM item palette!
+      // Stage 1b: RANK BREAK FAKE-OUT! Meteor stalls, shatters CM Violet into bespoke GM/LGM item palette!
       const tRankBreak = window.setTimeout(() => {
         setCinemaStage('rank_break');
+        fx.godRayColor = pal.primary;
+        fx.godRaySecondary = pal.secondary;
+        fx.godRayAlpha = 0.44;
         if (fx.meteor) {
           fx.meteor.stalled = true;
           fx.meteor.stallX = cx;
@@ -1288,14 +1309,14 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         }
         triggerRankBreakShatter(cx, cy, topRarity, topItemPalette);
         setIsShaking(true);
-        const tStopBreakShake = window.setTimeout(() => setIsShaking(false), 210);
+        const tStopBreakShake = window.setTimeout(() => setIsShaking(false), 240);
         waveTimersRef.current.push(tStopBreakShake);
         if (celebration3d.soundEnabled) {
           playRankBreakShatterSound(topRarity);
         }
-      }, 280);
+      }, anticipationMs);
 
-      // Stage 2 (540ms+): Supernova Detonation + Branching Lightning + Orchestral Chord Fanfare
+      // Stage 2: Supernova Detonation + Branching Lightning + Orchestral Chord Fanfare
       const tBurst = window.setTimeout(() => {
         fx.meteor = null;
         fx.shatter = null;
@@ -1307,24 +1328,24 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         if (celebration3d.soundEnabled) {
           playImpactAndRarityChord(topRarity, true, true);
         }
-      }, 540);
+      }, burstAtMs);
 
       // Stage 3: Card Reveal
       const tReveal = window.setTimeout(() => {
-        fx.godRayAlpha = 0; // Hand off continuous god-rays to backdrop layer behind card for crisp legibility
+        fx.godRayAlpha = 0;
         setCinemaStage('reveal');
-      }, results.length === 1 ? 900 : 780);
+      }, revealAtMs);
 
       waveTimersRef.current.push(tRankBreak, tBurst, tReveal);
       return clearWaveTimers;
     }
 
-    // Standard Non-Rank-Break Stage 2: Supernova Impact Burst at 420ms
+    // Standard Non-Rank-Break Stage 2: Supernova Impact Burst synced to cutsceneConfig
     const tBurst = window.setTimeout(() => {
       fx.meteor = null;
       setCinemaStage('burst');
-      triggerSupernovaBurst(cx, cy, topRarity, 1, topItemPalette);
-      if (RARITY_RANK_ORDER[topRarity] >= 6) {
+      triggerSupernovaBurst(cx, cy, topRarity, topRankOrder >= 4 ? 1.08 : 1, topItemPalette);
+      if (topRankOrder >= 5) {
         setIsShaking(true);
         const tStopShake = window.setTimeout(() => setIsShaking(false), 300);
         waveTimersRef.current.push(tStopShake);
@@ -1332,13 +1353,13 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       if (celebration3d.soundEnabled) {
         playImpactAndRarityChord(topRarity, true, false);
       }
-    }, 420);
+    }, burstAtMs);
 
     // Stage 3: Card Reveal (x1 rises cleanly, x10 shows 2x5 board)
     const tReveal = window.setTimeout(() => {
-      fx.godRayAlpha = 0; // Hand off continuous god-rays to backdrop layer behind card for crisp text legibility
+      fx.godRayAlpha = 0;
       setCinemaStage('reveal');
-    }, results.length === 1 ? 740 : 620);
+    }, revealAtMs);
 
     waveTimersRef.current.push(tBurst, tReveal);
     return clearWaveTimers;
@@ -1348,6 +1369,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
     summary.rarest?.rarity,
     topItemPalette,
     celebration3d.soundEnabled,
+    celebration3d.speed,
     ui3dLevel,
     clearWaveTimers,
     triggerSupernovaBurst,
@@ -1376,15 +1398,20 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           : null;
 
     if (target) {
-      const rarityLabel = (RARITY_BY_ID[target.rarity]?.label || target.rarity).toUpperCase();
+      const targetRankOrder = RARITY_RANK_ORDER[target.rarity] || 1;
+      const rarityLabel = RARITY_BY_ID[target.rarity]?.label || target.rarity;
       triggerFullscreenTakeover({
         reason: 'gacha',
         effectId:
           target.category === 'screen_takeover' && isValidTakeoverEffectId(target.itemId)
             ? target.itemId
             : undefined,
-        title: target.name,
-        subtitle: `${rarityLabel} GACHA DROP!`,
+        title: stripSlopText(target.name),
+        subtitle: formatCutsceneEyebrow(targetRankOrder, rarityLabel),
+        orchestratedByCutscene: true,
+        backdropOnly: true,
+        rankOrder: targetRankOrder,
+        eventType: 'gacha',
       });
     }
   }, [isOpen, cinemaStage, results, summary.rarest]);
@@ -1436,15 +1463,49 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
     }
   );
 
-  // Escape key closes modal
+  const handleSkipCutscene = useCallback(() => {
+    clearWaveTimers();
+    const fx = fxStateRef.current;
+    fx.meteor = null;
+    fx.shatter = null;
+    fx.flashAlpha = 0;
+    fx.godRayAlpha = 0;
+    dispatchCutsceneAbort();
+    setIsShaking(false);
+    setCinemaStage('reveal');
+  }, [clearWaveTimers]);
+
+  const handleClose = useCallback(() => {
+    clearWaveTimers();
+    dispatchCutsceneAbort();
+    onClose();
+  }, [clearWaveTimers, onClose]);
+
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasOpenRef.current && !isOpen) {
+      clearWaveTimers();
+      dispatchCutsceneAbort();
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, clearWaveTimers]);
+
+  // Escape skips active cutscene immediately to reveal, or closes modal once revealed
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (cinemaStage !== 'reveal') {
+          handleSkipCutscene();
+        } else {
+          handleClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, cinemaStage, handleSkipCutscene, handleClose]);
 
   // Localized 3D Spark Fountain + Shockwave Pulse centered on a flipped CM/Master/GM/LGM card (driven by item palette!)
   const fireCardFlipExplosion = useCallback(
@@ -1626,21 +1687,25 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       >
         <div
           style={{
-            width: compact ? '46px' : '68px',
-            height: compact ? '46px' : '68px',
+            width: compact ? '48px' : '72px',
+            height: compact ? '48px' : '72px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             background: tokens.isLgm
               ? `radial-gradient(circle at 35% 30%, ${tokens.accent} 0%, ${tokens.secondary} 58%, #09090d 94%)`
-              : `radial-gradient(circle at 35% 30%, ${tokens.accent}52 0%, ${tokens.secondary}26 55%, var(--bg-surface) 88%)`,
+              : `radial-gradient(circle at 35% 30%, ${tokens.accent}42 0%, ${tokens.secondary}22 55%, var(--bg-surface) 88%)`,
             border: `2px solid ${tokens.border}`,
-            color: tokens.isLgm ? '#ffffff' : tokens.accent,
             boxShadow: `0 0 22px ${tokens.glow}`
           }}
         >
-          {renderAcIcon(item.rarity, compact ? 22 : 32)}
+          <Emblem3DImg
+            rankOrder={RARITY_RANK_ORDER[item.rarity] || 1}
+            eventType="gacha"
+            size={compact ? 38 : 58}
+            alt={tokens.meta.label}
+          />
         </div>
       </div>
     );
@@ -1655,10 +1720,13 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
   const cmFakeoutTokens = getRarityVisualTokens('candidate_master');
   const isRankBreakPull = isRankBreakRarity(highestRarity);
   const isVioletFakeoutPhase = isRankBreakPull && cinemaStage === 'meteor';
+  const topRankOrder = RARITY_RANK_ORDER[highestRarity] || 1;
+  const activeStageRankOrder = isVioletFakeoutPhase ? 5 : topRankOrder;
+  const rankProfile = CUTSCENE_RANK_PROFILES[activeStageRankOrder] || CUTSCENE_RANK_PROFILES[1];
   const stageTokens = isVioletFakeoutPhase ? cmFakeoutTokens : topTokens;
   const singleStageTokens = isVioletFakeoutPhase ? cmFakeoutTokens : singleTokens;
   const allTenFlipped = isTenPull && flippedSet.size >= results.length;
-  const showEpicBanner = RARITY_RANK_ORDER[highestRarity] >= 5 && cinemaStage === 'reveal';
+  const showEpicBanner = topRankOrder >= 5 && cinemaStage === 'reveal';
   const showRankBreakBadge = isRankBreakPull && (cinemaStage === 'rank_break' || cinemaStage === 'burst');
 
   const modalContent = (
@@ -1671,7 +1739,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Mở hộp Gacha Codeforces 3D"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <style>{`
         .gacha3d-backdrop {
@@ -1689,6 +1757,16 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         @keyframes gacha3d-fade {
           from { opacity: 0; }
           to { opacity: 1; }
+        }
+        .gacha3d-env-radial {
+          position: fixed;
+          inset: 0;
+          z-index: 1400;
+          pointer-events: none;
+          background:
+            radial-gradient(circle at 50% 48%, var(--env-primary-glow) 0%, var(--env-secondary-glow) 34%, transparent 68%);
+          opacity: 0.72;
+          transition: opacity 320ms ease-out;
         }
         .gacha3d-backdrop-rays {
           position: fixed;
@@ -1795,6 +1873,36 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           position: relative;
           padding: 28px 22px;
           overflow: hidden;
+          background: radial-gradient(circle at 50% 52%, var(--vault-glow) 0%, transparent 66%);
+        }
+        .gacha3d-pillar-glow {
+          position: absolute;
+          left: 50%;
+          top: -12%;
+          bottom: -12%;
+          width: 196px;
+          transform: translateX(-50%) scaleX(0.75);
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--vault-glow) 34%,
+            rgba(255, 255, 255, 0.32) 50%,
+            var(--vault-glow) 66%,
+            transparent 100%
+          );
+          opacity: 0.28;
+          filter: blur(14px);
+          pointer-events: none;
+          transition: opacity 280ms ease-out, transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .gacha3d-vault-stage.phase-rank_break .gacha3d-pillar-glow,
+        .gacha3d-vault-stage.phase-burst .gacha3d-pillar-glow {
+          opacity: 0.72;
+          transform: translateX(-50%) scaleX(1.25);
+        }
+        .gacha3d-vault-stage.phase-reveal .gacha3d-pillar-glow {
+          opacity: 0.42;
+          transform: translateX(-50%) scaleX(1);
         }
         .gacha3d-rays {
           position: absolute;
@@ -1866,8 +1974,8 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         }
         .gacha3d-vault-box {
           position: relative;
-          width: 158px;
-          height: 128px;
+          width: 172px;
+          height: 144px;
           transform-style: preserve-3d;
           transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms ease;
         }
@@ -1897,12 +2005,14 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           background: linear-gradient(145deg, var(--vault-accent) 0%, #0d111d 94%);
           box-shadow: 0 22px 44px var(--vault-glow), inset 0 2px 0 rgba(255, 255, 255, 0.42);
           display: flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
+          gap: 4px;
           color: #ffffff;
           font-weight: 900;
           letter-spacing: 0.1em;
-          font-size: 0.95rem;
+          font-size: 0.8rem;
         }
         .gacha3d-vault-lid {
           position: absolute;
@@ -2053,7 +2163,11 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         :root[data-ui-3d="off"] .gacha3d-fx-canvas,
         :root[data-reduced-motion="true"] .gacha3d-fx-canvas,
         :root[data-ui-3d="off"] .gacha3d-backdrop-rays,
-        :root[data-reduced-motion="true"] .gacha3d-backdrop-rays {
+        :root[data-reduced-motion="true"] .gacha3d-backdrop-rays,
+        :root[data-ui-3d="off"] .gacha3d-env-radial,
+        :root[data-reduced-motion="true"] .gacha3d-env-radial,
+        :root[data-ui-3d="off"] .gacha3d-pillar-glow,
+        :root[data-reduced-motion="true"] .gacha3d-pillar-glow {
           display: none !important;
         }
         :root[data-ui-3d="off"] .gacha3d-rays,
@@ -2087,6 +2201,8 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         @media (prefers-reduced-motion: reduce) {
           .gacha3d-fx-canvas,
           .gacha3d-backdrop-rays,
+          .gacha3d-env-radial,
+          .gacha3d-pillar-glow,
           .gacha3d-holo-glare {
             display: none !important;
           }
@@ -2107,6 +2223,16 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         }
       `}</style>
 
+      {/* Environmental Radial Glow inside modal backdrop */}
+      <div
+        className="gacha3d-env-radial"
+        style={{
+          ['--env-primary-glow' as string]: `${rankProfile.primaryHex}36`,
+          ['--env-secondary-glow' as string]: `${rankProfile.secondaryHex}20`,
+        }}
+        aria-hidden="true"
+      />
+
       {/* Volumetric Sunburst God-Rays behind panel (never obscures card text) */}
       {cinemaStage !== 'meteor' && (
         <div
@@ -2124,14 +2250,14 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         aria-hidden="true"
       />
 
-      {/* ⚡ Floating Rank-Break Fake-Out Badge above Canvas FX so typography stays razor-sharp */}
+      {/* Floating Rank-Break Fake-Out Badge above Canvas FX so typography stays razor-sharp */}
       {showRankBreakBadge && (
         <div className="gacha3d-rank-break-badge" data-testid="gacha-rank-break-badge">
           <div style={{ fontSize: '0.98rem', fontWeight: 900, letterSpacing: '0.12em', position: 'relative', zIndex: 2 }}>
-            ⚡ ĐỘT PHÁ BẬC RANK!
+            ĐỘT PHÁ BẬC RANK
           </div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fde68a', letterSpacing: '0.06em', marginTop: '2px', position: 'relative', zIndex: 2 }}>
-            CM (1900+) ➜ {topTokens.meta.label.toUpperCase()} ({topTokens.meta.ratingRange})
+            CM (1900+) -&gt; {topTokens.meta.label.toUpperCase()} ({topTokens.meta.ratingRange})
           </div>
         </div>
       )}
@@ -2139,9 +2265,12 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
       <div
         ref={panelScopeRef}
         className={`gacha3d-panel ${isShaking ? 'is-shaking' : ''}`}
+        data-testid="gacha-reveal-modal"
+        data-cinema-stage={cinemaStage}
+        data-top-rarity={highestRarity}
         style={{
           maxWidth: isTenPull ? '1080px' : '560px',
-          borderColor: RARITY_RANK_ORDER[highestRarity] >= 5 ? stageTokens.border : undefined,
+          borderColor: topRankOrder >= 5 ? stageTokens.border : undefined,
         }}
         onClick={e => e.stopPropagation()}
       >
@@ -2160,7 +2289,8 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                 : `linear-gradient(90deg, ${topTokens.accent}cc 0%, ${topTokens.secondary}dd 50%, ${topTokens.accent}cc 100%)`,
             }}
           >
-            {isRankBreakPull ? '⚡ ĐỘT PHÁ BẬC RANK • ' : ''}★ {topTokens.meta.label.toUpperCase()} ({topTokens.meta.ratingRange}) UNLOCKED! ★
+            {isRankBreakPull ? 'ĐỘT PHÁ BẬC RANK • ' : ''}
+            {formatCutsceneEyebrow(topRankOrder, `${topTokens.meta.label} (${topTokens.meta.ratingRange})`)}
           </div>
         )}
 
@@ -2177,24 +2307,40 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Sparkles size={20} color={topTokens.accent} />
+            <Emblem3DImg
+              rankOrder={activeStageRankOrder}
+              eventType="gacha"
+              size={28}
+              alt={topTokens.meta.label}
+            />
             <div>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: 'var(--text-main)' }}>
                 {isTenPull ? 'Mở Hộp Gacha Codeforces x10' : 'Mở Hộp Gacha Codeforces x1'}
               </h3>
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
                 {cinemaStage === 'rank_break'
-                  ? '⚡ ĐỘT PHÁ BẬC RANK! Tín hiệu Candidate Master đang vỡ tung thành bậc Huyền Thoại...'
-                  : isTenPull
-                  ? `Đã lật ${flippedSet.size} / ${results.length} thẻ • Bấm từng thẻ hoặc "Lật tất cả" để kích nổ hiệu ứng 3D!`
+                  ? 'Đột phá bậc Rank: tín hiệu Candidate Master đang chuyển hóa thành bậc Huyền Thoại'
+                  : isTenPull && cinemaStage === 'reveal'
+                  ? `Đã lật ${flippedSet.size} / ${results.length} thẻ • Bấm từng thẻ hoặc "Lật tất cả" để mở khóa`
                   : cinemaStage === 'reveal'
-                  ? 'Di chuột qua thẻ để xem hiệu ứng 3D Holographic!'
+                  ? 'Di chuột qua thẻ để xem hiệu ứng Holographic 3D'
                   : 'Đang triệu hồi vật phẩm hiệu ứng Codeforces 3D...'}
               </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {cinemaStage !== 'reveal' && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                data-testid="gacha-skip-cutscene-btn"
+                onClick={handleSkipCutscene}
+                style={{ fontWeight: 700, fontSize: '0.76rem' }}
+              >
+                Bỏ qua (Esc)
+              </button>
+            )}
             {isTenPull && cinemaStage === 'reveal' && !allTenFlipped && (
               <button
                 type="button"
@@ -2208,7 +2354,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               aria-label="Đóng hộp Gacha"
               style={{
                 background: 'transparent',
@@ -2233,12 +2379,19 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
               ['--vault-glow' as string]: singleStageTokens.glow,
             }}
           >
+            <div className="gacha3d-pillar-glow" aria-hidden="true" />
             <div className="gacha3d-rays" aria-hidden="true" />
 
             {cinemaStage !== 'reveal' ? (
               <div className="gacha3d-vault-box" aria-label="Đang mở hộp Gacha">
                 <div className="gacha3d-vault-lid" />
                 <div className="gacha3d-vault-body">
+                  <Emblem3DImg
+                    rankOrder={activeStageRankOrder}
+                    eventType="gacha"
+                    size={56}
+                    alt={singleStageTokens.meta.label}
+                  />
                   <span>{singleStageTokens.meta.shortLabel.toUpperCase()}</span>
                 </div>
               </div>
@@ -2299,16 +2452,16 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                       )}
                       {singleItem.triggeredPity && (
                         <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', background: 'var(--status-tle-bg)', color: 'var(--status-tle-text)', border: '1px solid var(--status-tle-border)' }}>
-                          ★ PITY
+                          BẢO HIỂM PITY
                         </span>
                       )}
                       {singleItem.isDuplicate ? (
                         <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: 'var(--primary-subtle)', color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <Gem size={12} /> Trùng → +{singleItem.shardsAwarded} Mảnh Rating
+                          <Gem size={12} /> Trùng -&gt; +{singleItem.shardsAwarded} Mảnh Rating
                         </span>
                       ) : (
                         <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: 'var(--status-ac-bg)', color: 'var(--status-ac-text)', border: '1px solid var(--status-ac-border)' }}>
-                          ✨ MỚI MỞ KHÓA
+                          MỚI MỞ KHÓA
                         </span>
                       )}
                     </div>
@@ -2322,11 +2475,11 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                       {CATEGORY_LABELS[singleItem.category]}
                     </div>
                     <div style={{ fontSize: '1.18rem', fontWeight: 900, color: singleTokens.isLgm ? '#ffffff' : 'var(--text-main)', marginTop: '2px' }}>
-                      {singleItem.name}
+                      {stripSlopText(singleItem.name)}
                     </div>
                     {singleItem.description && (
                       <div style={{ fontSize: '0.78rem', color: singleTokens.isLgm ? '#e5e7eb' : 'var(--text-secondary)', marginTop: '4px' }}>
-                        {singleItem.description}
+                        {stripSlopText(singleItem.description)}
                       </div>
                     )}
                   </div>
@@ -2350,7 +2503,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                           triggerFullscreenTakeover({
                             effectId: singleItem.itemId as any,
                             reason: 'preview',
-                            title: singleItem.name,
+                            title: stripSlopText(singleItem.name),
                             subtitle: 'Xem trước hiệu ứng Phủ Kín Màn Hình',
                           })
                         }
@@ -2388,10 +2541,17 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
               ['--vault-glow' as string]: stageTokens.glow,
             }}
           >
+            <div className="gacha3d-pillar-glow" aria-hidden="true" />
             <div className="gacha3d-rays" aria-hidden="true" />
             <div className="gacha3d-vault-box" aria-label="Đang triệu hồi 10 vật phẩm">
               <div className="gacha3d-vault-lid" />
               <div className="gacha3d-vault-body">
+                <Emblem3DImg
+                  rankOrder={activeStageRankOrder}
+                  eventType="gacha"
+                  size={56}
+                  alt={stageTokens.meta.label}
+                />
                 <span>x10 {stageTokens.meta.shortLabel.toUpperCase()}</span>
               </div>
             </div>
@@ -2404,6 +2564,8 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
               const isFlipped = flippedSet.has(idx);
               const highAura = isHighRarity(item.rarity);
               const isEquipped = equipped[item.category] === item.itemId;
+              const itemRankOrder = RARITY_RANK_ORDER[item.rarity] || 1;
+              const cleanItemName = stripSlopText(item.name);
 
               return (
                 <div
@@ -2414,7 +2576,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                   data-rarity={item.rarity}
                   role="button"
                   tabIndex={0}
-                  aria-label={isFlipped ? `${item.name} (${tokens.meta.label})` : `Lật thẻ Gacha #${idx + 1}`}
+                  aria-label={isFlipped ? `${cleanItemName} (${tokens.meta.label})` : `Lật thẻ Gacha #${idx + 1}`}
                   style={{
                     ['--card-accent' as string]: tokens.accent,
                     ['--card-glow' as string]: tokens.glow,
@@ -2431,25 +2593,29 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                   }}
                 >
                   <div className="gacha3d-flip-inner">
-                    {/* Face-down Card Back (High Rarity radiates Codeforces aura!) */}
+                    {/* Face-down Card Back (High Rarity radiates Codeforces aura) */}
                     <div className={`gacha3d-card-face gacha3d-card-back ${highAura ? 'has-aura' : ''}`}>
                       <div
                         style={{
-                          width: '46px',
-                          height: '46px',
+                          width: '48px',
+                          height: '48px',
                           borderRadius: '50%',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           background: highAura ? `${tokens.accent}28` : 'var(--primary-subtle)',
                           border: `2px solid ${highAura ? tokens.border : 'var(--border-medium)'}`,
-                          color: highAura ? tokens.accent : 'var(--accent-cyan)'
                         }}
                       >
-                        {item.rarity === 'legendary_grandmaster' ? <Crown size={22} /> : <Sparkles size={20} />}
+                        <Emblem3DImg
+                          rankOrder={highAura ? itemRankOrder : 1}
+                          eventType="gacha"
+                          size={34}
+                          alt={tokens.meta.shortLabel}
+                        />
                       </div>
                       <span style={{ fontSize: '0.72rem', fontWeight: 900, color: highAura ? tokens.accent : 'var(--text-secondary)' }}>
-                        {highAura ? `✨ ${tokens.meta.shortLabel.toUpperCase()} AURA` : `THẺ #${idx + 1}`}
+                        {highAura ? `${tokens.meta.shortLabel.toUpperCase()} AURA` : `THẺ #${idx + 1}`}
                       </span>
                       <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
                         Bấm để lật 3D
@@ -2507,9 +2673,9 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                               overflow: 'hidden',
                               textOverflow: 'ellipsis'
                             }}
-                            title={item.name}
+                            title={cleanItemName}
                           >
-                            {item.name}
+                            {cleanItemName}
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'center', marginTop: '5px' }}>
                             <button
@@ -2522,7 +2688,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                                 handleEquip(item);
                               }}
                             >
-                              {isEquipped ? '✓ Đang dùng' : 'Trang bị'}
+                              {isEquipped ? 'Đang dùng' : 'Trang bị'}
                             </button>
                           </div>
                         </div>
@@ -2551,7 +2717,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.8rem' }}>
             <span style={{ fontWeight: 800, color: 'var(--status-ac-text)' }}>
-              ✨ Mới mở khóa: {summary.newCount}
+              Mới mở khóa: {summary.newCount}
             </span>
             <span style={{ fontWeight: 800, color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <Gem size={14} /> Mảnh Rating: +{summary.totalShards}
@@ -2560,7 +2726,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
               <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
                 Hiếm nhất:{' '}
                 <strong style={{ color: RARITY_BY_ID[summary.rarest.rarity].color }}>
-                  {summary.rarest.name} ({RARITY_BY_ID[summary.rarest.rarity].shortLabel})
+                  {stripSlopText(summary.rarest.name)} ({RARITY_BY_ID[summary.rarest.rarity].shortLabel})
                 </strong>
               </span>
             )}
@@ -2573,9 +2739,10 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                 className="btn btn-secondary btn-sm"
                 disabled={equipped[summary.rarest.category] === summary.rarest.itemId || equippingId === summary.rarest.itemId}
                 onClick={() => summary.rarest && handleEquip(summary.rarest)}
-                style={{ fontWeight: 700 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
               >
-                <Crown size={13} /> Trang bị vật phẩm hiếm nhất
+                <Emblem3DImg rankOrder={topRankOrder} eventType="gacha" size={16} alt="Hiếm nhất" />
+                Trang bị vật phẩm hiếm nhất
               </button>
             )}
             {onRollAgain && (
@@ -2589,7 +2756,7 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
                 <RotateCcw size={13} /> {rollingAgain ? 'Đang quay...' : isTenPull ? 'Quay tiếp x10' : 'Quay tiếp x1'}
               </button>
             )}
-            <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleClose}>
               Đóng
             </button>
           </div>

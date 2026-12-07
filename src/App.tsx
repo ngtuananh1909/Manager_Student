@@ -14,6 +14,7 @@ import { LoginView } from './views/LoginView';
 import { Problem } from './types';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdateNotification } from './components/UpdateNotification';
+import { SurveyGateModal } from './components/SurveyGateModal';
 import { createPreloadableView, prefetchRoleWorkspace } from './lib/prefetcher';
 
 // Code-split views with zero-Suspense-flash synchronous render once preloaded by prefetchRoleWorkspace/hover
@@ -22,6 +23,7 @@ const ContestsView = createPreloadableView('ContestsView', 'ContestsView');
 const SubmissionsHistory = createPreloadableView('SubmissionsHistory', 'SubmissionsHistory');
 const LeaderboardView = createPreloadableView('LeaderboardView', 'LeaderboardView');
 const BadgesView = createPreloadableView('BadgesView', 'BadgesView');
+const HallOfFameView = createPreloadableView('HallOfFameView', 'HallOfFameView');
 const RoadmapView = createPreloadableView('RoadmapView', 'RoadmapView');
 const CustomContestSandbox = createPreloadableView('CustomContestSandbox', 'CustomContestSandbox');
 const ArenaTournamentView = createPreloadableView('ArenaTournamentView', 'ArenaTournamentView');
@@ -63,6 +65,7 @@ const STUDENT_ROUTE_PATHS = new Set([
   '/leaderboard',
   '/submissions',
   '/badges',
+  '/hall-of-fame',
   '/transcript',
   '/problem-detail',
 ]);
@@ -73,6 +76,7 @@ const TEACHER_ROUTE_PATHS = new Set([
   '/teacher/roadmap',
   '/teacher/students',
   '/teacher/leaderboard',
+  '/teacher/hall-of-fame',
   '/teacher/transcript',
   '/teacher/live-monitor',
   '/teacher/anti-cheat',
@@ -250,6 +254,7 @@ const MainApp: React.FC = () => {
     { key: '/leaderboard', render: () => <LeaderboardView /> },
     { key: '/submissions', render: () => <SubmissionsHistory /> },
     { key: '/badges', render: () => <BadgesView /> },
+    { key: '/hall-of-fame', render: () => <HallOfFameView /> },
     {
       key: '/transcript',
       render: () => (
@@ -280,6 +285,7 @@ const MainApp: React.FC = () => {
     },
     { key: '/teacher/students', render: () => <StudentManager /> },
     { key: '/teacher/leaderboard', render: () => <LeaderboardView /> },
+    { key: '/teacher/hall-of-fame', render: () => <HallOfFameView /> },
     {
       key: '/teacher/transcript',
       render: () => (
@@ -420,6 +426,8 @@ export const App: React.FC = () => {
               <MainApp />
               {/* Auto-Update: Runs everywhere including before login & startup */}
               <UpdateNotification />
+              {/* Mandatory Student Survey Gate (exam-safe, per-user one-time) */}
+              <SurveyGateModal />
             </HashRouter>
           </AuthProvider>
         </NetworkProvider>

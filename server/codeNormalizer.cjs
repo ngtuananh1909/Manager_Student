@@ -368,3 +368,44 @@ module.exports = {
   normalizeCppCode,
   detectDuplicateAcHash
 };
+
+// >>> fast-anything: verifying server.codeNormalizer.normalizeCppCode >>>
+if (globalThis.__fastAnythingOriginal) globalThis.__fastAnythingOriginal(normalizeCppCode);
+// <<< fast-anything: verifying server.codeNormalizer.normalizeCppCode <<<
+
+// >>> fast-anything: server.codeNormalizer.normalizeCppCode >>>
+// Uses the verified Rust port. FAST_ANYTHING_DISABLE=1 runs the JavaScript above instead.
+// Undo with:  fast-anything disable server.codeNormalizer.normalizeCppCode
+if (!process.env.FAST_ANYTHING_DISABLE) {
+  try {
+    const _faOrig = normalizeCppCode;
+    normalizeCppCode = require("../.fast/lib/fa_server_codenormalizer_normalizecppcode.node").normalizeCppCode;
+    if (typeof module === "object" && module !== null) {
+      const _faMod = Object.getOwnPropertyDescriptor(module, "exports");
+      const _faExp = _faMod && "value" in _faMod ? _faMod.value : undefined;
+      if (_faExp === _faOrig) {
+        if (_faMod.writable) {
+          if (typeof normalizeCppCode === "function" && Object.isExtensible(normalizeCppCode)) {
+            for (const _faKey of Object.keys(_faOrig)) {
+              if (Object.hasOwn(normalizeCppCode, _faKey)) continue;
+              const _faDesc = Object.getOwnPropertyDescriptor(_faOrig, _faKey);
+              if (!_faDesc) continue;
+              if ("value" in _faDesc && _faDesc.value === _faOrig) {
+                Object.defineProperty(normalizeCppCode, _faKey, { ..._faDesc, value: normalizeCppCode });
+              } else {
+                Object.defineProperty(normalizeCppCode, _faKey, _faDesc);
+              }
+            }
+          }
+          module.exports = normalizeCppCode;
+        }
+      } else if (_faExp && (typeof _faExp === "object" || typeof _faExp === "function")) {
+        for (const _faKey of Object.keys(_faExp)) {
+          const _faDesc = Object.getOwnPropertyDescriptor(_faExp, _faKey);
+          if (_faDesc && _faDesc.writable && _faDesc.value === _faOrig) _faExp[_faKey] = normalizeCppCode;
+        }
+      }
+    }
+  } catch {}
+}
+// <<< fast-anything: server.codeNormalizer.normalizeCppCode <<<

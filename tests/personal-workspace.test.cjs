@@ -137,7 +137,7 @@ test('File CRUD: blank file invariant, rename, update, tabs, invalid names, last
   assert.ok('error' in delOnly);
 
   // Invalid filenames rejected
-  for (const bad of ['', '../evil.cpp', 'dir/a.cpp', 'a\\b.cpp', '.hidden.cpp', 'run.exe', 'script.js', 'bad space.cpp']) {
+  for (const bad of ['', '../evil.cpp', 'dir/a.cpp', 'a\\b.cpp', '.hidden.cpp', 'run.exe', 'binary.dll', 'bad space.cpp']) {
     assert.equal(validatePersonalFileName(bad, state.projects[0].files).ok, false, `Should reject ${bad}`);
   }
 
@@ -488,4 +488,45 @@ test('setProjectLinkedWebProblem, round-trip persistence/sanitization & mutual e
   assert.equal(sanitizeExternalWebProblem({ ...sampleWebProblem, url: 'javascript:alert(1)' }), null);
   assert.equal(sanitizeExternalWebProblem({ ...sampleWebProblem, submitUrl: 'file:///etc/passwd' }), null);
   assert.equal(sanitizeExternalWebProblem({ ...sampleWebProblem, samples: 'not-array' }), null);
+});
+
+test('Multi-format language detection and preserveFolders nested hierarchy import', () => {
+  assert.equal(getPersonalMonacoLanguage('solve.py'), 'python');
+  assert.equal(getPersonalMonacoLanguage('app.tsx'), 'typescript');
+  assert.equal(getPersonalMonacoLanguage('index.js'), 'javascript');
+  assert.equal(getPersonalMonacoLanguage('Main.java'), 'java');
+  assert.equal(getPersonalMonacoLanguage('solution.pas'), 'pascal');
+  assert.equal(getPersonalMonacoLanguage('config.json'), 'json');
+  assert.equal(getPersonalMonacoLanguage('page.html'), 'html');
+  assert.equal(getPersonalMonacoLanguage('style.css'), 'css');
+
+  const state = createDefaultPersonalWorkspace();
+  const projId = state.activeProjectId;
+
+  const res = importFilesIntoProject(
+    state,
+    projId,
+    [
+      { name: 'solve.py', folder: 'src/day1', content: 'print(42)' },
+      { name: 'sample.in', folder: 'tests', content: '5\n1 2 3 4 5\n' },
+      { name: 'config.json', folder: '', content: '{"ok":true}' },
+      { name: 'virus.exe', folder: 'bin', content: 'MZ' },
+    ],
+    { preserveFolders: true }
+  );
+
+  assert.equal(res.importedCount, 3);
+  assert.equal(res.skipped.length, 1);
+
+  const proj = res.state.projects[0];
+  assert.ok((proj.folders || []).includes('src'));
+  assert.ok((proj.folders || []).includes('src/day1'));
+  assert.ok((proj.folders || []).includes('tests'));
+
+  const pyFile = proj.files.find((f) => f.name === 'solve.py');
+  const inFile = proj.files.find((f) => f.name === 'sample.in');
+  const jsonFile = proj.files.find((f) => f.name === 'config.json');
+  assert.equal(pyFile?.folder, 'src/day1');
+  assert.equal(inFile?.folder, 'tests');
+  assert.equal(jsonFile?.folder, undefined);
 });

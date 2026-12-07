@@ -37,7 +37,9 @@ export type CosmeticPaletteStyle =
   | 'solaris_gold'
   | 'lgm_singularity'
   | 'celestial_prism'
-  | 'sakura_dragon';
+  | 'sakura_dragon'
+  | 'event_horizon_crownfall'
+  | 'eclipse_sever';
 
 export interface CosmeticPalette {
   primary: string;
@@ -294,6 +296,8 @@ export const COSMETIC_PALETTES: Readonly<Record<CosmeticPaletteStyle, CosmeticPa
   lgm_singularity: { primary: '#dc2626', secondary: '#09090b', accent: '#f87171', glow: '#ef4444', style: 'lgm_singularity' },
   celestial_prism: { primary: '#a855f7', secondary: '#38bdf8', accent: '#fde047', glow: '#ec4899', style: 'celestial_prism' },
   sakura_dragon: { primary: '#f43f5e', secondary: '#f9a8d4', accent: '#fbbf24', glow: '#fb7185', style: 'sakura_dragon' },
+  event_horizon_crownfall: { primary: '#06131f', secondary: '#0b2635', accent: '#f6d98b', glow: '#79e7e2', style: 'event_horizon_crownfall' },
+  eclipse_sever: { primary: '#ff1e42', secondary: '#12040a', accent: '#ffd166', glow: '#ff3b5c', style: 'eclipse_sever' },
 };
 
 /** Darker WCAG-AA-legible palette text colors for Light & Cozy Pastel Bento backgrounds */
@@ -318,6 +322,8 @@ export const COSMETIC_LIGHT_TEXT_BY_STYLE: Readonly<Record<CosmeticPaletteStyle,
   lgm_singularity: { primary: '#b91c1c', secondary: '#111111' },
   celestial_prism: { primary: '#7e22ce', secondary: '#0369a1' },
   sakura_dragon: { primary: '#be123c', secondary: '#b45309' },
+  event_horizon_crownfall: { primary: '#374151', secondary: '#92400e' },
+  eclipse_sever: { primary: '#be123c', secondary: '#92400e' },
 };
 
 const P = COSMETIC_PALETTES;
@@ -351,6 +357,20 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'ac_lgm_singularity', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Singularity 3D', description: 'Hố đen Đen–Đỏ huyền thoại độc quyền bậc LGM.', shardPrice: 2400, pointsPrice: null, previewMode: 'supernova3d', palette: P.lgm_singularity },
   { id: 'ac_lgm_celestial_prism', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Celestial Prism Nova', description: 'Siêu tân tinh cầu vồng kim cương 3D đa sắc đỉnh cao bậc LGM.', shardPrice: 2400, pointsPrice: null, previewMode: 'supernova3d', palette: P.celestial_prism },
   { id: 'ac_lgm_sakura_dragon', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'LGM Sakura Cyber Dragon', description: 'Lôi long anh đào vàng hồng–đỏ thẫm giáng sấm 3D huyền thoại.', shardPrice: 2400, pointsPrice: null, previewMode: 'cyberStrike3d', palette: P.sakura_dragon },
+  { id: 'ac_lgm_event_horizon_crownfall', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'Chronostasis: Zero Hour', description: 'Một thành phố bị khóa giữa một nhịp đồng hồ; thời gian tua ngược rồi xé mở thành dấu AC huyền thoại.', shardPrice: 2400, pointsPrice: null, previewMode: 'warpPortal3d', palette: P.event_horizon_crownfall },
+  { id: 'ac_anime_eclipse_sever', category: 'ac_effect', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Nhật Thực Trảm Không — Eclipse Sever', description: 'Nhật thực đỏ-hoàng kim ngưng đọng mưa rơi, bị nhát trảm kinh tuyến xẻ đôi thực tại rồi mở ra biển gương sao hiện chữ AC.', shardPrice: 0, pointsPrice: 0, previewMode: 'supernova3d', palette: P.eclipse_sever },
+  { id: 'ac_anime_gojo_purple', category: 'ac_effect', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Hollow Purple: Unlimited', description: 'Bầu trời xoay tròn hội tụ Thương & Hách bùng nổ trắng xóa rồi mở ra biểu tượng AC.', shardPrice: 0, pointsPrice: 0, previewMode: 'supernova3d', palette: P.celestial_prism },
+  { id: 'ac_anime_frieren_zoltraak', category: 'ac_effect', rarity: 'specialist', name: 'Zoltraak: Starlight Finale', description: 'Ma pháp trận lục giác đa tầng bùng tia Zoltraak trắng xóa rồi mở ra đêm sao AC.', shardPrice: 180, pointsPrice: 260, previewMode: 'cubeBurst3d', palette: P.cyan_crystal },
+  { id: 'ac_anime_bluelock_egoist', category: 'ac_effect', rarity: 'expert', name: 'Egoist Overdrive', description: 'Sân vận động ánh sáng xanh hội tụ xung kích trắng xóa khai mở trạng thái AC.', shardPrice: 300, pointsPrice: 420, previewMode: 'cyberStrike3d', palette: P.sapphire_shield },
+  { id: 'ac_anime_edgerunners_sandevistan', category: 'ac_effect', rarity: 'expert', name: 'Sandevistan: Afterimage', description: 'Phố đêm neon bứt tốc phân ảnh đa sắc chớp sáng mở khóa màn hình AC.', shardPrice: 300, pointsPrice: 420, previewMode: 'cyberStrike3d', palette: P.neon_synthwave },
+  { id: 'ac_anime_sololeveling_arise', category: 'ac_effect', rarity: 'candidate_master', name: 'Shadow Monarch: ARISE', description: 'Thánh đường obsidian bùng ngọn lửa tím-lam xóa trắng không gian hiện chữ AC.', shardPrice: 520, pointsPrice: 700, previewMode: 'warpPortal3d', palette: P.violet_eclipse },
+  { id: 'ac_anime_demonslayer_hinokami', category: 'ac_effect', rarity: 'master', name: 'Hinokami Kagura: Sun Halo', description: 'Đêm trăng cổng đền quấn rồng nước-lửa nét cọ mực ufotable chém sáng bừng chữ AC.', shardPrice: 900, pointsPrice: 1200, previewMode: 'supernova3d', palette: P.golden_phoenix },
+  { id: 'ac_anime_sukuna_shrine', category: 'ac_effect', rarity: 'grandmaster', name: 'Malevolent Shrine: Dismantle', description: 'Đền thờ trăng đỏ với loạt nhát trảm Hắc Thiểm bùng lóa rồi lắng đọng hiện AC.', shardPrice: 1500, pointsPrice: 2000, previewMode: 'cyberStrike3d', palette: P.crimson_warp },
+  { id: 'ac_anime_naruto_rasenshuriken', category: 'ac_effect', rarity: 'specialist', name: 'Rasenshuriken: Azure Gale', description: 'Thung lũng Tận Cùng dưới trăng khuyết, hai luồng phong độn lam ngọc hội tụ trắng xóa mở ra chữ AC.', shardPrice: 180, pointsPrice: 260, previewMode: 'supernova3d', palette: P.cyan_crystal },
+  { id: 'ac_anime_aot_paths', category: 'ac_effect', rarity: 'candidate_master', name: 'Coordinate: Astral Paths', description: 'Sa mạc tinh vân với cột sáng Con Đường hoàng kim xoắn tụ trắng xóa rồi mở ra biểu tượng AC.', shardPrice: 520, pointsPrice: 700, previewMode: 'supernova3d', palette: P.solaris_gold },
+  { id: 'ac_anime_onepiece_gear5', category: 'ac_effect', rarity: 'master', name: 'Sun God: Dawn Drums', description: 'Biển đêm mây trắng ánh trăng bình minh bùng tỏa nhịp trống tự do rồi lắng đọng hiện chữ AC.', shardPrice: 900, pointsPrice: 1200, previewMode: 'supernova3d', palette: P.coral_sunset },
+  { id: 'ac_anime_bleach_tensa', category: 'ac_effect', rarity: 'grandmaster', name: 'Getsuga: Lunar Eclipse', description: 'Nhật thực đỏ bạc trên mặt gương đêm cùng nhát trảm Nguyệt Nha gọn sắc mở ra biểu tượng AC.', shardPrice: 1500, pointsPrice: 2000, previewMode: 'cyberStrike3d', palette: P.crimson_warp },
+  { id: 'ac_anime_eva_horizon', category: 'ac_effect', rarity: 'legendary_grandmaster', name: 'Third Impact: Crimson Horizon', description: 'Biển gương đỏ thẫm chân trời vô tận cùng hai vệt sáng hoàng kim hòa tụ trắng xóa hiện AC.', shardPrice: 2400, pointsPrice: null, previewMode: 'supernova3d', palette: P.lgm_singularity },
 
   // ── 2. Avatar Frames 3D (20 items across 8 tiers) ──────────────────────────
   { id: 'frame_newbie', category: 'avatar_frame', rarity: 'newbie', name: 'Khung Newbie Slate', description: 'Viền bạc tối giản cho lập trình viên mới.', shardPrice: 50, pointsPrice: 80, palette: P.silver_spark },
@@ -380,6 +400,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'frame_lgm', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Black–Red Crown', description: 'Vương miện Đen–Đỏ xoay 3D biểu tượng Legendary Grandmaster.', shardPrice: 2400, pointsPrice: null, palette: P.lgm_singularity },
   { id: 'frame_lgm_celestial_prism', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Celestial Prism', description: 'Vương miện đa sắc cầu vồng kim cương xoay 3D tuyệt đỉnh.', shardPrice: 2400, pointsPrice: null, palette: P.celestial_prism },
   { id: 'frame_lgm_sakura_dragon', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Sakura Dragon', description: 'Vương miện anh đào vàng hồng–lôi long đỏ thẫm độc quyền LGM.', shardPrice: 2400, pointsPrice: null, palette: P.sakura_dragon },
+  { id: 'frame_eclipse_sever', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Nhật Thực Trảm Không', description: 'Vòng nhật thực đỏ thẫm–hoàng kim xoay đối chiều bị đường kinh tuyến ánh sáng xẻ đôi quanh khung đại diện.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
 
   // ── 3. Codeforces Nameplates (20 items across 8 tiers) ─────────────────────
   { id: 'name_newbie', category: 'nameplate', rarity: 'newbie', name: 'Tên Newbie Xám', description: 'Hiển thị tên phong cách Codeforces Newbie.', shardPrice: 50, pointsPrice: 80, palette: P.silver_spark },
@@ -409,6 +430,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'name_lgm', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Đen–Đỏ Huyền Thoại', description: 'Chữ cái đầu ĐEN + phần còn lại ĐỎ — đặc trưng Legendary Grandmaster!', shardPrice: 2400, pointsPrice: null, palette: P.lgm_singularity },
   { id: 'name_lgm_celestial_prism', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Celestial Prism', description: 'Tên cầu vồng kim cương đa sắc chuyển động rực rỡ bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.celestial_prism },
   { id: 'name_lgm_sakura_dragon', category: 'nameplate', rarity: 'legendary_grandmaster', name: 'Tên LGM Sakura Dragon', description: 'Tên vàng hồng–anh đào ánh lôi long huyền thoại bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.sakura_dragon },
+  { id: 'name_eclipse_sever', category: 'nameplate', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Biển Tên Trảm Không', description: 'Biển tên hắc diện–đỏ thẫm lướt tia sáng kinh tuyến hoàng kim sắc lạnh bậc LGM.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
 
   // ── 4. Profile Auras (20 items across 8 tiers) ─────────────────────────────
   { id: 'aura_newbie', category: 'profile_aura', rarity: 'newbie', name: 'Hào Quang Newbie Mist', description: 'Vầng sáng sương bạc nhẹ nhàng quanh hồ sơ.', shardPrice: 50, pointsPrice: 80, palette: P.silver_spark },
@@ -438,6 +460,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'aura_lgm', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Event Horizon', description: 'Vòng chân trời sự kiện Đen–Đỏ độc tôn LGM.', shardPrice: 2400, pointsPrice: null, palette: P.lgm_singularity },
   { id: 'aura_lgm_celestial_prism', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Celestial Prism', description: 'Vầng hào quang cầu vồng kim cương đa chiều độc tôn bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.celestial_prism },
   { id: 'aura_lgm_sakura_dragon', category: 'profile_aura', rarity: 'legendary_grandmaster', name: 'Hào Quang LGM Sakura Dragon', description: 'Lôi quang anh đào vàng hồng–đỏ thẫm uy quyền bậc LGM.', shardPrice: 2400, pointsPrice: null, palette: P.sakura_dragon },
+  { id: 'aura_eclipse_sever', category: 'profile_aura', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Hào Quang Nhật Thực', description: 'Vầng nhật hoa đỏ–hoàng kim tỏa sáng kèm tàn lửa nhật thực lơ lửng quanh thẻ hồ sơ.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
 
   // ── 5. Fullscreen Takeover VFX (9 items: 3 free starters + 6 Gacha/Shop) ───
   { id: 'tk_kawaii_rain', category: 'screen_takeover', rarity: 'newbie', isDefaultFree: true, name: 'Kawaii Sticker Rain', description: 'Mưa sticker mèo, sao cười và tim dễ thương rơi nảy phủ kín màn hình khi đạt AC.', shardPrice: 0, pointsPrice: 0, previewMode: 'takeover2d', palette: P.pastel_cloud },
@@ -449,6 +472,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'tk_prism_shatter', category: 'screen_takeover', rarity: 'master', name: 'Prism Shatter', description: 'Sóng xung kích lăng kính pha lê ngũ sắc vỡ tung lấp lánh toàn màn hình.', shardPrice: 900, pointsPrice: 1200, previewMode: 'takeover2d', palette: P.neon_synthwave },
   { id: 'tk_arcane_lightning', category: 'screen_takeover', rarity: 'grandmaster', name: 'Arcane Lightning', description: 'Tia sét ma thuật chạy dọc 4 viền hội tụ thành huy hiệu phát sáng.', shardPrice: 1500, pointsPrice: 2000, previewMode: 'takeover2d', palette: P.crimson_warp },
   { id: 'tk_black_hole', category: 'screen_takeover', rarity: 'legendary_grandmaster', name: 'Black Hole Singularity', description: 'Hố đen xoáy hút sao băng rồi bùng nổ siêu tân tinh huyền thoại bậc LGM.', shardPrice: 2400, pointsPrice: null, previewMode: 'takeover2d', palette: P.lgm_singularity },
+  { id: 'tk_eclipse_sever', category: 'screen_takeover', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Nhật Thực Trảm Không (Takeover)', description: 'Nhát trảm kinh tuyến đỏ–hoàng kim xẻ đôi vòng nhật thực đối chiều cùng mảnh gương không gian toàn màn hình.', shardPrice: 0, pointsPrice: 0, previewMode: 'takeover2d', palette: P.eclipse_sever },
 
   // ── 6. Viewport Borders (6 items: 2 free starters + 4 Gacha/Shop) ──────────
   { id: 'vb_cute_corners', category: 'viewport_border', rarity: 'newbie', isDefaultFree: true, name: 'Cute Corner Stickers', description: '4 góc sticker dễ thương nhảy cổ vũ mỗi khi chạy thử và nộp bài.', shardPrice: 0, pointsPrice: 0, palette: P.pastel_cloud },
@@ -457,6 +481,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'vb_streak_aura', category: 'viewport_border', rarity: 'expert', name: 'Streak Combo Aura', description: 'Hào quang viền tự đổi sắc theo chuỗi AC liên tiếp x3 · x5 · x10+.', shardPrice: 300, pointsPrice: 420, palette: P.amber_forge },
   { id: 'vb_cyber_circuit', category: 'viewport_border', rarity: 'master', name: 'Cyber Neon Circuit', description: 'Mạch điện tử neon sắc nét nhịp xung quanh 4 cạnh phòng code.', shardPrice: 900, pointsPrice: 1200, palette: P.neon_synthwave },
   { id: 'vb_galaxy_nebula', category: 'viewport_border', rarity: 'grandmaster', name: 'Galaxy Nebula Edge', description: 'Dải cực quang tinh vân vũ trụ lướt nhẹ quanh khung màn hình.', shardPrice: 1500, pointsPrice: 2000, palette: P.abyssal_frost },
+  { id: 'vb_eclipse_sever', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Nhật Thực Trảm Không', description: 'Viền plasma nhật hoa đỏ–hoàng kim quanh 4 cạnh màn hình kèm 4 ấn kiếm tinh tú ở góc.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
 
   // ── 7. Cursor Trails & Click Bursts (6 items: 2 free starters + 4 Gacha/Shop)
   { id: 'ct_stardust', category: 'cursor_trail', rarity: 'newbie', isDefaultFree: true, name: 'Stardust Trail', description: 'Vệt bụi sao lấp lánh nhẹ nhàng bám theo con trỏ chuột.', shardPrice: 0, pointsPrice: 0, palette: P.silver_spark },
@@ -465,6 +490,7 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'ct_sakura_blossom', category: 'cursor_trail', rarity: 'expert', name: 'Sakura Blossom Trail', description: 'Cánh hoa anh đào hồng nhẹ bay theo chuyển động chuột.', shardPrice: 300, pointsPrice: 420, palette: P.sapphire_shield },
   { id: 'ct_cyber_plasma', category: 'cursor_trail', rarity: 'master', name: 'Plasma Arc Trail', description: 'Tia plasma hồng–cyan rực sáng chuẩn Cyber Esports.', shardPrice: 900, pointsPrice: 1200, palette: P.neon_synthwave },
   { id: 'ct_celestial_comet', category: 'cursor_trail', rarity: 'grandmaster', name: 'Celestial Comet', description: 'Đuôi sao chổi hoàng kim tỏa bụi tinh tú đẳng cấp GM.', shardPrice: 1500, pointsPrice: 2000, palette: P.solaris_gold },
+  { id: 'ct_eclipse_sever', category: 'cursor_trail', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Kiếm Khí Nhật Thực', description: 'Dải kiếm khí đỏ–hoàng kim sắc lẹm kéo theo tia trăng khuyết và tàn mực theo từng nhịp chuột.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
 ];
 
 export const DEFAULT_FREE_ITEM_IDS: ReadonlyArray<string> = COSMETIC_ITEMS
