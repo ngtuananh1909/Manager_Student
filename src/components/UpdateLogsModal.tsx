@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { X, Sparkles, FolderOpen, Trophy, ShieldCheck, Layers } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Sparkles, FolderOpen, Trophy, ShieldCheck, Layers } from 'lucide-react';
+import { AppModal } from './ui/AppModal';
 
 export interface UpdateLogsModalProps {
   isOpen: boolean;
@@ -200,17 +202,16 @@ function renderGroupIcon(icon: LogGroup['icon']) {
 
 export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClose }) => {
   const [selectedVersion, setSelectedVersion] = useState<string>('v2.1.3');
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(pathname);
 
+  // Auto-close modal when navigating to another route
   useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      if (isOpen) onClose();
+    }
+  }, [pathname, isOpen, onClose]);
 
   const activeRelease = RELEASES.find((r) => r.version === selectedVersion) || RELEASES[0];
 
@@ -218,93 +219,52 @@ export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClos
   const accentLight = 'var(--primary-light, var(--ccj-primary, var(--primary)))';
 
   return (
-    <div
-      className="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Nhật ký cập nhật ChauCaoJudge"
-      onClick={onClose}
-      style={{ zIndex: 1400, padding: '20px' }}
+    <AppModal
+      isOpen={isOpen}
+      onClose={onClose}
+      icon={<Layers size={18} style={{ color: accentLight }} />}
+      title="Nhật ký cập nhật (Update Logs)"
+      subtitle="So sánh thay đổi giữa phiên bản v2.1.3 và v2.0.0"
+      maxWidth={760}
+      maxHeight="84vh"
+      className="glass-panel animate-fade-in"
+      headerExtra={
+        <>
+          {RELEASES.map((rel) => {
+            const active = rel.version === activeRelease.version;
+            return (
+              <button
+                key={rel.version}
+                type="button"
+                onClick={() => setSelectedVersion(rel.version)}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: '9999px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: active
+                    ? `1px solid ${accent}`
+                    : '1px solid var(--border-medium)',
+                  background: active
+                    ? `color-mix(in oklab, ${accent} 18%, transparent)`
+                    : 'transparent',
+                  color: active ? 'var(--text-main)' : 'var(--text-muted)',
+                }}
+              >
+                {rel.version}
+              </button>
+            );
+          })}
+        </>
+      }
+      bodyStyle={{
+        padding: '18px 20px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '14px',
+      }}
     >
-      <div
-        className="glass-panel animate-fade-in"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 'min(760px, 95vw)',
-          maxHeight: '84vh',
-          display: 'flex',
-          flexDirection: 'column',
-          borderRadius: 'var(--radius-lg)',
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-medium)',
-          boxShadow: 'var(--shadow-lg)',
-          overflow: 'hidden',
-          color: 'var(--text-main)',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            background: 'var(--bg-surface-elevated)',
-            borderBottom: '1px solid var(--border-subtle)',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Layers size={18} style={{ color: accentLight }} />
-            <div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.2, color: 'var(--text-main)' }}>
-                Nhật ký cập nhật (Update Logs)
-              </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                So sánh thay đổi giữa phiên bản v2.1.3 và v2.0.0
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {RELEASES.map((rel) => {
-              const active = rel.version === activeRelease.version;
-              return (
-                <button
-                  key={rel.version}
-                  type="button"
-                  onClick={() => setSelectedVersion(rel.version)}
-                  style={{
-                    padding: '5px 12px',
-                    borderRadius: '9999px',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    border: active
-                      ? `1px solid ${accent}`
-                      : '1px solid var(--border-medium)',
-                    background: active
-                      ? `color-mix(in oklab, ${accent} 18%, transparent)`
-                      : 'transparent',
-                    color: active ? 'var(--text-main)' : 'var(--text-muted)',
-                  }}
-                >
-                  {rel.version}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              onClick={onClose}
-              aria-label="Đóng nhật ký cập nhật"
-              style={{ minHeight: '28px', minWidth: '28px', padding: '4px' }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div
             style={{
               padding: '12px 14px',
@@ -380,8 +340,6 @@ export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClos
               </ul>
             </section>
           ))}
-        </div>
-      </div>
-    </div>
+    </AppModal>
   );
 };

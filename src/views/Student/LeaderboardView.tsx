@@ -181,51 +181,51 @@ export const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
     if (rank === 1) {
       return {
         medal: '#1',
-        title: 'QUÁN QUÂN #1',
-        shortTitle: 'CHAMPION',
+        title: 'Quán quân #1',
+        shortTitle: 'Quán quân',
         plinthHeight: 88,
         accent: '#f59e0b',
-        border: 'var(--medal-gold-border)',
+        border: 'var(--border-medium)',
         pillBg: 'var(--medal-gold-bg)',
         pillColor: 'var(--medal-gold-text)',
-        cardBg: 'radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.22), transparent 68%), var(--bg-card)',
+        cardBg: 'var(--bg-surface)',
         plinthFront: 'linear-gradient(180deg, #b45309 0%, #78350f 55%, #451a03 100%)',
         plinthTop: 'linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #b45309 100%)',
         plinthText: '#fef3c7',
-        glow: '0 14px 36px rgba(245, 158, 11, 0.28)'
+        glow: 'var(--shadow-sm, 0 4px 14px rgba(0, 0, 0, 0.14))'
       };
     }
     if (rank === 2) {
       return {
         medal: '#2',
-        title: 'Á QUÂN #2',
-        shortTitle: 'RUNNER-UP',
+        title: 'Á quân #2',
+        shortTitle: 'Á quân',
         plinthHeight: 62,
         accent: '#38bdf8',
-        border: 'var(--medal-silver-border)',
+        border: 'var(--border-medium)',
         pillBg: 'var(--medal-silver-bg)',
         pillColor: 'var(--medal-silver-text)',
-        cardBg: 'radial-gradient(circle at 50% 0%, rgba(148, 163, 184, 0.18), transparent 68%), var(--bg-card)',
+        cardBg: 'var(--bg-surface)',
         plinthFront: 'linear-gradient(180deg, #475569 0%, #334155 55%, #1e293b 100%)',
         plinthTop: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 55%, #475569 100%)',
         plinthText: 'rgba(255, 255, 255, 0.97)',
-        glow: '0 10px 26px rgba(148, 163, 184, 0.22)'
+        glow: 'var(--shadow-sm, 0 4px 14px rgba(0, 0, 0, 0.12))'
       };
     }
     return {
       medal: '#3',
-      title: 'QUÝ QUÂN #3',
-      shortTitle: 'THIRD PLACE',
+      title: 'Quý quân #3',
+      shortTitle: 'Quý quân',
       plinthHeight: 46,
       accent: '#f97316',
-      border: 'var(--medal-bronze-border)',
+      border: 'var(--border-medium)',
       pillBg: 'var(--medal-bronze-bg)',
       pillColor: 'var(--medal-bronze-text)',
-      cardBg: 'radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.16), transparent 68%), var(--bg-card)',
+      cardBg: 'var(--bg-surface)',
       plinthFront: 'linear-gradient(180deg, #9a3412 0%, #7c2d12 55%, #431407 100%)',
       plinthTop: 'linear-gradient(135deg, #fed7aa 0%, #ea580c 55%, #9a3412 100%)',
       plinthText: '#ffedd5',
-      glow: '0 8px 22px rgba(249, 115, 22, 0.2)'
+      glow: 'var(--shadow-sm, 0 4px 14px rgba(0, 0, 0, 0.12))'
     };
   };
 
@@ -410,7 +410,7 @@ export const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 8px 24px rgba(245, 158, 11, 0.55), inset 0 2px 4px rgba(255,255,255,0.7)',
+                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.22)',
                     zIndex: 6,
                     border: '2px solid #fef3c7'
                   }}
@@ -440,7 +440,7 @@ export const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                   className="glass-card card-hover"
                   style={{
                     padding: isFirst ? '16px 14px 12px 14px' : '12px 14px 10px 14px',
-                    border: `1.5px solid ${visual.border}`,
+                    border: `1px solid ${visual.border}`,
                     background: visual.cardBg,
                     boxShadow: visual.glow,
                     borderBottomLeftRadius: '6px',
@@ -629,7 +629,7 @@ export const HallOfFamePodiumStage: React.FC<HallOfFamePodiumStageProps> = ({
                     style={{
                       fontSize: '0.64rem',
                       fontWeight: 600,
-                      letterSpacing: '0.14em',
+                      letterSpacing: '0em',
                       color: visual.plinthText,
                       opacity: 0.9,
                       marginTop: '3px'
@@ -1994,13 +1994,13 @@ export const LeaderboardView: React.FC = () => {
               </span>
             )}
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>TỔNG THÍ SINH</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tổng thí sinh</div>
               <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-main)' }}>
                 {filteredLeaderboard.length}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>TỔNG ĐIỂM ĐỀ</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tổng điểm đề</div>
               <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
                 {selectedContest.totalScore || 100}đ
               </div>
@@ -2055,12 +2055,12 @@ export const LeaderboardView: React.FC = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
             <thead>
               <tr style={{ background: 'var(--bg-surface-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                <th style={{ padding: '14px 18px', width: '70px', textAlign: 'center' }}>HẠNG</th>
-                <th style={{ padding: '14px 18px' }}>HỌC SINH (RATING CF)</th>
-                <th style={{ padding: '14px 18px', width: '120px' }}>LỚP</th>
-                <th style={{ padding: '14px 18px', textAlign: 'center', width: '130px' }}>RATING</th>
-                <th style={{ padding: '14px 18px', textAlign: 'center', width: '110px' }}>TỔNG ĐIỂM</th>
-                <th style={{ padding: '14px 18px', textAlign: 'center', width: '100px' }}>SỐ BÀI AC</th>
+                <th style={{ padding: '14px 18px', width: '70px', textAlign: 'center' }}>Hạng</th>
+                <th style={{ padding: '14px 18px' }}>Học sinh (Rating CF)</th>
+                <th style={{ padding: '14px 18px', width: '120px' }}>Lớp</th>
+                <th style={{ padding: '14px 18px', textAlign: 'center', width: '130px' }}>Rating</th>
+                <th style={{ padding: '14px 18px', textAlign: 'center', width: '110px' }}>Tổng điểm</th>
+                <th style={{ padding: '14px 18px', textAlign: 'center', width: '100px' }}>Số bài AC</th>
                 {contestProblems.map(p => (
                   <th key={p.id} style={{ padding: '14px 14px', textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
                     {p.code}

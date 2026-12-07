@@ -15,6 +15,7 @@ import {
   Code2,
   Trophy,
   Sparkles,
+  Medal,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useNetwork } from '../../context/NetworkContext';
@@ -101,15 +102,20 @@ const RARITY_COLOR: Record<string, string> = {
   MYTHIC: '#fb7185',
 };
 const RARITY_LABEL: Record<string, string> = {
-  COMMON: 'THƯỜNG',
-  UNCOMMON: 'KHÁ',
-  RARE: 'HIẾM',
-  EPIC: 'SỬ THI',
-  LEGENDARY: 'HUYỀN THOẠI',
-  MYTHIC: 'THẦN THOẠI',
+  COMMON: 'Thường',
+  UNCOMMON: 'Khá',
+  RARE: 'Hiếm',
+  EPIC: 'Sử thi',
+  LEGENDARY: 'Huyền thoại',
+  MYTHIC: 'Thần thoại',
 };
 
-const TIER_ICON: Record<string, string> = { gold: '🥇', silver: '🥈', bronze: '🥉', special: '🎖️' };
+const renderTierIcon = (tier: string, size = 16) => {
+  if (tier === 'gold') return <Trophy size={size} style={{ color: '#f59e0b' }} />;
+  if (tier === 'silver') return <Medal size={size} style={{ color: '#94a3b8' }} />;
+  if (tier === 'bronze') return <Medal size={size} style={{ color: '#ea580c' }} />;
+  return <Award size={size} style={{ color: 'var(--primary)' }} />;
+};
 
 const rarityColor = (r: string) => RARITY_COLOR[r] || RARITY_COLOR.COMMON;
 const tierStyle = (rating: number) => ({ ['--hof-tier' as string]: getRatingTier(rating).color }) as React.CSSProperties;
@@ -373,7 +379,7 @@ const ProfileModal: React.FC<{
                                 .filter((h) => h.year === year)
                                 .map((h, i) => (
                                   <li key={`${year}-${i}`} className={`hof-honor tier-${h.tier}`}>
-                                    <span className="hof-honor-medal" aria-hidden>{TIER_ICON[h.tier] || '🏅'}</span>
+                                    <span className="hof-honor-medal" aria-hidden>{renderTierIcon(h.tier, 16)}</span>
                                     <span>
                                       <div className="hof-honor-title">{h.title}</div>
                                       <div className="hof-honor-event">{h.event}</div>
@@ -545,7 +551,7 @@ export const HallOfFameView: React.FC = () => {
         <div className="hof-loading">Đang tải Hall of Fame…</div>
       ) : entries.length === 0 ? (
         <div className="hof-empty">
-          <div className="hof-empty-icon">🏆</div>
+          <div className="hof-empty-icon"><Trophy size={28} /></div>
           <b>Chưa có hồ sơ nào được công khai.</b>
           <p style={{ margin: '6px 0 0' }}>Hãy là người đầu tiên đặt tên mình lên Hall of Fame!</p>
         </div>
@@ -627,14 +633,14 @@ export const HallOfFameView: React.FC = () => {
                       <div style={{ minWidth: 0 }}>
                         <div className="hof-card-name">
                           {e.fullName}
-                          {e.userId === user?.id && <span className="hof-me-tag">BẠN</span>}
+                          {e.userId === user?.id && <span className="hof-me-tag">Bạn</span>}
                         </div>
                         <div className="hof-card-class">{e.className || 'Chưa xếp lớp'}</div>
                       </div>
                     </div>
                     {e.topHonor ? (
                       <div className="hof-top-honor">
-                        <span aria-hidden>{TIER_ICON[e.topHonor.tier] || '🏅'}</span>
+                        <span aria-hidden>{renderTierIcon(e.topHonor.tier, 16)}</span>
                         <span>{e.topHonor.title} — {e.topHonor.event} {e.topHonor.year}</span>
                       </div>
                     ) : (

@@ -2,20 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../lib/api';
 import { useNetwork, NetworkMode } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
-import { resetDeviceRole } from '../views/DeviceRoleSetup';
+import { AppModal } from './ui/AppModal';
 import { StatusBanner } from './ui';
 import {
   Wifi,
   Globe,
-  Server,
   RefreshCw,
   CheckCircle,
   AlertCircle,
-  Copy,
-  Check,
   Zap,
-  Save,
-  ShieldCheck
+  Save
 } from 'lucide-react';
 
 interface Props {
@@ -68,8 +64,6 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
     } catch (e) {}
   };
 
-  if (!isOpen) return null;
-
   const handleTestAndSave = async (mode: NetworkMode, url: string) => {
     setTestResult({ testing: true });
     const result = await testConnection(url);
@@ -94,32 +88,19 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="glass-panel"
-        style={{
-          width: '100%',
-          maxWidth: '620px',
-          padding: '26px',
-          background: 'var(--ccj-surface-container, var(--bg-surface))',
-          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
-          borderRadius: 'var(--radius-lg, 12px)',
-          fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))"
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-          <div>
-            <h3 style={{ fontSize: '1.2rem', marginBottom: '4px' }}>Cấu Hình Kết Nối Mạng</h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Chuyển đổi linh hoạt giữa Mạng LAN phòng máy và Internet từ xa
-            </p>
-          </div>
-          <button className="btn btn-outline btn-sm" onClick={onClose}>Đóng</button>
-        </div>
-
-        {/* Current Active Mode Status Card */}
+    <AppModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Cấu Hình Kết Nối Mạng"
+      subtitle="Chuyển đổi linh hoạt giữa Mạng LAN phòng máy và Internet từ xa"
+      maxWidth={620}
+      className="glass-panel"
+      bodyStyle={{
+        padding: '20px 26px 26px',
+        fontFamily: "var(--ccj-font-sans, 'Instrument Sans', var(--font-sans))",
+      }}
+    >
+      {/* Current Active Mode Status Card */}
         <div style={{
           background: isConnected ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)',
           border: `1px solid ${isConnected ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)'}`,
@@ -207,7 +188,7 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             {/* Auto Discovered Servers in LAN */}
             <div style={{ marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>MÁY CHỦ QUÉT ĐƯỢC TỰ ĐỘNG</span>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Máy chủ quét được tự động</span>
                 <button className="btn btn-outline btn-sm" style={{ fontSize: '0.72rem', padding: '2px 8px' }} onClick={scanForServers} disabled={isScanning}>
                   <RefreshCw size={12} className={isScanning ? 'animate-spin' : ''} /> Quét lại
                 </button>
@@ -236,8 +217,8 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
             {/* Manual LAN URL */}
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                ĐỊA CHỈ IP LAN MÁY HOST
+              <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                Địa chỉ IP LAN máy chủ
               </label>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
@@ -279,8 +260,8 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                TÊN MIỀN DDNS / HTTPS CLOUD
+              <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                Tên miền DDNS / HTTPS Cloud
               </label>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
@@ -322,28 +303,6 @@ export const LANDiscoveryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             />
           </div>
         )}
-
-        {/* Device Role Status & Switch */}
-        <div style={{ marginTop: '18px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            Vai trò máy tính: <strong style={{ color: 'var(--text-main)' }}>
-              {localStorage.getItem('schooljudge_device_role') === 'host' ? 'Máy Chủ Giáo Viên' : 'Máy Trạm Học Sinh'}
-            </strong>
-          </div>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            style={{ fontSize: '0.74rem', padding: '3px 8px' }}
-            onClick={async () => {
-              if (confirm('Bạn có muốn đổi vai trò máy tính này (Máy Chủ Giáo Viên / Máy Trạm Học Sinh)? Ứng dụng sẽ chuyển về màn hình thiết lập vai trò.')) {
-                await resetDeviceRole();
-              }
-            }}
-          >
-            Đổi Vai Trò Máy Này
-          </button>
-        </div>
-      </div>
-    </div>
+    </AppModal>
   );
 };

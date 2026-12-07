@@ -8,12 +8,13 @@ import { useNetwork } from '../../context/NetworkContext';
 import { useAuth } from '../../context/AuthContext';
 import { ProblemDetail } from './ProblemDetail';
 import { VerdictBadge } from '../../components/VerdictBadge';
-import { ConfirmModal, StatusBanner } from '../../components/ui';
+import { AppModal, ConfirmModal, StatusBanner } from '../../components/ui';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
 import { ExamUnsealOverlay3D, is3DMotionAllowed } from '../../components/SplitFlap3D';
 import { OlympicFinalSubmitModal } from '../../components/OlympicFinalSubmitModal';
 import { OlympicCodeBlocksWorkbench, OlympicVirtualFile } from '../../components/OlympicCodeBlocksWorkbench';
+import { useEscapeClose } from '../../hooks/useEscapeClose';
 import {
   Trophy,
   Wifi,
@@ -42,8 +43,74 @@ import {
   LogOut,
   Users,
   HelpCircle,
-  FolderUp
+  FolderUp,
+  Info
 } from 'lucide-react';
+
+/**
+ * Deduplicate problem entries by ID while preserving their original order.
+ */
+function dedupeProblemsById(problems: Problem[] | undefined | null): Problem[] {
+  if (!Array.isArray(problems) || problems.length === 0) return [];
+  const seen = new Set<string>();
+  const unique: Problem[] = [];
+  for (const prob of problems) {
+    if (!prob || !prob.id || seen.has(prob.id)) continue;
+    seen.add(prob.id);
+    unique.push(prob);
+  }
+  return unique;
+}
+
+/**
+ * Deduplicate both problemIds and problems on a contest object while preserving order.
+ */
+function dedupeContestProblems(contest: Contest): Contest {
+  const uniqueProblemIds = Array.isArray(contest.problemIds)
+    ? Array.from(new Set(contest.problemIds.filter(Boolean)))
+    : contest.problemIds;
+  const uniqueProblems = contest.problems ? dedupeProblemsById(contest.problems) : contest.problems;
+  return {
+    ...contest,
+    problemIds: uniqueProblemIds,
+    problems: uniqueProblems,
+  };
+}
+
+const getOlympicPauseStorageKey = (userId: string) => `schooljudge_olympic_paused_${userId}`;
+
+function readOlympicPauseState(userId: string): { contestId: string; title: string } | null {
+  try {
+    const raw = sessionStorage.getItem(getOlympicPauseStorageKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.contestId === 'string' && parsed.contestId) {
+      return { contestId: parsed.contestId, title: String(parsed.title || '') };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeOlympicPauseState(userId: string, contest: { id: string; title?: string }) {
+  try {
+    sessionStorage.setItem(
+      getOlympicPauseStorageKey(userId),
+      JSON.stringify({ contestId: contest.id, title: contest.title || '', pausedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function clearOlympicPauseState(userId: string) {
+  try {
+    sessionStorage.removeItem(getOlympicPauseStorageKey(userId));
+  } catch {
+    // Ignore storage removal errors
+  }
+}
 
 export const ContestsView: React.FC = () => {
   const { serverUrl, socket, getServerNow } = useNetwork();
@@ -87,6 +154,9 @@ export const ContestsView: React.FC = () => {
   const [activeContest, setActiveContest] = useState<Contest | null>(null);
   const [activeContestProblems, setActiveContestProblems] = useState<Problem[]>([]);
   const [activeProblem, setActiveProblem] = useState<Problem | null>(null);
+  const [pausedOlympicContest, setPausedOlympicContest] = useState<{ contestId: string; title: string } | null>(() =>
+    user?.id ? readOlympicPauseState(user.id) : null
+  );
 
   // Virtual Session State
   const [activeVirtualSession, setActiveVirtualSession] = useState<VirtualSession | null>(null);
@@ -118,6 +188,13 @@ export const ContestsView: React.FC = () => {
 
   // ConfirmModal & StatusBanner states (Step 2)
   const [showFinishConfirmModal, setShowFinishConfirmModal] = useState(false);
+  const [leaveArenaConfirm, setLeaveArenaConfirm] = useState<{
+    title: string;
+    description: string;
+    variant: 'warning' | 'danger';
+    isVirtual: boolean;
+  } | null>(null);
+  const [isLeavingArena, setIsLeavingArena] = useState(false);
   const [showOlympicSubmitModal, setShowOlympicSubmitModal] = useState(false);
   const [isOlympicTimeUpGrace, setIsOlympicTimeUpGrace] = useState(false);
   const [olympicGraceDeadlineMs, setOlympicGraceDeadlineMs] = useState<number | null>(null);
@@ -134,13 +211,14 @@ export const ContestsView: React.FC = () => {
   } | null>(null);
 
   // Close the topmost open modal when pressing Escape
+  useEscapeClose(Boolean(joinModalContest) && !isJoiningContest, () => setJoinModalContest(null));
+
   useEffect(() => {
     const hasOpenModal =
       showViolationModal ||
       viewingContestPdf ||
       Boolean(virtualModalContest) ||
       Boolean(virtualLeaderboardContest) ||
-      Boolean(joinModalContest) ||
       showJoinClassModal;
     if (!hasOpenModal) return;
 
@@ -154,8 +232,6 @@ export const ContestsView: React.FC = () => {
         setVirtualLeaderboardContest(null);
       } else if (virtualModalContest) {
         setVirtualModalContest(null);
-      } else if (joinModalContest && !isJoiningContest) {
-        setJoinModalContest(null);
       } else if (showJoinClassModal && !isJoiningClass) {
         setShowJoinClassModal(false);
       }
@@ -167,8 +243,6 @@ export const ContestsView: React.FC = () => {
     viewingContestPdf,
     virtualLeaderboardContest,
     virtualModalContest,
-    joinModalContest,
-    isJoiningContest,
     showJoinClassModal,
     isJoiningClass,
   ]);
@@ -246,7 +320,7 @@ export const ContestsView: React.FC = () => {
             : (activeContest.problems && activeContest.problems.length > 0 ? activeContest.problems : activeContestProblems);
           setActiveContest({ ...updated, problems: preservedProblems });
           if (preservedProblems && preservedProblems.length > 0) {
-            setActiveContestProblems(preservedProblems);
+            setActiveContestProblems(dedupeProblemsById(preservedProblems));
           }
         }
       });
@@ -326,7 +400,7 @@ export const ContestsView: React.FC = () => {
         : activeContestProblems;
       if (existingProbs.length > 0) {
         if (activeContestProblems.length === 0) {
-          setActiveContestProblems(existingProbs);
+          setActiveContestProblems(dedupeProblemsById(existingProbs));
         }
         if (problemId) {
           if (!activeProblem || activeProblem.id !== problemId) {
@@ -374,10 +448,10 @@ export const ContestsView: React.FC = () => {
                 });
                 if (retryRes.ok) {
                   try { sessionStorage.setItem(`contest_pin_${contestId}`, promptPin); } catch {}
-                  const fullContest: Contest = await retryRes.json();
+                  const fullContest: Contest = dedupeContestProblems(await retryRes.json());
                   if (!cancelled) {
                     setActiveContest(fullContest);
-                    const probs = fullContest.problems || [];
+                    const probs = dedupeProblemsById(fullContest.problems);
                     setActiveContestProblems(probs);
                     const target = problemId
                       ? probs.find(p => p.id === problemId)
@@ -414,10 +488,11 @@ export const ContestsView: React.FC = () => {
           }
         }
 
-        const fullContest: Contest = await res.json();
+        const rawContest: Contest = await res.json();
+      const fullContest = dedupeContestProblems(rawContest);
         if (!cancelled) {
           setActiveContest(fullContest);
-          const probs = fullContest.problems || [];
+          const probs = dedupeProblemsById(fullContest.problems);
           setActiveContestProblems(probs);
           const target = problemId
             ? probs.find(p => p.id === problemId)
@@ -529,14 +604,16 @@ export const ContestsView: React.FC = () => {
           if (now < end && (activeSession.status === 'running' || activeSession.allowReopen !== false)) {
             setActiveVirtualSession(activeSession);
             if (activeSession.contest) {
-              setActiveContest(activeSession.contest);
-              setActiveContestProblems(activeSession.contest.problems || []);
+              setActiveContest(dedupeContestProblems(activeSession.contest));
+              setActiveContestProblems(dedupeProblemsById(activeSession.contest.problems));
             }
             return;
           }
         }
 
         // 2. Check persistent Official Exam session in localStorage
+        const pausedState = readOlympicPauseState(user.id);
+        setPausedOlympicContest(pausedState);
         const activeExamKey = `schooljudge_active_exam_${user.id}`;
         const saved = localStorage.getItem(activeExamKey);
         if (saved) {
@@ -549,6 +626,10 @@ export const ContestsView: React.FC = () => {
                 .then(c => {
                   if (!c || c.status === 'ended') {
                     localStorage.removeItem(activeExamKey);
+                    if (pausedState?.contestId === data.contestId) {
+                      clearOlympicPauseState(user.id);
+                      setPausedOlympicContest(null);
+                    }
                     return;
                   }
                   // Verify time has not expired
@@ -560,14 +641,25 @@ export const ContestsView: React.FC = () => {
                   const targetEnd = Math.min(durationEnd, !isNaN(hardEnd) ? hardEnd : durationEnd);
 
                   if (Date.now() < targetEnd) {
-                    setActiveContest(c);
-                    setActiveContestProblems(c.problems || []);
+                    // Do not auto-reopen the exam workbench when the student explicitly paused/left temporarily
+                    if (pausedState && pausedState.contestId === c.id) {
+                      setPausedOlympicContest({ contestId: c.id, title: c.title || pausedState.title });
+                      return;
+                    }
+                    const dedupedContest = dedupeContestProblems(c);
+                    const dedupedProblems = dedupeProblemsById(dedupedContest.problems);
+                    setActiveContest(dedupedContest);
+                    setActiveContestProblems(dedupedProblems);
                     if (data.activeProblemId) {
-                      const prob = (c.problems || []).find((p: any) => p.id === data.activeProblemId);
+                      const prob = dedupedProblems.find((p: any) => p.id === data.activeProblemId);
                       if (prob) setActiveProblem(prob);
                     }
                   } else {
                     localStorage.removeItem(activeExamKey);
+                    if (pausedState?.contestId === c.id) {
+                      clearOlympicPauseState(user.id);
+                      setPausedOlympicContest(null);
+                    }
                   }
                 })
                 .catch(() => {});
@@ -608,8 +700,8 @@ export const ContestsView: React.FC = () => {
     }
 
     const OLYMPIC_GRACE_MS = 5 * 60 * 1000;
-    const isOlympicContest = !activeVirtualSession &&
-      (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline');
+    const isOlympicContest =
+      activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline';
 
     const getTargetTime = () => {
       if (activeVirtualSession) {
@@ -724,11 +816,13 @@ export const ContestsView: React.FC = () => {
         const rawList: Contest[] = await res.json();
         // Rule 35 & 37: Deduplicate by examId (a contest only appears once even if student satisfies multiple criteria)
         const seen = new Set<string>();
-        const list = rawList.filter(c => {
-          if (!c || !c.id || seen.has(c.id)) return false;
-          seen.add(c.id);
-          return true;
-        });
+        const list = rawList
+          .filter(c => {
+            if (!c || !c.id || seen.has(c.id)) return false;
+            seen.add(c.id);
+            return true;
+          })
+          .map(dedupeContestProblems);
         setContests(list);
         setFetchError(null);
 
@@ -793,14 +887,15 @@ export const ContestsView: React.FC = () => {
         throw new Error(err.error || `Không thể tải dữ liệu phòng thi (Mã lỗi HTTP: ${res.status})`);
       }
 
-      const fullContest: Contest = await res.json();
+      const rawContest: Contest = await res.json();
+      const fullContest = dedupeContestProblems(rawContest);
       if (pinCode) {
         try { sessionStorage.setItem(`contest_pin_${c.id}`, pinCode); } catch {}
       }
       if (className) {
         try { localStorage.setItem('schooljudge_last_entered_class', className); } catch {}
       }
-      const problems = fullContest.problems || [];
+      const problems = dedupeProblemsById(fullContest.problems);
       const firstProblem = problems.length > 0 ? problems[0] : null;
 
       // Crisp ~380ms 3D Exam Envelope Unseal animation when entering a contest (auto-skipped if 3D off / reduced motion / already in exam)
@@ -817,6 +912,10 @@ export const ContestsView: React.FC = () => {
         setUnsealingContest(null);
       }
 
+      if (user) {
+        clearOlympicPauseState(user.id);
+        setPausedOlympicContest(null);
+      }
       setActiveContest(fullContest);
       setActiveContestProblems(problems);
       setActiveProblem(firstProblem);
@@ -975,9 +1074,9 @@ export const ContestsView: React.FC = () => {
 
       const payload: VirtualSession & { contest: Contest } = await res.json();
       const session: VirtualSession = payload;
-      const fullContest: Contest = payload.contest;
+      const fullContest: Contest = dedupeContestProblems(payload.contest);
 
-      const problems = fullContest.problems || [];
+      const problems = dedupeProblemsById(fullContest.problems);
       const firstProblem = problems.length > 0 ? problems[0] : null;
       setActiveContest(fullContest);
       setActiveContestProblems(problems);
@@ -1020,7 +1119,7 @@ export const ContestsView: React.FC = () => {
         return;
       }
       const updatedVs: VirtualSession = await res.json();
-      const problems = c.problems || [];
+      const problems = dedupeProblemsById(c.problems);
       const firstProblem = problems.length > 0 ? problems[0] : null;
       setActiveContest(c);
       setActiveContestProblems(problems);
@@ -1047,8 +1146,8 @@ export const ContestsView: React.FC = () => {
   // Nút "NỘP BÀI & THOÁT KỲ THI" - Open Olympic Collector Modal (if Olympic) or ConfirmModal
   const handleFinishExam = () => {
     if (!activeContest) return;
-    const isOlympicActive = !activeVirtualSession &&
-      (activeContest.status !== 'ended' || isOlympicGraceActive) &&
+    const isOlympicActive =
+      (activeContest.status !== 'ended' || Boolean(activeVirtualSession) || isOlympicGraceActive) &&
       (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline');
     if (isOlympicActive) {
       setIsOlympicTimeUpGrace(remainingSeconds === 0 || isOlympicGraceActive);
@@ -1071,6 +1170,8 @@ export const ContestsView: React.FC = () => {
         });
       }
       if (user) {
+        clearOlympicPauseState(user.id);
+        setPausedOlympicContest(null);
         localStorage.removeItem(`schooljudge_active_exam_${user.id}`);
         localStorage.removeItem(`schooljudge_contest_start_${activeContest.id}_${user.id}`);
         localStorage.setItem(`schooljudge_contest_completed_${activeContest.id}_${user.id}`, 'true');
@@ -1122,7 +1223,7 @@ export const ContestsView: React.FC = () => {
         <OlympicFinalSubmitModal
           isOpen={showOlympicSubmitModal}
           contest={activeContest}
-          problems={(activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : (activeContest.problems || [])}
+          problems={dedupeProblemsById((activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : activeContest.problems)}
           virtualFiles={olympicVirtualFiles}
           studentLabel={(user?.fullName || user?.username || 'ThiSinh').replace(/\s+/g, '_')}
           serverUrl={serverUrl}
@@ -1173,12 +1274,11 @@ export const ContestsView: React.FC = () => {
     return `${pad(mins)}:${pad(secs)}`;
   };
 
-  // ── Isolated Fresh-PC Code::Blocks Environment for Active Olympic Contests ──
+  // ── Isolated Fresh-PC Code::Blocks Environment for Active & Virtual Olympic Contests ──
   const isActiveOlympicEnvironment = Boolean(
     activeContest &&
     user?.id &&
-    !activeVirtualSession &&
-    (activeContest.status !== 'ended' || isOlympicGraceActive) &&
+    (activeContest.status !== 'ended' || Boolean(activeVirtualSession) || isOlympicGraceActive) &&
     (activeContest.scoringMode === 'OLYMPIC_LATEST' || activeContest.gradingMode === 'batch_after_deadline')
   );
 
@@ -1193,7 +1293,7 @@ export const ContestsView: React.FC = () => {
         <OlympicCodeBlocksWorkbench
           key={`olympic_${activeContest.id}_${user?.id || 'guest'}`}
           contest={activeContest}
-          problems={(activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : (activeContest.problems || [])}
+          problems={dedupeProblemsById((activeContestProblems && activeContestProblems.length > 0) ? activeContestProblems : activeContest.problems)}
           userId={user!.id}
           studentLabel={user?.fullName || user?.username || 'Thí sinh'}
           serverUrl={serverUrl}
@@ -1207,10 +1307,14 @@ export const ContestsView: React.FC = () => {
             setShowOlympicSubmitModal(true);
           }}
           onLeaveTemporarily={() => {
-            const confirmMsg = 'Bạn đang tạm rời môi trường máy thi Olympic.\n\n⚠️ Chú ý: Đồng hồ làm bài vẫn tiếp tục đếm ngược!\nCác tệp trong C:\\ThiSinh\\ vẫn được giữ nguyên khi bạn quay lại.\n\nBạn có muốn tạm rời?';
-            if (!window.confirm(confirmMsg)) return;
+            if (user?.id && !activeVirtualSession) {
+              writeOlympicPauseState(user.id, activeContest);
+              setPausedOlympicContest({ contestId: activeContest.id, title: activeContest.title });
+            }
             setActiveContest(null);
             setActiveProblem(null);
+            setActiveContestProblems([]);
+            setActiveVirtualSession(null);
             navigate('/contests');
           }}
         />
@@ -1284,6 +1388,38 @@ export const ContestsView: React.FC = () => {
           </div>
         )}
         {finishExamModal}
+        <ConfirmModal
+          isOpen={!!leaveArenaConfirm}
+          title={leaveArenaConfirm?.title || ''}
+          description={leaveArenaConfirm?.description || ''}
+          confirmLabel="Tạm rời phòng thi"
+          cancelLabel="Ở lại làm bài"
+          variant={leaveArenaConfirm?.variant || 'warning'}
+          isLoading={isLeavingArena}
+          onConfirm={async () => {
+            if (!leaveArenaConfirm) return;
+            if (leaveArenaConfirm.isVirtual && activeVirtualSession && activeContest) {
+              setIsLeavingArena(true);
+              try {
+                await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/leave`, { method: 'POST' });
+              } catch (e) {}
+              try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
+              setIsLeavingArena(false);
+              setLeaveArenaConfirm(null);
+              setActiveContest(null);
+              setActiveVirtualSession(null);
+              setActiveProblem(null);
+              fetchContests();
+              navigate('/contests');
+            } else {
+              setLeaveArenaConfirm(null);
+              setActiveContest(null);
+              setActiveProblem(null);
+              navigate('/contests');
+            }
+          }}
+          onCancel={() => !isLeavingArena && setLeaveArenaConfirm(null)}
+        />
       </div>
     );
   }
@@ -1300,29 +1436,24 @@ export const ContestsView: React.FC = () => {
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={async () => {
+              onClick={() => {
                 if (activeVirtualSession) {
                   const allowReopen = activeVirtualSession.allowReopen !== false;
-                  const confirmMsg = allowReopen
-                    ? 'Bạn đang tạm rời màn hình làm bài ra danh sách.\n\n⚠️ Chú ý: Thời gian làm bài vẫn tiếp tục đếm ngược!\nBạn có thể nhấn "Tiếp Tục Thi" bất kỳ lúc nào để quay lại.\n\nBạn có muốn tạm rời?'
-                    : 'Kỳ thi này KHÔNG CHO PHÉP VÀO LẠI sau khi thoát. Nếu bạn rời khỏi bây giờ, bạn sẽ bị khóa và không thể làm bài tiếp!\n\nBạn có chắc chắn muốn rời khỏi?';
-                  if (!window.confirm(confirmMsg)) return;
-
-                  try {
-                    await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/leave`, { method: 'POST' });
-                  } catch (e) {}
-                  try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
-                  setActiveContest(null);
-                  setActiveVirtualSession(null);
-                  setActiveProblem(null);
-                  fetchContests();
-                  navigate('/contests');
+                  setLeaveArenaConfirm({
+                    title: allowReopen ? 'Tạm rời phòng thi ảo?' : 'Cảnh báo: Không thể vào lại sau khi rời!',
+                    description: allowReopen
+                      ? 'Thời gian làm bài vẫn tiếp tục đếm ngược. Bạn có thể nhấn "Tiếp Tục Thi" bất kỳ lúc nào để quay lại.'
+                      : 'Kỳ thi này không cho phép vào lại sau khi thoát. Nếu rời khỏi bây giờ, bạn sẽ bị khóa và không thể làm bài tiếp.',
+                    variant: allowReopen ? 'warning' : 'danger',
+                    isVirtual: true,
+                  });
                 } else {
-                  const confirmMsg = 'Bạn đang tạm rời màn hình làm bài ra danh sách kỳ thi.\n\n⚠️ Chú ý: Kỳ thi CHƯA kết thúc và thời gian làm bài vẫn tiếp tục đếm ngược!\nBạn có thể nhấn "Tiếp Tục Làm Bài" bất kỳ lúc nào để quay lại phòng thi.\n\nBạn có muốn tạm rời?';
-                  if (!window.confirm(confirmMsg)) return;
-                  setActiveContest(null);
-                  setActiveProblem(null);
-                  navigate('/contests');
+                  setLeaveArenaConfirm({
+                    title: 'Tạm rời phòng thi?',
+                    description: 'Kỳ thi chưa kết thúc và thời gian làm bài vẫn tiếp tục đếm ngược. Bạn có thể nhấn "Tiếp Tục Làm Bài" bất kỳ lúc nào để quay lại phòng thi.',
+                    variant: 'warning',
+                    isVirtual: false,
+                  });
                 }
               }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
@@ -1457,7 +1588,7 @@ export const ContestsView: React.FC = () => {
                 )}
               </div>
 
-              <div className="arena-problem-table-container">
+              <div className="arena-problem-table-container" style={{ overflowX: 'auto', maxWidth: '100%' }}>
                 <table className="desktop-data-table">
                   <thead>
                     <tr>
@@ -1616,6 +1747,38 @@ export const ContestsView: React.FC = () => {
           </div>
         )}
         {finishExamModal}
+        <ConfirmModal
+          isOpen={!!leaveArenaConfirm}
+          title={leaveArenaConfirm?.title || ''}
+          description={leaveArenaConfirm?.description || ''}
+          confirmLabel="Tạm rời phòng thi"
+          cancelLabel="Ở lại làm bài"
+          variant={leaveArenaConfirm?.variant || 'warning'}
+          isLoading={isLeavingArena}
+          onConfirm={async () => {
+            if (!leaveArenaConfirm) return;
+            if (leaveArenaConfirm.isVirtual && activeVirtualSession && activeContest) {
+              setIsLeavingArena(true);
+              try {
+                await apiFetch(`${serverUrl}/api/virtual-sessions/${activeVirtualSession.id}/leave`, { method: 'POST' });
+              } catch (e) {}
+              try { sessionStorage.removeItem(`contest_pin_${activeContest.id}`); } catch {}
+              setIsLeavingArena(false);
+              setLeaveArenaConfirm(null);
+              setActiveContest(null);
+              setActiveVirtualSession(null);
+              setActiveProblem(null);
+              fetchContests();
+              navigate('/contests');
+            } else {
+              setLeaveArenaConfirm(null);
+              setActiveContest(null);
+              setActiveProblem(null);
+              navigate('/contests');
+            }
+          }}
+          onCancel={() => !isLeavingArena && setLeaveArenaConfirm(null)}
+        />
       </div>
     );
   }
@@ -1668,13 +1831,13 @@ export const ContestsView: React.FC = () => {
   );
 
   return (
-    <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', position: 'relative' }}>
+    <div style={{ flex: 1, minWidth: 0, padding: '24px 32px', overflowY: 'auto', position: 'relative' }}>
       <ExamLockOverlay isLocked={isExamLocked} reason={examLockReason} lockedAt={examLockedAt} />
       {/* ── HEADER & SEGMENTED TABS ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '14px' }}>
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Trophy size={18} style={{ color: 'var(--accent-amber)' }} />
+            <Trophy size={18} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
             <h2 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0, letterSpacing: '0em' }}>Phòng Thi & Luyện Tập</h2>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '4px', margin: 0 }}>
@@ -1682,7 +1845,7 @@ export const ContestsView: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', maxWidth: '100%' }}>
           {/* Linear Segmented Tabs */}
           <div className={`linear-tabs ${tabSlider.visible ? 'has-slider' : ''}`}>
             <div
@@ -1820,6 +1983,48 @@ export const ContestsView: React.FC = () => {
         </div>
       )}
 
+      {pausedOlympicContest && (
+        <div
+          className="glass-card"
+          style={{
+            marginBottom: '16px',
+            padding: '12px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+            border: '1px solid rgba(245, 158, 11, 0.45)',
+            background: 'rgba(245, 158, 11, 0.1)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <Timer size={18} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
+            <div style={{ fontSize: '0.86rem', color: 'var(--text-main)', fontWeight: 600 }}>
+              Bạn đang tạm rời phòng thi — Tiếp tục làm bài
+              {pausedOlympicContest.title ? ` (${pausedOlympicContest.title})` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0, whiteSpace: 'nowrap' }}
+            onClick={() => {
+              if (user?.id) clearOlympicPauseState(user.id);
+              const target = contests.find(c => c.id === pausedOlympicContest.contestId);
+              setPausedOlympicContest(null);
+              if (target) {
+                void handleEnterContest(target);
+              } else {
+                navigate(`/contests/${pausedOlympicContest.contestId}`);
+              }
+            }}
+          >
+            <Play size={13} /> Tiếp tục làm bài
+          </button>
+        </div>
+      )}
+
       {contestStatusBanner && (
         <div style={{ marginBottom: '16px' }}>
           <StatusBanner
@@ -1913,8 +2118,9 @@ export const ContestsView: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="arena-problem-table-container">
-          <table className="desktop-data-table">
+        <div className="arena-problem-table-container" style={{ maxWidth: '100%' }}>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
+            <table className="desktop-data-table" style={{ minWidth: '880px' }}>
             <thead>
               <tr>
                 <th style={{ width: '130px' }}>Trạng Thái</th>
@@ -2078,7 +2284,9 @@ export const ContestsView: React.FC = () => {
                                   gap: '5px',
                                   background: c.reopened ? 'var(--ccj-primary-container, var(--primary))' : 'var(--ccj-success, var(--accent-emerald))',
                                   border: 'none',
-                                  fontWeight: 600
+                                  fontWeight: 600,
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0
                                 }}
                                 onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
                                 disabled={enteringContestId === c.id}
@@ -2093,7 +2301,7 @@ export const ContestsView: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
-                              style={{ padding: '4px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                              style={{ padding: '4px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', flexShrink: 0 }}
                               onClick={(e) => { e.stopPropagation(); handleEnterContest(c); }}
                               disabled={enteringContestId === c.id}
                             >
@@ -2173,6 +2381,7 @@ export const ContestsView: React.FC = () => {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -2327,31 +2536,39 @@ export const ContestsView: React.FC = () => {
       )}
 
       {/* ── MODAL: XÁC NHẬN THÔNG TIN & NHẬP LỚP HỌC TRƯỚC KHI THI ── */}
-      {joinModalContest && (
-        <div className="modal-overlay" onClick={() => !isJoiningContest && setJoinModalContest(null)} style={{ zIndex: 9999 }}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="glass-panel"
-            style={{ width: '100%', maxWidth: '480px', padding: '26px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Users size={20} style={{ color: 'var(--primary)' }} />
-                <h3 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 600 }}>Thông Tin Thí Sinh Dự Thi</h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng"
-                className="btn btn-outline btn-sm"
-                onClick={() => setJoinModalContest(null)}
-                disabled={isJoiningContest}
-              >
-                <X size={15} />
-              </button>
-            </div>
-
+      <AppModal
+        isOpen={!!joinModalContest}
+        onClose={() => !isJoiningContest && setJoinModalContest(null)}
+        title="Thông tin thí sinh dự thi"
+        icon={<Users size={20} style={{ color: 'var(--primary)' }} />}
+        maxWidth={480}
+        closeOnBackdrop={!isJoiningContest}
+        closeOnEscape={!isJoiningContest}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', width: '100%' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setJoinModalContest(null)}
+              disabled={isJoiningContest}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              form="join-contest-form"
+              className="btn btn-primary"
+              disabled={isJoiningContest || !joinModalClass.trim()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              {isJoiningContest ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+              {isJoiningContest ? 'Đang vào phòng thi...' : 'Bắt đầu làm bài'}
+            </button>
+          </div>
+        }
+      >
+        {joinModalContest && (
+          <>
             {/* Contest info preview card */}
             <div style={{ background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: 'var(--radius-md)', padding: '12px 14px', marginBottom: '18px' }}>
               <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)', marginBottom: '4px' }}>
@@ -2365,11 +2582,11 @@ export const ContestsView: React.FC = () => {
               </div>
             </div>
 
-            <form onSubmit={handleConfirmJoinContest}>
-              {/* Họ và tên thí sinh (Hiển thị xác nhận) */}
+            <form id="join-contest-form" onSubmit={handleConfirmJoinContest}>
+              {/* Student full name (read-only confirmation) */}
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'none' }}>
-                  HỌ VÀ TÊN THÍ SINH
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                  Họ và tên thí sinh
                 </label>
                 <input
                   type="text"
@@ -2380,10 +2597,10 @@ export const ContestsView: React.FC = () => {
                 />
               </div>
 
-              {/* Lớp học (Bắt buộc nhập) */}
+              {/* Class name (required) */}
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none' }}>
-                  LỚP HỌC CỦA BẠN <span style={{ color: 'var(--accent-rose)' }}>*</span>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                  Lớp học của bạn <span style={{ color: 'var(--accent-rose)' }}>*</span>
                 </label>
                 <input
                   type="text"
@@ -2395,16 +2612,17 @@ export const ContestsView: React.FC = () => {
                   autoFocus
                   style={{ width: '100%', border: joinModalError && !joinModalClass.trim() ? '1px solid var(--accent-rose)' : undefined }}
                 />
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '5px', lineHeight: 1.4 }}>
-                  📌 <em>Mã lớp này chỉ dùng để phục vụ lập danh sách và báo cáo điểm thi cho giám thị.</em>
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '5px', lineHeight: 1.4, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Info size={13} style={{ flexShrink: 0, color: 'var(--primary)' }} />
+                  <em>Mã lớp này chỉ dùng để phục vụ lập danh sách và báo cáo điểm thi cho giám thị.</em>
                 </div>
               </div>
 
-              {/* Mã PIN phòng thi nếu kỳ thi yêu cầu */}
+              {/* Contest PIN code if required */}
               {joinModalContest.requiresPin && (
                 <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none' }}>
-                    MÃ PIN PHÒNG THI <span style={{ color: 'var(--accent-rose)' }}>*</span>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
+                    Mã PIN phòng thi <span style={{ color: 'var(--accent-rose)' }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -2421,36 +2639,16 @@ export const ContestsView: React.FC = () => {
                 </div>
               )}
 
-              {/* Thông báo lỗi nếu có */}
+              {/* Error banner if any */}
               {joinModalError && (
-                <div style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', color: '#f87171', fontSize: '0.8rem', marginBottom: '14px' }}>
+                <div style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', color: '#f87171', fontSize: '0.8rem', marginBottom: '4px' }}>
                   {joinModalError}
                 </div>
               )}
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setJoinModalContest(null)}
-                  disabled={isJoiningContest}
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={isJoiningContest || !joinModalClass.trim()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  {isJoiningContest ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
-                  {isJoiningContest ? 'Đang vào phòng thi...' : 'Bắt Đầu Làm Bài'}
-                </button>
-              </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AppModal>
 
       {/* Quick Join Class Modal */}
       {showJoinClassModal && (

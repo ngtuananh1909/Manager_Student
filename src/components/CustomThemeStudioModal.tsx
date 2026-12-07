@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
+import { AppModal } from './ui/AppModal';
 import {
   Palette,
-  X,
   Check,
   AlertTriangle,
   Sparkles,
@@ -346,18 +347,16 @@ export const CustomThemeStudioModal: React.FC = () => {
     setPreviewCustomTheme,
   ]);
 
-  // Escape closes & reverts preview cleanly
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(pathname);
+
+  // Auto-close modal when navigating to another route
   useEffect(() => {
-    if (!isThemeStudioOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeThemeStudio();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isThemeStudioOpen, closeThemeStudio]);
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      if (isThemeStudioOpen) closeThemeStudio();
+    }
+  }, [pathname, isThemeStudioOpen, closeThemeStudio]);
 
   const ratioOnApp = useMemo(() => getContrastRatio(draft.textMain, draft.bgApp), [draft.textMain, draft.bgApp]);
   const ratioOnSurface = useMemo(() => getContrastRatio(draft.textMain, draft.bgSurface), [draft.textMain, draft.bgSurface]);
@@ -703,102 +702,189 @@ export const CustomThemeStudioModal: React.FC = () => {
   };
 
   return (
-    <div
-      ref={modalScopeRef}
-      className="theme-studio-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Custom Theme Studio"
-      onClick={closeThemeStudio}
-    >
-      <div className="theme-studio-modal" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div className="theme-studio-header">
-          <div className="theme-studio-title-wrap">
-            <div className="theme-studio-title-icon">
-              <Palette size={18} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                Custom Theme & 3D Studio
-              </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Tùy chỉnh màu sắc, kiểu thẻ & hiệu ứng 3D 60fps (100% Offline)
-              </div>
-            </div>
+    <div ref={modalScopeRef}>
+      <AppModal
+        isOpen={isThemeStudioOpen}
+        onClose={closeThemeStudio}
+        icon={
+          <div className="theme-studio-title-icon">
+            <Palette size={18} />
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', flexShrink: 0 }}>
-            <div className="theme-studio-tabs" role="tablist" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+        }
+        title="Custom Theme & 3D Studio"
+        subtitle="Tùy chỉnh màu sắc, kiểu thẻ & hiệu ứng 3D 60fps (100% Offline)"
+        maxWidth={780}
+        maxHeight="88vh"
+        className="theme-studio-modal"
+        headerExtra={
+          <div className="theme-studio-tabs" role="tablist" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'personal'}
+              className={`theme-studio-tab-btn ${activeTab === 'personal' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('personal');
+                setStatusMsg(null);
+              }}
+            >
+              <Sparkles size={13} />
+              <span>Giao diện</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'effects3d'}
+              className={`theme-studio-tab-btn theme-sharing-btn ${activeTab === 'effects3d' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('effects3d');
+                setStatusMsg(null);
+              }}
+            >
+              <Box size={13} />
+              <span>Hiệu ứng 3D</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="tab-theme-sharing"
+              aria-selected={activeTab === 'sharing'}
+              className={`theme-studio-tab-btn theme-sharing-btn ${activeTab === 'sharing' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('sharing');
+                setStatusMsg(null);
+              }}
+            >
+              <Globe size={13} />
+              <span>Chia Sẻ & Cộng Đồng</span>
+            </button>
+            {isHost && (
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeTab === 'personal'}
-                className={`theme-studio-tab-btn ${activeTab === 'personal' ? 'active' : ''}`}
+                aria-selected={activeTab === 'admin'}
+                className={`theme-studio-tab-btn ${activeTab === 'admin' ? 'active' : ''}`}
                 onClick={() => {
-                  setActiveTab('personal');
+                  setActiveTab('admin');
                   setStatusMsg(null);
                 }}
               >
-                <Sparkles size={13} />
-                <span>Giao diện</span>
+                <Shield size={13} />
+                <span>Admin</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'effects3d'}
-                className={`theme-studio-tab-btn theme-sharing-btn ${activeTab === 'effects3d' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('effects3d');
-                  setStatusMsg(null);
-                }}
-              >
-                <Box size={13} />
-                <span>Hiệu ứng 3D</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                data-testid="tab-theme-sharing"
-                aria-selected={activeTab === 'sharing'}
-                className={`theme-studio-tab-btn theme-sharing-btn ${activeTab === 'sharing' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('sharing');
-                  setStatusMsg(null);
-                }}
-              >
-                <Globe size={13} />
-                <span>Chia Sẻ & Cộng Đồng</span>
-              </button>
-              {isHost && (
+            )}
+          </div>
+        }
+        bodyStyle={{
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+        footer={
+          <div
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div className="theme-studio-footer-group">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                style={{ display: 'none' }}
+              />
+              {activeTab !== 'effects3d' && activeTab !== 'sharing' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs theme-sharing-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <Upload size={13} /> Import JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs theme-sharing-btn"
+                    onClick={handleExportJson}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                  >
+                    <Download size={13} /> Export JSON
+                  </button>
+                </>
+              )}
+              {activeTab !== 'admin' && activeTab !== 'sharing' && (
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'admin'}
-                  className={`theme-studio-tab-btn ${activeTab === 'admin' ? 'active' : ''}`}
-                  onClick={() => {
-                    setActiveTab('admin');
-                    setStatusMsg(null);
-                  }}
+                  className="btn btn-outline btn-xs theme-sharing-btn"
+                  onClick={handleResetPersonal}
+                  disabled={saving}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
-                  <Shield size={13} />
-                  <span>Admin</span>
+                  <RotateCcw size={13} /> Đặt lại
                 </button>
               )}
             </div>
 
-            <button
-              type="button"
-              className="btn btn-outline btn-xs"
-              onClick={closeThemeStudio}
-              aria-label="Đóng Custom Theme Studio"
-              style={{ padding: '6px' }}
-            >
-              <X size={15} />
-            </button>
+            <div className="theme-studio-footer-group">
+              <button
+                type="button"
+                className="btn btn-outline btn-sm theme-sharing-btn"
+                onClick={closeThemeStudio}
+                disabled={saving}
+              >
+                Đóng
+              </button>
+              {activeTab === 'personal' ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm theme-sharing-btn"
+                  onClick={handleSavePersonal}
+                  disabled={saving || !isCustomThemeAllowed}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                >
+                  <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu & Áp dụng'}
+                </button>
+              ) : activeTab === 'effects3d' ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm theme-sharing-btn"
+                  onClick={handleSave3D}
+                  disabled={saving}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                >
+                  <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu Hiệu ứng 3D'}
+                </button>
+              ) : activeTab === 'sharing' ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm theme-sharing-btn"
+                  onClick={() => setActiveTab('personal')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                >
+                  <Palette size={14} /> Chỉnh sửa Theme Cá Nhân
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm theme-sharing-btn"
+                  onClick={handleSaveSchool}
+                  disabled={saving}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                >
+                  <Shield size={14} /> {saving ? 'Đang phát sóng...' : 'Lưu & Áp dụng làm Theme Toàn Trường'}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-
+        }
+      >
         {/* Scrollable Body */}
         <div className="theme-studio-body">
           {statusMsg && (
@@ -1913,102 +1999,7 @@ export const CustomThemeStudioModal: React.FC = () => {
             </div>
           )}
         </div>
-
-        {/* Sticky Footer */}
-        <div className="theme-studio-footer">
-          <div className="theme-studio-footer-group">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportFile}
-              style={{ display: 'none' }}
-            />
-            {activeTab !== 'effects3d' && activeTab !== 'sharing' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-xs theme-sharing-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                >
-                  <Upload size={13} /> Import JSON
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-xs theme-sharing-btn"
-                  onClick={handleExportJson}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                >
-                  <Download size={13} /> Export JSON
-                </button>
-              </>
-            )}
-            {activeTab !== 'admin' && activeTab !== 'sharing' && (
-              <button
-                type="button"
-                className="btn btn-outline btn-xs theme-sharing-btn"
-                onClick={handleResetPersonal}
-                disabled={saving}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              >
-                <RotateCcw size={13} /> Đặt lại
-              </button>
-            )}
-          </div>
-
-          <div className="theme-studio-footer-group">
-            <button
-              type="button"
-              className="btn btn-outline btn-sm theme-sharing-btn"
-              onClick={closeThemeStudio}
-              disabled={saving}
-            >
-              Đóng
-            </button>
-            {activeTab === 'personal' ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm theme-sharing-btn"
-                onClick={handleSavePersonal}
-                disabled={saving || !isCustomThemeAllowed}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-              >
-                <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu & Áp dụng'}
-              </button>
-            ) : activeTab === 'effects3d' ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm theme-sharing-btn"
-                onClick={handleSave3D}
-                disabled={saving}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-              >
-                <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu Hiệu ứng 3D'}
-              </button>
-            ) : activeTab === 'sharing' ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm theme-sharing-btn"
-                onClick={() => setActiveTab('personal')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-              >
-                <Palette size={14} /> Chỉnh sửa Theme Cá Nhân
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm theme-sharing-btn"
-                onClick={handleSaveSchool}
-                disabled={saving}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-              >
-                <Shield size={14} /> {saving ? 'Đang phát sóng...' : 'Lưu & Áp dụng làm Theme Toàn Trường'}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      </AppModal>
     </div>
   );
 };

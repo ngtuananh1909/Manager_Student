@@ -4,6 +4,8 @@ import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, TestCase, ProblemSample } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
+import { AppModal, ConfirmModal } from '../../components/ui';
+import { ProblemStatementReader } from '../../components/shared';
 import {
   Plus,
   Trash2,
@@ -31,7 +33,8 @@ import {
   RefreshCw,
   Search,
   Filter,
-  Trophy
+  Trophy,
+  Lock
 } from 'lucide-react';
 import { Contest } from '../../types';
 
@@ -128,19 +131,16 @@ export const ProblemManager: React.FC = () => {
   }, [toast]);
   const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
 
-  // Escape key dismissal for all modals in ProblemManager
+  // Escape key dismissal for remaining inline modals in ProblemManager
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (confirmDialog && !confirmBusy) setConfirmDialog(null);
-      else if (showPasteModal) setShowPasteModal(false);
+      if (showPasteModal) setShowPasteModal(false);
       else if (statementModal) setStatementModal(null);
       else if (manualTestModalOpen) setManualTestModalOpen(false);
       else if (testCaseToView) setTestCaseToView(null);
       else if (importModalProb) setImportModalProb(null);
       else if (sampleModalOpen) setSampleModalOpen(false);
-      else if (testCaseModalProb) setTestCaseModalProb(null);
-      else if (isEditing && !savingProb) setIsEditing(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -150,7 +150,13 @@ export const ProblemManager: React.FC = () => {
   const [pendingPdf, setPendingPdf] = useState<{ name: string; base64: string } | null>(null);
   const [removePdf, setRemovePdf] = useState<boolean>(false);
   const [showPdfPreview, setShowPdfPreview] = useState(true);
-  const [statementModal, setStatementModal] = useState<{ title: string; url: string; fileName?: string; statementHtml?: string } | null>(null);
+  const [statementModal, setStatementModal] = useState<{
+    problem: Problem;
+    title: string;
+    url?: string;
+    fileName?: string;
+    statementHtml?: string;
+  } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sample Tests from 'TEST/' folder modal state
@@ -933,7 +939,7 @@ export const ProblemManager: React.FC = () => {
           <input
             type="text"
             className="input-field"
-            placeholder="🔍 Tìm kiếm mã bài, tên bài, nội dung"
+            placeholder="Tìm kiếm mã bài, tên bài, nội dung"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             style={{ paddingLeft: '36px', width: '100%' }}
@@ -941,8 +947,8 @@ export const ProblemManager: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Trophy size={15} style={{ color: 'var(--accent-amber)' }} />
-          <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Kỳ thi:</span>
+          <Trophy size={15} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} />
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>Kỳ thi:</span>
           <select
             className="input-field"
             value={selectedContestId}
@@ -959,8 +965,8 @@ export const ProblemManager: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Filter size={15} style={{ color: 'var(--accent-cyan)' }} />
-          <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Mức độ:</span>
+          <Filter size={15} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>Mức độ:</span>
           <select
             className="input-field"
             value={difficultyFilter}
@@ -1027,7 +1033,7 @@ export const ProblemManager: React.FC = () => {
             <thead>
               <tr>
                 <th style={{ width: '48px', textAlign: 'center' }}>#</th>
-                <th style={{ width: '110px' }}>Mã Bài</th>
+                <th style={{ width: '88px', whiteSpace: 'nowrap' }}>Mã Bài</th>
                 <th>Tên Đề Bài</th>
                 <th style={{ width: '150px' }}>Kỳ Thi Áp Dụng</th>
                 <th style={{ width: '100px' }}>Độ Khó</th>
@@ -1048,7 +1054,17 @@ export const ProblemManager: React.FC = () => {
                   </td>
                   <td>
                     <div className="table-problem-title">
-                      <span>{prob.title}</span>
+                      <span
+                        title={prob.title}
+                        style={{
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden'
+                        }}
+                      >
+                        {prob.title}
+                      </span>
                       {prob.pdfUrl && (
                         <span className="pdf-tag"><FileText size={10} /> PDF</span>
                       )}
@@ -1097,12 +1113,20 @@ export const ProblemManager: React.FC = () => {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
-                      {prob.pdfUrl && (
+                      {(prob.pdfUrl || prob.description || prob.statement) && (
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
                           style={{ padding: '3px 7px', color: 'var(--accent-rose)' }}
-                          onClick={() => setStatementModal({ title: prob.title, url: `${serverUrl}${prob.pdfUrl}`, fileName: prob.pdfFileName, statementHtml: prob.statementHtml })}
+                          onClick={() =>
+                            setStatementModal({
+                              problem: prob,
+                              title: prob.title,
+                              url: prob.pdfUrl ? `${serverUrl}${prob.pdfUrl}` : undefined,
+                              fileName: prob.pdfFileName,
+                              statementHtml: prob.statementHtml
+                            })
+                          }
                           title="Xem Problem"
                         >
                           <Eye size={13} />
@@ -1155,37 +1179,31 @@ export const ProblemManager: React.FC = () => {
       )}
 
       {/* Edit / Create Problem Modal (5-Section Layout) */}
-      {isEditing && (
-        <div className="modal-overlay" onClick={() => !savingProb && setIsEditing(false)}>
-          <div
-            className="glass-panel"
-            role="dialog"
-            aria-modal="true"
-            style={{ width: '100%', maxWidth: '920px', maxHeight: '92vh', overflowY: 'auto', padding: '28px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', borderBottom: '1px solid var(--border-medium)', paddingBottom: '14px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.3rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <FileText size={20} color="var(--primary-light)" />
-                  {currentProb.id ? 'CHỈNH SỬA BÀI TOÁN' : 'TẠO BÀI TOÁN MỚI'}
-                </h3>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                  Đề bài từ File • Test mẫu hiển thị tự nhập • Testcase chính thức bảo mật dùng chấm điểm
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                aria-label="Đóng"
-                disabled={savingProb}
-                onClick={() => setIsEditing(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form noValidate onSubmit={handleSave}>
+      <AppModal
+        isOpen={isEditing}
+        onClose={() => {
+          if (!savingProb) setIsEditing(false);
+        }}
+        closeOnBackdrop={!savingProb}
+        closeOnEscape={!savingProb}
+        maxWidth={920}
+        maxHeight="92vh"
+        icon={<FileText size={20} color="var(--primary-light)" />}
+        title={currentProb.id ? 'CHỈNH SỬA BÀI TOÁN' : 'TẠO BÀI TOÁN MỚI'}
+        subtitle="Đề bài từ File • Test mẫu hiển thị tự nhập • Testcase chính thức bảo mật dùng chấm điểm"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', width: '100%' }}>
+            <button type="button" className="btn btn-outline" disabled={savingProb} onClick={() => setIsEditing(false)}>
+              Huỷ
+            </button>
+            <button type="submit" form="problem-edit-form" className="btn btn-primary" disabled={savingProb} style={{ padding: '8px 24px', fontWeight: 600 }}>
+              <Save size={16} /> {savingProb ? 'Đang lưu...' : 'Lưu Bài Toán'}
+            </button>
+          </div>
+        }
+      >
+        <form id="problem-edit-form" noValidate onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column' }}>
+          <div>
               {/* REFORM AUTO-FILL TOOLBAR */}
               <div style={{
                 background: 'var(--ccj-surface-container-low, var(--bg-surface-elevated))',
@@ -1382,7 +1400,7 @@ export const ProblemManager: React.FC = () => {
               }}>
                 <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
                   <Sparkles size={17} color="var(--accent-primary)" />
-                  🏷️ CẤU HÌNH LỘ TRÌNH & PHÒNG CHỐNG HỌC VẸT (ANTI-ROTE)
+                  CẤU HÌNH LỘ TRÌNH & PHÒNG CHỐNG HỌC VẸT (ANTI-ROTE)
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '12px', marginBottom: '12px' }}>
@@ -1520,7 +1538,7 @@ export const ProblemManager: React.FC = () => {
                   <div>
                     <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <FileText size={17} color="var(--accent-rose)" />
-                      📄 FILE ĐỀ BÀI GỐC & KHUNG HIỆN ĐỀ
+                      FILE ĐỀ BÀI GỐC & KHUNG HIỆN ĐỀ
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                       Hỗ trợ Word (.docx), PDF (.pdf), Văn bản (.txt, .md), Ảnh. Nội dung hiển thị như tài liệu Word nền trắng, cuộn đọc toàn bài.
@@ -1656,7 +1674,7 @@ export const ProblemManager: React.FC = () => {
                   <div>
                     <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <FlaskConical size={17} color="var(--accent-amber)" />
-                      🧪 TEST MẪU (VÍ DỤ MINH HỌA CHO HỌC SINH)
+                      TEST MẪU (VÍ DỤ MINH HỌA CHO HỌC SINH)
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                       Giáo viên tự nhập Input/Output ví dụ. Phần này hiển thị cho học sinh đọc đề & nạp vào chạy thử, KHÔNG dùng để chấm điểm.
@@ -1767,7 +1785,7 @@ export const ProblemManager: React.FC = () => {
                   <div>
                     <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <CheckCircle2 size={17} color="var(--accent-emerald)" />
-                      🧪 TESTCASE CHÍNH THỨC (BẢO MẬT DÙNG CHẤM BÀI)
+                      TESTCASE CHÍNH THỨC (BẢO MẬT DÙNG CHẤM BÀI)
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                       Dùng <strong>DUY NHẤT để chấm điểm</strong> khi học sinh nộp bài. Hệ thống bảo mật tuyệt đối, không gửi cho học sinh xem.
@@ -1908,7 +1926,7 @@ export const ProblemManager: React.FC = () => {
                   <div>
                     <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Sparkles size={17} color="var(--accent-amber)" />
-                      💡 LỜI GIẢI, Ý TƯỞNG THUẬT TOÁN & CODE MẪU (EDITORIAL)
+                      LỜI GIẢI, Ý TƯỞNG THUẬT TOÁN & CODE MẪU (EDITORIAL)
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                       Nhập gợi ý thuật toán, phân tích độ phức tạp thời gian/bộ nhớ và code mẫu (hỗ trợ Markdown & code).
@@ -1940,42 +1958,49 @@ export const ProblemManager: React.FC = () => {
                 </div>
               </div>
 
-              {/* FOOTER ACTIONS */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-medium)', paddingTop: '16px' }}>
-                <button type="button" className="btn btn-outline" disabled={savingProb} onClick={() => setIsEditing(false)}>Huỷ</button>
-                <button type="submit" className="btn btn-primary" disabled={savingProb} style={{ padding: '8px 24px', fontWeight: 600 }}>
-                  <Save size={16} /> {savingProb ? 'Đang lưu...' : 'Lưu Bài Toán'}
-                </button>
-              </div>
-            </form>
           </div>
-        </div>
-      )}
+        </form>
+      </AppModal>
 
       {/* DEDICATED TEST CASE MANAGER MODAL */}
-      {testCaseModalProb && (
-        <div className="modal-overlay" onClick={() => setTestCaseModalProb(null)}>
-          <div
-            className="glass-panel"
-            role="dialog"
-            aria-modal="true"
-            style={{ width: '100%', maxWidth: '880px', maxHeight: '88vh', display: 'flex', flexDirection: 'column', padding: '26px' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.25rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Layers size={22} color="var(--accent-cyan)" /> Quản Lý Bộ Test: [{testCaseModalProb.code}] {testCaseModalProb.title}
-                </h3>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Tổng cộng: <strong>{activeTestCases.length} test cases</strong> • Điểm bài: <strong>{testCaseModalProb.points}đ</strong>
-                </div>
-              </div>
-              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setTestCaseModalProb(null)}>
-                <X size={15} />
+      <AppModal
+        isOpen={Boolean(testCaseModalProb)}
+        onClose={() => setTestCaseModalProb(null)}
+        maxWidth={880}
+        maxHeight="88vh"
+        icon={<Layers size={22} color="var(--accent-cyan)" />}
+        title={testCaseModalProb ? `Quản Lý Bộ Test: [${testCaseModalProb.code}] ${testCaseModalProb.title}` : ''}
+        subtitle={
+          testCaseModalProb ? (
+            <>
+              Tổng cộng: <strong>{activeTestCases.length} test cases</strong> • Điểm bài: <strong>{testCaseModalProb.points}đ</strong>
+            </>
+          ) : undefined
+        }
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Tổng điểm cấu hình: <strong>{activeTestCases.reduce((sum, tc) => sum + (Number(tc.score) || 0), 0)}đ</strong>
+            </div>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button type="button" className="btn btn-outline" onClick={() => setTestCaseModalProb(null)}>
+                Đóng
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ background: 'var(--accent-emerald)', border: 'none' }}
+                disabled={savingTestCases}
+                onClick={handleSaveTestCases}
+              >
+                <Save size={15} /> {savingTestCases ? 'Đang lưu...' : 'Lưu Thay Đổi'}
               </button>
             </div>
+          </div>
+        }
+      >
+        {testCaseModalProb && (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
 
             {/* Success alert */}
             {testCaseSaveSuccess && (
@@ -2015,15 +2040,6 @@ export const ProblemManager: React.FC = () => {
                   <Sparkles size={14} /> Chia Đều Điểm
                 </button>
               </div>
-
-              <button
-                className="btn btn-primary btn-sm"
-                style={{ background: 'var(--accent-emerald)', border: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 14px' }}
-                disabled={savingTestCases}
-                onClick={handleSaveTestCases}
-              >
-                <Save size={14} /> {savingTestCases ? 'Đang lưu...' : 'Lưu Thay Đổi Bộ Test'}
-              </button>
             </div>
 
             {/* Test Case Search & Filter (Rule 54) */}
@@ -2131,6 +2147,9 @@ export const ProblemManager: React.FC = () => {
                             style={{
                               fontSize: '0.74rem',
                               padding: '3px 8px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
                               background: tc.isSample ? 'rgba(16, 185, 129, 0.15)' : 'rgba(100, 116, 139, 0.2)',
                               color: tc.isSample ? 'var(--accent-emerald)' : 'var(--text-secondary)',
                               border: `1px solid ${tc.isSample ? 'rgba(16, 185, 129, 0.3)' : 'rgba(100, 116, 139, 0.3)'}`
@@ -2138,7 +2157,15 @@ export const ProblemManager: React.FC = () => {
                             onClick={() => handleUpdateTestCaseField(idx, 'isSample', !tc.isSample)}
                             title="Bấm để chuyển đổi giữa Test Công Khai (học sinh xem được đề) và Test Ẩn (chấm điểm ẩn)"
                           >
-                            {tc.isSample ? '⭐ Công Khai (Mẫu)' : '🔒 Test Ẩn'}
+                            {tc.isSample ? (
+                              <>
+                                <Eye size={12} /> Công Khai (Mẫu)
+                              </>
+                            ) : (
+                              <>
+                                <Lock size={12} /> Test Ẩn
+                              </>
+                            )}
                           </button>
                         </td>
 
@@ -2181,29 +2208,9 @@ export const ProblemManager: React.FC = () => {
                 </table>
               )}
             </div>
-
-            {/* Footer */}
-            <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '14px', marginTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Tổng điểm cấu hình: <strong>{activeTestCases.reduce((sum, tc) => sum + (Number(tc.score) || 0), 0)}đ</strong>
-              </div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button className="btn btn-outline" onClick={() => setTestCaseModalProb(null)}>
-                  Đóng
-                </button>
-                <button
-                  className="btn btn-primary"
-                  style={{ background: 'var(--accent-emerald)', border: 'none' }}
-                  disabled={savingTestCases}
-                  onClick={handleSaveTestCases}
-                >
-                  <Save size={15} /> {savingTestCases ? 'Đang lưu...' : 'Lưu Thay Đổi'}
-                </button>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </AppModal>
 
       {/* QUICK VIEW TEST CASE CONTENT MODAL */}
       {testCaseToView && (
@@ -2604,25 +2611,35 @@ export const ProblemManager: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', gap: '8px' }}>
-                <a
-                  href={statementModal.url}
-                  download={statementModal.fileName || 'de_bai'}
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
-                >
-                  <Download size={13} /> Tải Về Máy
-                </a>
+                {statementModal.url && (
+                  <a
+                    href={statementModal.url}
+                    download={statementModal.fileName || 'de_bai'}
+                    className="btn btn-secondary btn-sm"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
+                  >
+                    <Download size={13} /> Tải Về Máy
+                  </a>
+                )}
                 <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" onClick={() => setStatementModal(null)}>
                   <X size={15} />
                 </button>
               </div>
             </div>
 
-            <div style={{ flex: 1, minHeight: 0 }}>
-              <StatementViewer
-                src={statementModal.url}
-                fileName={statementModal.fileName}
-                title={statementModal.title}
+            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
+              <ProblemStatementReader
+                code={statementModal.problem.code}
+                title={statementModal.problem.title}
+                description={statementModal.problem.description || statementModal.problem.statement || ''}
+                inputFormat={statementModal.problem.inputDescription}
+                outputFormat={statementModal.problem.outputDescription}
+                constraints={statementModal.problem.constraints}
+                samples={statementModal.problem.samples || []}
+                timeLimitMs={statementModal.problem.timeLimit}
+                memoryLimitMb={statementModal.problem.memoryLimit}
+                documentUrl={statementModal.url}
+                documentFileName={statementModal.fileName}
                 serverUrl={serverUrl}
                 fallbackHtml={statementModal.statementHtml}
               />
@@ -2687,56 +2704,30 @@ export const ProblemManager: React.FC = () => {
         </div>
       )}
 
-      {confirmDialog && (
-        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
-          <div
-            className="glass-panel"
-            role="dialog"
-            aria-modal="true"
-            style={{ width: '100%', maxWidth: '440px', padding: '22px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                aria-label="Đóng"
-                disabled={confirmBusy}
-                onClick={() => setConfirmDialog(null)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
-              {confirmDialog.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } catch (err: any) {
-                    showToast('error', err?.message || 'Thao tác thất bại');
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-              >
-                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || 'Xác nhận'}
+        description={confirmDialog?.message || ''}
+        confirmLabel="Xác nhận"
+        cancelLabel="Hủy"
+        variant="danger"
+        isLoading={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } catch (err: any) {
+            showToast('error', err?.message || 'Thao tác thất bại');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
 
       {toast && (
         <div

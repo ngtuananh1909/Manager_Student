@@ -4,7 +4,7 @@ import { useNetwork } from '../../context/NetworkContext';
 import { StatusBanner } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
-import { StatementViewer } from '../../components/StatementViewer';
+import { ProblemStatementReader, SubmissionResultPanel } from '../../components/shared';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
 import { triggerCelebration3D } from '../../components/Celebration3D';
@@ -1319,60 +1319,19 @@ export const ArenaTournamentView: React.FC = () => {
 
             <div style={{ height: '1px', background: 'var(--border-subtle)', margin: '2px 0' }} />
 
-            {/* Document Statement Viewer: PDF or HTML or Text */}
-            {match.problem.pdfUrl ? (
-              <div style={{ minHeight: '520px', borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
-                <StatementViewer
-                  url={match.problem.pdfUrl}
-                  fileName={match.problem.pdfFileName || `${match.problem.code}.pdf`}
-                  statementPdf={match.problem.statementPdf}
-                  title={match.problem.title}
-                  serverUrl={serverUrl}
-                  height="580px"
-                  fallbackHtml={match.problem.statementHtml}
-                />
-              </div>
-            ) : match.problem.statementHtml ? (
-              <div
-                className="problem-statement-html"
-                style={{ fontSize: '0.92rem', lineHeight: 1.7, color: 'var(--text-main)', padding: '4px' }}
-                dangerouslySetInnerHTML={{ __html: match.problem.statementHtml }}
-              />
-            ) : (
-              <div style={{ fontSize: '0.9rem', lineHeight: 1.7, color: 'var(--text-main)', whiteSpace: 'pre-wrap', padding: '4px' }}>
-                {match.problem.description || 'Giải thuật toán bài này và nộp code C++ để đạt 100 điểm AC trước đối thủ!'}
-              </div>
-            )}
-
-            {/* Samples */}
-            {match.problem.samples && match.problem.samples.length > 0 && (
-              <div style={{ marginTop: '8px' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Code2 size={13} style={{ color: 'var(--accent-amber)' }} /> TEST MẪU (SAMPLES):
-                </div>
-                {match.problem.samples.map((s, idx) => (
-                  <div key={idx} style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '10px 12px', marginBottom: '10px' }}>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
-                      {s.name || `Ví dụ #${idx + 1}`}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      <div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>INPUT:</div>
-                        <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
-                          {s.input}
-                        </pre>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>OUTPUT:</div>
-                        <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
-                          {s.output}
-                        </pre>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            {/* Unified Problem Statement Reader */}
+            <ProblemStatementReader
+              description={match.problem.description || (match.problem.statementHtml ? undefined : 'Giải thuật toán bài này và nộp code C++ để đạt 100 điểm AC trước đối thủ!')}
+              samples={match.problem.samples}
+              timeLimitMs={match.problem.timeLimit}
+              memoryLimitMb={match.problem.memoryLimit}
+              documentUrl={match.problem.pdfUrl}
+              documentFileName={match.problem.pdfFileName || `${match.problem.code}.pdf`}
+              serverUrl={serverUrl}
+              fallbackHtml={match.problem.statementHtml}
+              defaultTab={match.problem.pdfUrl ? 'original' : 'parsed'}
+              viewerHeight="520px"
+            />
           </div>
 
           {/* Right: Code Editor & Submission Action */}
@@ -1523,31 +1482,19 @@ export const ArenaTournamentView: React.FC = () => {
               />
             </div>
 
-            {/* Quick Result Feedback Banner */}
+            {/* Quick Result Feedback Panel */}
             {submitFeedback && (
-              <div style={{
-                padding: '12px 18px',
-                background: submitFeedback.score === 100 ? 'rgba(34, 197, 94, 0.18)' : 'rgba(30, 41, 59, 0.95)',
-                borderTop: '1px solid var(--border-medium)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <VerdictBadge status={submitFeedback.status} size="sm" />
-                  <span style={{ fontSize: '0.9rem', fontWeight: 600, color: submitFeedback.score === 100 ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
-                    {submitFeedback.score} / 100 Điểm
-                  </span>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                    ({submitFeedback.passedTests}/{submitFeedback.totalTests} tests • {submitFeedback.executionTime}ms)
-                  </span>
-                </div>
-
-                {submitFeedback.score === 100 && (
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Sparkles size={14} /> ĐẠT 100 ĐIỂM AC
-                  </span>
-                )}
+              <div style={{ borderTop: '1px solid var(--border-medium)' }}>
+                <SubmissionResultPanel
+                  status={submitFeedback.status}
+                  score={submitFeedback.score}
+                  maxScore={100}
+                  passedTests={submitFeedback.passedTests}
+                  totalTests={submitFeedback.totalTests}
+                  timeMs={submitFeedback.executionTime}
+                  compileError={submitFeedback.compileError}
+                  testResults={submitFeedback.testResults}
+                />
               </div>
             )}
           </div>

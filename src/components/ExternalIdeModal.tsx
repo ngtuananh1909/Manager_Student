@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import {
-  X,
   Plug,
   FolderOpen,
   Download,
@@ -21,6 +20,7 @@ import {
   ExternalLink,
   Layers,
 } from 'lucide-react';
+import { AppModal } from './ui/AppModal';
 import { isReducedMotionActive } from '../context/ThemeContext';
 
 gsap.registerPlugin(useGSAP);
@@ -186,18 +186,6 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
     setStatusBanner(null);
     void loadDetectedIdes();
   }, [isOpen, loadDetectedIdes]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
 
   useGSAP(
     () => {
@@ -415,107 +403,56 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
   };
 
   return (
-    <div
-      ref={modalScopeRef}
-      className="modal-overlay"
-      data-testid="external-ide-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Kết Nối IDE Ngoài & Plugin Submit"
-      style={{ zIndex: 2550, padding: '20px' }}
-      onClick={onClose}
-    >
-      <div
-        className="glass-panel ext-ide-modal-card"
-        style={{
-          width: '100%',
-          maxWidth: '820px',
-          maxHeight: '88vh',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          padding: 0,
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            padding: '15px 20px',
-            background: 'var(--bg-surface-elevated)',
-            borderBottom: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '11px',
-                background: 'var(--ccj-secondary-container, var(--primary-subtle))',
-                border: '1px solid rgba(56, 189, 248, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--accent-cyan)',
-                flexShrink: 0,
-              }}
-            >
-              <Plug size={20} />
-            </div>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                Kết Nối IDE Ngoài & Plugin Submit ({safeCodeName}.cpp)
-              </h3>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Code bằng Sublime Text, Code::Blocks, Dev-C++, VS Code với đồng bộ 2 chiều & Thanh Nổi Submit
-              </div>
-            </div>
+    <div ref={modalScopeRef} data-testid="external-ide-modal">
+      <AppModal
+        isOpen={isOpen}
+        onClose={onClose}
+        icon={
+          <div
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '11px',
+              background: 'var(--ccj-secondary-container, var(--primary-subtle))',
+              border: '1px solid rgba(56, 189, 248, 0.4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--accent-cyan)',
+              flexShrink: 0,
+            }}
+          >
+            <Plug size={20} />
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {isElectronBridge && (
-              <button
-                type="button"
-                className="btn btn-outline btn-xs ccj-pressable"
-                onClick={() => void loadDetectedIdes()}
-                disabled={detecting}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 9px' }}
-                title="Quét lại các IDE đã cài trên máy"
-              >
-                <RefreshCw size={12} className={detecting ? 'animate-spin' : ''} /> Quét lại
-              </button>
-            )}
+        }
+        title={`Kết Nối IDE Ngoài & Plugin Submit (${safeCodeName}.cpp)`}
+        subtitle="Code bằng Sublime Text, Code::Blocks, Dev-C++, VS Code với đồng bộ 2 chiều & Thanh Nổi Submit"
+        maxWidth={820}
+        maxHeight="88vh"
+        className="glass-panel ext-ide-modal-card"
+        headerExtra={
+          isElectronBridge ? (
             <button
               type="button"
               className="btn btn-outline btn-xs ccj-pressable"
-              onClick={onClose}
-              aria-label="Đóng hộp thoại IDE Ngoài"
-              style={{ padding: '6px' }}
+              onClick={() => void loadDetectedIdes()}
+              disabled={detecting}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 9px' }}
+              title="Quét lại các IDE đã cài trên máy"
             >
-              <X size={15} />
+              <RefreshCw size={12} className={detecting ? 'animate-spin' : ''} /> Quét lại
             </button>
-          </div>
-        </div>
-
-        {/* Scrollable Body */}
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-            padding: '16px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-          }}
-        >
-          {/* Status Banner */}
+          ) : undefined
+        }
+        bodyStyle={{
+          overscrollBehavior: 'contain',
+          padding: '16px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '14px',
+        }}
+      >
+        {/* Status Banner */}
           {statusBanner && (
             <div
               data-testid="external-ide-status-banner"
@@ -884,8 +821,7 @@ export const ExternalIdeModal: React.FC<ExternalIdeModalProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      </div>
+      </AppModal>
     </div>
   );
 };

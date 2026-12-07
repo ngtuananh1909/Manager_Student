@@ -3,6 +3,7 @@ import { apiFetch } from '../../lib/api';
 import { useCacheRevalidate } from '../../lib/apiCache';
 import { Problem, Submission } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { EmptyState, FilterBar } from '../../components/ui';
 import {
   Code2,
   Search,
@@ -308,10 +309,28 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', flexShrink: 0, background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="glass-panel" style={{ overflow: 'hidden', flexShrink: 0, background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderRadius: '12px' }}>
+        <FilterBar
+          actions={
+            (searchQuery || difficultyFilter !== 'ALL' || statusFilter !== 'ALL' || contestFilter !== 'ALL' || categoryFilter !== 'ALL') ? (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDifficultyFilter('ALL');
+                  setStatusFilter('ALL');
+                  setContestFilter('ALL');
+                  setCategoryFilter('ALL');
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            ) : undefined
+          }
+        >
           {/* Search Box */}
-          <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
+          <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
             <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
             <input
               type="text"
@@ -319,12 +338,12 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="input-field"
-              style={{ paddingLeft: '36px', height: '38px', width: '100%' }}
+              style={{ paddingLeft: '36px', height: '36px', width: '100%' }}
             />
           </div>
 
           {/* Difficulty Filter */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             {(['ALL', 'Dễ', 'Trung bình', 'Khó'] as const).map(diff => (
               <button
                 key={diff}
@@ -346,10 +365,10 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
               </button>
             ))}
           </div>
-        </div>
+        </FilterBar>
 
         {/* Second Filter Row: Categories & Status */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '10px 16px' }}>
           {/* Status Pills */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600, marginRight: '4px' }}>TRẠNG THÁI:</span>
@@ -456,16 +475,16 @@ export const ProblemsView: React.FC<Props> = ({ onSelectProblem }) => {
           <div>Đang tải ngân hàng bài tập từ máy chủ...</div>
         </div>
       ) : error && problems.length === 0 ? null : filteredProblems.length === 0 ? (
-        <div className="glass-panel" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
-          <AlertCircle size={32} style={{ margin: '0 auto 12px auto', opacity: 0.6 }} />
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 6px 0', color: 'var(--text-main)' }}>
-            Không tìm thấy bài tập nào
-          </h3>
-          <p style={{ fontSize: '0.84rem', margin: 0 }}>
-            {problems.length === 0
-              ? 'Máy chủ hiện chưa có bài tập nào trong ngân hàng đề. Hãy liên hệ giáo viên để thêm bài tập.'
-              : 'Không có bài tập nào phù hợp với bộ lọc hiện tại. Thử đổi từ khóa tìm kiếm hoặc mức độ.'}
-          </p>
+        <div className="glass-panel">
+          <EmptyState
+            icon={<AlertCircle size={22} />}
+            title="Không tìm thấy bài tập nào"
+            description={
+              problems.length === 0
+                ? 'Máy chủ hiện chưa có bài tập nào trong ngân hàng đề. Hãy liên hệ giáo viên để thêm bài tập.'
+                : 'Không có bài tập nào phù hợp với bộ lọc hiện tại. Thử đổi từ khóa tìm kiếm hoặc mức độ.'
+            }
+          />
         </div>
       ) : (
         <div className="glass-panel" style={{ overflowX: 'auto', padding: 0, flexShrink: 0, background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderRadius: '12px' }}>

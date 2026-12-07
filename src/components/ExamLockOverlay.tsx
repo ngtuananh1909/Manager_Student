@@ -145,7 +145,6 @@ export const ExamLockOverlay: React.FC<ExamLockOverlayProps> = ({
           style={{
             background: 'var(--ccj-surface-container-low, var(--bg-surface))',
             border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
-            borderLeft: '3px solid var(--ccj-error, var(--status-wa-text))',
             borderRadius: 'var(--radius-md, 8px)',
             padding: '12px 14px',
             marginBottom: '18px',

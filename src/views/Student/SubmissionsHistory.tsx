@@ -7,7 +7,8 @@ import { Submission } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
-import { DiffViewer } from '../../components/DiffViewer';
+import { SubmissionResultPanel } from '../../components/shared';
+import { EmptyState, FilterBar } from '../../components/ui';
 
 gsap.registerPlugin(useGSAP);
 import {
@@ -16,8 +17,6 @@ import {
   Check,
   Copy,
   GitCompare,
-  ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -28,7 +27,6 @@ import {
   Lock,
   Unlock,
   CheckCircle2,
-  Eye,
   RefreshCw,
 } from 'lucide-react';
 
@@ -71,7 +69,7 @@ export const SubmissionsHistory: React.FC = () => {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [modalTab, setModalTab] = useState<'tests' | 'code'>('tests');
-  const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
+  const [selectedTestIdx, setSelectedTestIdx] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedSolution, setCopiedSolution] = useState(false);
 
@@ -317,9 +315,9 @@ export const SubmissionsHistory: React.FC = () => {
   const applyFirstWAExpand = (sub: Submission) => {
     if (sub.details && sub.details.length > 0) {
       const firstWA = sub.details.findIndex((d) => d.status === 'WA');
-      setExpandedWAIndices(new Set(firstWA !== -1 ? [firstWA] : []));
+      setSelectedTestIdx(firstWA !== -1 ? firstWA : null);
     } else {
-      setExpandedWAIndices(new Set());
+      setSelectedTestIdx(null);
     }
   };
 
@@ -480,7 +478,7 @@ export const SubmissionsHistory: React.FC = () => {
       {/* KPI Cards Overview */}
       {(totalCount > 0 || submissions.length > 0) && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-secondary, var(--accent-cyan))' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Tổng lượt nộp {hasActiveFilter ? '(theo bộ lọc)' : ''}
             </div>
@@ -492,7 +490,7 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Accepted (Trang này)
             </div>
@@ -504,7 +502,7 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-warning, var(--accent-amber))' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Điểm trung bình
             </div>
@@ -516,7 +514,7 @@ export const SubmissionsHistory: React.FC = () => {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-primary, #a855f7)' }}>
+          <div className="glass-card" style={{ padding: '16px 20px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--ccj-on-surface-variant, var(--text-secondary))', fontWeight: 600, textTransform: 'none' }}>
               Thời gian nhanh nhất
             </div>
@@ -531,48 +529,59 @@ export const SubmissionsHistory: React.FC = () => {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="glass-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', marginBottom: '18px', flexWrap: 'wrap', gap: '12px', background: 'var(--ccj-surface-low, var(--bg-surface))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
-        <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
-          <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            className="input-field"
-            data-testid="submissions-search-input"
-            placeholder="Tìm mã bài hoặc tên kỳ thi (VD: SUM)"
-            value={searchCode}
-            onChange={(e) => setSearchCode(e.target.value)}
-            style={{ paddingLeft: '34px', fontSize: '0.84rem' }}
-          />
-        </div>
-
-        {/* Verdict Filter Tabs */}
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, marginRight: '4px' }}>Phán quyết:</span>
-          {['ALL', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              data-testid={`filter-status-${st}`}
-              onClick={() => {
-                setStatusFilter(st);
-                setPage(1);
-              }}
-              style={{
-                background: statusFilter === st ? 'var(--primary)' : 'var(--bg-surface-elevated)',
-                color: statusFilter === st ? '#fff' : 'var(--text-secondary)',
-                border: `1px solid ${statusFilter === st ? 'var(--primary)' : 'var(--border-subtle)'}`,
-                borderRadius: 'var(--radius-sm)',
-                padding: '4px 10px',
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out',
-              }}
-            >
-              {st === 'ALL' ? 'Tất cả' : st}
-            </button>
-          ))}
-        </div>
+      <div
+        className="glass-card"
+        style={{
+          marginBottom: '18px',
+          overflow: 'hidden',
+          borderRadius: '12px',
+          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
+        }}
+      >
+        <FilterBar
+          actions={
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, marginRight: '4px' }}>Phán quyết:</span>
+              {['ALL', 'AC', 'WA', 'TLE', 'MLE', 'RE', 'CE'].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  data-testid={`filter-status-${st}`}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPage(1);
+                  }}
+                  style={{
+                    background: statusFilter === st ? 'var(--primary)' : 'var(--bg-surface-elevated)',
+                    color: statusFilter === st ? '#fff' : 'var(--text-secondary)',
+                    border: `1px solid ${statusFilter === st ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '4px 10px',
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out',
+                  }}
+                >
+                  {st === 'ALL' ? 'Tất cả' : st}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
+            <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              className="input-field"
+              data-testid="submissions-search-input"
+              placeholder="Tìm mã bài hoặc tên kỳ thi (VD: SUM)"
+              value={searchCode}
+              onChange={(e) => setSearchCode(e.target.value)}
+              style={{ paddingLeft: '34px', fontSize: '0.84rem' }}
+            />
+          </div>
+        </FilterBar>
       </div>
 
       {error && (
@@ -611,10 +620,15 @@ export const SubmissionsHistory: React.FC = () => {
           <span>Đang tải lịch sử bài nộp...</span>
         </div>
       ) : error && submissions.length === 0 ? null : submissions.length === 0 ? (
-        <div className="glass-card" style={{ textAlign: 'center', padding: '50px', color: 'var(--text-muted)' }}>
-          {!hasActiveFilter
-            ? 'Bạn chưa có lượt nộp bài nào. Hãy vào mục "Luyện Tập" để bắt đầu giải bài!'
-            : 'Không tìm thấy bài nộp nào phù hợp với bộ lọc.'}
+        <div className="glass-card">
+          <EmptyState
+            title={!hasActiveFilter ? 'Chưa có bài nộp nào' : 'Không tìm thấy bài nộp phù hợp'}
+            description={
+              !hasActiveFilter
+                ? 'Bạn chưa có lượt nộp bài nào. Hãy vào mục "Luyện Tập" để bắt đầu giải bài!'
+                : 'Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc phán quyết.'
+            }
+          />
         </div>
       ) : (
         <div className="glass-panel" style={{ overflow: 'hidden', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderRadius: '12px' }}>
@@ -977,17 +991,6 @@ export const SubmissionsHistory: React.FC = () => {
                 </div>
               ) : (
                 <div>
-                  {selectedSub.status === 'CE' && selectedSub.compileError && (
-                    <div style={{ marginBottom: '14px', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: 'var(--radius-md)', padding: '12px' }}>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-rose)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <AlertCircle size={14} /> LỖI BIÊN DỊCH (COMPILE ERROR):
-                      </div>
-                      <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: '#fca5a5', whiteSpace: 'pre-wrap' }}>
-                        {selectedSub.compileError}
-                      </pre>
-                    </div>
-                  )}
-
                   {selectedSub.canViewDetails ? (
                     <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: '0.78rem', color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Unlock size={14} />
@@ -1000,122 +1003,45 @@ export const SubmissionsHistory: React.FC = () => {
                     </div>
                   )}
 
-                  {selectedSub.details && selectedSub.details.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {selectedSub.details.map((detail, idx) => {
-                        const canViewTest = selectedSub.canViewDetails || detail.input !== undefined;
-                        const isExpanded = expandedWAIndices.has(idx);
-                        return (
-                          <div
-                            key={idx}
-                            style={{
-                              background: 'var(--bg-app)',
-                              border: `1px solid ${detail.status === 'AC' ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.3)'}`,
-                              borderRadius: 'var(--radius-md)',
-                              padding: '12px 14px',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>Test #{detail.testIndex}</span>
-                                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                  {detail.time}ms • {detail.memory}KB
-                                </span>
-                              </div>
-
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <VerdictBadge status={detail.status} size="sm" />
-
-                                {canViewTest && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedWAIndices((prev) => {
-                                        const next = new Set(prev);
-                                        if (next.has(idx)) next.delete(idx);
-                                        else next.add(idx);
-                                        return next;
-                                      })
-                                    }
-                                    style={{
-                                      background: isExpanded ? 'rgba(56,189,248,0.22)' : 'rgba(56,189,248,0.12)',
-                                      border: '1px solid rgba(56,189,248,0.45)',
-                                      borderRadius: '4px',
-                                      padding: '2px 8px',
-                                      cursor: 'pointer',
-                                      fontSize: '0.72rem',
-                                      fontWeight: 600,
-                                      color: 'var(--accent-cyan)',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                    }}
-                                  >
-                                    <Eye size={12} />
-                                    {isExpanded ? 'Ẩn chi tiết' : 'Xem chi tiết test'}
-                                    {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                                  </button>
-                                )}
-                              </div>
+                  {(selectedSub.details && selectedSub.details.length > 0) || selectedSub.compileError ? (
+                    <>
+                      <SubmissionResultPanel
+                        status={selectedSub.status}
+                        score={selectedSub.score}
+                        passedTests={selectedSub.passedTests}
+                        totalTests={selectedSub.totalTests}
+                        timeMs={selectedSub.executionTime}
+                        memoryKb={selectedSub.memoryUsed}
+                        compileError={selectedSub.compileError}
+                        testResults={selectedSub.details || []}
+                        selectedTestIdx={selectedTestIdx}
+                        onSelectTest={(idx) => setSelectedTestIdx((prev) => (prev === idx ? null : idx))}
+                      />
+                      {/* Render testcase input when permitted and a test is selected */}
+                      {selectedTestIdx !== null &&
+                        selectedSub.details?.[selectedTestIdx] &&
+                        (selectedSub.canViewDetails || selectedSub.details[selectedTestIdx].input !== undefined) &&
+                        selectedSub.details[selectedTestIdx].input !== undefined && (
+                          <div style={{ marginTop: '12px', padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}>
+                            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
+                              DỮ LIỆU VÀO (INPUT — TEST #{selectedSub.details[selectedTestIdx].testIndex || selectedTestIdx + 1}):
                             </div>
-
-                            {/* Detailed input/output/diff viewer */}
-                            {canViewTest && isExpanded && (
-                              <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
-                                {detail.input !== undefined && (
-                                  <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '4px' }}>
-                                      DỮ LIỆU VÀO (INPUT):
-                                    </div>
-                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
-                                      {detail.input || '(Trống)'}
-                                    </pre>
-                                  </div>
-                                )}
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                                  <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                      KẾT QUẢ BÀI LÀM (OUTPUT):
-                                    </div>
-                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
-                                      {detail.userOutput || '(Trống)'}
-                                    </pre>
-                                  </div>
-                                  <div>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
-                                      ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
-                                    </div>
-                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
-                                      {detail.expectedOutput || '(Trống)'}
-                                    </pre>
-                                  </div>
-                                </div>
-                                {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
-                                  <div style={{ marginTop: '4px' }}>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
-                                      SO SÁNH KHÁC BIỆT (DIFF WA):
-                                    </div>
-                                    <DiffViewer
-                                      diff={detail.diff || []}
-                                      truncated={detail.diffTruncated}
-                                      userOutput={detail.userOutput}
-                                      expectedOutput={detail.expectedOutput}
-                                      showRawFallback={true}
-                                    />
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                            <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                              {selectedSub.details[selectedTestIdx].input || '(Trống)'}
+                            </pre>
                           </div>
-                        );
-                      })}
-                    </div>
+                        )}
+                    </>
                   ) : (
-                    <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                      {selectedSub.status === 'QUEUED'
-                        ? 'Bài nộp đang chờ chấm điểm.'
-                        : 'Không có chi tiết từng test case cho bài nộp này.'}
-                    </div>
+                    <EmptyState
+                      compact
+                      title={selectedSub.status === 'QUEUED' ? 'Đang chờ chấm điểm' : 'Chưa có chi tiết testcase'}
+                      description={
+                        selectedSub.status === 'QUEUED'
+                          ? 'Bài nộp đang chờ chấm điểm.'
+                          : 'Không có chi tiết từng test case cho bài nộp này.'
+                      }
+                    />
                   )}
                 </div>
               )}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Upload, Sparkles, X, Check, RotateCcw, Lock, ZoomIn, AlertTriangle } from 'lucide-react';
+import { Upload, Sparkles, Check, RotateCcw, Lock, ZoomIn, AlertTriangle } from 'lucide-react';
+import { AppModal } from './ui/AppModal';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetwork } from '../context/NetworkContext';
@@ -66,15 +67,6 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({ isOpen, on
       cancelled = true;
     };
   }, [isOpen, serverUrl, user?.avatarUrl]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
 
   // Draw square center-cropped 256x256 avatar with zoom + pan and export compressed WebP/JPEG
   const renderCroppedCanvas = useCallback(() => {
@@ -237,48 +229,60 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({ isOpen, on
   };
 
   return (
-    <div
-      className="avatar-picker-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Đổi Avatar và Khung Codeforces"
-      data-testid="avatar-picker-modal"
-      onClick={onClose}
-    >
-      <div className="avatar-picker-modal" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '14px 20px',
-            borderBottom: '1px solid var(--border-color)',
-            background: 'var(--bg-surface-elevated)',
-          }}
-        >
-          <div>
-            <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)' }}>
-              Đổi Ảnh Đại Diện & Xem Khung 3D
-            </div>
-            <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
-              Ảnh được nén 256×256px siêu nhẹ và hiển thị trực tiếp trên BXH, Đấu trường & Học bạ
+    <div data-testid="avatar-picker-modal">
+      <AppModal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Đổi Ảnh Đại Diện & Xem Khung 3D"
+        subtitle="Ảnh được nén 256×256px siêu nhẹ và hiển thị trực tiếp trên BXH, Đấu trường & Học bạ"
+        maxWidth={660}
+        maxHeight="88vh"
+        className="avatar-picker-modal"
+        bodyStyle={{
+          padding: '18px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+        }}
+        footer={
+          <div
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={handleResetDefault}
+              disabled={saving}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <RotateCcw size={13} /> Đặt lại mặc định
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={onClose} disabled={saving}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleSave}
+                disabled={saving || (tab === 'upload' && (!canUpload || !exportedDataUrl))}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+              >
+                <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu Avatar'}
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-outline btn-xs"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại Avatar"
-            style={{ padding: '6px' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Live Preview Banner with User's Equipped 3D Frame */}
+        }
+      >
+        {/* Live Preview Banner with User's Equipped 3D Frame */}
           <div
             style={{
               display: 'flex',
@@ -462,46 +466,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({ isOpen, on
               )}
             </div>
           )}
-        </div>
-
-        {/* Sticky Footer */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            padding: '12px 20px',
-            borderTop: '1px solid var(--border-color)',
-            background: 'var(--bg-surface-elevated)',
-          }}
-        >
-          <button
-            type="button"
-            className="btn btn-outline btn-xs"
-            onClick={handleResetDefault}
-            disabled={saving}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-          >
-            <RotateCcw size={13} /> Đặt lại mặc định
-          </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button type="button" className="btn btn-outline btn-sm" onClick={onClose} disabled={saving}>
-              Hủy
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleSave}
-              disabled={saving || (tab === 'upload' && (!canUpload || !exportedDataUrl))}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
-            >
-              <Check size={14} /> {saving ? 'Đang lưu...' : 'Lưu Avatar'}
-            </button>
-          </div>
-        </div>
-      </div>
+      </AppModal>
     </div>
   );
 };

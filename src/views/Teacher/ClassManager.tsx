@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../lib/api';
 import { ClassGroup, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
-import { ConfirmModal } from '../../components/ui';
+import { ConfirmModal, EmptyState, FilterBar } from '../../components/ui';
 import {
   Users,
   Plus,
@@ -668,41 +668,48 @@ export const ClassManager: React.FC = () => {
       </div>
 
       {/* Students Management Section */}
-      <div className="glass-card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Users size={20} style={{ color: 'var(--accent-cyan)' }} />
-            <h3 style={{ fontSize: '1.15rem', margin: 0 }}>
-              Danh Sách Tài Khoản Học Sinh ({studentList.length} em)
-            </h3>
-            {selectedClassId !== 'all' && (
-              <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#c7d2fe', fontSize: '0.75rem' }}>
-                Đang lọc: {classes.find(c => c.id === selectedClassId)?.name}
-                <X size={12} style={{ cursor: 'pointer', marginLeft: '4px' }} onClick={() => setSelectedClassId('all')} />
-              </span>
-            )}
-          </div>
+      <div className="glass-card" style={{ padding: '0', overflow: 'hidden' }}>
+        <FilterBar
+          actions={
+            <div style={{ position: 'relative', width: '260px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                className="input-field"
+                placeholder="Tìm theo tên hoặc mã HS"
+                value={searchStudent}
+                onChange={e => setSearchStudent(e.target.value)}
+                style={{ paddingLeft: '32px', fontSize: '0.82rem' }}
+              />
+            </div>
+          }
+        >
+          <Users size={20} style={{ color: 'var(--accent-cyan)' }} />
+          <h3 style={{ fontSize: '1.15rem', margin: 0 }}>
+            Danh Sách Tài Khoản Học Sinh ({studentList.length} em)
+          </h3>
+          {selectedClassId !== 'all' && (
+            <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#c7d2fe', fontSize: '0.75rem' }}>
+              Đang lọc: {classes.find(c => c.id === selectedClassId)?.name}
+              <X size={12} style={{ cursor: 'pointer', marginLeft: '4px' }} onClick={() => setSelectedClassId('all')} />
+            </span>
+          )}
+        </FilterBar>
 
-          {/* Search student */}
-          <div style={{ position: 'relative', width: '260px' }}>
-            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input
-              type="text"
-              className="input-field"
-              placeholder="Tìm theo tên hoặc mã HS"
-              value={searchStudent}
-              onChange={e => setSearchStudent(e.target.value)}
-              style={{ paddingLeft: '32px', fontSize: '0.82rem' }}
+        <div style={{ padding: '16px 20px 20px' }}>
+          {/* Students Table */}
+          {studentList.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Users size={22} />}
+              title="Chưa có học sinh nào"
+              description={
+                <>
+                  Bạn có thể bấm <strong>&quot;Tạo Nhanh Danh Sách (hs01 ➔ hs40)&quot;</strong> ở trên để tạo một loạt!
+                </>
+              }
             />
-          </div>
-        </div>
-
-        {/* Students Table */}
-        {studentList.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-            Chưa có học sinh nào. Bạn có thể bấm <strong>"Tạo Nhanh Danh Sách (hs01 ➔ hs40)"</strong> ở trên để tạo một loạt!
-          </div>
-        ) : (
+          ) : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
               <thead>
@@ -764,6 +771,7 @@ export const ClassManager: React.FC = () => {
             </table>
           </div>
         )}
+        </div>
       </div>
 
       {/* ── MODAL: TẠO 1 HỌC SINH ────────────────────────────── */}

@@ -4,6 +4,7 @@ import { useNetwork } from '../context/NetworkContext';
 import { useAuth } from '../context/AuthContext';
 import { Lock, AlertTriangle, Send, CheckCircle2, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { ConfirmModal } from './ui';
 
 export const StudentBroadcaster: React.FC = () => {
   const { serverUrl, socket } = useNetwork();
@@ -18,6 +19,7 @@ export const StudentBroadcaster: React.FC = () => {
   // Web Screen Sharing states
   const [isCapturingActive, setIsCapturingActive] = useState(false);
   const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const [showStopShareConfirm, setShowStopShareConfirm] = useState(false);
   const [isSharePillMinimized, setIsSharePillMinimized] = useState<boolean>(() => {
     try {
       return localStorage.getItem('student_screen_pill_minimized') === 'true';
@@ -108,9 +110,10 @@ export const StudentBroadcaster: React.FC = () => {
   };
 
   const handleStopScreenShare = () => {
-    if (!window.confirm('Bạn có chắc chắn muốn dừng chia sẻ màn hình không?\nGiám thị có thể nhắc nhở hoặc khóa bài thi nếu phát hiện ngắt chia sẻ.')) {
-      return;
-    }
+    setShowStopShareConfirm(true);
+  };
+
+  const confirmStopScreenShare = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
       streamRef.current = null;
@@ -119,6 +122,7 @@ export const StudentBroadcaster: React.FC = () => {
       videoRef.current.srcObject = null;
     }
     setIsSharingScreen(false);
+    setShowStopShareConfirm(false);
   };
 
   // Cleanup media tracks on unmount
@@ -852,6 +856,16 @@ export const StudentBroadcaster: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={showStopShareConfirm}
+        title="Dừng chia sẻ màn hình?"
+        description="Giám thị có thể nhắc nhở hoặc khóa bài thi nếu phát hiện ngắt chia sẻ màn hình."
+        confirmLabel="Dừng chia sẻ"
+        cancelLabel="Tiếp tục chia sẻ"
+        variant="warning"
+        onConfirm={confirmStopScreenShare}
+        onCancel={() => setShowStopShareConfirm(false)}
+      />
     </>
   );
 };

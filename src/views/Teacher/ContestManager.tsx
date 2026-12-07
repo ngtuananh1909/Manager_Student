@@ -6,6 +6,7 @@ import { saveDraft, loadDraft, clearDraft } from '../../lib/draftIdb';
 import { Contest, Problem, ClassGroup, LeaderboardEntry, TestCase, User } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { StatementViewer } from '../../components/StatementViewer';
+import { ConfirmModal } from '../../components/ui';
 import { ContestWizardModal } from '../../components/ContestWizard/ContestWizardModal';
 import { ProjectorCardModal } from '../../components/ContestWizard/ProjectorCardModal';
 import { WizardImportedProblem, WizardStepIndex } from '../../components/ContestWizard/types';
@@ -789,25 +790,29 @@ export const ContestManager: React.FC = () => {
             ];
 
         const probFreopen = Boolean(p.requireFreopen || p.ioMode === 'file' || p.ioMode === 'freopen');
+        const normalizedWarnings = Array.isArray(p.parseWarnings)
+          ? p.parseWarnings
+          : (Array.isArray(p.warnings) ? p.warnings : []);
+        const normalizedSamples = Array.isArray(p.samples) ? p.samples : [];
         return {
           code: p.code,
           title: p.title,
-          description: p.description || '',
+          description: p.description || p.statementMarkdown || '',
           statement: p.statement || '',
           statementHtml: p.statementHtml || '',
-          inputDescription: p.inputDescription || '',
-          outputDescription: p.outputDescription || '',
+          inputDescription: p.inputDescription || p.inputFormat || '',
+          outputDescription: p.outputDescription || p.outputFormat || '',
           constraints: p.constraints || '',
           subtasks: p.subtasks || [],
           points: p.points || 5,
-          timeLimit: (p.timeLimit || 1000) / 1000,
-          memoryLimit: p.memoryLimit || 256,
+          timeLimit: p.timeLimitMs ? p.timeLimitMs / 1000 : (p.timeLimit || 1000) / 1000,
+          memoryLimit: p.memoryLimitMb ?? p.memoryLimit ?? 256,
           ioMode: probFreopen ? 'freopen' : 'stdin',
           inputFile: p.inputFile || `${p.code.toLowerCase()}.inp`,
           outputFile: p.outputFile || `${p.code.toLowerCase()}.out`,
-          samples: p.samples || [],
+          samples: normalizedSamples,
           sampleCode: p.sampleCode,
-          warnings: Array.isArray(p.warnings) ? p.warnings : [],
+          warnings: normalizedWarnings,
           confidence: typeof p.confidence === 'number' ? p.confidence : undefined,
           testCases,
           status: 'valid' as const
@@ -2021,6 +2026,8 @@ export const ContestManager: React.FC = () => {
   );
 
   const runningCount = contests.filter(c => c.status === 'running').length;
+  const upcomingCount = contests.filter(c => c.status === 'upcoming').length;
+  const endedCount = contests.filter(c => c.status === 'ended').length;
   const offlineCount = contests.filter(c => c.mode === 'offline').length;
   const onlineCount = contests.filter(c => c.mode === 'online').length;
 
@@ -2106,14 +2113,14 @@ export const ContestManager: React.FC = () => {
             className={`linear-tab ${filterMode === 'upcoming' ? 'active' : ''}`}
             onClick={() => setFilterMode('upcoming')}
           >
-            Upcoming
+            Sắp diễn ra ({upcomingCount})
           </button>
           <button
             type="button"
             className={`linear-tab ${filterMode === 'ended' ? 'active' : ''}`}
             onClick={() => setFilterMode('ended')}
           >
-            Ended
+            Đã kết thúc ({endedCount})
           </button>
           <button
             type="button"
@@ -3547,42 +3554,30 @@ export const ContestManager: React.FC = () => {
         document.body
       )}
 
-      {confirmDialog && (
-        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
-          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '22px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
-              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
-                <X size={14} />
-              </button>
-            </div>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
-              {confirmDialog.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>Hủy</button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } catch (err: any) {
-                    showToast('error', err?.message || 'Thao tác thất bại');
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-              >
-                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || 'Xác nhận'}
+        description={confirmDialog?.message || ''}
+        confirmLabel="Xác nhận"
+        cancelLabel="Hủy"
+        variant="danger"
+        isLoading={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } catch (err: any) {
+            showToast('error', err?.message || 'Thao tác thất bại');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
 
       {toast && (
         <div

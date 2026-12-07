@@ -25,7 +25,13 @@
   flex: none;
   display: flex;
   align-items: stretch;
-  height: 24px;
+  flex-wrap: wrap;
+  row-gap: 1px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 24px;
+  height: auto;
   padding: 0 2px;
   background: #fff;
   border-bottom: 1px solid var(--ide-soft-line);
@@ -34,11 +40,11 @@
   overflow: visible;
   white-space: nowrap;
 }
-.ide-menu-wrap { position: relative; display: flex; }
+.ide-menu-wrap { position: relative; display: flex; flex-shrink: 0; }
 .ide-menu-trigger {
-  padding: 0 8px;
+  padding: 2px 5px;
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ide-text) !important;
   background: transparent !important;
   border: 1px solid transparent !important;
@@ -191,7 +197,7 @@
   outline: none;
 }
 .ide-symbol-filter:focus { border-color: #0078d4; }
-.ide-sym-group { padding: 3px 6px 1px; font-size: 11px; font-weight: 700; color: var(--ide-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.ide-sym-group { padding: 4px 6px 2px; font-size: 11px; font-weight: 700; color: var(--ide-dim); }
 .ide-sym-row {
   display: flex;
   align-items: center;
@@ -235,10 +241,17 @@
   padding: 2px 3px 0;
   background: var(--ide-face);
   border-top: 1px solid var(--ide-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  max-width: 100%;
 }
+.ide-dock-tabs::-webkit-scrollbar { display: none; }
 .ide-dock-tabs.is-top { border-top: none; border-bottom: 1px solid var(--ide-line); }
 .ide-dock-tabs.is-bottom { align-items: flex-start; padding: 0 3px 2px; border-top: 1px solid var(--ide-line); border-bottom: none; }
 .ide-dock-tab {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -336,17 +349,574 @@
   border-top: 1px solid var(--ide-line);
   color: #222;
   user-select: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  max-width: 100%;
 }
+.ide-status::-webkit-scrollbar { display: none; }
 .ide-status-cell {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 0 10px;
+  padding: 0 8px;
   white-space: nowrap;
   border-left: 1px solid #c4c4c4;
   box-shadow: inset 1px 0 0 #fff;
 }
 .ide-status-cell:first-child { border-left: none; box-shadow: none; }
-.ide-status-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ide-status-grow { flex: 1 1 120px; min-width: 90px; overflow: hidden; text-overflow: ellipsis; }
 .ide-status-cell.is-lock { color: #fff; background: #dc2626; font-weight: 700; }
 
 .ide-win .win-resize-r, .ide-win .win-resize-b, .ide-win .win-resize-br { z-index: 5; }
+
+/* ───────── macOS Dock safe padding ───────── */
+.win-olympic-sandbox[data-os="macos"] .win-desktop-surface {
+  padding-bottom: 76px;
+}
+.win-olympic-sandbox[data-os="macos"] .win-window.is-maximized {
+  height: calc(100% - 76px) !important;
+  max-height: calc(100% - 76px) !important;
+}
+
+/* ───────── Sandbox Theme Tokens: Dark Crisp & Light Classroom ───────── */
+.win-olympic-sandbox[data-sandbox-theme="dark"] {
+  --sb-bg: #090b10;
+  --sb-surface: #0f131c;
+  --sb-surface-2: #161c29;
+  --sb-border: rgba(255, 255, 255, 0.12);
+  --sb-text: #f1f5f9;
+  --sb-muted: #94a3b8;
+  --sb-accent: #4f46e5;
+  --sb-accent-soft: rgba(79, 70, 229, 0.2);
+  --sb-code-bg: #090b10;
+  --sb-code-text: #e2e8f0;
+  --sb-ready-bg: rgba(16, 185, 129, 0.16);
+  --sb-ready-border: rgba(52, 211, 153, 0.45);
+  --sb-ready-text: #6ee7b7;
+}
+
+.win-olympic-sandbox[data-sandbox-theme="light"] {
+  --sb-bg: #f8fafc;
+  --sb-surface: #ffffff;
+  --sb-surface-2: #f1f5f9;
+  --sb-border: #e2e8f0;
+  --sb-text: #0f172a;
+  --sb-muted: #475569;
+  --sb-accent: #4f46e5;
+  --sb-accent-soft: rgba(79, 70, 229, 0.1);
+  --sb-code-bg: #f8fafc;
+  --sb-code-text: #0f172a;
+  --sb-ready-bg: #ecfdf5;
+  --sb-ready-border: #6ee7b7;
+  --sb-ready-text: #047857;
+}
+
+/* ───────── Exam Statement Window (2-row compact header + sans prose) ───────── */
+.win-exam-body-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sb-bg);
+  color: var(--sb-text);
+}
+
+.win-exam-header-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.win-exam-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface-2);
+  color: var(--sb-text);
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.win-exam-tab:hover {
+  border-color: var(--sb-accent);
+}
+.win-exam-tab.is-active {
+  background: var(--sb-accent);
+  border-color: var(--sb-accent);
+  color: #ffffff;
+}
+.win-exam-tab-file {
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+  font-size: 11.5px;
+  opacity: 0.92;
+}
+.win-exam-tab-ready {
+  display: inline-flex;
+  align-items: center;
+  color: #10b981;
+}
+.win-exam-tab.is-active .win-exam-tab-ready {
+  color: #a7f3d0;
+}
+
+.win-olympic-sandbox .win-problem-sheet {
+  padding: 16px 20px;
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.65;
+  min-height: 100%;
+  user-select: text;
+}
+.win-olympic-sandbox .win-problem-sheet *:not(pre):not(code):not(.katex):not(.katex *) {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+  color: var(--sb-text) !important;
+}
+.win-olympic-sandbox .win-problem-sheet p,
+.win-olympic-sandbox .win-problem-sheet span:not(.olympic-problem-meta-badge):not(.olympic-sample-card-title),
+.win-olympic-sandbox .win-problem-sheet div:not(.olympic-sample-card):not(.olympic-sample-card-head),
+.win-olympic-sandbox .win-problem-sheet li {
+  background-color: transparent !important;
+}
+.win-olympic-sandbox .win-problem-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  background: var(--sb-surface) !important;
+}
+.win-olympic-sandbox .win-problem-sheet th,
+.win-olympic-sandbox .win-problem-sheet td {
+  border: 1px solid var(--sb-border) !important;
+  padding: 8px 10px !important;
+  background: var(--sb-surface) !important;
+  color: var(--sb-text) !important;
+}
+.win-olympic-sandbox .win-problem-sheet th,
+.win-olympic-sandbox .win-problem-sheet tr:nth-child(even) td {
+  background: var(--sb-surface-2) !important;
+}
+.win-olympic-sandbox .win-problem-sheet h3,
+.win-olympic-sandbox .win-problem-sheet h4 {
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif);
+  color: var(--sb-text);
+}
+.win-olympic-sandbox .win-problem-sheet pre,
+.win-olympic-sandbox .win-problem-sheet code {
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+}
+.win-olympic-sandbox .win-problem-sheet code {
+  background: var(--sb-surface-2);
+  color: var(--sb-text);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+.win-olympic-sandbox .win-problem-sheet pre {
+  background: var(--sb-code-bg);
+  color: var(--sb-code-text);
+  border: 1px solid var(--sb-border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.olympic-problem-meta-badge {
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sb-muted);
+  background: var(--sb-surface-2);
+  border: 1px solid var(--sb-border);
+  padding: 3px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.olympic-sample-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .olympic-sample-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.olympic-sample-card {
+  border: 1px solid var(--sb-border);
+  border-radius: 8px;
+  background: var(--sb-code-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+.olympic-sample-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--sb-surface-2);
+  border-bottom: 1px solid var(--sb-border);
+}
+.olympic-sample-card-title {
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sb-text);
+}
+.olympic-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.olympic-copy-btn:hover {
+  border-color: var(--sb-accent);
+  color: var(--sb-accent);
+}
+.olympic-sample-pre {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 10px 12px !important;
+  background: transparent !important;
+  color: var(--sb-code-text) !important;
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace) !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* ───────── Console Popup Interactive Stdin Bar ───────── */
+.olympic-console-stdin-bar {
+  border-top: 1px solid #262626;
+  background: #111827;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.olympic-console-stdin-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.olympic-console-stdin-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 96px;
+  resize: vertical;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #090b10;
+  color: #f1f5f9;
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+  font-size: 12.5px;
+  line-height: 1.4;
+  outline: none;
+}
+.olympic-console-stdin-input:focus {
+  border-color: #4f46e5;
+}
+
+/* ───────── In-app Confirmation & Prompt Modals ───────── */
+.olympic-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: rgba(9, 11, 16, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.olympic-modal-card {
+  width: 420px;
+  max-width: 100%;
+  background: var(--sb-surface, #ffffff);
+  color: var(--sb-text, #0f172a);
+  border: 1px solid var(--sb-border, #cbd5e1);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+}
+.olympic-modal-header {
+  padding: 12px 16px;
+  background: var(--sb-surface-2, #f8fafc);
+  border-bottom: 1px solid var(--sb-border, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.olympic-modal-body {
+  padding: 16px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.olympic-modal-footer {
+  padding: 12px 16px;
+  background: var(--sb-surface-2, #f8fafc);
+  border-top: 1px solid var(--sb-border, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.olympic-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: none;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.olympic-btn-primary:hover {
+  background: #4338ca;
+}
+.olympic-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.olympic-btn-danger:hover {
+  background: #b91c1c;
+}
+.olympic-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--sb-border, #cbd5e1);
+  background: var(--sb-surface, #ffffff);
+  color: var(--sb-text, #0f172a);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ───────── Mobile (<= 768px) Responsive Exam Sandbox ───────── */
+.olympic-mobile-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100vw;
+  height: 100%;
+  overflow-x: hidden;
+  background: var(--sb-bg);
+  color: var(--sb-text);
+  font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, sans-serif);
+}
+.olympic-mobile-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border);
+  min-width: 0;
+}
+.olympic-mobile-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.olympic-mobile-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.olympic-mobile-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--sb-surface-2);
+  border: 1px solid var(--sb-border);
+  font-family: var(--font-mono, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sb-text);
+}
+.olympic-mobile-timer.is-urgent {
+  background: #991b1b;
+  border-color: #f87171;
+  color: #ffffff;
+}
+.olympic-mobile-usb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.olympic-mobile-tabbar {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border);
+}
+.olympic-mobile-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--sb-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.olympic-mobile-tab.is-active {
+  color: var(--sb-accent);
+  border-bottom-color: var(--sb-accent);
+  background: var(--sb-accent-soft);
+}
+.olympic-mobile-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.olympic-mobile-panel {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.olympic-mobile-card {
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+.olympic-mobile-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface);
+  color: var(--sb-text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.olympic-mobile-file-row.is-active {
+  border-color: var(--sb-accent);
+  background: var(--sb-accent-soft);
+}
+
+@media (max-width: 767px) {
+  .win-olympic-sandbox {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+}
+
+/* Keep shared AppModal and ConfirmModal above the Olympic desktop sandbox */
+.olympic-ui-modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 99996;
+  --z-modal-backdrop: 99996;
+  --z-modal: 99997;
+}
+.olympic-ui-modal-layer .ccj-confirm-overlay {
+  z-index: 100000 !important;
+}
+
+/* Ensure OlympicLiveConsole interactive stdin field is always clearly visible */
+.otm-window .otm-input {
+  min-width: 14ch !important;
+  max-width: 100%;
+  padding: 2px 8px;
+  margin: 2px 0;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 4px;
+  vertical-align: baseline;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.otm-window .otm-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.95);
+}

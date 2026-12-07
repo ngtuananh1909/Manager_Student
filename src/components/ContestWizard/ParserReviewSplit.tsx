@@ -9,8 +9,15 @@ import {
   Trash2,
   Eye
 } from 'lucide-react';
-import { MathText } from '../MathText';
+import { ProblemStatementReader } from '../shared';
+import { ParsedProblemPayload } from '../../types/parsedProblem';
 import { WizardImportedProblem } from './types';
+
+type ReviewableProblem = WizardImportedProblem &
+  Partial<Pick<ParsedProblemPayload, 'parseWarnings' | 'statementMarkdown'>>;
+
+const getProblemWarnings = (problem: ReviewableProblem): string[] =>
+  problem.parseWarnings ?? problem.warnings ?? [];
 
 interface ParserReviewSplitProps {
   problems: WizardImportedProblem[];
@@ -41,7 +48,7 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
   }
 
   const conf = activeProblem.confidence ?? (activeProblem.samples && activeProblem.samples.length > 0 ? 90 : 75);
-  const warnings = activeProblem.warnings || [];
+  const warnings = getProblemWarnings(activeProblem);
   const confColor = conf >= 85 ? 'var(--accent-emerald)' : conf >= 65 ? 'var(--accent-amber)' : 'var(--accent-rose)';
 
   return (
@@ -91,9 +98,9 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
                 {p.title}
               </div>
-              {(p.warnings?.length || 0) > 0 && (
+              {(getProblemWarnings(p).length) > 0 && (
                 <div style={{ fontSize: '0.68rem', color: 'var(--accent-amber)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                  <AlertTriangle size={10} /> {p.warnings!.length} cảnh báo
+                  <AlertTriangle size={10} /> {getProblemWarnings(p).length} cảnh báo
                 </div>
               )}
             </button>
@@ -213,10 +220,27 @@ export const ParserReviewSplit: React.FC<ParserReviewSplitProps> = ({
           </div>
         </div>
 
-        {/* Statement Editor / Live KaTeX Preview */}
+        {/* Statement Editor / Unified ProblemStatementReader Preview */}
         {showMarkdownPreview ? (
-          <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', maxHeight: '190px', overflowY: 'auto' }}>
-            <MathText content={activeProblem.description || activeProblem.statement || '*Chưa có nội dung đề bài*'} />
+          <div style={{ borderRadius: '10px', border: '1px solid var(--border-subtle)', overflow: 'hidden', maxHeight: '340px', display: 'flex', flexDirection: 'column' }}>
+            <ProblemStatementReader
+              code={activeProblem.code}
+              title={activeProblem.title}
+              description={
+                activeProblem.description ||
+                (activeProblem as ReviewableProblem).statementMarkdown ||
+                activeProblem.statement ||
+                ''
+              }
+              inputFormat={activeProblem.inputDescription}
+              outputFormat={activeProblem.outputDescription}
+              constraints={activeProblem.constraints}
+              subtasks={activeProblem.subtasks}
+              samples={activeProblem.samples || []}
+              timeLimitMs={(activeProblem.timeLimit ?? 1) * 1000}
+              memoryLimitMb={activeProblem.memoryLimit ?? 256}
+              fallbackHtml={activeProblem.statementHtml}
+            />
           </div>
         ) : (
           <div>

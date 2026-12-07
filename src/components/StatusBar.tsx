@@ -19,7 +19,7 @@ export const StatusBar: React.FC = () => {
   const { networkMode, isConnected, latency, serverUrl } = useNetwork();
   const { role, user } = useAuth();
   const [showNetworkModal, setShowNetworkModal] = useState(false);
-  const [appVersion, setAppVersion] = useState<string>('1.2.8');
+  const [appVersion, setAppVersion] = useState<string>('2.1.3');
 
   useEffect(() => {
     const electronApi = (window as ElectronWindow).electronAPI;

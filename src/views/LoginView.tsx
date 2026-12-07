@@ -16,7 +16,9 @@ import {
   Lightbulb,
   ShieldCheck,
   GraduationCap,
-  Monitor
+  Monitor,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { isElectron } from '../lib/api';
 import { LANDiscoveryModal } from '../components/LANDiscoveryModal';
@@ -262,11 +264,14 @@ export const LoginView: React.FC = () => {
     };
   }, [canvasEnabled, theme]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showNetworkModal, setShowNetworkModal] = useState(false);
   const [isDownloadingDesktop, setIsDownloadingDesktop] = useState(false);
   const [desktopDownloadNotice, setDesktopDownloadNotice] = useState<string | null>(null);
+  const isHostRole = localStorage.getItem('schooljudge_device_role') === 'host';
+  const effectiveMode = isHostRole ? 'login' : mode;
 
   useEffect(() => {
     if (serverUrl) {
@@ -281,12 +286,28 @@ export const LoginView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim()) return;
+
+    if (effectiveMode === 'register' && !fullName.trim()) {
+      setErrorMsg('Vui lòng nhập họ và tên.');
+      return;
+    }
+    if (!username.trim()) {
+      setErrorMsg('Vui lòng nhập tên đăng nhập hoặc mã thí sinh.');
+      return;
+    }
+    if (!password.trim()) {
+      setErrorMsg('Vui lòng nhập mật khẩu.');
+      return;
+    }
+    if (effectiveMode === 'register' && !className.trim()) {
+      setErrorMsg('Vui lòng nhập hoặc chọn lớp học.');
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMsg('');
 
-    const res = mode === 'register'
+    const res = effectiveMode === 'register'
       ? await register({
           username,
           password,
@@ -298,7 +319,19 @@ export const LoginView: React.FC = () => {
     setIsSubmitting(false);
 
     if (!res.success) {
-      setErrorMsg(res.error || 'Đăng nhập không thành công');
+      const rawErr = res.error || '';
+      const isNetworkErr =
+        rawErr.includes('Failed to fetch') ||
+        rawErr.includes('NetworkError') ||
+        rawErr.includes('Load failed') ||
+        rawErr.toLowerCase().includes('fetch');
+      if (isNetworkErr) {
+        setErrorMsg('Không thể kết nối tới máy chủ. Vui lòng kiểm tra server hoặc địa chỉ IP.');
+      } else if (!isConnected && (!rawErr || rawErr === 'Sai tên đăng nhập hoặc mật khẩu')) {
+        setErrorMsg('Không thể kết nối tới máy chủ hoặc máy chủ phản hồi lỗi. Vui lòng kiểm tra cấu hình mạng.');
+      } else {
+        setErrorMsg(rawErr || (effectiveMode === 'register' ? 'Đăng ký không thành công' : 'Đăng nhập không thành công'));
+      }
     }
   };
 
@@ -306,17 +339,18 @@ export const LoginView: React.FC = () => {
     <div
       onMouseMove={handleBackdropPointer}
       style={{
-      flex: 1,
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      padding: '16px 24px',
-      maxHeight: '100vh',
-      overflowY: 'auto',
-      position: 'relative',
-      zIndex: 1
-    }}>
+        minHeight: '100dvh',
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        padding: '16px 12px',
+        overflowX: 'hidden',
+        position: 'relative',
+        zIndex: 1
+      }}
+    >
       {/* Interactive 60fps 3D Wireframe Icosahedron & Parallax Constellation Canvas */}
       {canvasEnabled && (
         <canvas
@@ -342,7 +376,7 @@ export const LoginView: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: '430px',
-          padding: '24px 30px',
+          padding: '22px 20px',
           margin: 'auto 0',
           position: 'relative',
           zIndex: 1
@@ -366,7 +400,7 @@ export const LoginView: React.FC = () => {
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '6px' }}>
             <h2 style={{ fontSize: '1.45rem', fontWeight: 600, fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))' }}>
-              {mode === 'login' ? 'Đăng nhập SchoolJudge' : 'Đăng ký học sinh'}
+              {effectiveMode === 'login' ? 'Đăng nhập ChauCaoJudge' : 'Đăng ký học sinh'}
             </h2>
             <span style={{
               fontSize: '0.68rem',
@@ -383,7 +417,7 @@ export const LoginView: React.FC = () => {
           </div>
 
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.45 }}>
-            {mode === 'login' ? 'Ứng dụng tự động nhận diện vai trò (Giáo viên / Học sinh) theo tài khoản của bạn' : 'Hệ thống thi đấu và chấm bài lập trình nội bộ trường học'}
+            {effectiveMode === 'login' ? 'Ứng dụng tự động nhận diện vai trò (Giáo viên / Học sinh) theo tài khoản của bạn' : 'Hệ thống thi đấu và chấm bài lập trình nội bộ trường học'}
           </p>
         </div>
 
@@ -458,8 +492,8 @@ export const LoginView: React.FC = () => {
         )}
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {mode === 'register' && (
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {effectiveMode === 'register' && (
             <div>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                 HỌ VÀ TÊN
@@ -488,7 +522,7 @@ export const LoginView: React.FC = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 style={{ paddingLeft: '38px' }}
-                autoFocus={mode === 'login'}
+                autoFocus={effectiveMode === 'login'}
                 required
               />
             </div>
@@ -501,19 +535,44 @@ export const LoginView: React.FC = () => {
             <div style={{ position: 'relative' }}>
               <Key size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 className="input-field"
                 placeholder="Nhập mật khẩu của bạn"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                style={{ paddingLeft: '38px' }}
+                style={{ paddingLeft: '38px', paddingRight: '40px' }}
                 maxLength={128}
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword(prev => !prev)}
+                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: '28px',
+                  height: '28px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'transparent',
+                  border: 'none',
+                  borderRadius: 'var(--radius-sm, 6px)',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
             </div>
           </div>
 
-          {mode === 'register' && (
+          {effectiveMode === 'register' && (
             <div>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                 LỚP HỌC (Ví dụ: 11C7, 10A1...)
@@ -556,25 +615,28 @@ export const LoginView: React.FC = () => {
               </>
             ) : (
               <>
-                {mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'} <ArrowRight size={16} />
+                {effectiveMode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'} <ArrowRight size={16} />
               </>
             )}
           </button>
         </form>
 
         <div style={{ marginTop: '14px', textAlign: 'center' }}>
+          {!isHostRole && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ fontSize: '0.78rem', width: '100%', marginBottom: '8px' }}
+              onClick={() => {
+                setMode(current => current === 'login' ? 'register' : 'login');
+                setErrorMsg('');
+              }}
+            >
+              {effectiveMode === 'login' ? 'Đăng ký bằng mã tham gia lớp' : 'Đã có tài khoản? Đăng nhập'}
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ fontSize: '0.78rem', width: '100%', marginBottom: '8px' }}
-            onClick={() => {
-              setMode(current => current === 'login' ? 'register' : 'login');
-              setErrorMsg('');
-            }}
-          >
-            {mode === 'login' ? 'Đăng ký bằng mã tham gia lớp' : 'Đã có tài khoản? Đăng nhập'}
-          </button>
-          <button
             className="btn btn-outline btn-sm"
             style={{ fontSize: '0.78rem', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
             onClick={() => setShowNetworkModal(true)}
@@ -591,20 +653,22 @@ export const LoginView: React.FC = () => {
             border: '1px solid var(--border-subtle)',
             borderRadius: 'var(--radius-md)',
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '8px',
             fontSize: '0.8rem'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
               <span style={{ color: 'var(--text-muted)' }}>Cấu hình máy:</span>
               <span style={{
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                color: localStorage.getItem('schooljudge_device_role') === 'host' ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-success, var(--accent-emerald))'
+                color: isHostRole ? 'var(--ccj-primary, var(--primary-light))' : 'var(--ccj-success, var(--accent-emerald))'
               }}>
-                {localStorage.getItem('schooljudge_device_role') === 'host' ? (
+                {isHostRole ? (
                   <>
                     <ShieldCheck size={16} /> Máy Chủ Giáo Viên
                   </>
@@ -616,10 +680,10 @@ export const LoginView: React.FC = () => {
               </span>
             </div>
             {confirmResetRole ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-secondary btn-sm"
                   style={{ fontSize: '0.72rem', padding: '3px 8px' }}
                   onClick={async () => {
                     setConfirmResetRole(false);
@@ -641,7 +705,7 @@ export const LoginView: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                style={{ fontSize: '0.72rem', padding: '3px 8px', flexShrink: 0 }}
                 onClick={() => setConfirmResetRole(true)}
               >
                 Đổi Vai Trò
@@ -650,18 +714,18 @@ export const LoginView: React.FC = () => {
           </div>
         </div>
 
-        {/* Banner Tải App Desktop khi người dùng truy cập từ Web */}
-        {!isElectron() && (
+        {/* Compact secondary desktop app download banner for web students */}
+        {!isElectron() && !isHostRole && (
           <div className="login-download-banner" style={{
             marginTop: '12px',
-            padding: '10px 14px',
+            padding: '10px 12px',
             background: 'var(--ccj-surface-low, var(--bg-surface))',
             border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
             borderRadius: 'var(--radius-md)',
             textAlign: 'center'
           }}>
-            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginBottom: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <Monitor size={16} />
+            <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-secondary))', marginBottom: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Monitor size={14} />
               <span>Bạn đang truy cập trên trình duyệt Web?</span>
             </div>
             <button
@@ -677,26 +741,29 @@ export const LoginView: React.FC = () => {
                   setDesktopDownloadNotice(res.message);
                 }
               }}
-              className="btn btn-primary cozy-btn-download"
+              className="btn btn-outline btn-sm cozy-btn-download"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
+                gap: '6px',
                 width: '100%',
                 fontWeight: 600,
-                fontSize: '0.84rem',
-                padding: '9px 16px',
-                background: 'var(--ccj-primary-container, var(--primary))',
-                color: 'var(--ccj-on-primary-container, #ffffff)'
+                fontSize: '0.78rem',
+                padding: '8px 12px',
+                height: 'auto',
+                minHeight: '36px',
+                whiteSpace: 'normal',
+                textAlign: 'center',
+                lineHeight: 1.35
               }}
               title="Tải ứng dụng cài đặt ChauCaoJudge Desktop cho máy tính (.exe / .AppImage)"
             >
-              <Download size={15} />
-              {isDownloadingDesktop ? 'Đang kiểm tra bộ cài...' : 'Tải Cài Đặt ChauCaoJudge Desktop (.exe)'}
+              <Download size={14} style={{ flexShrink: 0 }} />
+              <span>{isDownloadingDesktop ? 'Đang kiểm tra bộ cài...' : 'Tải Cài Đặt ChauCaoJudge Desktop (.exe)'}</span>
             </button>
             {desktopDownloadNotice && (
-              <div role="status" style={{ marginTop: '8px', fontSize: '0.78rem', color: 'var(--accent-amber)', textAlign: 'left' }}>
+              <div role="status" style={{ marginTop: '8px', fontSize: '0.76rem', color: 'var(--accent-amber)', textAlign: 'left' }}>
                 {desktopDownloadNotice}
               </div>
             )}

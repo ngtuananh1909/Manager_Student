@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api';
 import { Achievement, Reward, RewardRedemption, AchievementRarity, AchievementConditionType } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { ConfirmModal } from '../../components/ui';
 import {
   Trophy,
   Gift,
@@ -25,7 +26,8 @@ import {
   Ticket,
   Sliders,
   Save,
-  Users
+  Users,
+  Star
 } from 'lucide-react';
 
 const CF_RARITY_META: Record<string, { label: string; color: string; bg: string }> = {
@@ -93,15 +95,13 @@ export const AchievementsManager: React.FC = () => {
   }, [toast]);
   const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
 
-  // Escape key dismissal for all modals in AchievementsManager
+  // Escape key dismissal for non-confirm modals in AchievementsManager (ConfirmModal handles its own Escape)
   useEffect(() => {
-    const hasOpenModal = isAchModalOpen || isRewardModalOpen || Boolean(awardingAch) || Boolean(confirmDialog);
+    const hasOpenModal = isAchModalOpen || isRewardModalOpen || Boolean(awardingAch);
     if (!hasOpenModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (confirmDialog && !confirmBusy) {
-        setConfirmDialog(null);
-      } else if (awardingAch && !awardingLoading) {
+      if (awardingAch && !awardingLoading) {
         setAwardingAch(null);
       } else if (isRewardModalOpen && !savingReward) {
         setIsRewardModalOpen(false);
@@ -111,7 +111,7 @@ export const AchievementsManager: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAchModalOpen, isRewardModalOpen, awardingAch, confirmDialog, confirmBusy, awardingLoading, savingReward, savingAch]);
+  }, [isAchModalOpen, isRewardModalOpen, awardingAch, awardingLoading, savingReward, savingAch]);
 
   // Admin Gacha Codeforces & Effects state
   const [gachaOverview, setGachaOverview] = useState<any>(null);
@@ -627,7 +627,7 @@ export const AchievementsManager: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="🔍 Tìm kiếm thành tựu theo tên, mã hoặc mô tả"
+                placeholder="Tìm kiếm thành tựu theo tên, mã hoặc mô tả"
                 value={achSearch}
                 onChange={e => { setAchSearch(e.target.value); setAchPage(1); }}
                 style={{ paddingLeft: '36px', width: '100%' }}
@@ -822,7 +822,7 @@ export const AchievementsManager: React.FC = () => {
               <input
                 type="text"
                 className="input-field"
-                placeholder="🔍 Tìm kiếm phần thưởng trong kho"
+                placeholder="Tìm kiếm phần thưởng trong kho"
                 value={rewardSearch}
                 onChange={e => setRewardSearch(e.target.value)}
                 style={{ paddingLeft: '36px', width: '100%' }}
@@ -867,7 +867,9 @@ export const AchievementsManager: React.FC = () => {
                   </p>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '1.05rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '16px' }}>
-                    <span>⭐ {reward.pointsRequired} điểm</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Star size={16} /> {reward.pointsRequired} điểm
+                    </span>
                   </div>
                 </div>
 
@@ -994,20 +996,20 @@ export const AchievementsManager: React.FC = () => {
         <div data-testid="admin-gacha-panel" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {/* Summary Stats Row */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--primary)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>TỔNG LƯỢT QUAY GACHA</div>
+            <div className="glass-card" style={{ padding: '16px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Tổng lượt quay Gacha</div>
               <div data-testid="admin-gacha-total-pulls" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.totalPulls ?? gachaOverview?.stats?.totalPulls ?? 0}
               </div>
             </div>
-            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid var(--accent-emerald)' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>VẬT PHẨM ĐÃ SỞ HỮU</div>
+            <div className="glass-card" style={{ padding: '16px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Vật phẩm đã sở hữu</div>
               <div data-testid="admin-gacha-total-owned" style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.totalOwnedItems ?? gachaOverview?.stats?.totalOwnedItems ?? 0}
               </div>
             </div>
-            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #dc2626' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>RƠI BẬC HIẾM (CM → LGM)</div>
+            <div className="glass-card" style={{ padding: '16px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Rơi bậc hiếm (CM → LGM)</div>
               <div data-testid="admin-gacha-rare-drops" style={{ fontSize: '1.5rem', fontWeight: 600, color: '#dc2626', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
                 {gachaOverview?.rarityBreakdown
                   ? (Number(gachaOverview.rarityBreakdown.candidate_master || 0)
@@ -1017,17 +1019,17 @@ export const AchievementsManager: React.FC = () => {
                   : (gachaOverview?.stats?.rareDropCount ?? (gachaOverview?.rareDrops?.length ?? 0))}
               </div>
             </div>
-            <div className="glass-card" style={{ padding: '16px', borderLeft: '4px solid #d97706' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>TRẠNG THÁI TOÀN TRƯỜNG</div>
-              <div style={{ fontSize: '0.96rem', fontWeight: 600, color: gachaEnabled ? 'var(--status-ac-text)' : 'var(--status-wa-text)', marginTop: '8px' }}>
-                {gachaEnabled ? '✓ Gacha đang mở' : '⛔ Gacha đang tạm khóa'}
+            <div className="glass-card" style={{ padding: '16px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>Trạng thái toàn trường</div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 600, color: gachaEnabled ? 'var(--status-ac-text)' : 'var(--status-wa-text)', marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                {gachaEnabled ? <><CheckCircle2 size={16} /> Gacha đang mở</> : <><XCircle size={16} /> Gacha đang tạm khóa</>}
               </div>
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
             {/* Card 1: Gacha & Avatar Policy Config */}
-            <div className="glass-card" style={{ padding: '20px', borderLeft: '4px solid var(--primary)' }}>
+            <div className="glass-card" style={{ padding: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
                 <Sliders size={18} style={{ color: 'var(--primary)' }} />
                 <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-main)' }}>
@@ -1175,7 +1177,7 @@ export const AchievementsManager: React.FC = () => {
             </div>
 
             {/* Card 2: Grant Gacha Tickets to Student or Whole Class */}
-            <form onSubmit={handleGrantTickets} className="glass-card" style={{ padding: '20px', borderLeft: '4px solid var(--accent-emerald)' }}>
+            <form onSubmit={handleGrantTickets} className="glass-card" style={{ padding: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
                 <Ticket size={18} style={{ color: 'var(--accent-emerald)' }} />
                 <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-main)' }}>
@@ -1287,8 +1289,8 @@ export const AchievementsManager: React.FC = () => {
           {/* Card 3: Recent Gacha Pulls & Rare Drops Table */}
           <div className="glass-card" style={{ padding: '0', overflow: 'hidden' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontWeight: 600, fontSize: '0.96rem', color: 'var(--text-main)' }}>
-                🎰 Lịch Sử Quay Gacha &amp; Rơi Vật Phẩm Hiếm Gần Đây
+              <div style={{ fontWeight: 600, fontSize: '0.96rem', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <Sparkles size={16} style={{ color: 'var(--primary)' }} /> Lịch Sử Quay Gacha &amp; Rơi Vật Phẩm Hiếm Gần Đây
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={fetchGachaOverview} disabled={gachaLoading}>
                 <RefreshCw size={13} /> Làm mới
@@ -1337,7 +1339,11 @@ export const AchievementsManager: React.FC = () => {
                           </span>
                         </td>
                         <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          {pull.isDuplicate ? `Trùng (+${pull.shardsAwarded || 0} Mảnh Rating)` : '✨ Mở khóa mới'}
+                          {pull.isDuplicate ? `Trùng (+${pull.shardsAwarded || 0} Mảnh Rating)` : (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <Sparkles size={14} style={{ color: 'var(--primary)' }} /> Mở khóa mới
+                            </span>
+                          )}
                           {pull.triggeredPity ? ` • Pity ${String(pull.triggeredPity).toUpperCase()}` : ''}
                         </td>
                         <td style={{ textAlign: 'right', fontSize: '0.78rem', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
@@ -1573,7 +1579,7 @@ export const AchievementsManager: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Số điểm cần đổi (⭐):</label>
+                  <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Số điểm cần đổi:</label>
                   <input
                     type="number"
                     min={1}
@@ -1760,61 +1766,26 @@ export const AchievementsManager: React.FC = () => {
         </div>
       )}
 
-      {confirmDialog && (
-        <div className="modal-backdrop" onClick={() => !confirmBusy && setConfirmDialog(null)}>
-          <div
-            className="glass-card modal-content"
-            role="dialog"
-            aria-modal="true"
-            style={{ maxWidth: '420px', width: '100%', padding: '22px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                aria-label="Đóng"
-                disabled={confirmBusy}
-                onClick={() => setConfirmDialog(null)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
-              {confirmDialog.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button
-                type="button"
-                className="btn btn-outline"
-                disabled={confirmBusy}
-                onClick={() => setConfirmDialog(null)}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } catch (err: any) {
-                    showToast('error', err?.message || 'Thao tác thất bại');
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-              >
-                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ''}
+        description={confirmDialog?.message || ''}
+        variant="danger"
+        isLoading={confirmBusy}
+        onCancel={() => !confirmBusy && setConfirmDialog(null)}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } catch (err: any) {
+            showToast('error', err?.message || 'Thao tác thất bại');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
 
       {toast && (
         <div

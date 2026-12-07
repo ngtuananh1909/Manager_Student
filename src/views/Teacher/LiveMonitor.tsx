@@ -5,7 +5,8 @@ import { Submission, BatchGradeProgress, Contest, Problem } from '../../types';
 import { resolveProblemSubmission } from '../../lib/scoring';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
-import { DiffViewer } from '../../components/DiffViewer';
+import { EmptyState, FilterBar } from '../../components/ui';
+import { SubmissionResultPanel } from '../../components/shared';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
 import {
   Activity,
@@ -103,7 +104,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
       if (badgeRef.current) {
         const kb = entry.bytes > 0 ? `${Math.max(1, Math.round(entry.bytes / 1024))} KB` : '';
         const fpsVal = entry.fps || gridFps;
-        badgeRef.current.textContent = isPaused ? '⏸ TẠM DỪNG' : `${fpsVal} FPS${kb ? ` • ${kb}` : ''}`;
+        badgeRef.current.textContent = isPaused ? 'Tạm dừng' : `${fpsVal} FPS${kb ? ` • ${kb}` : ''}`;
       }
       if (windowLabelRef.current && entry.activeWindow && !hasActiveBurst) {
         windowLabelRef.current.textContent = entry.activeWindow;
@@ -214,8 +215,8 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
           {isLocked ? (
-            <span style={{ fontSize: '0.66rem', fontWeight: 600, color: 'var(--status-wa-text)', background: 'var(--status-wa-bg)', padding: '1px 6px', borderRadius: '4px' }}>
-              🔒 KHÓA
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem', fontWeight: 600, color: 'var(--status-wa-text)', background: 'var(--status-wa-bg)', padding: '1px 6px', borderRadius: '4px' }}>
+              <Lock size={10} /> Khóa
             </span>
           ) : (
             <span
@@ -283,7 +284,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             fontFamily: 'var(--font-mono)',
           }}
         >
-          {isPaused ? 'TẠM DỪNG' : hasActiveBurst ? 'BURST' : telemetryIsIdle ? 'IDLE' : `${gridFps} FPS`}
+          {isPaused ? 'Tạm dừng' : hasActiveBurst ? 'Burst' : telemetryIsIdle ? 'Idle' : `${gridFps} FPS`}
         </span>
 
         {/* Top-right: AC 100% badge */}
@@ -609,8 +610,13 @@ export const LiveMonitor: React.FC = () => {
   const [inspectorRightTab, setInspectorRightTab] = useState<'tests' | 'code'>('tests');
   const [inspectorCustomMsg, setInspectorCustomMsg] = useState('');
   const [inspectorActionToast, setInspectorActionToast] = useState<string | null>(null);
-  const [expandedWAIndices, setExpandedWAIndices] = useState<Set<number>>(new Set());
+  const [selectedTestIdx, setSelectedTestIdx] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  // Reset selected testcase when switching inspected student or problem
+  useEffect(() => {
+    setSelectedTestIdx(null);
+  }, [inspectStudent?.userId, inspectorProblemId]);
 
   // Broadcast Modals (Toàn phòng)
   const [broadcastAlertModal, setBroadcastAlertModal] = useState(false);
@@ -1556,7 +1562,7 @@ export const LiveMonitor: React.FC = () => {
     setInspectorProblemId(targetProb);
     setInspectorRightTab('tests');
     setInspectorCustomMsg('');
-    setExpandedWAIndices(new Set());
+    setSelectedTestIdx(null);
   };
 
   const copyCode = (code: string) => {
@@ -1574,17 +1580,16 @@ export const LiveMonitor: React.FC = () => {
   return (
     <div style={{ flex: 1, padding: '16px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
-      {/* ── TOP COMMAND BAR (GỌN TRONG 2 HÀNG) ── */}
-      <div className="glass-panel" style={{ padding: '12px 18px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+      {/* Top Command Bar: consolidated into 2 clean rows */}
+      <div className="glass-panel" style={{ padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
 
-        {/* HÀNG 1: ĐIỀU KHIỂN KỲ THI & TÁC VỤ TOÀN PHÒNG */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
-          {/* Trái: Chọn đề + Cổng nộp + Chấm lại + Status dot */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Activity size={18} style={{ color: 'var(--accent-emerald)' }} />
-              <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)', }}>
-                GIÁM SÁT THI LAN
+        {/* Row 1: Contest selector, submission portal, regrade, and room-wide actions */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingBottom: '10px', borderBottom: '1px solid var(--border-subtle)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+              <Activity size={17} style={{ color: 'var(--accent-emerald)' }} />
+              <span style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                Giám sát thi LAN
               </span>
             </div>
 
@@ -1592,12 +1597,12 @@ export const LiveMonitor: React.FC = () => {
               className="input-field"
               value={selectedContestId}
               onChange={e => setSelectedContestId(e.target.value)}
-              style={{ fontWeight: 600, fontSize: '0.84rem', padding: '5px 10px', minWidth: '240px', color: 'var(--accent-cyan)' }}
+              style={{ fontWeight: 600, fontSize: '0.8rem', padding: '4px 8px', minWidth: '185px', maxWidth: '250px', color: 'var(--accent-cyan)' }}
             >
-              <option value="all">── Tất cả kỳ thi & phòng thi ──</option>
+              <option value="all">-- Tất cả kỳ thi & phòng thi --</option>
               {contests.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.title} ({c.mode === 'offline' ? 'LAN' : 'Online'} • {c.status === 'running' ? 'Đang thi' : 'Ended'})
+                  {c.title} ({c.mode === 'offline' ? 'LAN' : 'Online'} • {c.status === 'running' ? 'Đang thi' : 'Đã kết thúc'})
                 </option>
               ))}
             </select>
@@ -1609,9 +1614,10 @@ export const LiveMonitor: React.FC = () => {
                 background: submissionsClosed ? 'rgba(244,63,94,0.15)' : 'rgba(16,185,129,0.15)',
                 border: `1px solid ${submissionsClosed ? 'rgba(244,63,94,0.4)' : 'rgba(16,185,129,0.4)'}`,
                 color: submissionsClosed ? '#f87171' : '#34d399',
-                fontSize: '0.76rem',
-                padding: '4px 10px',
+                fontSize: '0.74rem',
+                padding: '4px 9px',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
@@ -1619,29 +1625,29 @@ export const LiveMonitor: React.FC = () => {
               title="Đóng / mở nhận bài nộp"
             >
               {submissionsClosed ? <Lock size={12} /> : <Unlock size={12} />}
-              {submissionsClosed ? 'Cổng: KHÓA' : 'Cổng: MỞ'}
+              {submissionsClosed ? 'Cổng: Khóa' : 'Cổng: Mở'}
             </button>
 
             {batchRunning ? (
               <button
                 className="btn btn-danger btn-sm"
                 onClick={handleCancelBatch}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px', fontSize: '0.74rem', fontWeight: 600, whiteSpace: 'nowrap' }}
               >
-                <StopCircle size={12} /> Dừng Chấm
+                <StopCircle size={12} /> Dừng chấm
               </button>
             ) : (
               <button
                 className="btn btn-primary btn-sm"
                 onClick={handleBatchGrade}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px', fontSize: '0.74rem', fontWeight: 600, whiteSpace: 'nowrap' }}
                 title="Chấm lại toàn bộ bài nộp"
               >
-                <PlayCircle size={12} /> Chấm Lại
+                <PlayCircle size={12} /> Chấm lại
               </button>
             )}
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', color: 'var(--text-muted)', marginLeft: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.73rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
               <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
               <span>LAN Live</span>
               {queueStatus.queueLength > 0 && (
@@ -1650,39 +1656,157 @@ export const LiveMonitor: React.FC = () => {
             </div>
           </div>
 
-          {/* Phải: Tác vụ toàn phòng */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               type="button"
               className="btn btn-sm btn-outline"
               onClick={() => setBroadcastAlertModal(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#60a5fa', borderColor: 'rgba(96,165,250,0.4)' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '4px 10px', whiteSpace: 'nowrap', color: '#60a5fa', borderColor: 'rgba(96,165,250,0.4)' }}
             >
-              <Send size={12} /> Nhắn Toàn Phòng
+              <Send size={12} /> Nhắn toàn phòng
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline"
               onClick={() => setBroadcastLockDialog(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '4px 10px', whiteSpace: 'nowrap', color: '#f87171', borderColor: 'rgba(239,68,68,0.4)' }}
             >
-              <Lock size={12} /> Khóa Toàn Phòng
+              <Lock size={12} /> Khóa toàn phòng
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline"
               onClick={handleBroadcastUnlock}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '5px 11px', color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '4px 10px', whiteSpace: 'nowrap', color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }}
             >
-              <Unlock size={12} /> Mở Toàn Phòng
+              <Unlock size={12} /> Mở toàn phòng
             </button>
           </div>
         </div>
 
-        {/* HÀNG 2: 5 NÚT LỌC KIÊM THỐNG KÊ (INTERACTIVE KPI PILLS) + TÌM KIẾM + CHUYỂN VIEW */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>
-          {/* 5 Interactive KPI Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        {/* Row 2: Interactive KPI filter pills, search, sort, CCTV stream controls, and view toggle */}
+        <div style={{ marginTop: '10px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
+          <FilterBar
+            actions={
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', width: '140px' }}>
+                  <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Tìm tên, lớp"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    style={{ paddingLeft: '26px', fontSize: '0.76rem', height: '29px' }}
+                  />
+                </div>
+
+                <select
+                  className="input-field"
+                  value={sortBy}
+                  onChange={e => setSortBy(e.target.value as any)}
+                  style={{ fontSize: '0.76rem', padding: '3px 7px', height: '29px', width: '120px' }}
+                >
+                  <option value="score_desc">Điểm cao → thấp</option>
+                  <option value="judging">Đang chấm trước</option>
+                  <option value="warnings">Nhiều cảnh báo</option>
+                  <option value="name">Tên A → Z</option>
+                  <option value="recent">Mới hoạt động</option>
+                </select>
+
+                {/* CCTV Bandwidth Controls: FPS (0.5 / 1 / 2) + Pause + Page Size (12 / 16) */}
+                {viewMode === 'cctv' && (
+                  <div
+                    data-testid="live-monitor-fps-toolbar"
+                    style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'nowrap' }}
+                  >
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '2px',
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: '6px',
+                        padding: '2px'
+                      }}
+                      title="Tốc độ khung hình lưới CCTV (mặc định 1 FPS để siêu mượt 50–100 máy)"
+                    >
+                      {([0.5, 1, 2] as const).map((fpsOpt) => (
+                        <button
+                          key={fpsOpt}
+                          type="button"
+                          data-testid={`monitor-fps-${fpsOpt}`}
+                          onClick={() => handleChangeGridFps(fpsOpt)}
+                          style={{
+                            fontSize: '0.71rem',
+                            fontWeight: 600,
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            border: 'none',
+                            whiteSpace: 'nowrap',
+                            cursor: 'pointer',
+                            background: gridFps === fpsOpt ? 'var(--primary)' : 'transparent',
+                            color: gridFps === fpsOpt ? '#fff' : 'var(--text-secondary)'
+                          }}
+                        >
+                          {fpsOpt} FPS
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="monitor-pause-btn"
+                      className={`btn btn-sm ${isPaused ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={handleTogglePaused}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', height: '29px', padding: '0 8px', whiteSpace: 'nowrap' }}
+                      title={isPaused ? 'Tiếp tục nhận luồng màn hình' : 'Tạm dừng toàn bộ luồng màn hình'}
+                    >
+                      {isPaused ? <><Play size={12} /> Tiếp tục</> : <><Pause size={12} /> Tạm dừng</>}
+                    </button>
+
+                    <select
+                      data-testid="monitor-pagesize-select"
+                      className="input-field"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value) === 16 ? 16 : 12);
+                        setCurrentPage(1);
+                      }}
+                      style={{ fontSize: '0.74rem', padding: '2px 6px', height: '29px', width: '92px' }}
+                      title="Số màn hình trên mỗi trang CCTV"
+                    >
+                      <option value={12}>12 máy/tr</option>
+                      <option value={16}>16 máy/tr</option>
+                    </select>
+                  </div>
+                )}
+
+                {/* View mode switcher: CCTV Grid & Scoreboard Matrix */}
+                <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '2px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
+                    onClick={() => setViewMode('cctv')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', padding: '3px 8px', whiteSpace: 'nowrap' }}
+                    title="Xem lưới màn hình camera phòng máy"
+                  >
+                    <Tv size={13} /> <span>Lưới</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`linear-tab ${viewMode === 'matrix' ? 'active' : ''}`}
+                    onClick={() => setViewMode('matrix')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', padding: '3px 8px', whiteSpace: 'nowrap' }}
+                    title="Xem bảng ma trận điểm và bài nộp"
+                  >
+                    <Table size={13} /> <span>Bảng điểm</span>
+                  </button>
+                </div>
+              </div>
+            }
+          >
             <button
               type="button"
               onClick={() => setKpiFilter('all')}
@@ -1690,15 +1814,16 @@ export const LiveMonitor: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 borderRadius: '6px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: kpiFilter === 'all' ? 'var(--primary)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'all' ? '#fff' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'all' ? 'var(--primary)' : 'var(--border-subtle)'}`,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
               }}
             >
               Tất cả ({kpiStats.total})
@@ -1711,19 +1836,20 @@ export const LiveMonitor: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 borderRadius: '6px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'working' ? '#34d399' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'working' ? 'rgba(16, 185, 129, 0.5)' : 'var(--border-subtle)'}`,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
               }}
             >
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
-              Đang làm bài ({kpiStats.working})
+              Đang làm ({kpiStats.working})
             </button>
 
             <button
@@ -1733,18 +1859,19 @@ export const LiveMonitor: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 borderRadius: '6px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.04)',
                 color: kpiFilter === 'submitted' ? '#38bdf8' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'submitted' ? 'rgba(56, 189, 248, 0.4)' : 'var(--border-subtle)'}`,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
               }}
             >
-              Đã nộp / Chấm ({kpiStats.submitted})
+              Đã nộp ({kpiStats.submitted})
               {kpiStats.judging > 0 && <RefreshCw size={11} className="animate-spin" color="#f59e0b" />}
             </button>
 
@@ -1755,15 +1882,16 @@ export const LiveMonitor: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 borderRadius: '6px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: kpiFilter === 'attention' ? 'rgba(245, 158, 11, 0.25)' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255,255,255,0.04)',
                 color: kpiStats.attention > 0 ? '#fbbf24' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'attention' ? '#f59e0b' : kpiStats.attention > 0 ? 'rgba(245, 158, 11, 0.35)' : 'var(--border-subtle)'}`,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
               }}
             >
               Cần chú ý ({kpiStats.attention})
@@ -1776,15 +1904,16 @@ export const LiveMonitor: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 borderRadius: '6px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 600,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: kpiFilter === 'locked' ? 'rgba(239, 68, 68, 0.3)' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255,255,255,0.04)',
                 color: kpiStats.locked > 0 ? '#f87171' : 'var(--text-secondary)',
                 border: `1px solid ${kpiFilter === 'locked' ? '#ef4444' : kpiStats.locked > 0 ? 'rgba(239, 68, 68, 0.4)' : 'var(--border-subtle)'}`,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
               }}
             >
               <Lock size={12} /> Bị khóa ({kpiStats.locked})
@@ -1794,125 +1923,7 @@ export const LiveMonitor: React.FC = () => {
                 </span>
               )}
             </button>
-          </div>
-
-          {/* Phải: Tìm kiếm + Sắp xếp + Chuyển 2 chế độ View */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative', width: '180px' }}>
-              <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                className="input-field"
-                placeholder="Tìm tên, lớp"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                style={{ paddingLeft: '26px', fontSize: '0.78rem', height: '30px' }}
-              />
-            </div>
-
-            <select
-              className="input-field"
-              value={sortBy}
-              onChange={e => setSortBy(e.target.value as any)}
-              style={{ fontSize: '0.78rem', padding: '3px 8px', height: '30px', width: '135px' }}
-            >
-              <option value="score_desc">Điểm cao → thấp</option>
-              <option value="judging">Đang chấm trước</option>
-              <option value="warnings">Nhiều cảnh báo</option>
-              <option value="name">Tên A → Z</option>
-              <option value="recent">Mới hoạt động</option>
-            </select>
-
-            {/* CCTV Bandwidth Controls: FPS (0.5 / 1 / 2) + Pause + Page Size (12 / 16) */}
-            {viewMode === 'cctv' && (
-              <div
-                data-testid="live-monitor-fps-toolbar"
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
-              >
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '2px',
-                    background: 'var(--bg-surface-elevated)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: '6px',
-                    padding: '2px'
-                  }}
-                  title="Tốc độ khung hình lưới CCTV (mặc định 1 FPS để siêu mượt 50–100 máy)"
-                >
-                  {([0.5, 1, 2] as const).map((fpsOpt) => (
-                    <button
-                      key={fpsOpt}
-                      type="button"
-                      data-testid={`monitor-fps-${fpsOpt}`}
-                      onClick={() => handleChangeGridFps(fpsOpt)}
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        padding: '3px 7px',
-                        borderRadius: '4px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: gridFps === fpsOpt ? 'var(--primary)' : 'transparent',
-                        color: gridFps === fpsOpt ? '#fff' : 'var(--text-secondary)'
-                      }}
-                    >
-                      {fpsOpt} FPS
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="monitor-pause-btn"
-                  className={`btn btn-sm ${isPaused ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={handleTogglePaused}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', height: '30px', padding: '0 10px' }}
-                  title={isPaused ? 'Tiếp tục nhận luồng màn hình' : 'Tạm dừng toàn bộ luồng màn hình'}
-                >
-                  {isPaused ? <><Play size={13} /> Tiếp tục</> : <><Pause size={13} /> Tạm dừng</>}
-                </button>
-
-                <select
-                  data-testid="monitor-pagesize-select"
-                  className="input-field"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value) === 16 ? 16 : 12);
-                    setCurrentPage(1);
-                  }}
-                  style={{ fontSize: '0.75rem', padding: '2px 8px', height: '30px', width: '108px' }}
-                  title="Số màn hình trên mỗi trang CCTV"
-                >
-                  <option value={12}>12 máy/trang</option>
-                  <option value={16}>16 máy/trang</option>
-                </select>
-              </div>
-            )}
-
-            {/* 2 Chế độ xem: CCTV Grid & Scoreboard Matrix */}
-            <div style={{ display: 'flex', background: 'var(--bg-surface-elevated)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
-              <button
-                type="button"
-                className={`linear-tab ${viewMode === 'cctv' ? 'active' : ''}`}
-                onClick={() => setViewMode('cctv')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '4px 10px' }}
-                title="Xem lưới màn hình camera phòng máy"
-              >
-                <Tv size={14} /> <span>Lưới Màn Hình</span>
-              </button>
-              <button
-                type="button"
-                className={`linear-tab ${viewMode === 'matrix' ? 'active' : ''}`}
-                onClick={() => setViewMode('matrix')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', padding: '4px 10px' }}
-                title="Xem bảng ma trận điểm và bài nộp"
-              >
-                <Table size={14} /> <span>Bảng Điểm Ma Trận</span>
-              </button>
-            </div>
-          </div>
+          </FilterBar>
         </div>
       </div>
 
@@ -1932,7 +1943,7 @@ export const LiveMonitor: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ShieldAlert size={16} color="#ef4444" />
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#fca5a5' }}>
-              YÊU CẦU MỞ KHÓA:
+              Yêu cầu mở khóa:
             </span>
             <span style={{ fontSize: '0.82rem', color: '#fff' }}>
               <strong>{studentPings[0].fullName}</strong> ({studentPings[0].username}): "{studentPings[0].message}"
@@ -1964,14 +1975,12 @@ export const LiveMonitor: React.FC = () => {
 
       {/* ── NỘI DUNG CHÍNH: CHẾ ĐỘ 1 (CCTV GRID) HOẶC CHẾ ĐỘ 2 (SCOREBOARD MATRIX) ── */}
       {filteredStudents.length === 0 ? (
-        <div className="glass-card" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-          <UserIcon size={32} style={{ color: 'var(--text-muted)', marginBottom: '8px', opacity: 0.5 }} />
-          <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
-            Không tìm thấy thí sinh phù hợp
-          </div>
-          <p style={{ fontSize: '0.78rem', maxWidth: '360px', margin: '0 auto' }}>
-            Thử chuyển bộ lọc về "Tất cả" hoặc thay đổi từ khóa tìm kiếm.
-          </p>
+        <div className="glass-card">
+          <EmptyState
+            icon={<UserIcon size={22} />}
+            title="Không tìm thấy thí sinh phù hợp"
+            description="Thử chuyển bộ lọc về &quot;Tất cả&quot; hoặc thay đổi từ khóa tìm kiếm."
+          />
         </div>
       ) : viewMode === 'cctv' ? (
         /* ── VIEW 1: LƯỚI MÀN HÌNH CCTV ZERO-RE-RENDER (BINARY JPEG + PHÂN TRANG) ── */
@@ -2337,7 +2346,7 @@ export const LiveMonitor: React.FC = () => {
                 <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', textAlign: 'center' }}>
                   <span style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>TRẠNG THÁI</span>
                   <strong style={{ fontSize: '0.85rem', color: lockStates[inspectStudent.userId]?.isLocked ? 'var(--ccj-error, #f87171)' : 'var(--ccj-success, var(--accent-emerald))' }}>
-                    {lockStates[inspectStudent.userId]?.isLocked ? 'ĐANG BỊ KHÓA' : 'BÌNH THƯỜNG'}
+                    {lockStates[inspectStudent.userId]?.isLocked ? 'Đang bị khóa' : 'Bình thường'}
                   </strong>
                 </div>
 
@@ -2536,7 +2545,7 @@ export const LiveMonitor: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setInspectorProblemId(prob.problemId);
-                          setExpandedWAIndices(new Set());
+                          setSelectedTestIdx(null);
                         }}
                         style={{
                           padding: '4px 10px',
@@ -2589,71 +2598,28 @@ export const LiveMonitor: React.FC = () => {
                       </span>
                     </div>
 
-                    {/* Sub-tab 1: Lưới Testcases */}
+                    {/* Sub-tab 1: Testcase Breakdown */}
                     {inspectorRightTab === 'tests' ? (
                       <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {activeInspectorProblem.finalSubmission?.details && activeInspectorProblem.finalSubmission.details.length > 0 ? (
-                          activeInspectorProblem.finalSubmission.details.map((tc: any, tcIdx: number) => {
-                            const isExpanded = expandedWAIndices.has(tcIdx);
-                            const isAC = tc.status === 'AC';
-                            const isWA = tc.status === 'WA';
-                            const isTLE = tc.status === 'TLE';
-                            const color = isAC ? '#10b981' : isWA ? '#ef4444' : isTLE ? '#f59e0b' : '#a855f7';
-
-                            return (
-                              <div
-                                key={tcIdx}
-                                style={{
-                                  background: 'var(--bg-app)',
-                                  border: `1px solid ${color}33`,
-                                  borderRadius: '6px',
-                                  padding: '8px 10px',
-                                  fontSize: '0.76rem'
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                                      Test {String(tc.testIndex || tcIdx + 1).padStart(2, '0')}
-                                    </span>
-                                    <span style={{ fontWeight: 600, color, fontFamily: 'var(--font-mono)' }}>
-                                      {tc.status}
-                                    </span>
-                                  </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-                                      {tc.time || 0}ms • {tc.memory || 0}MB
-                                    </span>
-                                    {tc.diff && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setExpandedWAIndices(prev => {
-                                          const next = new Set(prev);
-                                          next.has(tcIdx) ? next.delete(tcIdx) : next.add(tcIdx);
-                                          return next;
-                                        })}
-                                        style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '3px', background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}
-                                      >
-                                        {isExpanded ? 'Ẩn Diff' : 'Xem Diff'}
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Inline Diff Viewer */}
-                                {isExpanded && tc.diff && (
-                                  <div style={{ marginTop: '8px' }}>
-                                    <DiffViewer diff={tc.diff} truncated={tc.diffTruncated} />
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })
+                        {activeInspectorProblem.finalSubmission ? (
+                          <SubmissionResultPanel
+                            status={activeInspectorProblem.finalSubmission.status}
+                            score={activeInspectorProblem.finalSubmission.score}
+                            maxScore={activeInspectorProblem.points}
+                            passedTests={activeInspectorProblem.finalSubmission.passedTests}
+                            totalTests={activeInspectorProblem.finalSubmission.totalTests}
+                            timeMs={activeInspectorProblem.finalSubmission.executionTime}
+                            memoryKb={activeInspectorProblem.finalSubmission.memoryUsed}
+                            compileError={activeInspectorProblem.finalSubmission.compileError}
+                            testResults={activeInspectorProblem.finalSubmission.details || []}
+                            selectedTestIdx={selectedTestIdx}
+                            onSelectTest={(idx) => setSelectedTestIdx(prev => (prev === idx ? null : idx))}
+                          />
                         ) : (
-                          <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                            {activeInspectorProblem.submissionCount === 0 ? 'Thí sinh chưa nộp bài này' : 'Chưa có thông tin testcase'}
-                          </div>
+                          <EmptyState
+                            compact
+                            title={activeInspectorProblem.submissionCount === 0 ? 'Thí sinh chưa nộp bài này' : 'Chưa có thông tin testcase'}
+                          />
                         )}
                       </div>
                     ) : (

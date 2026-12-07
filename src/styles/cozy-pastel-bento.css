@@ -760,7 +760,7 @@ html[data-theme="cozy"] .activity-rail {
   background: rgba(255, 253, 249, 0.96);
   border-right: 4px solid #ffffff;
   box-shadow: 6px 0 24px -8px color-mix(in oklab, var(--foreground) 9%, transparent);
-  z-index: 40;
+  z-index: var(--z-shell, 20);
 }
 
 html[data-theme="cozy"] .rail-brand-icon {
@@ -802,7 +802,7 @@ html[data-theme="cozy"] .desktop-view-header {
   border-bottom: 3px solid #ffffff;
   box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--foreground) 8%, transparent);
   position: relative;
-  z-index: 25;
+  z-index: var(--z-shell, 20);
 }
 
 html[data-theme="cozy"] .desktop-workspace > * {

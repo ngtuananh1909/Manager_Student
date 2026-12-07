@@ -44,19 +44,20 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [lanUrl, setLanUrlState] = useState<string>(() => {
-    const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
-
-    // In web browser (non-Electron), always prioritize the origin the user actually visited
-    if (!isElectron && typeof window !== 'undefined' && window.location?.origin && window.location.origin.startsWith('http')) {
-      if (window.location.port === '5173') {
-        return `${window.location.protocol}//${window.location.hostname}:4000`;
-      }
-      return cleanUrl(window.location.origin);
-    }
-
     const saved = localStorage.getItem('schooljudge_lan_url');
     if (saved) {
       return cleanUrl(saved);
+    }
+
+    const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
+
+    // In web browser (non-Electron), default to backend port 4000 on Vite dev ports or visited origin in production
+    if (!isElectron && typeof window !== 'undefined' && window.location?.origin && window.location.origin.startsWith('http')) {
+      const devPorts = ['5173', '5174', '5175'];
+      if (devPorts.includes(window.location.port) || import.meta.env?.DEV) {
+        return `${window.location.protocol}//${window.location.hostname}:4000`;
+      }
+      return cleanUrl(window.location.origin);
     }
 
     return 'http://localhost:4000';
@@ -117,8 +118,18 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const start = Date.now();
       const res = await fetch(`${serverUrl}/api/ping`, { signal: AbortSignal.timeout(2500) });
       if (isCancelled?.()) return false;
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.toLowerCase().includes('application/json')) {
+        let data: any;
+        try {
+          data = await res.json();
+        } catch {
+          if (!isCancelled?.()) {
+            setIsConnected(false);
+            setLatency(null);
+          }
+          return false;
+        }
         if (isCancelled?.()) return true;
         const measured = Date.now() - start;
         // Only trigger state update if latency changed significantly (> 15ms) to avoid re-rendering entire app tree
@@ -134,6 +145,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return true;
       } else {
         setIsConnected(false);
+        setLatency(null);
         return false;
       }
     } catch {
@@ -340,20 +352,41 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const testConnection = async (target: string): Promise<{ success: boolean; latency?: number; error?: string }> => {
-    let cleanUrl = target.trim();
-    if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-      cleanUrl = `http://${cleanUrl}`;
+    const connectionErrorMsg = 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra server hoặc địa chỉ IP.';
+    const cleaned = cleanUrl(target);
+    if (!cleaned) {
+      return { success: false, error: connectionErrorMsg };
     }
 
     try {
       const start = Date.now();
-      const res = await fetch(`${cleanUrl}/api/ping`, { signal: AbortSignal.timeout(4000) });
-      if (res.ok) {
-        return { success: true, latency: Date.now() - start };
+      const res = await fetch(`${cleaned}/api/ping`, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) {
+        return { success: false, error: `Máy chủ phản hồi mã lỗi ${res.status}` };
       }
-      return { success: false, error: `Máy chủ phản hồi mã lỗi ${res.status}` };
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        return { success: false, error: 'Địa chỉ này không phải máy chủ ChauCaoJudge (phản hồi không phải JSON).' };
+      }
+      try {
+        await res.json();
+      } catch {
+        return { success: false, error: 'Phản hồi từ máy chủ không hợp lệ (JSON lỗi).' };
+      }
+      return { success: true, latency: Date.now() - start };
     } catch (e: any) {
-      return { success: false, error: e.message || 'Không thể kết nối' };
+      const rawMsg = e?.message || '';
+      if (
+        !rawMsg ||
+        rawMsg.includes('Failed to fetch') ||
+        rawMsg.includes('NetworkError') ||
+        rawMsg.includes('Load failed') ||
+        e?.name === 'AbortError' ||
+        e?.name === 'TimeoutError'
+      ) {
+        return { success: false, error: connectionErrorMsg };
+      }
+      return { success: false, error: rawMsg };
     }
   };
 

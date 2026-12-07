@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
+import { AppModal } from '../ui/AppModal';
 import {
   Sparkles,
-  X,
   Zap,
   Volume2,
   VolumeX,
@@ -225,7 +226,7 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
         document.documentElement.getAttribute('data-ui-3d') === 'off';
       if (suppressed || ui3dOff) return;
       gsap.fromTo(
-        panelRef.current,
+        '.vfx-studio-panel',
         { opacity: 0, scale: 0.98, y: 8 },
         {
           opacity: 1,
@@ -240,18 +241,16 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
     { dependencies: [isOpen, suppressed], scope: panelRef }
   );
 
-  // Escape key close
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(pathname);
+
+  // Auto-close modal when navigating to another route
   useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      if (isOpen) onClose();
+    }
+  }, [pathname, isOpen, onClose]);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -672,48 +671,77 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
   };
 
   return createPortal(
-    <div
-      className="vfx-studio-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={panelRef}
+    <div ref={panelRef} data-testid="vfx-studio-modal">
+      <AppModal
+        isOpen={isOpen}
+        onClose={onClose}
+        icon={
+          <div className="vfx-studio-icon-badge" aria-hidden="true">
+            <Sparkles size={20} />
+          </div>
+        }
+        title="VFX & Custom Studio"
+        subtitle="Tùy biến hiệu ứng cá nhân siêu mượt · Lưu tự động trên máy của bạn"
+        maxWidth={980}
+        maxHeight="91vh"
         className="vfx-studio-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="vfx-studio-title"
-        data-testid="vfx-studio-modal"
-      >
-        {/* Header */}
-        <div className="vfx-studio-header">
-          <div className="vfx-studio-title-wrap">
-            <div className="vfx-studio-icon-badge" aria-hidden="true">
-              <Sparkles size={20} />
+        bodyStyle={{
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+        footer={
+          <div
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div className="vfx-studio-footer-left">
+              <button
+                type="button"
+                data-testid="btn-vfx-preview-takeover"
+                onClick={() => handlePreviewTakeover()}
+                className="vfx-studio-btn-primary"
+              >
+                Xem thử Phủ Kín Màn Hình
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-vfx-preview-cheer"
+                onClick={handlePreviewCheer}
+                className="vfx-studio-btn-secondary"
+              >
+                Thử Cổ Vũ 4 Góc
+              </button>
             </div>
-            <div className="vfx-studio-title-col">
-              <h2 id="vfx-studio-title" className="vfx-studio-title">
-                ✨ VFX &amp; Custom Studio
-              </h2>
-              <p className="vfx-studio-subtitle">
-                Tùy biến hiệu ứng cá nhân siêu mượt · Lưu tự động trên máy của bạn
-              </p>
+
+            <div className="vfx-studio-footer-right">
+              <button
+                type="button"
+                data-testid="btn-vfx-reset"
+                onClick={() => {
+                  resetSettings();
+                  showNotice('Đã khôi phục toàn bộ cài đặt VFX về mặc định Tiêu chuẩn.');
+                }}
+                className="vfx-studio-btn-ghost"
+              >
+                ↺ Khôi phục mặc định
+              </button>
+
+              <button type="button" onClick={onClose} className="vfx-studio-btn-done">
+                Xong
+              </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng VFX Studio"
-            data-testid="btn-vfx-studio-close"
-            className="vfx-studio-close-btn"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
+        }
+      >
         {/* Quick Section Anchor Pills */}
         <div className="vfx-studio-nav">
           {[
@@ -742,7 +770,7 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
           {/* Exam Safety Banner */}
           <div className="vfx-studio-safety-banner">
             <div>
-              <strong>🛡️ An Toàn Phòng Thi:</strong> Toàn bộ hiệu ứng tự động ẩn 100% khi vào kỳ
+              <strong>An Toàn Phòng Thi:</strong> Toàn bộ hiệu ứng tự động ẩn 100% khi vào kỳ
               thi chính thức hoặc khi bật Giảm hiệu ứng, và tự bật lại khi ra ngoài tự luyện.
               {suppressed && (
                 <span className="vfx-studio-suppressed-chip">Đang tạm ẩn tự động</span>
@@ -878,6 +906,7 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
                     disabled={!settings.soundEnabled}
                     onClick={() => playVfxChime('ac', settings.soundVolume)}
                     className="vfx-studio-auto-btn"
+                    style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                   >
                     Nghe thử
                   </button>
@@ -1212,7 +1241,7 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
                     onClick={() => serverVideoInputRef.current?.click()}
                     className="vfx-studio-btn-secondary"
                   >
-                    {uploadingVideo ? 'Đang tải lên LAN...' : '📡 Tải Lên Máy Chủ LAN'}
+                    {uploadingVideo ? 'Đang tải lên LAN...' : 'Tải Lên Máy Chủ LAN'}
                   </button>
                 )}
 
@@ -1583,47 +1612,7 @@ export const VfxStudioModal: React.FC<VfxStudioModalProps> = ({
           </section>
         </div>
 
-        {/* Sticky Footer: Live Preview & Reset */}
-        <div className="vfx-studio-footer">
-          <div className="vfx-studio-footer-left">
-            <button
-              type="button"
-              data-testid="btn-vfx-preview-takeover"
-              onClick={() => handlePreviewTakeover()}
-              className="vfx-studio-btn-primary"
-            >
-              ⚡ Xem thử Phủ Kín Màn Hình
-            </button>
-
-            <button
-              type="button"
-              data-testid="btn-vfx-preview-cheer"
-              onClick={handlePreviewCheer}
-              className="vfx-studio-btn-secondary"
-            >
-              🎉 Thử Cổ Vũ 4 Góc
-            </button>
-          </div>
-
-          <div className="vfx-studio-footer-right">
-            <button
-              type="button"
-              data-testid="btn-vfx-reset"
-              onClick={() => {
-                resetSettings();
-                showNotice('Đã khôi phục toàn bộ cài đặt VFX về mặc định Tiêu chuẩn.');
-              }}
-              className="vfx-studio-btn-ghost"
-            >
-              ↺ Khôi phục mặc định
-            </button>
-
-            <button type="button" onClick={onClose} className="vfx-studio-btn-done">
-              Xong
-            </button>
-          </div>
-        </div>
-      </div>
+      </AppModal>
     </div>,
     document.body
   );

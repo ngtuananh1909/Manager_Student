@@ -25,6 +25,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch, downloadAuthenticatedFile, getAccessToken } from '../../lib/api';
 import { DiagnosticsInfo } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { ConfirmModal } from '../../components/ui';
 import {
   Server,
   Cpu,
@@ -214,19 +215,18 @@ export const JudgeSettings: React.FC = () => {
   }, [toast]);
   const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
 
+  // Escape key dismissal for device modal (ConfirmModal handles its own Escape)
   useEffect(() => {
-    if (!showDeviceModal && !confirmDialog) return;
+    if (!showDeviceModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (confirmDialog && !confirmBusy) {
-        setConfirmDialog(null);
-      } else if (showDeviceModal) {
+      if (showDeviceModal) {
         setShowDeviceModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showDeviceModal, confirmDialog, confirmBusy]);
+  }, [showDeviceModal]);
 
   // Auto-Update State
   const [currentAppVersion, setCurrentAppVersion] = useState<string>('2.1.3');
@@ -1232,7 +1232,11 @@ export const JudgeSettings: React.FC = () => {
         const data: DiagnosticsInfo = await res.json();
         setDiag(data);
         setCompilerPath(data.settings.compilerPath || 'g++');
-        setServerName(data.settings.serverName || 'Phòng Máy Chấm C++ Nội Bộ');
+        if (data.settings.serverName === 'SchoolJudge — Phòng Tin Học') {
+          setServerName('ChauCaoJudge — Phòng Tin Học');
+        } else {
+          setServerName(data.settings.serverName || 'ChauCaoJudge — Phòng Tin Học');
+        }
         const rawSettings = data.settings as Record<string, any>;
         setContestMode(rawSettings.contestMode === true || rawSettings.contestMode === 'true' || rawSettings.contestMode === 1);
         setFreezeScoreboard(rawSettings.freezeScoreboard === true || rawSettings.freezeScoreboard === 'true');
@@ -1295,7 +1299,8 @@ export const JudgeSettings: React.FC = () => {
 
   return (
     <div style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+      <div style={{ maxWidth: '1360px', margin: '0 auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', gap: '16px', flexWrap: 'wrap' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Server size={24} style={{ color: 'var(--ccj-primary, var(--primary-light))' }} />
@@ -1314,13 +1319,12 @@ export const JudgeSettings: React.FC = () => {
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--ccj-outline, var(--text-muted))' }}>Đang kiểm tra hệ thống...</div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '230px minmax(0, 1fr)', alignItems: 'start', gap: '24px' }}>
           {/* 6-Group Sticky Left Section Nav */}
           <aside
             aria-label="Mục lục cài đặt máy chấm"
             style={{
-              width: '220px',
-              flexShrink: 0,
+              width: '100%',
               position: 'sticky',
               top: '12px',
               background: 'var(--ccj-surface-low, var(--bg-surface))',
@@ -1363,9 +1367,7 @@ export const JudgeSettings: React.FC = () => {
           {/* Diagnostic Status Cards */}
           <div id="js-sec-1" style={{ scrollMarginTop: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
             {/* Docker Status */}
-            <div className="glass-card" style={{
-              borderLeft: `4px solid ${diag?.hasDocker ? 'var(--accent-emerald)' : 'var(--accent-amber)'}`
-            }}>
+            <div className="glass-card">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>DOCKER CONTAINER SANDBOX</span>
                 {diag?.hasDocker ? (
@@ -1385,9 +1387,7 @@ export const JudgeSettings: React.FC = () => {
             </div>
 
             {/* G++ Compiler Status */}
-            <div className="glass-card" style={{
-              borderLeft: `4px solid ${diag?.hasGpp ? 'var(--accent-emerald)' : 'var(--accent-cyan)'}`
-            }}>
+            <div className="glass-card">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>TRÌNH BIÊN DỊCH C++ (G++)</span>
                 {diag?.hasGpp ? (
@@ -1407,7 +1407,7 @@ export const JudgeSettings: React.FC = () => {
             </div>
 
             {/* LAN Beacon Status */}
-            <div className="glass-card" style={{ borderLeft: '4px solid var(--primary)' }}>
+            <div className="glass-card">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>PHÁT BEACON MẠNG LAN</span>
                 <span className="badge badge-ac">Đang Phát Sóng</span>
@@ -1424,7 +1424,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* QUẢN TRỊ GIAO DIỆN & CUSTOM THEME TOÀN TRƯỜNG (ADMIN POLICY CARD) */}
           {/* ================================================================= */}
-          <div id="js-sec-2" className="glass-card" data-testid="admin-theme-policy-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
+          <div id="js-sec-2" className="glass-card" data-testid="admin-theme-policy-card" style={{ scrollMarginTop: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Palette size={22} style={{ color: 'var(--primary)' }} />
@@ -1606,7 +1606,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* THẺ CHẾ ĐỘ CPU & HIỆU NĂNG MÁY CHẤM (DYNAMIC WIN32 CORE AFFINITY) */}
           {/* ================================================================= */}
-          <div id="js-sec-3" className="glass-card" data-testid="cpu-profile-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
+          <div id="js-sec-3" className="glass-card" data-testid="cpu-profile-card" style={{ scrollMarginTop: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Cpu size={22} style={{ color: 'var(--primary)' }} />
@@ -1951,7 +1951,6 @@ export const JudgeSettings: React.FC = () => {
               <div
                 className="glass-card"
                 data-testid="card-custom-data-dir"
-                style={{ borderLeft: '4px solid var(--accent-cyan)' }}
               >
                 {/* Header */}
                 <div
@@ -2380,7 +2379,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ================================================================= */}
           {/* THẺ SAO LƯU & KHÔI PHỤC SQLITE TỰ ĐỘNG (ONLINE WAL BACKUP)        */}
           {/* ================================================================= */}
-          <div id="js-sec-4" className="glass-card" data-testid="sqlite-backup-card" style={{ scrollMarginTop: '16px', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
+          <div id="js-sec-4" className="glass-card" data-testid="sqlite-backup-card" style={{ scrollMarginTop: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <HardDrive size={22} style={{ color: 'var(--accent-emerald)' }} />
@@ -2603,7 +2602,7 @@ export const JudgeSettings: React.FC = () => {
                   className="input-field"
                   value={serverName}
                   onChange={(e) => setServerName(e.target.value)}
-                  placeholder="Ví dụ: Phòng Máy 1 - Thầy Nam (10A1)"
+                  placeholder="Ví dụ: ChauCaoJudge — Phòng Tin Học"
                 />
               </div>
 
@@ -2725,7 +2724,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ======================================================== */}
           {/* ANTI-ROTE LEARNING SYSTEM CONFIGURATION (HỌC THẬT)       */}
           {/* ======================================================== */}
-          <form onSubmit={handleSaveAntiRoteConfig} className="glass-panel" style={{ padding: '24px', marginTop: '16px', borderLeft: '4px solid #f59e0b' }}>
+          <form onSubmit={handleSaveAntiRoteConfig} className="glass-panel" style={{ padding: '24px', marginTop: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div>
                 <h3 style={{ fontSize: '1.15rem', margin: 0, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2915,7 +2914,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ==================================================== */}
           {/* LAN & CLOUDFLARE TUNNEL AUTO-UPDATE MANAGEMENT CARD  */}
           {/* ==================================================== */}
-          <div id="js-sec-6" className="glass-card" style={{ scrollMarginTop: '16px', marginTop: '8px', borderLeft: '4px solid var(--ccj-primary, var(--primary))' }}>
+          <div id="js-sec-6" className="glass-card" style={{ scrollMarginTop: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <ArrowUpCircle size={22} style={{ color: 'var(--primary)' }} />
@@ -3122,7 +3121,7 @@ export const JudgeSettings: React.FC = () => {
           {/* ============================================================== */}
           {/* DOCKER POSTGRESQL / SQL BACKUP -> SQLITE MIGRATION CARD        */}
           {/* ============================================================== */}
-          <div className="glass-card" style={{ marginTop: '8px', borderLeft: '4px solid var(--accent-emerald)' }}>
+          <div className="glass-card" style={{ marginTop: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Database size={22} style={{ color: 'var(--accent-emerald)' }} />
@@ -3673,62 +3672,32 @@ export const JudgeSettings: React.FC = () => {
         </div>
       )}
 
-      {confirmDialog && (
-        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)}>
-          <div
-            className="glass-panel"
-            role="dialog"
-            aria-modal="true"
-            style={{ width: '100%', maxWidth: '500px', padding: '22px', borderRadius: '14px' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                aria-label="Đóng"
-                disabled={confirmBusy}
-                onClick={() => setConfirmDialog(null)}
-              >
-                ✕
-              </button>
-            </div>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', whiteSpace: 'pre-line', marginBottom: '18px', lineHeight: 1.5 }}>
-              {confirmDialog.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button
-                type="button"
-                className="btn btn-outline"
-                disabled={confirmBusy}
-                onClick={() => setConfirmDialog(null)}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } catch (err: any) {
-                    showToast('error', err?.message || 'Thao tác thất bại');
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-              >
-                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ''}
+        description={
+          <span style={{ whiteSpace: 'pre-line' }}>
+            {confirmDialog?.message || ''}
+          </span>
+        }
+        variant="primary"
+        isLoading={confirmBusy}
+        onCancel={() => !confirmBusy && setConfirmDialog(null)}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } catch (err: any) {
+            showToast('error', err?.message || 'Thao tác thất bại');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
 
+      </div>
       {toast && (
         <div
           role="status"

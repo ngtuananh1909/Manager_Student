@@ -1262,9 +1262,8 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                 fontSize: '0.78rem',
                 color: 'var(--text-secondary)',
                 background: 'var(--bg-surface-elevated)',
-                borderLeft: '3px solid var(--accent-cyan)',
                 padding: '6px 10px',
-                borderRadius: '0 6px 6px 0'
+                borderRadius: '6px'
               }}>
                 <strong style={{ color: 'var(--text-main)' }}>Lời nhắn giáo viên:</strong> {studentClassPacing.note}
               </div>
@@ -2099,11 +2098,6 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                               className="glass-card"
                               style={{
                                 padding: '10px 14px',
-                                borderLeft: ex.isPassed
-                                  ? '3.5px solid var(--accent-emerald)'
-                                  : (ex.userScore || 0) > 0
-                                  ? '3.5px solid var(--accent-amber)'
-                                  : '3.5px solid var(--border-medium)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
@@ -2378,7 +2372,6 @@ export const RoadmapView: React.FC<Props> = ({ onSelectProblem }) => {
                                 className="glass-card"
                                 style={{
                                   padding: '12px 14px',
-                                  borderLeft: ex.isPassed ? '4px solid var(--accent-emerald)' : '4px solid var(--border-medium)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',

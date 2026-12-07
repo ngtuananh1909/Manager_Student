@@ -4,6 +4,7 @@ import { useCacheRevalidate } from '../../lib/apiCache';
 import { User, ClassGroup, Contest, StudentAttendance, UserExamRecord, AttendanceStatus } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { UserAvatar3D, CodeforcesNameplate } from '../../components/UserAvatar3D';
+import { ConfirmModal, EmptyState, FilterBar } from '../../components/ui';
 import {
   GraduationCap,
   Users,
@@ -156,12 +157,11 @@ export const StudentManager: React.FC = () => {
   }, [toast]);
   const showToast = (type: 'success' | 'error', message: string) => setToast({ type, message });
 
-  // Escape key dismissal for all modals in StudentManager
+  // Escape key dismissal for non-confirm modals in StudentManager (ConfirmModal handles its own Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (promptDialog && !confirmBusy) setPromptDialog(null);
-      else if (confirmDialog && !confirmBusy) setConfirmDialog(null);
       else if (showPasswordResetModal) setShowPasswordResetModal(null);
       else if (editingClassStudent && !isSavingClasses) setEditingClassStudent(null);
       else if (showBatchModal) setShowBatchModal(false);
@@ -960,9 +960,35 @@ export const StudentManager: React.FC = () => {
             </div>
           </div>
 
-          {/* Action Toolbar & Filters */}
-          <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '280px', flexWrap: 'wrap' }}>
+          {/* Student Table with FilterBar */}
+          <div className="glass-panel" style={{ padding: '0', overflow: 'hidden' }}>
+            <FilterBar
+              actions={
+                <>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleOpenCardsModal()}
+                    title="Xuất thẻ dự thi / danh sách tài khoản ra giấy in hoặc Excel"
+                  >
+                    <Printer size={14} /> In Thẻ Dự Thi
+                  </button>
+
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setShowBatchModal(true)}
+                  >
+                    <FileSpreadsheet size={14} /> Tạo Hàng Loạt (hs01-40)
+                  </button>
+
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowAddSingleModal(true)}
+                  >
+                    <Plus size={14} /> Thêm Học Sinh
+                  </button>
+                </>
+              }
+            >
               {/* Search box */}
               <div style={{ position: 'relative', width: '240px' }}>
                 <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -1001,36 +1027,7 @@ export const StudentManager: React.FC = () => {
                 <option value="offline">Offline</option>
                 <option value="locked">Bị khóa</option>
               </select>
-            </div>
-
-            {/* Action buttons */}
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => handleOpenCardsModal()}
-                title="Xuất thẻ dự thi / danh sách tài khoản ra giấy in hoặc Excel"
-              >
-                <Printer size={14} /> In Thẻ Dự Thi
-              </button>
-
-              <button
-                className="btn btn-outline btn-sm"
-                onClick={() => setShowBatchModal(true)}
-              >
-                <FileSpreadsheet size={14} /> Tạo Hàng Loạt (hs01-40)
-              </button>
-
-              <button
-                className="btn btn-primary btn-sm"
-                onClick={() => setShowAddSingleModal(true)}
-              >
-                <Plus size={14} /> Thêm Học Sinh
-              </button>
-            </div>
-          </div>
-
-          {/* Student Table */}
-          <div className="glass-panel" style={{ padding: '0', overflow: 'hidden' }}>
+            </FilterBar>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
               <thead>
                 <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-medium)', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
@@ -1045,8 +1042,12 @@ export const StudentManager: React.FC = () => {
               <tbody>
                 {filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      Không tìm thấy học sinh nào phù hợp bộ lọc
+                    <td colSpan={6}>
+                      <EmptyState
+                        compact
+                        icon={<Users size={20} />}
+                        title="Không tìm thấy học sinh nào phù hợp bộ lọc"
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -1265,40 +1266,40 @@ export const StudentManager: React.FC = () => {
 
           {/* Attendance Stats Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', marginBottom: '20px' }}>
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-cyan)' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Tổng Thí Sinh Dự Thi</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, marginTop: '2px' }}>{attendanceList.length}</div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-emerald)' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Có Mặt (Đang Thi)</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-emerald)', marginTop: '2px' }}>
                 {presentCount}
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-amber)' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Vắng Có Phép</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-amber)', marginTop: '2px' }}>
                 {absentExcusedCount}
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--accent-rose)' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Vắng Không Phép</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--accent-rose)', marginTop: '2px' }}>
                 {absentUnexcusedCount}
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid var(--primary-light)' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Đã Nộp Bài</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--primary-light)', marginTop: '2px' }}>
                 {submittedCount}
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '14px', borderLeft: '4px solid #ef4444' }}>
+            <div className="glass-panel" style={{ padding: '14px' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Đình Chỉ Thi</div>
               <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#ef4444', marginTop: '2px' }}>
                 {suspendedCount}
@@ -1364,8 +1365,17 @@ export const StudentManager: React.FC = () => {
                   </tr>
                 ) : filteredAttendance.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      Không có thí sinh nào trong ca thi này. Hãy bấm <strong>"Cấu Hình Thí Sinh"</strong> để chọn học sinh vào thi.
+                    <td colSpan={7}>
+                      <EmptyState
+                        compact
+                        icon={<Users size={20} />}
+                        title="Không có thí sinh nào trong ca thi này"
+                        description={
+                          <>
+                            Hãy bấm <strong>&quot;Cấu Hình Thí Sinh&quot;</strong> để chọn học sinh vào thi.
+                          </>
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -2811,42 +2821,26 @@ export const StudentManager: React.FC = () => {
         </div>
       )}
 
-      {confirmDialog && (
-        <div className="modal-overlay" onClick={() => !confirmBusy && setConfirmDialog(null)} style={{ zIndex: 10000 }}>
-          <div className="glass-panel" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: '440px', padding: '22px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{confirmDialog.title}</h3>
-              <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>
-                <X size={14} />
-              </button>
-            </div>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '18px', lineHeight: 1.5 }}>
-              {confirmDialog.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="btn btn-outline" disabled={confirmBusy} onClick={() => setConfirmDialog(null)}>Hủy</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={confirmBusy}
-                onClick={async () => {
-                  setConfirmBusy(true);
-                  try {
-                    await confirmDialog.onConfirm();
-                    setConfirmDialog(null);
-                  } catch (err: any) {
-                    showToast('error', err?.message || 'Thao tác thất bại');
-                  } finally {
-                    setConfirmBusy(false);
-                  }
-                }}
-              >
-                {confirmBusy ? 'Đang xử lý...' : 'Xác nhận'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ''}
+        description={confirmDialog?.message || ''}
+        variant="primary"
+        isLoading={confirmBusy}
+        onCancel={() => !confirmBusy && setConfirmDialog(null)}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } catch (err: any) {
+            showToast('error', err?.message || 'Thao tác thất bại');
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
 
       {promptDialog && (
         <div className="modal-overlay" onClick={() => !confirmBusy && setPromptDialog(null)} style={{ zIndex: 10000 }}>

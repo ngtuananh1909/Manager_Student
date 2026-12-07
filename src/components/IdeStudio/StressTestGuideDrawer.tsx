@@ -475,7 +475,6 @@ export const StressTestGuideDrawer: React.FC<StressTestGuideDrawerProps> = ({
                     borderRadius: '11px',
                     background: 'var(--bg-surface-elevated)',
                     border: '1px solid var(--border-subtle)',
-                    borderLeft: `3.5px solid ${rule.tone}`,
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

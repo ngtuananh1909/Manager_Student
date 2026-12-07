@@ -25,7 +25,9 @@ import {
   Sparkles,
   Zap,
   Info,
-  X
+  X,
+  Users,
+  Search
 } from 'lucide-react';
 
 gsap.registerPlugin(useGSAP);
@@ -37,6 +39,15 @@ interface ProblemDetail {
   score: number;
   status: string;
   bestScore: number;
+}
+
+interface StudentOption {
+  id: string;
+  username: string;
+  fullName?: string;
+  role?: string;
+  className?: string;
+  contestRating?: number;
 }
 
 interface ContestTranscript {
@@ -98,6 +109,9 @@ export const StudentTranscriptView: React.FC = () => {
   const [selectedContest, setSelectedContest] = useState<ContestTranscript | null>(null);
   const [activeGraph, setActiveGraph] = useState<'score' | 'rating'>('score');
   const [certShowcaseOpen, setCertShowcaseOpen] = useState(false);
+  const [studentOptions, setStudentOptions] = useState<StudentOption[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
   const certScopeRef = useRef<HTMLDivElement | null>(null);
   const certCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -160,7 +174,7 @@ export const StudentTranscriptView: React.FC = () => {
     { scope: certScopeRef, dependencies: [certShowcaseOpen], revertOnUpdate: true }
   );
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
   // Extract userId across HashRouter and BrowserRouter
@@ -170,6 +184,7 @@ export const StudentTranscriptView: React.FC = () => {
     || null;
 
   const isPermissionDenied = Boolean(queryUserId && user?.role !== 'host' && queryUserId !== user?.id);
+  const isTeacherWithoutSelection = user?.role === 'host' && !queryUserId;
 
   useEffect(() => {
     if (isPermissionDenied) {
@@ -177,8 +192,31 @@ export const StudentTranscriptView: React.FC = () => {
       setLoading(false);
       return;
     }
+    if (isTeacherWithoutSelection) {
+      // Teacher/Admin context without a selected student: load student list instead of host's empty transcript
+      setData(null);
+      setLoading(false);
+      setError(null);
+      let cancelled = false;
+      setStudentsLoading(true);
+      apiFetch(`${serverUrl}/api/users`)
+        .then(res => (res.ok ? res.json() : []))
+        .then((users: StudentOption[]) => {
+          if (cancelled || !Array.isArray(users)) return;
+          setStudentOptions(users.filter(u => u.role === 'student'));
+        })
+        .catch(() => {
+          if (!cancelled) setStudentOptions([]);
+        })
+        .finally(() => {
+          if (!cancelled) setStudentsLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     fetchTranscript();
-  }, [serverUrl, queryUserId, location.key, isPermissionDenied]);
+  }, [serverUrl, queryUserId, location.key, isPermissionDenied, isTeacherWithoutSelection]);
 
   useEffect(() => {
     const onCosmeticsUpdated = (ev: Event) => {
@@ -229,6 +267,92 @@ export const StudentTranscriptView: React.FC = () => {
           title="Không có quyền truy cập học bạ"
           message="Chỉ giáo viên (Host) mới được phép xem học bạ của học sinh khác. Bạn chỉ có thể xem học bạ cá nhân của mình."
         />
+      </div>
+    );
+  }
+
+  if (isTeacherWithoutSelection) {
+    const q = studentSearch.trim().toLowerCase();
+    const filteredStudents = studentOptions.filter(s =>
+      !q
+      || (s.fullName || '').toLowerCase().includes(q)
+      || s.username.toLowerCase().includes(q)
+      || (s.className || '').toLowerCase().includes(q)
+    );
+
+    return (
+      <div style={{ padding: '28px 32px', maxWidth: '760px', margin: '24px auto', width: '100%' }}>
+        <div className="glass-card" style={{ padding: '24px 28px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'var(--primary-subtle)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Users size={20} />
+            </div>
+            <div>
+              <h1 style={{ fontSize: '1.25rem', fontWeight: 600, margin: 0, color: 'var(--text-main)' }}>
+                Chọn học sinh để xem học bạ
+              </h1>
+              <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                Bạn đang ở chế độ Giáo viên / Quản trị. Vui lòng chọn một học sinh bên dưới để xem học bạ và lịch sử làm bài.
+              </p>
+            </div>
+          </div>
+
+          <div style={{ position: 'relative', marginTop: '16px', marginBottom: '14px' }}>
+            <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              className="input"
+              value={studentSearch}
+              onChange={(e) => setStudentSearch(e.target.value)}
+              placeholder="Tìm theo tên, mã thí sinh hoặc lớp..."
+              style={{ width: '100%', paddingLeft: '36px' }}
+            />
+          </div>
+
+          {studentsLoading ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              Đang tải danh sách học sinh...
+            </div>
+          ) : filteredStudents.length === 0 ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', border: '1px dashed var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+              {studentOptions.length === 0 ? 'Chưa có học sinh nào trong hệ thống.' : 'Không tìm thấy học sinh phù hợp.'}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '420px', overflowY: 'auto' }}>
+              {filteredStudents.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSearchParams({ userId: s.id })}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-app)',
+                    color: 'var(--text-main)',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {s.fullName || s.username}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                      @{s.username}{s.className ? ` · ${s.className}` : ''}
+                    </div>
+                  </div>
+                  <ChevronRight size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -497,7 +621,7 @@ export const StudentTranscriptView: React.FC = () => {
       {/* 2. Key Metrics Row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         {/* GPA */}
-        <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-emerald)' }}>
+        <div className="glass-card" style={{ padding: '18px' }}>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             ĐIỂM TRUNG BÌNH (THANG 10)
           </div>
@@ -513,7 +637,7 @@ export const StudentTranscriptView: React.FC = () => {
         </div>
 
         {/* Rating Codeforces */}
-        <div className="glass-card" style={{ padding: '18px', borderLeft: `4px solid ${currentTier.color}` }}>
+        <div className="glass-card" style={{ padding: '18px' }}>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             RATING CODEFORCES
           </div>
@@ -531,7 +655,7 @@ export const StudentTranscriptView: React.FC = () => {
         </div>
 
         {/* Total Contests */}
-        <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-cyan)' }}>
+        <div className="glass-card" style={{ padding: '18px' }}>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             SỐ KỲ THI ĐÃ THAM GIA
           </div>
@@ -547,7 +671,7 @@ export const StudentTranscriptView: React.FC = () => {
         </div>
 
         {/* Arena Performance */}
-        <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-rose)' }}>
+        <div className="glass-card" style={{ padding: '18px' }}>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'none' }}>
             THI ĐẤU ĐẤU TRƯỜNG 1V1
           </div>

@@ -52,7 +52,9 @@ import {
   Palette,
   Terminal,
   HelpCircle,
-  Keyboard
+  Keyboard,
+  Menu,
+  SlidersHorizontal
 } from 'lucide-react';
 import { apiFetch, isElectron } from '../lib/api';
 import { useEscapeClose } from '../hooks/useEscapeClose';
@@ -73,6 +75,12 @@ interface NavItem {
   badge?: string;
 }
 
+interface NavSection {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
 interface UserCosmeticsFields {
   equippedCosmetics?: unknown;
   avatarUrl?: string | null;
@@ -86,8 +94,11 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const { theme, setTheme, openThemeStudio, isCustomThemeAllowed, ui3dLevel, cycleUi3dLevel, reducedMotion, toggleReducedMotion } = useTheme();
   const { serverUrl } = useNetwork();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showHeaderUtils, setShowHeaderUtils] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const headerUtilsRef = useRef<HTMLDivElement | null>(null);
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
   const [isVfxStudioOpen, setIsVfxStudioOpen] = useState(false);
   const [vfxOwnedIds, setVfxOwnedIds] = useState<string[]>([...DEFAULT_FREE_ITEM_IDS]);
@@ -273,8 +284,37 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   const cmdInputRef = useRef<HTMLInputElement | null>(null);
 
   useEscapeClose(showUserMenu, () => setShowUserMenu(false));
+  useEscapeClose(showHeaderUtils, () => setShowHeaderUtils(false));
+  useEscapeClose(isMobileDrawerOpen, () => setIsMobileDrawerOpen(false));
   useEscapeClose(isShortcutsOpen, () => setIsShortcutsOpen(false));
   useEscapeClose(isCmdOpen, () => setIsCmdOpen(false));
+
+  // Auto-close transient overlays, drawers, and dialogs on route change
+  const prevPathRef = useRef(currentPath);
+  useEffect(() => {
+    if (prevPathRef.current !== currentPath) {
+      prevPathRef.current = currentPath;
+      setIsMobileDrawerOpen(false);
+      setShowHeaderUtils(false);
+      setShowUserMenu(false);
+      setIsShortcutsOpen(false);
+      setIsCmdOpen(false);
+      setIsUpdateLogsOpen(false);
+      setIsVfxStudioOpen(false);
+      setIsAvatarPickerOpen(false);
+    }
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!showHeaderUtils) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (headerUtilsRef.current && !headerUtilsRef.current.contains(event.target as Node)) {
+        setShowHeaderUtils(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showHeaderUtils]);
 
   useEffect(() => {
     if (!showUserMenu) return;
@@ -296,39 +336,82 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     });
   };
 
-  // Student Navigation Tabs
-  const studentNav: NavItem[] = [
-    { id: 'contests', path: '/contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
-    { id: 'problems', path: '/problems', label: 'Kho Bài Tập & Luyện Tập', icon: <Code2 size={18} />, shortcut: '2' },
-    { id: 'workspace', path: '/workspace', label: 'ChauCao IDE', icon: <Terminal size={18} />, shortcut: '3', featured: true, badge: 'C++' },
-    { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '4' },
-    { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '5' },
-    { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '6' },
-    { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '7' },
-    { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '8' },
-    { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '9' },
-    { id: 'hall-of-fame', path: '/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
-    { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
+  // Student Navigation Sections
+  const studentSections: NavSection[] = [
+    {
+      id: 'student-practice',
+      label: 'Thi & Luyện tập',
+      items: [
+        { id: 'contests', path: '/contests', label: 'Kỳ Thi & Kiểm Tra', icon: <Trophy size={18} />, shortcut: '1' },
+        { id: 'problems', path: '/problems', label: 'Kho Bài Tập & Luyện Tập', icon: <Code2 size={18} />, shortcut: '2' },
+        { id: 'workspace', path: '/workspace', label: 'ChauCao IDE', icon: <Terminal size={18} />, shortcut: '3', featured: true, badge: 'C++' },
+        { id: 'sandbox', path: '/sandbox', label: 'Tự Luyện & Test Ground', icon: <FlaskConical size={18} />, shortcut: '6' },
+      ],
+    },
+    {
+      id: 'student-growth',
+      label: 'Lộ trình & Đấu trường',
+      items: [
+        { id: 'roadmap', path: '/roadmap', label: 'Lộ Trình Thuật Toán', icon: <Compass size={18} />, shortcut: '4' },
+        { id: 'arena', path: '/arena', label: 'Đấu Trường 1v1', icon: <Swords size={18} />, shortcut: '5' },
+      ],
+    },
+    {
+      id: 'student-results',
+      label: 'Thành tích & Kết quả',
+      items: [
+        { id: 'leaderboard', path: '/leaderboard', label: 'Bảng Xếp Hạng', icon: <BarChart3 size={18} />, shortcut: '7' },
+        { id: 'submissions', path: '/submissions', label: 'Lịch Sử Nộp Bài', icon: <Layers size={18} />, shortcut: '8' },
+        { id: 'badges', path: '/badges', label: 'Huy Hiệu & Thành Tích', icon: <Sparkles size={18} />, shortcut: '9' },
+        { id: 'hall-of-fame', path: '/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
+        { id: 'transcript', path: '/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
+      ],
+    },
   ];
 
-  // Teacher Navigation Tabs
-  const teacherNav: NavItem[] = [
-    { id: 'contests-manage', path: '/teacher/contests', label: 'Kỳ Thi & Ca Thi', icon: <Trophy size={18} />, shortcut: '1' },
-    { id: 'students', path: '/teacher/students', label: 'Quản Lý Học Sinh', icon: <Users size={18} />, shortcut: '2' },
-    { id: 'problems-manage', path: '/teacher/problems', label: 'Ngân Hàng Đề & Test', icon: <Layers size={18} />, shortcut: '3' },
-    { id: 'roadmap-manage', path: '/teacher/roadmap', label: 'Lộ Trình Học Tập', icon: <Compass size={18} />, shortcut: '4' },
-    { id: 'live-monitor', path: '/teacher/live-monitor', label: 'Giám Sát Phòng Thi Live', icon: <Activity size={18} />, shortcut: '5' },
-    { id: 'leaderboard', path: '/teacher/leaderboard', label: 'Bảng Xếp Hạng & Rating', icon: <BarChart3 size={18} />, shortcut: '6' },
-    { id: 'anti-cheat', path: '/teacher/anti-cheat', label: 'Cảnh Báo Gian Lận', icon: <ShieldAlert size={18} />, shortcut: '7' },
-    { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
-    { id: 'achievements-manage', path: '/teacher/achievements', label: 'Danh Hiệu & Đổi Quà', icon: <Sparkles size={18} /> },
-    { id: 'statistics', path: '/teacher/statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
-    { id: 'teacher-hall-of-fame', path: '/teacher/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
-    { id: 'teacher-transcript', path: '/teacher/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
-    { id: 'settings', path: '/teacher/settings', label: 'Cấu Hình Máy Chấm (Sandbox)', icon: <Settings size={18} />, shortcut: '0' },
+  // Teacher Navigation Sections (4 logical groups)
+  const teacherSections: NavSection[] = [
+    {
+      id: 'teacher-organize',
+      label: 'Tổ chức thi',
+      items: [
+        { id: 'contests-manage', path: '/teacher/contests', label: 'Kỳ Thi & Ca Thi', icon: <Trophy size={18} />, shortcut: '1' },
+        { id: 'classes', path: '/teacher/classes', label: 'Quản Lý Lớp Học', icon: <School size={18} />, shortcut: '8' },
+        { id: 'students', path: '/teacher/students', label: 'Quản Lý Học Sinh', icon: <Users size={18} />, shortcut: '2' },
+      ],
+    },
+    {
+      id: 'teacher-content',
+      label: 'Học liệu & Đề',
+      items: [
+        { id: 'problems-manage', path: '/teacher/problems', label: 'Ngân Hàng Đề & Test', icon: <Layers size={18} />, shortcut: '3' },
+        { id: 'roadmap-manage', path: '/teacher/roadmap', label: 'Lộ Trình Học Tập', icon: <Compass size={18} />, shortcut: '4' },
+        { id: 'achievements-manage', path: '/teacher/achievements', label: 'Danh Hiệu & Đổi Quà', icon: <Sparkles size={18} /> },
+      ],
+    },
+    {
+      id: 'teacher-monitor',
+      label: 'Giám sát & Thống kê',
+      items: [
+        { id: 'live-monitor', path: '/teacher/live-monitor', label: 'Giám Sát Phòng Thi Live', icon: <Activity size={18} />, shortcut: '5' },
+        { id: 'anti-cheat', path: '/teacher/anti-cheat', label: 'Cảnh Báo Gian Lận', icon: <ShieldAlert size={18} />, shortcut: '7' },
+        { id: 'leaderboard', path: '/teacher/leaderboard', label: 'Bảng Xếp Hạng & Rating', icon: <BarChart3 size={18} />, shortcut: '6' },
+        { id: 'statistics', path: '/teacher/statistics', label: 'Báo Cáo Thống Kê', icon: <LineChart size={18} />, shortcut: '9' },
+        { id: 'teacher-hall-of-fame', path: '/teacher/hall-of-fame', label: 'Hall of Fame', icon: <Crown size={18} /> },
+        { id: 'teacher-transcript', path: '/teacher/transcript', label: 'Học Bạ & Báo Cáo Điểm', icon: <GraduationCap size={18} /> },
+      ],
+    },
+    {
+      id: 'teacher-system',
+      label: 'Hệ thống',
+      items: [
+        { id: 'settings', path: '/teacher/settings', label: 'Cấu Hình Máy Chấm', icon: <Settings size={18} />, shortcut: '0' },
+      ],
+    },
   ];
 
-  const currentNavItems = role === 'host' ? teacherNav : studentNav;
+  const currentNavSections = role === 'host' ? teacherSections : studentSections;
+  const currentNavItems = currentNavSections.flatMap((section) => section.items);
 
   // Determine active item using exact match or nested segment prefix
   const activeItem = currentNavItems.find(item => {
@@ -369,11 +452,13 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
   }, [activeItem?.id, isSidebarExpanded, role, theme]);
 
   const handleNavClick = (item: NavItem) => {
+    setIsMobileDrawerOpen(false);
     if (setActiveTab) setActiveTab(item.id);
     navigate(item.path);
   };
 
   const handleBrandClick = () => {
+    setIsMobileDrawerOpen(false);
     const defaultPath = role === 'host' ? '/teacher/contests' : '/contests';
     if (setActiveTab) setActiveTab(role === 'host' ? 'contests-manage' : 'contests');
     navigate(defaultPath);
@@ -595,10 +680,23 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
     }
   };
 
+  const showRailLabels = isSidebarExpanded || isMobileDrawerOpen;
+
   return (
     <div className={`desktop-layout-root ${effectiveIdeFullscreen ? 'ide-fullscreen-mode' : ''}`}>
+      {isMobileDrawerOpen && (
+        <div
+          className="mobile-rail-backdrop"
+          aria-hidden="true"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        />
+      )}
+
       {/* LEFT COLLAPSIBLE ACTIVITY RAIL */}
-      <aside className={`activity-rail ${isSidebarExpanded ? 'expanded' : ''}`} aria-label="Activity Rail">
+      <aside
+        className={`activity-rail ${isSidebarExpanded ? 'expanded' : ''} ${isMobileDrawerOpen ? 'mobile-open' : ''}`}
+        aria-label="Activity Rail"
+      >
         <div className="rail-top">
           {/* Top App Brand with THPT Trí Đức Logo */}
           <div
@@ -610,7 +708,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             <div className="rail-brand-icon">
               <img src="./logo.jpg" alt="THPT Trí Đức" className="brand-logo-img" />
             </div>
-            {isSidebarExpanded && (
+            {showRailLabels && (
               <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
                 <div style={{ fontWeight: 600, fontSize: '0.88rem', fontFamily: 'var(--font-display)', color: 'var(--ccj-on-surface, var(--text-main))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   ChauCao<span style={{ color: 'var(--primary-light)' }}>Judge</span>
@@ -624,7 +722,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
 
           <div className="rail-divider" />
 
-          {/* Primary Navigation Icons */}
+          {/* Grouped Navigation Sections */}
           <nav ref={navGroupRef} className={`rail-nav-group ${railIndicator.visible ? 'has-sliding-indicator' : ''}`}>
             <div
               className="rail-active-indicator"
@@ -639,28 +737,37 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                     : undefined,
               }}
             />
-            {currentNavItems.map((item) => {
-              const isActive = activeItem?.id === item.id;
-            return (
-                <button
-                  key={item.id}
-                  ref={(el) => { navItemRefs.current[item.id] = el; }}
-                  type="button"
-                  data-testid={item.featured ? 'nav-featured-workspace' : undefined}
-                  className={`rail-item ccj-pressable ${item.featured ? 'rail-item-featured-workspace' : ''} ${isActive ? 'active' : ''}`}
-                  onMouseEnter={() => prefetchTab(item.id, role, serverUrl)}
-                  onFocus={() => prefetchTab(item.id, role, serverUrl)}
-                  onClick={() => handleNavClick(item)}
-                  title={`${item.label}${item.shortcut ? ` (Alt+${item.shortcut})` : ''}`}
-                >
-                  <span style={{ display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
-                  {isSidebarExpanded && <span className="rail-item-label">{item.label}</span>}
-                  {isSidebarExpanded && item.badge && (
-                    <span className="rail-workspace-badge">{item.badge}</span>
-                  )}
-                </button>
-              );
-            })}
+            {currentNavSections.map((section, sectionIdx) => (
+              <div key={section.id} className="rail-nav-section">
+                {showRailLabels ? (
+                  <div className="rail-section-label">{section.label}</div>
+                ) : (
+                  sectionIdx > 0 && <div className="rail-section-divider" aria-hidden="true" />
+                )}
+                {section.items.map((item) => {
+                  const isActive = activeItem?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(el) => { navItemRefs.current[item.id] = el; }}
+                      type="button"
+                      data-testid={item.featured ? 'nav-featured-workspace' : undefined}
+                      className={`rail-item ccj-pressable ${item.featured ? 'rail-item-featured-workspace' : ''} ${isActive ? 'active' : ''}`}
+                      onMouseEnter={() => prefetchTab(item.id, role, serverUrl)}
+                      onFocus={() => prefetchTab(item.id, role, serverUrl)}
+                      onClick={() => handleNavClick(item)}
+                      title={`${item.label}${item.shortcut ? ` (Alt+${item.shortcut})` : ''}`}
+                    >
+                      <span style={{ display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
+                      {showRailLabels && <span className="rail-item-label">{item.label}</span>}
+                      {showRailLabels && item.badge && (
+                        <span className="rail-workspace-badge">{item.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
@@ -670,11 +777,11 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
           <button
             type="button"
             onClick={toggleSidebar}
-            className="rail-item"
+            className="rail-item rail-collapse-toggle"
             title={isSidebarExpanded ? 'Thu gọn thanh điều hướng' : 'Mở rộng thanh điều hướng'}
           >
             {isSidebarExpanded ? <PanelLeftClose size={17} style={{ flexShrink: 0 }} /> : <PanelLeftOpen size={17} style={{ flexShrink: 0 }} />}
-            {isSidebarExpanded && <span className="rail-item-label" style={{ fontSize: '0.78rem' }}>Thu gọn menu</span>}
+            {showRailLabels && <span className="rail-item-label" style={{ fontSize: '0.78rem' }}>Thu gọn menu</span>}
           </button>
 
           <div className="rail-divider" />
@@ -685,7 +792,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               className="rail-item"
               onClick={() => setShowUserMenu(!showUserMenu)}
               title={user ? `${user.fullName || user.username} (${role === 'host' ? 'Giáo Viên' : 'Học Sinh'})` : 'Tài khoản'}
-              style={{ width: isSidebarExpanded ? '100%' : '38px', justifyContent: isSidebarExpanded ? 'flex-start' : 'center', padding: isSidebarExpanded ? '0 8px' : 0 }}
+              style={{ width: showRailLabels ? '100%' : '38px', justifyContent: showRailLabels ? 'flex-start' : 'center', padding: showRailLabels ? '0 8px' : 0 }}
             >
               <UserAvatar3D
                 avatarUrl={userCosmetics?.avatarUrl ?? undefined}
@@ -694,7 +801,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                 serverUrl={serverUrl}
                 size="sm"
               />
-              {isSidebarExpanded && (
+              {showRailLabels && (
                 <div style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     <CodeforcesNameplate
@@ -753,6 +860,15 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
         {/* Sub-header / Window Top Context Bar */}
         <header className="desktop-view-header">
           <div className="view-header-title-group">
+            <button
+              type="button"
+              className="mobile-drawer-toggle btn btn-ghost btn-icon"
+              onClick={() => setIsMobileDrawerOpen(true)}
+              aria-label="Mở menu điều hướng"
+              aria-expanded={isMobileDrawerOpen}
+            >
+              <Menu size={18} />
+            </button>
             <span className="view-header-crumb" title="ChauCaoJudge" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--primary-light)', whiteSpace: 'nowrap', flexShrink: 0 }}>
               <img src="./logo.jpg" alt="" style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'contain', background: '#fff' }} />
               ChauCaoJudge
@@ -761,13 +877,13 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
             <h1 className="view-header-title" title={activeTitle}>{activeTitle}</h1>
           </div>
 
-          <div className="view-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
+          <div className="view-header-actions">
             {!isElectron() && (
               <button
                 type="button"
                 onClick={handleDownloadDesktopClick}
                 disabled={isDownloadingDesktop}
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm header-download-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -775,7 +891,8 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   fontSize: '0.78rem',
                   fontWeight: 600,
                   padding: '4px 10px',
-                  whiteSpace: 'nowrap'
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
                 title="Tải ứng dụng ChauCaoJudge Desktop cho máy tính (.exe / .AppImage)"
               >
@@ -790,7 +907,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                   position: 'fixed',
                   top: '56px',
                   right: '20px',
-                  zIndex: 9999,
+                  zIndex: 'var(--z-modal, 110)',
                   maxWidth: '380px',
                   padding: '10px 14px',
                   borderRadius: '10px',
@@ -829,91 +946,105 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
               title="Mở bảng điều hướng nhanh (Ctrl+K)"
             >
               <Search size={12} />
-              <span>Tìm nhanh</span>
+              <span className="shortcut-pill-label">Tìm nhanh</span>
               <kbd>Ctrl</kbd>+<kbd>K</kbd>
-            </button>
-
-            {/* Keyboard Shortcuts Cheat-Sheet Trigger */}
-            <button
-              type="button"
-              onClick={() => setIsShortcutsOpen(true)}
-              className="btn btn-sm btn-ghost"
-              aria-label="Phím tắt bàn phím"
-              style={{
-                padding: '4px 7px',
-                minHeight: '26px',
-                fontSize: '0.72rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-              title="Xem bảng phím tắt bàn phím (?)"
-            >
-              <HelpCircle size={13} />
-              <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}>?</kbd>
-            </button>
-
-            {/* Update Logs (v2.1.0 vs v2.0.0) Trigger */}
-            <button
-              type="button"
-              data-testid="btn-open-update-logs"
-              onClick={() => setIsUpdateLogsOpen(true)}
-              className="btn btn-sm btn-ghost"
-              style={{
-                padding: '4px 9px',
-                minHeight: '26px',
-                fontSize: '0.72rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-              title="Xem Nhật ký cập nhật v2.1.3 so với v2.0.0"
-            >
-              <History size={13} style={{ color: 'var(--primary-light)' }} />
-              <span>Update Logs v2.1.3</span>
-            </button>
-
-            {/* Quick Personal VFX & Custom Studio Trigger */}
-            <button
-              type="button"
-              data-testid="btn-open-vfx-studio"
-              onClick={() => setIsVfxStudioOpen(true)}
-              className="btn btn-sm btn-ghost"
-              style={{
-                padding: '4px 9px',
-                minHeight: '26px',
-                fontSize: '0.72rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontWeight: 600,
-              }}
-              title="Mở VFX & Custom Studio (Hiệu ứng Phủ Kín Màn Hình, Viền 4 góc, Vệt chuột, Power Mode)"
-            >
-              <Sparkles size={13} style={{ color: 'var(--primary-light)' }} />
-              <span>VFX Studio</span>
-            </button>
-
-            {/* Quick Manual Reduced Motion Toggle */}
-            <button
-              type="button"
-              onClick={toggleReducedMotion}
-              className={`btn btn-sm ${reducedMotion ? 'btn-secondary' : 'btn-ghost'}`}
-              aria-pressed={reducedMotion}
-              style={{ padding: '4px 8px', minHeight: '26px', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-              title={reducedMotion ? 'Giảm hiệu ứng: Đang bật (Bấm để tắt)' : 'Bật chế độ Giảm hiệu ứng (Reduced Motion)'}
-            >
-              <ZapOff size={13} style={{ color: reducedMotion ? 'var(--accent-amber)' : 'var(--text-secondary)' }} />
-              <span>Giảm hiệu ứng</span>
             </button>
 
             {/* 3-Way Quick Theme Switcher */}
             <ThemeSwitcher variant="compact" />
+
+            {/* Secondary Utility Actions Menu */}
+            <div ref={headerUtilsRef} className="header-utils-wrap" style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                type="button"
+                data-testid="btn-header-utilities"
+                onClick={() => setShowHeaderUtils((prev) => !prev)}
+                className={`btn btn-sm ${showHeaderUtils ? 'btn-secondary' : 'btn-ghost'}`}
+                aria-haspopup="menu"
+                aria-expanded={showHeaderUtils}
+                aria-label="Tiện ích & Cài đặt nhanh"
+                title="Tiện ích, VFX Studio, Nhật ký cập nhật & Phím tắt"
+                style={{
+                  padding: '4px 8px',
+                  minHeight: '26px',
+                  fontSize: '0.74rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                <SlidersHorizontal size={13} />
+                <span className="header-utils-label">Tiện ích</span>
+              </button>
+
+              {showHeaderUtils && (
+                <div className="header-utils-menu glass-panel animate-fade-in" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="btn-open-vfx-studio"
+                    className="rail-menu-item"
+                    onClick={() => {
+                      setShowHeaderUtils(false);
+                      setIsVfxStudioOpen(true);
+                    }}
+                  >
+                    <Sparkles size={14} style={{ color: 'var(--primary-light)' }} />
+                    <span>VFX &amp; Custom Studio</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="btn-open-update-logs"
+                    className="rail-menu-item"
+                    onClick={() => {
+                      setShowHeaderUtils(false);
+                      setIsUpdateLogsOpen(true);
+                    }}
+                  >
+                    <History size={14} style={{ color: 'var(--primary-light)' }} />
+                    <span>Update Logs v2.1.3</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rail-menu-item"
+                    onClick={() => {
+                      setShowHeaderUtils(false);
+                      setIsShortcutsOpen(true);
+                    }}
+                  >
+                    <HelpCircle size={14} />
+                    <span>Phím tắt bàn phím (?)</span>
+                  </button>
+
+                  <div className="rail-menu-divider" />
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={reducedMotion}
+                    className="rail-menu-item"
+                    onClick={() => {
+                      toggleReducedMotion();
+                    }}
+                    style={{ justifyContent: 'space-between' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                      <ZapOff size={14} style={{ color: reducedMotion ? 'var(--accent-amber)' : 'var(--text-secondary)' }} />
+                      <span>Giảm hiệu ứng</span>
+                    </span>
+                    <span style={{ fontSize: '0.68rem', color: reducedMotion ? 'var(--accent-amber)' : 'var(--text-muted)', fontWeight: 700 }}>
+                      {reducedMotion ? 'Bật' : 'Tắt'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

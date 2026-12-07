@@ -1517,7 +1517,12 @@ function parseSampleTestsFromText(exampleText, probCode, spaceMap = null) {
         if (parts[2]) currentExplanation.push(parts[2].trim());
         prevLineHadOut = Boolean(parts[1].trim());
       } else if (parts.length === 1 && line.trim()) {
-        let pInp = line.trim();
+        const trimmedSingle = line.trim();
+        // Skip stacked column header lines (e.g. TONG.OUT / Giải thích on separate lines)
+        if (/^(?:[A-Za-z0-9_]+\.(?:INP|OUT)|Output|Dữ\s*liệu\s*ra|Kết\s*quả|Giải\s*thích|Ghi\s*chú|Explanation)$/i.test(trimmedSingle)) {
+          continue;
+        }
+        let pInp = trimmedSingle;
         if (spaceMap && currentOutput.length === 0) {
           const key = pInp.replace(/\s+/g, '');
           if (spaceMap.has(key)) pInp = spaceMap.get(key);
@@ -1533,6 +1538,30 @@ function parseSampleTestsFromText(exampleText, probCode, spaceMap = null) {
   }
 
   pushCurrentSample();
+
+  // If a single sample swallowed both input and output with empty output, attempt line-pair split
+  if (samples.length === 1 && !samples[0].output && samples[0].input) {
+    const rawLines = samples[0].input
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean);
+    if (rawLines.length >= 2 && rawLines.length % 2 === 0) {
+      samples.length = 0;
+      for (let i = 0; i < rawLines.length; i += 2) {
+        samples.push({
+          input: rawLines[i],
+          output: rawLines[i + 1],
+          explanation: ''
+        });
+      }
+    } else if (rawLines.length >= 2) {
+      samples[0] = {
+        input: rawLines.slice(0, -1).join('\n'),
+        output: rawLines[rawLines.length - 1],
+        explanation: samples[0].explanation || ''
+      };
+    }
+  }
 
   if (samples.length === 0 && tableLines.length >= 2) {
     const cleanLines = tableLines
@@ -1666,19 +1695,31 @@ function parseSubtasks(rawSubtasksText, totalProblemPoints = 5.0) {
   return { markdown: tableMd.trim(), structured };
 }
 
-function formatDescriptionMarkdown(desc, subtasksMd, samples, meta) {
-  let md = desc.trim();
+function sanitizeParsedMarkdownText(raw) {
+  if (!raw) return '';
+  return String(raw)
+    // Replace private-use-area tofu glyphs (e.g. \ue12c) with clean list bullets
+    .replace(/[\uE000-\uF8FF]/g, '•')
+    // Drop standalone PDF page numbers and stray punctuation lines
+    .replace(/^[ \t]*\d{1,3}[ \t]*$/gm, '')
+    .replace(/^[ \t]*[.,;][ \t]*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
-  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?Yêu\s*cầu\s*:\s*/gi, '\n\n### 🎯 Yêu cầu\n');
-  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?(?:Input|Dữ\s*liệu\s*vào)\s*:\s*/gi, '\n\n### 📥 Dữ liệu vào\n');
-  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?(?:Output|Dữ\s*liệu\s*ra|Kết\s*quả)\s*:\s*/gi, '\n\n### 📤 Dữ liệu ra\n');
+function formatDescriptionMarkdown(desc, subtasksMd, samples, meta) {
+  let md = sanitizeParsedMarkdownText(desc);
+
+  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?Yêu\s*cầu\s*:\s*/gi, '\n\n### Yêu cầu\n');
+  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?(?:Input|Dữ\s*liệu\s*vào)\s*:\s*/gi, '\n\n### Dữ liệu vào\n');
+  md = md.replace(/(?:^|\n)\s*(?:###?\s*)?(?:Output|Dữ\s*liệu\s*ra|Kết\s*quả)\s*:\s*/gi, '\n\n### Dữ liệu ra\n');
 
   if (subtasksMd && subtasksMd.trim()) {
-    md += '\n\n### 🎯 Ràng buộc & Subtasks\n\n' + subtasksMd.trim();
+    md += '\n\n### Ràng buộc & Subtasks\n\n' + sanitizeParsedMarkdownText(subtasksMd);
   }
 
   if (samples && samples.length > 0) {
-    md += '\n\n### 💡 Ví dụ\n';
+    md += '\n\n### Ví dụ\n';
     samples.forEach((s, idx) => {
       md += `\n#### Ví dụ ${idx + 1}:\n`;
       md += `* **Đầu vào (\`${meta.inputFile}\`):**\n\`\`\`\n${s.input}\n\`\`\`\n`;
@@ -1918,6 +1959,9 @@ function parseProblemContent(block, meta = {}, docTables = []) {
   if (samples.length === 0) {
     confidence -= 25;
     warnings.push('Chưa trích xuất được bảng ví dụ (Input/Output)');
+  } else if (samples.some(s => !s.output || !String(s.output).trim())) {
+    confidence -= 10;
+    warnings.push('Một số ví dụ chưa tách được phần Output, giáo viên nên kiểm tra lại');
   }
   if (!constraints.timeLimitDetected) {
     confidence -= 10;

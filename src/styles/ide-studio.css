@@ -6350,11 +6350,6 @@
   border-radius: 10px;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--primary);
-}
-
-.cc-problem-sheet-card.is-constraints {
-  border-left-color: var(--accent-amber, #f59e0b);
 }
 
 .cc-problem-sheet-card-title {

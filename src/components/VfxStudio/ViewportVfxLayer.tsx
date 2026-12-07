@@ -973,7 +973,7 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
           style={{
             ['--vfx-opacity' as string]: Math.max(0.15, Math.min(1, settings.opacity / 100)),
             pointerEvents: 'none',
-            zIndex: 15,
+            zIndex: 'var(--z-vfx-bg, 5)' as React.CSSProperties['zIndex'],
           }}
           aria-hidden="true"
         >
@@ -1053,6 +1053,7 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
           ref={canvasRef}
           className="ccj-vfx-root ccj-vfx-canvas"
           data-testid="vfx-ambient-canvas"
+          style={{ zIndex: 'var(--z-vfx-bg, 5)' as React.CSSProperties['zIndex'] }}
           aria-hidden="true"
         />
       )}

@@ -1,0 +1,253 @@
+<!DOCTYPE html><html lang="vi"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S06 · ArenaTournamentView · Đấu trường 1v1 (Light Mode)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#3525CD',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4F46E5',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#006780',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DDF4FF',
+        'light-on-secondary-container': '#003543',
+        'light-tertiary': '#7E3000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFDBCC',
+        'light-on-tertiary-container': '#351000',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#131B2E',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D2D9F4',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FF',
+        'light-surface-container': '#EAEDFF',
+        'light-surface-container-high': '#E2E7FF',
+        'light-surface-container-highest': '#DAE2FD',
+        'light-on-surface': '#131B2E',
+        'light-surface-variant': '#E3E0F4',
+        'light-on-surface-variant': '#464555',
+        'light-outline': '#777587',
+        'light-outline-variant': '#C7C4D8',
+        'light-inverse-surface': '#283044',
+        'light-inverse-on-surface': '#EEF0FF',
+        'light-inverse-primary': '#C3C0FF',
+        'dark-primary': '#C3C0FF',
+        'dark-on-primary': '#1D00A5',
+        'dark-primary-container': '#4F46E5',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#6CD3F7',
+        'dark-on-secondary': '#003543',
+        'dark-secondary-container': '#004E61',
+        'dark-on-secondary-container': '#B7EAFF',
+        'dark-tertiary': '#FFB695',
+        'dark-on-tertiary': '#571F00',
+        'dark-tertiary-container': '#7B2F00',
+        'dark-on-tertiary-container': '#FFDBCC',
+        'dark-success': '#4ADE80',
+        'dark-on-success': '#052E16',
+        'dark-success-container': '#14532D',
+        'dark-on-success-container': '#BBF7D0',
+        'dark-warning': '#FBBF24',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FEF3C7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1326',
+        'dark-on-background': '#DAE2FD',
+        'dark-surface': '#0B1326',
+        'dark-surface-dim': '#060E20',
+        'dark-surface-bright': '#31394D',
+        'dark-surface-container-lowest': '#060E20',
+        'dark-surface-container-low': '#131B2E',
+        'dark-surface-container': '#171F33',
+        'dark-surface-container-high': '#222A3D',
+        'dark-surface-container-highest': '#2D3449',
+        'dark-on-surface': '#DAE2FD',
+        'dark-surface-variant': '#464555',
+        'dark-on-surface-variant': '#C7C4D8',
+        'dark-outline': '#918FA1',
+        'dark-outline-variant': '#464555',
+        'dark-inverse-surface': '#DAE2FD',
+        'dark-inverse-on-surface': '#283044',
+        'dark-inverse-primary': '#4D44E3',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'section': '48px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Red+Hat+Text:wght@500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Arena Match Top Bar -->
+    <header class="sticky top-0 z-20 h-14 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-xl flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <a href="../s01-contests-list/ContestsView.html" class="inline-flex items-center gap-xs text-label-md hover:underline">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          <span>Sảnh Arena</span>
+        </a>
+        <span class="font-headline text-title-md">Đấu trường 1v1 · Trận #A-204</span>
+        <span class="px-sm py-xs rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-label-sm">ĐỐI THỦ NGƯỜI</span>
+      </div>
+
+      <!-- VS Scoreboard -->
+      <div class="flex items-center gap-lg font-mono text-mono-md tabular-nums">
+        <div class="text-right">
+          <div class="font-label text-label-md">Trần Minh Khôi (1480)</div>
+          <div class="text-light-on-success-container dark:text-dark-success">1/2 Test · Đang nộp</div>
+        </div>
+        <div class="px-md py-xs rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-title-md">
+          11:42
+        </div>
+        <div>
+          <div class="font-label text-label-md">Phạm Gia Bảo (1510)</div>
+          <div class="text-light-secondary dark:text-dark-secondary">Đang gõ code...</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" class="px-sm py-xs rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Sáng / Tối</button>
+        <button type="button" class="px-md py-xs rounded bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Đầu hàng</button>
+      </div>
+    </header>
+
+    <main class="flex-1 grid grid-cols-12">
+      <!-- Problem + Arena Leaderboard Sidebar -->
+      <section class="col-span-5 border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-xl space-y-xl">
+        <div class="space-y-md">
+          <div class="flex items-center justify-between">
+            <h1 class="font-headline text-headline-md">TWOSUM · Tìm cặp có tổng bằng S</h1>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1000ms · 256MB</span>
+          </div>
+          <p class="text-body-md">Cho mảng <code class="font-mono">N</code> số nguyên (N ≤ 10⁵) và số <code class="font-mono">S</code>. In ra chỉ số 2 phần tử có tổng bằng <code class="font-mono">S</code>, hoặc <code class="font-mono">-1</code> nếu không có.</p>
+        </div>
+
+        <!-- Arena Leaderboard (Part of Arena) -->
+        <div class="p-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container space-y-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-headline text-title-md">Bảng hạng Arena phòng lab</h2>
+            <span class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary">Mùa Thu</span>
+          </div>
+          <div class="divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 font-mono text-mono-sm tabular-nums">
+            <div class="py-xs flex justify-between"><span>#1 Phạm Gia Bảo · 10A1</span><span>1510 Elo</span></div>
+            <div class="py-xs flex justify-between text-light-primary dark:text-dark-primary"><span>#2 Trần Minh Khôi · 10A1</span><span>1480 Elo</span></div>
+            <div class="py-xs flex justify-between"><span>#3 Bot Trung bình (C++)</span><span>1350 Elo</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Arena C++ Editor -->
+      <section class="col-span-7 flex flex-col">
+        <div class="flex-1 p-lg font-mono text-mono-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+          <pre><code>#include &lt;bits/stdc++.h&gt;
+using namespace std;
+
+int main() {
+    int n; long long s;
+    cin &gt;&gt; n &gt;&gt; s;
+    unordered_map&lt;long long, int&gt; pos;
+    for (int i = 1; i &lt;= n; ++i) {
+        long long x; cin &gt;&gt; x;
+        if (pos.count(s - x)) {
+            cout &lt;&lt; pos[s - x] &lt;&lt; &#34; &#34; &lt;&lt; i;
+            return 0;
+        }
+        pos[x] = i;
+    }
+    cout &lt;&lt; -1;
+}</code></pre>
+        </div>
+        <div class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-lg flex items-center justify-between">
+          <span class="font-mono text-mono-sm text-light-on-success-container dark:text-dark-success">JUDGING → AC (100/100) · +18 Elo dự kiến</span>
+          <button type="button" class="px-xl py-sm rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-lg">Nộp bài Arena</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

@@ -8,6 +8,7 @@ import { useNetwork } from '../../context/NetworkContext';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
+import { ProblemStatementReader, SubmissionResultPanel } from '../../components/shared';
 import { triggerCelebration3D } from '../../components/Celebration3D';
 import { attachSmartSuggestDismiss, registerCppSuggestions } from '../../lib/monacoCppSuggestions';
 import {
@@ -1261,35 +1262,15 @@ export const CustomContestSandbox: React.FC = () => {
                 )}
               </div>
 
-              {activeProblem.statementHtml ? (
-                <div
-                  className="problem-statement-html"
-                  style={{ fontSize: '0.9rem', lineHeight: 1.65, color: 'var(--text-main)' }}
-                  dangerouslySetInnerHTML={{ __html: activeProblem.statementHtml }}
-                />
-              ) : (
-                <div style={{ fontSize: '0.9rem', lineHeight: 1.65, color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
-                  {activeProblem.description || 'Viết mã nguồn C++ giải quyết bài toán này rồi bấm "Chạy & Chấm Bài".'}
-                </div>
-              )}
-
-              {activeProblem.samples.length > 0 && (
-                <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>VÍ DỤ MẪU (SAMPLES):</div>
-                  {activeProblem.samples.map((s, idx) => (
-                    <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', padding: '10px', borderRadius: '8px', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
-                      <div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>INPUT #{idx + 1}</div>
-                        <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{s.input}</pre>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>OUTPUT #{idx + 1}</div>
-                        <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>{s.output}</pre>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <ProblemStatementReader
+                description={activeProblem.description || (activeProblem.statementHtml ? undefined : 'Viết mã nguồn C++ giải quyết bài toán này rồi bấm "Chạy & Chấm Bài".')}
+                samples={activeProblem.samples}
+                timeLimitMs={activeProblem.timeLimit}
+                memoryLimitMb={activeProblem.memoryLimit}
+                serverUrl={serverUrl}
+                fallbackHtml={activeProblem.statementHtml}
+                defaultTab="parsed"
+              />
             </div>
 
             {/* Cyber Lab 3D Grading Radar Pulse */}
@@ -1322,40 +1303,18 @@ export const CustomContestSandbox: React.FC = () => {
               </div>
             )}
 
-            {/* Grading Summary Card */}
+            {/* Unified Submission Result Panel */}
             {runResult && !grading && (
-              <div
-                className="glass-card"
-                style={{
-                  padding: '14px 16px',
-                  borderLeft: `4px solid ${runResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--accent-rose)'}`
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <VerdictBadge status={runResult.status} size="md" />
-                    <div>
-                      <div style={{ fontSize: '1.12rem', fontWeight: 600, color: runResult.status === 'AC' ? 'var(--accent-emerald)' : 'var(--text-main)' }}>
-                        {runResult.score} / {activeProblem.points} Điểm
-                      </div>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
-                        Pass {runResult.passedTests ?? 0}/{runResult.totalTests ?? renderedTestRows.length} tests • {runResult.executionTime ?? 0}ms • {runResult.memoryUsed ?? 0}KB
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {runResult.status === 'CE' && runResult.compileError && (
-                  <div style={{ marginTop: '10px', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: '8px', padding: '10px' }}>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-rose)', marginBottom: '4px' }}>
-                      LỖI BIÊN DỊCH (COMPILE ERROR):
-                    </div>
-                    <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--status-wa-text, #fca5a5)', whiteSpace: 'pre-wrap' }}>
-                      {runResult.compileError}
-                    </pre>
-                  </div>
-                )}
-              </div>
+              <SubmissionResultPanel
+                status={runResult.status}
+                score={runResult.score}
+                maxScore={activeProblem.points}
+                passedTests={runResult.passedTests ?? 0}
+                totalTests={runResult.totalTests ?? renderedTestRows.length}
+                timeMs={runResult.executionTime ?? 0}
+                memoryKb={runResult.memoryUsed ?? 0}
+                compileError={runResult.status === 'CE' ? runResult.compileError : null}
+              />
             )}
 
             {/* 3D Flip Testcase Cards Grid */}
@@ -1746,7 +1705,6 @@ export const CustomContestSandbox: React.FC = () => {
         style={{
           padding: '20px 24px',
           marginBottom: '22px',
-          borderLeft: '4px solid var(--accent-emerald)',
           background: 'var(--ccj-surface-container, var(--bg-surface))',
           display: 'flex',
           alignItems: 'center',
@@ -1795,19 +1753,19 @@ export const CustomContestSandbox: React.FC = () => {
 
       {/* KPI Summary Strip */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-primary-container, var(--primary))' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>KỲ THI CÁ NHÂN CỦA BẠN</div>
           <div className="tabular-nums" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--ccj-on-surface, var(--text-main))', marginTop: '2px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
             {contests.length}
           </div>
         </div>
-        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-success, var(--accent-emerald))' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>BÀI ĐÃ GIẢI AC 100%</div>
           <div className="tabular-nums" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--ccj-success, var(--accent-emerald))', marginTop: '2px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
             {totalAcProblems} / {totalProblemsAll}
           </div>
         </div>
-        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', borderLeft: '4px solid var(--ccj-secondary, var(--accent-cyan))' }}>
+        <div className="glass-card" style={{ padding: '14px 18px', background: 'var(--ccj-surface-container, var(--bg-card))', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ccj-on-surface-variant, var(--text-muted))' }}>QUYỀN RIÊNG TƯ</div>
           <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--ccj-secondary, var(--accent-cyan))', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ShieldCheck size={16} /> Cách ly tuyệt đối theo tài khoản
@@ -2374,7 +2332,7 @@ export const CustomContestSandbox: React.FC = () => {
                   {wizardSubTab === 'custom' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                       {/* DOCX / PDF Private Parser */}
-                      <div className="glass-card" style={{ padding: '14px 16px', borderLeft: '4px solid var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                      <div className="glass-card" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <FileText size={15} style={{ color: 'var(--accent-cyan)' }} /> Import Nhanh Từ File Đề (.docx / .pdf)
@@ -2580,7 +2538,7 @@ export const CustomContestSandbox: React.FC = () => {
               {/* STEP 3: REVIEW & START */}
               {wizardStep === 3 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div className="glass-card" style={{ padding: '18px', borderLeft: '4px solid var(--accent-emerald)' }}>
+                  <div className="glass-card" style={{ padding: '18px' }}>
                     <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
                       XÁC NHẬN PHÒNG THI CÁ NHÂN RIÊNG TƯ
                     </div>

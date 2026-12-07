@@ -15,10 +15,11 @@ import {
   Timer,
   Trash2,
   Usb,
-  X,
+  XCircle,
 } from 'lucide-react';
 import { Contest, Problem } from '../types';
 import { apiFetch } from '../lib/api';
+import { AppModal, ConfirmModal } from './ui';
 import { OlympicVirtualFile } from './OlympicCodeBlocksWorkbench';
 
 interface UsbCopiedSolution {
@@ -110,7 +111,20 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
   const [bannerMsg, setBannerMsg] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [graceSecondsLeft, setGraceSecondsLeft] = useState<number>(GRACE_DURATION_SECONDS);
   const [isUsbDropActive, setIsUsbDropActive] = useState<boolean>(false);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState<boolean>(false);
   const autoSubmitFiredRef = useRef<boolean>(false);
+
+  // Deduplicate problems by id so expected file counts and slots stay accurate
+  const uniqueProblems = useMemo(() => {
+    const seen = new Set<string>();
+    const result: Problem[] = [];
+    for (const prob of problems) {
+      if (!prob?.id || seen.has(prob.id)) continue;
+      seen.add(prob.id);
+      result.push(prob);
+    }
+    return result;
+  }, [problems]);
 
   // Strictly sandbox-only: ONLY files created inside C:\ThiSinh\ are visible here
   const sandboxSourceFiles = useMemo(
@@ -119,9 +133,11 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
   );
 
   const expectedNamesHint = useMemo(
-    () => problems.map(getExpectedFileName).join(', '),
-    [problems]
+    () => uniqueProblems.map(getExpectedFileName).join(', '),
+    [uniqueProblems]
   );
+
+  // AppModal and ConfirmModal manage Escape-to-close internally via useEscapeClose / keydown.
 
   // Sync grace countdown against server-anchored deadline (never resets to 5:00 on re-render or skewed PC clock)
   useEffect(() => {
@@ -162,7 +178,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
       let changed = false;
       const next = { ...prev };
       for (const vf of sandboxSourceFiles) {
-        const matched = matchFileToProblemStrict(vf.name, problems);
+        const matched = matchFileToProblemStrict(vf.name, uniqueProblems);
         if (matched && !next[matched.id]) {
           next[matched.id] = {
             fileName: vf.name,
@@ -176,11 +192,12 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
       }
       return changed ? next : prev;
     });
-  }, [isOpen, isTimeUpGrace, sandboxSourceFiles, problems]);
+  }, [isOpen, isTimeUpGrace, sandboxSourceFiles, uniqueProblems]);
 
   useEffect(() => {
     if (!isOpen) return;
     autoSubmitFiredRef.current = false;
+    setConfirmDialogOpen(false);
     setBannerMsg(null);
     setSlotStatus({});
     setSlotError({});
@@ -195,7 +212,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
       const nextRejected: RejectedFile[] = [];
 
       for (const vf of targets) {
-        const matched = matchFileToProblemStrict(vf.name, problems);
+        const matched = matchFileToProblemStrict(vf.name, uniqueProblems);
         if (matched) {
           nextUsb[matched.id] = {
             fileName: vf.name,
@@ -236,34 +253,16 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
         });
       }
     },
-    [isSubmitting, problems, expectedNamesHint]
+    [isSubmitting, uniqueProblems, expectedNamesHint]
   );
 
-  const usbCount = Object.keys(usbByProblem).length;
+  const usbCount = useMemo(
+    () => uniqueProblems.filter((prob) => Boolean(usbByProblem[prob.id])).length,
+    [uniqueProblems, usbByProblem]
+  );
 
-  const handleConfirmUsbSubmit = async (skipConfirm = false) => {
-    if (isSubmitting) return;
-
-    if (usbCount === 0) {
-      if (skipConfirm) {
-        onComplete(0);
-        return;
-      }
-      const ok = window.confirm(
-        'USB Giám Thị hiện chưa có tệp bài làm hợp lệ nào (0 bài).\n\nBạn có chắc chắn muốn ký xác nhận kết thúc kỳ thi mà KHÔNG nộp bài nào không?'
-      );
-      if (!ok) return;
-      onComplete(0);
-      return;
-    }
-
-    if (!skipConfirm && usbCount < problems.length) {
-      const missingCount = problems.length - usbCount;
-      const ok = window.confirm(
-        `Trong USB hiện có ${usbCount}/${problems.length} bài hợp lệ (thiếu ${missingCount} bài).\n\nXác nhận rút USB, ký nộp ${usbCount} bài này và kết thúc kỳ thi?`
-      );
-      if (!ok) return;
-    }
+  const executeUsbSubmit = async () => {
+    if (isSubmitting || usbCount === 0) return;
 
     setIsSubmitting(true);
     setBannerMsg(null);
@@ -277,7 +276,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
       latestFileMap.set(k, vf);
     }
 
-    for (const prob of problems) {
+    for (const prob of uniqueProblems) {
       const item = usbByProblem[prob.id];
       if (!item) continue;
 
@@ -361,16 +360,22 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
     }
   };
 
+  const handleRequestUsbSubmit = () => {
+    if (isSubmitting || usbCount === 0) return;
+    setConfirmDialogOpen(true);
+  };
+
   // One-shot safety auto-submit in the final 10 seconds of grace so students who forget to click "Ký nộp" never lose staged valid solutions
   useEffect(() => {
     if (!isOpen || !isTimeUpGrace || isSubmitting || autoSubmitFiredRef.current) return;
     if (graceSecondsLeft <= 10 && usbCount > 0) {
       autoSubmitFiredRef.current = true;
+      setConfirmDialogOpen(false);
       setBannerMsg({
         type: 'info',
         text: 'Còn dưới 10 giây hạn chép USB — hệ thống tự động niêm phong và gửi toàn bộ bài hợp lệ trong USB...',
       });
-      void handleConfirmUsbSubmit(true);
+      void executeUsbSubmit();
     }
   }, [isOpen, isTimeUpGrace, graceSecondsLeft, usbCount, isSubmitting]);
 
@@ -385,162 +390,226 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
 
   return createPortal(
     <div
-      className="win-olympic-sandbox"
+      className="win-olympic-sandbox olympic-ui-modal-layer"
       style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99996,
-        background: 'rgba(10, 18, 32, 0.58)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
         fontFamily: '"Segoe UI Variable", "Segoe UI", Tahoma, sans-serif',
       }}
     >
-      {/* Windows 11 Fluent Dialog Window */}
-      <div
-        className="win-window"
-        style={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: '980px',
-          maxHeight: '88vh',
-          background: '#F8FAFC',
-          color: '#0F172A',
-          borderRadius: '12px',
-          border: '1px solid rgba(15, 23, 42, 0.16)',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.42)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
-        {/* ── WINDOWS 11 FLUENT TITLE BAR ── */}
-        <div
-          style={{
-            padding: '14px 18px',
-            background: '#FFFFFF',
-            borderBottom: '1px solid #E2E8F0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-            <div
+      <style>{`
+        .olympic-usb-window {
+          --bg-surface: #FFFFFF;
+          --text-main: #0F172A;
+          --text-secondary: #64748B;
+          --border-subtle: #E2E8F0;
+          --border-medium: rgba(15, 23, 42, 0.16);
+        }
+        .olympic-usb-panes {
+          display: grid;
+          grid-template-columns: 0.95fr 1.25fr;
+          gap: 14px;
+          align-items: start;
+        }
+        .olympic-usb-file-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 8px;
+        }
+        .olympic-usb-copy-btn {
+          justify-self: end;
+          flex-shrink: 0;
+        }
+        .olympic-usb-slot-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 10px;
+        }
+        @media (max-width: 767px) {
+          .olympic-usb-window {
+            max-height: 94vh !important;
+            border-radius: 10px !important;
+          }
+          .olympic-usb-panes {
+            grid-template-columns: 1fr;
+            gap: 12px;
+          }
+          .olympic-usb-file-row,
+          .olympic-usb-slot-row {
+            grid-template-columns: 1fr;
+            align-items: stretch;
+          }
+          .olympic-usb-copy-btn {
+            justify-self: start;
+          }
+        }
+      `}</style>
+      <AppModal
+        isOpen={isOpen}
+        onClose={onClose}
+        maxWidth={980}
+        maxHeight="88vh"
+        closeOnBackdrop={!confirmDialogOpen && !isTimeUpGrace && !isSubmitting}
+        closeOnEscape={!confirmDialogOpen && !isTimeUpGrace && !isSubmitting}
+        hideCloseButton={isTimeUpGrace || isSubmitting}
+        className="win-window olympic-usb-window"
+        icon={<Usb size={18} />}
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>Thu bài qua USB Giám thị (Sandbox)</span>
+            <span
               style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '8px',
-                background: '#EFF6FF',
-                border: '1px solid #BFDBFE',
-                display: 'flex',
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: '#F1F5F9',
+                color: '#475569',
+                border: '1px solid #CBD5E1',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                color: '#2563EB',
-                flexShrink: 0,
+                gap: '4px',
               }}
             >
-              <Usb size={18} />
+              <Lock size={12} /> Chỉ nhận tệp từ C:\ThiSinh\
+            </span>
+          </span>
+        }
+        subtitle={
+          <span>
+            {contest.title} • Yêu cầu đúng tên tệp:{' '}
+            <strong style={{ color: '#0F172A', fontFamily: 'Consolas, monospace' }}>{expectedNamesHint}</strong>
+          </span>
+        }
+        headerExtra={
+          isTimeUpGrace ? (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '5px 11px',
+                borderRadius: '6px',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                color: '#DC2626',
+                fontSize: '12px',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <Timer size={14} /> Hạn chép USB: {formatMmSs(graceSecondsLeft)}
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                  Thu Bài Qua USB Giám Thị (Sandbox)
-                </h3>
-                <span
+          ) : remainingSeconds !== null ? (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 10px',
+                borderRadius: '6px',
+                background: '#F1F5F9',
+                border: '1px solid #E2E8F0',
+                color: '#334155',
+                fontSize: '12px',
+                fontWeight: 600,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <Timer size={13} /> Còn {formatMmSs(remainingSeconds)}
+            </div>
+          ) : null
+        }
+        bodyStyle={{
+          padding: '16px 18px',
+          background: '#F8FAFC',
+          color: '#0F172A',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+        footer={
+          <div
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ fontSize: '12.5px', color: '#475569' }}>
+              <div>
+                Đã chép vào USB: <strong style={{ color: '#0F172A' }}>{usbCount}</strong> / {uniqueProblems.length} bài hợp lệ
+                {isTimeUpGrace && ' • Trình soạn thảo đã khóa.'}
+              </div>
+              {usbCount === 0 && (
+                <div style={{ fontSize: '11.5px', color: '#B45309', marginTop: '2px', fontWeight: 500 }}>
+                  Hãy chép ít nhất 1 tệp bài làm hợp lệ vào USB để mở khóa nút nộp bài.
+                </div>
+              )}
+            </div>
+
+            <div className="olympic-usb-footer-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {!isTimeUpGrace && (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={onClose}
                   style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: '999px',
-                    background: '#F1F5F9',
-                    color: '#475569',
+                    padding: '7px 14px',
+                    borderRadius: '6px',
                     border: '1px solid #CBD5E1',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
+                    background: '#FFFFFF',
+                    color: '#0F172A',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: isSubmitting ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  <Lock size={10} /> Chỉ nhận tệp từ C:\ThiSinh\
-                </span>
-              </div>
-              <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
-                {contest.title} • Yêu cầu đúng tên tệp: <strong style={{ color: '#0F172A', fontFamily: 'Consolas, monospace' }}>{expectedNamesHint}</strong>
-              </div>
-            </div>
-          </div>
+                  Quay lại máy thi
+                </button>
+              )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-            {isTimeUpGrace ? (
-              <div
+              <button
+                type="button"
+                disabled={isSubmitting || usbCount === 0}
+                onClick={handleRequestUsbSubmit}
+                aria-disabled={isSubmitting || usbCount === 0}
                 style={{
+                  padding: '7px 16px',
+                  borderRadius: '6px',
+                  border: usbCount > 0 ? 'none' : '1px solid #CBD5E1',
+                  background: usbCount > 0 ? '#2563EB' : '#E2E8F0',
+                  color: usbCount > 0 ? '#FFFFFF' : '#94A3B8',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  padding: '5px 11px',
-                  borderRadius: '6px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#DC2626',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  fontVariantNumeric: 'tabular-nums',
+                  cursor: isSubmitting || usbCount === 0 ? 'not-allowed' : 'pointer',
+                  opacity: usbCount === 0 ? 0.85 : 1,
                 }}
               >
-                <Timer size={14} /> Hạn chép USB: {formatMmSs(graceSecondsLeft)}
-              </div>
-            ) : (
-              remainingSeconds !== null && (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    padding: '5px 10px',
-                    borderRadius: '6px',
-                    background: '#F1F5F9',
-                    border: '1px solid #E2E8F0',
-                    color: '#334155',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  <Timer size={13} /> Còn {formatMmSs(remainingSeconds)}
-                </div>
-              )
-            )}
-
-            {!isTimeUpGrace && !isSubmitting && (
-              <button
-                type="button"
-                onClick={onClose}
-                style={{
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '6px',
-                  border: '1px solid #E2E8F0',
-                  background: '#FFFFFF',
-                  color: '#475569',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                }}
-                title="Đóng và quay lại máy thi"
-              >
-                <X size={15} />
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={16} className="spin" /> Đang niêm phong USB...
+                  </>
+                ) : usbCount > 0 ? (
+                  <>
+                    <Send size={16} /> Rút USB &amp; ký xác nhận nộp ({usbCount} bài)
+                  </>
+                ) : (
+                  <>Ký xác nhận kết thúc (0 bài)</>
+                )}
               </button>
-            )}
+            </div>
           </div>
-        </div>
-
+        }
+      >
         {/* ── BODY: CLEAN 2-PANE WINDOWS 11 FILE TRANSFER ── */}
-        <div style={{ padding: '16px 18px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <>
           {bannerMsg && (
             <div
               style={{
@@ -561,8 +630,8 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '0.95fr 1.25fr', gap: '14px', alignItems: 'start' }}>
-            {/* ── LEFT PANE: SANDBOX PC (C:\ThiSinh\) ONLY ── */}
+          <div className="olympic-usb-panes">
+            {/* Left pane: Sandbox PC (C:\ThiSinh\) only */}
             <div
               style={{
                 background: '#FFFFFF',
@@ -571,6 +640,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
+                minWidth: 0,
               }}
             >
               <div
@@ -585,7 +655,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
-                  <HardDrive size={14} color="#2563EB" />
+                  <HardDrive size={16} color="#2563EB" />
                   <span>Local Disk (C:\ThiSinh\)</span>
                 </div>
                 {sandboxSourceFiles.length > 0 && (
@@ -607,7 +677,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                       cursor: 'pointer',
                     }}
                   >
-                    Chép Tất Cả <ArrowRight size={12} />
+                    Chép tất cả <ArrowRight size={14} />
                   </button>
                 )}
               </div>
@@ -624,46 +694,54 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                   </div>
                 ) : (
                   sandboxSourceFiles.map((vf) => {
-                    const matched = matchFileToProblemStrict(vf.name, problems);
+                    const matched = matchFileToProblemStrict(vf.name, uniqueProblems);
                     return (
                       <div
                         key={vf.id}
+                        className="olympic-usb-file-row"
                         draggable={!isSubmitting}
                         onDragStart={(e) => {
                           e.dataTransfer.setData('text/olympic-vf-id', vf.id);
                           e.dataTransfer.effectAllowed = 'copy';
                         }}
-                        title="Kéo sang cột USB Giám Thị bên phải hoặc bấm nút Chép"
+                        title="Kéo sang cột USB Giám thị bên phải hoặc bấm nút Chép"
                         style={{
                           padding: '9px 10px',
                           borderRadius: '8px',
                           border: `1px solid ${matched ? '#E2E8F0' : '#FECACA'}`,
                           background: matched ? '#F8FAFC' : '#FEF2F2',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '8px',
                           cursor: isSubmitting ? 'default' : 'grab',
                         }}
                       >
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, fontFamily: 'Consolas, monospace', color: '#0F172A' }}>
-                            <FileCode2 size={14} color={matched ? '#2563EB' : '#DC2626'} style={{ flexShrink: 0 }} />
+                            <FileCode2 size={16} color={matched ? '#2563EB' : '#DC2626'} style={{ flexShrink: 0 }} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {vf.folder ? `${vf.folder}\\${vf.name}` : vf.name}
                             </span>
                           </div>
-                          <div style={{ fontSize: '11px', marginTop: '2px', color: matched ? '#047857' : '#DC2626', fontWeight: 500 }}>
-                            {matched ? `✓ Khớp ${getExpectedFileName(matched)}` : '✕ Sai tên tệp đề yêu cầu'}
+                          <div style={{ fontSize: '11px', marginTop: '3px', color: matched ? '#047857' : '#DC2626', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            {matched ? (
+                              <>
+                                <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                                <span>Khớp {getExpectedFileName(matched)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle size={14} style={{ flexShrink: 0 }} />
+                                <span>Sai tên tệp đề yêu cầu</span>
+                              </>
+                            )}
                           </div>
                         </div>
 
                         <button
                           type="button"
+                          className="olympic-usb-copy-btn"
                           disabled={isSubmitting}
                           onClick={() => copySandboxFilesToUsb([vf])}
                           style={{
-                            padding: '4px 9px',
+                            padding: '5px 10px',
                             borderRadius: '6px',
                             border: '1px solid #CBD5E1',
                             background: '#FFFFFF',
@@ -674,10 +752,10 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                             alignItems: 'center',
                             gap: '4px',
                             cursor: 'pointer',
-                            flexShrink: 0,
+                            whiteSpace: 'nowrap',
                           }}
                         >
-                          Chép <ArrowRight size={11} />
+                          Chép <ArrowRight size={14} />
                         </button>
                       </div>
                     );
@@ -686,7 +764,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
               </div>
             </div>
 
-            {/* ── RIGHT PANE: USB_GIAM_THI (E:\USB_THU_BAI\<TenHS>\) ── */}
+            {/* Right pane: USB_GIAM_THI (E:\USB_THU_BAI\<TenHS>\) */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -710,6 +788,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
+                minWidth: 0,
                 transition: 'border-color 0.12s ease, background 0.12s ease',
               }}
             >
@@ -721,14 +800,16 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: '8px',
+                  flexWrap: 'wrap',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12.5px', fontWeight: 700, color: '#1E40AF' }}>
-                  <Usb size={14} color="#2563EB" />
-                  <span>E:\USB_THU_BAI\{studentLabel}\</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12.5px', fontWeight: 700, color: '#1E40AF', minWidth: 0 }}>
+                  <Usb size={16} color="#2563EB" style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>E:\USB_THU_BAI\{studentLabel}\</span>
                 </div>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1E3A8A' }}>
-                  {usbCount} / {problems.length} bài hợp lệ
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1E3A8A', flexShrink: 0 }}>
+                  {usbCount} / {uniqueProblems.length} bài hợp lệ
                 </span>
               </div>
 
@@ -745,7 +826,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                     }}
                   >
                     <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                      <ShieldAlert size={14} /> Tệp đặt sai tên bị từ chối ({rejectedFiles.length}):
+                      <ShieldAlert size={16} /> Tệp đặt sai tên bị từ chối ({rejectedFiles.length}):
                     </div>
                     <ul style={{ margin: '0 0 4px', paddingLeft: '18px' }}>
                       {rejectedFiles.map((rf) => (
@@ -762,7 +843,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                   </div>
                 )}
 
-                {problems.map((prob, idx) => {
+                {uniqueProblems.map((prob, idx) => {
                   const attached = usbByProblem[prob.id];
                   const st = slotStatus[prob.id] || 'idle';
                   const errText = slotError[prob.id];
@@ -787,7 +868,7 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                         overflow: 'hidden',
                       }}
                     >
-                      <div style={{ padding: '9px 11px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <div className="olympic-usb-slot-row" style={{ padding: '9px 11px' }}>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
                             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748B' }}>Câu {idx + 1}</span>
@@ -823,13 +904,15 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
                           )}
 
                           {st === 'submitted' && (
-                            <div style={{ marginTop: '3px', fontSize: '11.5px', color: '#047857', fontWeight: 600 }}>
-                              ✓ Đã niêm phong lên hệ thống chấm
+                            <div style={{ marginTop: '3px', fontSize: '11.5px', color: '#047857', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                              <span>Đã niêm phong lên hệ thống chấm</span>
                             </div>
                           )}
                           {st === 'error' && errText && (
-                            <div style={{ marginTop: '3px', fontSize: '11.5px', color: '#DC2626', fontWeight: 600 }}>
-                              ✕ {errText}
+                            <div style={{ marginTop: '3px', fontSize: '11.5px', color: '#DC2626', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <XCircle size={14} style={{ flexShrink: 0 }} />
+                              <span>{errText}</span>
                             </div>
                           )}
                         </div>
@@ -914,80 +997,37 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
               </div>
             </div>
           </div>
-        </div>
+        </>
+      </AppModal>
 
-        {/* ── FOOTER ── */}
-        <div
-          style={{
-            padding: '12px 18px',
-            background: '#FFFFFF',
-            borderTop: '1px solid #E2E8F0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ fontSize: '12.5px', color: '#475569' }}>
-            Đã chép vào USB: <strong style={{ color: '#0F172A' }}>{usbCount}</strong> / {problems.length} bài hợp lệ
-            {isTimeUpGrace && ' • Trình soạn thảo đã khóa.'}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {!isTimeUpGrace && (
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={onClose}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: '6px',
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  color: '#0F172A',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Quay Lại Máy Thi
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => void handleConfirmUsbSubmit()}
-              style={{
-                padding: '7px 16px',
-                borderRadius: '6px',
-                border: 'none',
-                background: usbCount > 0 ? '#2563EB' : '#DC2626',
-                color: '#FFFFFF',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-              }}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={14} className="spin" /> Đang Niêm Phong USB...
-                </>
-              ) : usbCount > 0 ? (
-                <>
-                  <Send size={14} /> Rút USB &amp; Ký Xác Nhận Nộp ({usbCount} bài)
-                </>
-              ) : (
-                <>Ký Xác Nhận Kết Thúc (0 bài)</>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+      {/* Shared ConfirmModal for final USB submission */}
+      <ConfirmModal
+        isOpen={confirmDialogOpen}
+        title="Xác nhận nộp bài & kết thúc thi"
+        variant={usbCount < uniqueProblems.length ? 'warning' : 'primary'}
+        cancelLabel="Quay lại làm tiếp"
+        confirmLabel="Xác nhận nộp bài"
+        isLoading={isSubmitting}
+        onCancel={() => setConfirmDialogOpen(false)}
+        onConfirm={() => {
+          setConfirmDialogOpen(false);
+          void executeUsbSubmit();
+        }}
+        description={
+          usbCount < uniqueProblems.length ? (
+            <>
+              Trong USB hiện có <strong>{usbCount}/{uniqueProblems.length}</strong> bài hợp lệ (còn thiếu{' '}
+              <strong>{uniqueProblems.length - usbCount} bài</strong>). Sau khi xác nhận, hệ thống sẽ rút USB, niêm phong{' '}
+              {usbCount} bài này và kết thúc phiên thi ngay lập tức.
+            </>
+          ) : (
+            <>
+              Đã chuẩn bị đủ <strong>{usbCount}/{uniqueProblems.length}</strong> bài hợp lệ trong USB. Sau khi xác nhận, hệ
+              thống sẽ rút USB, niêm phong toàn bộ bài làm và kết thúc phiên thi.
+            </>
+          )
+        }
+      />
     </div>,
     document.body
   );

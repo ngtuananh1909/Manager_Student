@@ -13,6 +13,8 @@ import {
 } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
 import { MathText } from '../../components/MathText';
+import { AppModal } from '../../components/ui';
+import { ProblemStatementReader } from '../../components/shared';
 import {
   RoadmapOverviewVideoModal,
   RoadmapVideoItem,
@@ -46,7 +48,8 @@ import {
   Film,
   Upload,
   FolderOpen,
-  HardDrive
+  HardDrive,
+  Lightbulb
 } from 'lucide-react';
 
 interface ClassPacingEntry {
@@ -152,6 +155,11 @@ export const RoadmapManager: React.FC = () => {
 
   // Student Preview modal
   const [previewLesson, setPreviewLesson] = useState<Partial<RoadmapLesson> | null>(null);
+  const [previewProblemCode, setPreviewProblemCode] = useState<string | null>(null);
+  const closePreviewModal = useCallback(() => {
+    setPreviewLesson(null);
+    setPreviewProblemCode(null);
+  }, []);
 
   // Roadmap Video Library & Player modal state
   const [roadmapVideos, setRoadmapVideos] = useState<RoadmapVideoItem[]>([]);
@@ -2914,96 +2922,48 @@ export const RoadmapManager: React.FC = () => {
       )}
 
       {/* ── MODAL: STUDENT PREVIEW (XEM TRƯỚC NHƯ HỌC SINH) ── */}
-      {previewLesson && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'var(--bg-overlay, rgba(0, 0, 0, 0.72))',
-            zIndex: 1100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px'
-          }}
-          onClick={() => setPreviewLesson(null)}
-        >
-          <div
-            className="glass-panel"
-            style={{
-              width: '860px',
-              maxWidth: '95vw',
-              maxHeight: '90vh',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-medium)',
-              background: 'var(--bg-surface-elevated)',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              boxShadow: 'var(--shadow-lg)'
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Preview Banner */}
-            <div style={{
-              padding: '8px 22px',
-              background: 'var(--primary-subtle)',
-              borderBottom: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '0.76rem',
-              fontWeight: 600,
-              color: 'var(--accent-cyan)'
-            }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <Eye size={14} /> CHẾ ĐỘ XEM TRƯỚC NHƯ HỌC SINH (MARKDOWN & KATEX)
+      <AppModal
+        isOpen={Boolean(previewLesson)}
+        onClose={closePreviewModal}
+        maxWidth={860}
+        maxHeight="90vh"
+        icon={<Eye size={18} />}
+        title={previewLesson?.title || '(Chưa đặt tiêu đề bài học)'}
+        subtitle={
+          previewLesson ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+              <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
+                Tuần {previewLesson.week || 1}
               </span>
-              <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Mã bài: {previewLesson.id || 'Mới'}
+              <span className={`badge ${previewLesson.priority === 'MUST' ? 'diff-tag-easy' : 'diff-tag-hard'}`} style={{ fontSize: '0.72rem' }}>
+                {previewLesson.priority === 'MUST' ? 'Bắt buộc' : 'Mở rộng'}
+              </span>
+              <span className="badge diff-tag-easy" style={{ fontSize: '0.72rem' }}>
+                {previewLesson.difficulty || 'Dễ'}
+              </span>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Clock size={12} /> {previewLesson.estimatedMinutes || 45} phút
               </span>
             </div>
-
-            {/* Header */}
-            <div style={{
-              padding: '16px 24px',
-              borderBottom: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: 'var(--bg-surface)'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="badge diff-tag-medium" style={{ fontSize: '0.72rem' }}>
-                    Tuần {previewLesson.week || 1}
-                  </span>
-                  <span className={`badge ${previewLesson.priority === 'MUST' ? 'diff-tag-easy' : 'diff-tag-hard'}`} style={{ fontSize: '0.72rem' }}>
-                    {previewLesson.priority === 'MUST' ? 'Bắt buộc' : 'Mở rộng'}
-                  </span>
-                  <span className="badge diff-tag-easy" style={{ fontSize: '0.72rem' }}>
-                    {previewLesson.difficulty || 'Dễ'}
-                  </span>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Clock size={12} /> {previewLesson.estimatedMinutes || 45} phút
-                  </span>
-                </div>
-                <h3 style={{ fontSize: '1.18rem', fontWeight: 600, margin: '6px 0 0 0', color: 'var(--text-main)' }}>
-                  {previewLesson.title || '(Chưa đặt tiêu đề bài học)'}
-                </h3>
-              </div>
-
-              <button
-                onClick={() => setPreviewLesson(null)}
-                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
-                aria-label="Đóng xem trước"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          ) : undefined
+        }
+        headerExtra={
+          previewLesson ? (
+            <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-cyan)', whiteSpace: 'nowrap' }}>
+              XEM TRƯỚC HỌC SINH • {previewLesson.id || 'Mới'}
+            </span>
+          ) : undefined
+        }
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={closePreviewModal}>
+              Đóng xem trước
+            </button>
+          </div>
+        }
+      >
+        {previewLesson && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               {/* Skills & Prerequisites */}
               {((previewLesson.newSkills && previewLesson.newSkills.length > 0) ||
                 (previewLesson.prerequisiteIds && previewLesson.prerequisiteIds.length > 0)) && (
@@ -3171,7 +3131,7 @@ export const RoadmapManager: React.FC = () => {
                         alignItems: 'baseline',
                         gap: '6px'
                       }}>
-                        <span>💡</span>
+                        <Lightbulb size={14} style={{ color: 'var(--accent-amber)', flexShrink: 0, marginTop: '2px' }} />
                         <MathText content={h} style={{ display: 'inline', flex: 1 }} />
                       </div>
                     ))}
@@ -3182,44 +3142,66 @@ export const RoadmapManager: React.FC = () => {
               {/* Attached Practice Exercises */}
               {previewLesson.problemIds && previewLesson.problemIds.length > 0 && (
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--text-main)', fontWeight: 600, fontSize: '0.88rem' }}>
-                    <Layers size={16} color="var(--accent-cyan)" /> Bài Tập Thực Hành Đính Kèm ({previewLesson.problemIds.length})
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-main)', fontWeight: 600, fontSize: '0.88rem' }}>
+                      <Layers size={16} color="var(--accent-cyan)" /> Bài Tập Thực Hành Đính Kèm ({previewLesson.problemIds.length})
+                    </div>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                      Nhấp vào bài tập để xem trước đề bài
+                    </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
                     {previewLesson.problemIds.map(pid => {
                       const prob = problemByCode.get(pid.toUpperCase());
+                      const isSelected = previewProblemCode === pid;
                       return (
-                        <div key={pid} style={{
-                          padding: '10px 12px',
-                          borderRadius: '6px',
-                          background: 'var(--bg-app)',
-                          border: '1px solid var(--border-subtle)'
-                        }}>
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => setPreviewProblemCode(isSelected ? null : pid)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '10px 12px',
+                            borderRadius: '6px',
+                            background: isSelected ? 'var(--primary-subtle)' : 'var(--bg-app)',
+                            border: `1px solid ${isSelected ? 'var(--accent-cyan)' : 'var(--border-subtle)'}`,
+                            cursor: 'pointer'
+                          }}
+                        >
                           <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>{pid}</div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>{prob?.title || 'Bài tập kho đề'}</div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
+                  {previewProblemCode && (() => {
+                    const selectedProb = problemByCode.get(previewProblemCode.toUpperCase());
+                    if (!selectedProb) return null;
+                    return (
+                      <div style={{ marginTop: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)', overflow: 'hidden', maxHeight: '380px', display: 'flex', flexDirection: 'column' }}>
+                        <ProblemStatementReader
+                          code={selectedProb.code}
+                          title={selectedProb.title}
+                          description={selectedProb.description || selectedProb.statement || ''}
+                          inputFormat={selectedProb.inputDescription}
+                          outputFormat={selectedProb.outputDescription}
+                          constraints={selectedProb.constraints}
+                          samples={selectedProb.samples || []}
+                          timeLimitMs={selectedProb.timeLimit}
+                          memoryLimitMb={selectedProb.memoryLimit}
+                          documentUrl={selectedProb.pdfUrl ? `${serverUrl}${selectedProb.pdfUrl}` : undefined}
+                          documentFileName={selectedProb.pdfFileName}
+                          serverUrl={serverUrl}
+                          fallbackHtml={selectedProb.statementHtml}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
-            </div>
-
-            {/* Footer */}
-            <div style={{
-              padding: '12px 24px',
-              borderTop: '1px solid var(--border-subtle)',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              background: 'var(--bg-surface)'
-            }}>
-              <button className="btn btn-primary btn-sm" onClick={() => setPreviewLesson(null)}>
-                Đóng Xem Trước
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </AppModal>
 
       {/* ── MODAL: EDIT STAGE ── */}
       {isStageModalOpen && (
@@ -3609,7 +3591,9 @@ export const RoadmapManager: React.FC = () => {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' }}>
                     {(lessonForm.hints || []).map((h, idx) => (
                       <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', padding: '4px 8px', background: 'var(--status-tle-bg)', borderRadius: '4px', border: '1px solid var(--status-tle-border)' }}>
-                        <span>💡 {h}</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Lightbulb size={13} style={{ color: 'var(--accent-amber)', flexShrink: 0 }} /> {h}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setLessonForm({ ...lessonForm, hints: (lessonForm.hints || []).filter((_, i) => i !== idx) })}

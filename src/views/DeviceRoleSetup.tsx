@@ -114,16 +114,18 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
     <div
       onMouseMove={handleBackdropPointer}
       style={{
-      flex: 1,
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '36px 24px',
-      overflowY: 'auto',
-      position: 'relative',
-      zIndex: 1
-    }}>
+        minHeight: '100dvh',
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        padding: '24px 16px',
+        overflowX: 'hidden',
+        position: 'relative',
+        zIndex: 1
+      }}
+    >
       {/* 3-Way Theme Switcher accessible before login */}
       <div className="prelogin-theme-bar">
         <ThemeSwitcher variant="segmented" />
@@ -137,7 +139,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
         <div className="auth3d-shape auth3d-cube" style={{ bottom: '14%', right: '11%', width: '56px', height: '56px', animationDelay: '-3s' }} />
       </div>
 
-      <div style={{ width: '100%', maxWidth: '840px', position: 'relative', zIndex: 1 }} className="animate-scale-in">
+      <div style={{ width: '100%', maxWidth: '840px', margin: 'auto 0', position: 'relative', zIndex: 1 }} className="animate-scale-in">
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
           <div className="brand-logo-box" style={{
@@ -163,7 +165,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
         </div>
 
         {/* 2 Role Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '24px', marginBottom: '28px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '20px', marginBottom: '28px' }}>
 
           {/* Option 1: Teacher Server */}
           <Tilt3DCard
@@ -202,8 +204,17 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                 }}>
                   <Server size={24} />
                 </div>
-                <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.15)', color: 'var(--primary-light)', border: '1px solid rgba(99, 102, 241, 0.35)' }}>
-                  Máy Chủ Điều Hành
+                <span
+                  className="badge"
+                  style={{
+                    background: 'rgba(99, 102, 241, 0.15)',
+                    color: 'var(--primary-light)',
+                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                    textTransform: 'none',
+                    letterSpacing: 'normal'
+                  }}
+                >
+                  Máy chủ điều hành
                 </span>
               </div>
 
@@ -212,7 +223,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
               </h2>
 
               <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.55 }}>
-                Dành cho máy của Giáo viên hoặc Giám thị. Đóng vai trò máy chủ lưu trữ đề thi, cơ sở dữ liệu và máy chấm C++ tự động.
+                Dành cho máy Giáo viên hoặc Giám thị. Lưu trữ đề thi, cơ sở dữ liệu và máy chấm C++.
               </p>
 
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
@@ -226,7 +237,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                   <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Check size={12} style={{ color: 'var(--accent-emerald)' }} />
                   </div>
-                  <span>Quản lý kho đề thi, trích xuất đề Word/PDF tự động</span>
+                  <span>Quản lý kho đề, trích xuất đề Word/PDF nhanh chóng</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -238,7 +249,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                   <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Check size={12} style={{ color: 'var(--accent-emerald)' }} />
                   </div>
-                  <span>Bảng xếp hạng trực tiếp, giám sát phòng thi chống gian lận</span>
+                  <span>Bảng xếp hạng trực tiếp và giám sát phòng thi</span>
                 </div>
               </div>
             </div>
@@ -291,17 +302,20 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                 }}>
                   <Laptop size={24} />
                 </div>
-                <span className="badge badge-ac">
+                <span
+                  className="badge badge-ac"
+                  style={{ textTransform: 'none', letterSpacing: 'normal' }}
+                >
                   Máy Trạm Học Sinh
                 </span>
               </div>
 
               <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '10px', color: 'var(--text-main)' }}>
-                Máy Trạm Thí Sinh
+                Máy Trạm Học Sinh
               </h2>
 
               <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.55 }}>
-                Dành cho tất cả máy tính con của Học sinh trong phòng máy. Nhẹ, nhanh, không cần cài đặt thêm bất kỳ phần mềm lập trình nào.
+                Dành cho máy tính Học sinh trong phòng máy. Nhẹ, nhanh, không cần cài thêm phần mềm lập trình.
               </p>
 
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
@@ -309,7 +323,7 @@ export const DeviceRoleSetup: React.FC<Props> = ({ onSelectRole }) => {
                   <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Check size={12} style={{ color: 'var(--accent-emerald)' }} />
                   </div>
-                  <span><strong>Không yêu cầu cài đặt MinGW hay Code::Blocks</strong></span>
+                  <span>Không yêu cầu cài đặt MinGW hay Code::Blocks</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

@@ -19,10 +19,12 @@ import {
   FolderPlus,
   HardDrive,
   Lock,
+  LogOut,
   Maximize2,
   Minimize2,
   Minus,
   Monitor,
+  Moon,
   PanelLeft,
   PanelRight,
   Play,
@@ -37,6 +39,7 @@ import {
   Square,
   Bug,
   Replace,
+  Sun,
   Terminal,
   Timer,
   Trash2,
@@ -52,11 +55,13 @@ import {
 import { Contest, Problem } from '../types';
 import { apiFetch } from '../lib/api';
 import { StatementViewer } from './StatementViewer';
-import { MathText, renderMathInHtml } from './MathText';
+import { ProblemStatementReader } from './shared/ProblemStatementReader';
+import { AppModal, ConfirmModal } from './ui';
 import { stripExamplesSection } from '../lib/mathRepair';
 import { OlympicLiveConsole } from './OlympicLiveConsole';
 import { registerIdeMonacoThemes } from './IdeStudio/ideStudioConfig';
 import { parseSymbols, registerCppCompletion, setCppCompletionEnabled } from '../lib/ideSupport';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import '../styles/olympic-sandbox.css';
 import '../styles/olympic-ide.css';
 
@@ -251,6 +256,20 @@ function detectFreopenFiles(code: string): { inputFile: string; outputFile: stri
   return { inputFile, outputFile };
 }
 
+// Strip stray PDF extraction artifacts (page numbers, dot leaders, PUA tofu glyphs like \ue12c)
+function cleanStatementText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\ue12c/g, '')
+    .replace(/[\uE000-\uEFFF]/g, '')
+    .replace(/\.{5,}/g, ' ')
+    .replace(/…{2,}/g, ' ')
+    .replace(/^[ \t]*(?:Trang|Page)\s+\d+(?:\s*(?:\/|of)\s*\d+)?[ \t]*$/gim, '')
+    .replace(/^[ \t]*[-–—]\s*\d{1,3}\s*[-–—][ \t]*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProps> = ({
   contest,
   problems: propProblems,
@@ -264,10 +283,51 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
   onLeaveTemporarily,
   onFilesChange,
 }) => {
-  const effectiveProblems = useMemo(
-    () => (propProblems && propProblems.length > 0 ? propProblems : contest.problems || []),
-    [propProblems, contest.problems]
+  // Deduplicate problems by prob.id so duplicate contest entries never render duplicate tabs/pills
+  const effectiveProblems = useMemo(() => {
+    const raw = propProblems && propProblems.length > 0 ? propProblems : contest.problems || [];
+    const seen = new Set<string>();
+    return raw.filter((p) => {
+      if (!p?.id || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [propProblems, contest.problems]);
+
+  // Support both Dark Crisp and Light Classroom themes synced with app data-theme
+  const [sandboxTheme, setSandboxTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncFromDom = () => {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'light') setSandboxTheme('light');
+      else if (attr === 'dark') setSandboxTheme('dark');
+    };
+    const observer = new MutationObserver(syncFromDom);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+
+  // Responsive mobile layout (< 768px)
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
+  const [mobileTab, setMobileTab] = useState<'exam' | 'ide' | 'files' | 'usb'>('exam');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobile(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Dual OS Desktop Theme: Authentic Windows 11 vs macOS Sequoia/Sonoma
   const [osTheme, setOsTheme] = useState<OsTheme>(() => {
@@ -284,6 +344,21 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
     try {
       localStorage.setItem('ccj_olympic_os_theme', next);
     } catch {}
+    if (next === 'macos') {
+      const rect = desktopRef.current?.getBoundingClientRect();
+      const desktopH = rect ? rect.height : window.innerHeight - 30;
+      const maxBottom = Math.max(340, desktopH - 88);
+      setWindows((prev) => {
+        const nextWins = { ...prev };
+        (Object.keys(nextWins) as WinAppId[]).forEach((k) => {
+          const w = nextWins[k];
+          if (w && w.y + w.h > maxBottom) {
+            nextWins[k] = { ...w, h: Math.max(300, maxBottom - w.y) };
+          }
+        });
+        return nextWins;
+      });
+    }
   }, []);
 
   // Selected problem tab in Exam Window (used if contest has no single combined PDF/Word)
@@ -355,13 +430,14 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
 
   const [windows, setWindows] = useState<Record<WinAppId, WinWindowState>>(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1366;
-    const vh = typeof window !== 'undefined' ? window.innerHeight - 48 : 720;
+    const dockReserve = osTheme === 'macos' ? 88 : 0;
+    const vh = (typeof window !== 'undefined' ? window.innerHeight - 48 : 720) - dockReserve;
     const gap = 10;
     const leftOffset = 108;
     const usableW = Math.max(820, vw - leftOffset - gap * 2);
     const examW = Math.round(usableW * 0.41);
     const ideW = usableW - examW - gap;
-    const winH = Math.max(460, vh - gap * 2);
+    const winH = Math.max(360, vh - gap * 2);
     return {
       exam: { open: true, minimized: false, maximized: false, x: leftOffset, y: gap, w: examW, h: winH, z: 10 },
       codeblocks: { open: true, minimized: false, maximized: false, x: leftOffset + examW + gap, y: gap, w: ideW, h: winH, z: 12 },
@@ -452,8 +528,9 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
 
   const snapWindowHalf = useCallback((app: WinAppId, side: 'left' | 'right') => {
     const rect = desktopRef.current?.getBoundingClientRect();
+    const dockReserve = osTheme === 'macos' ? 88 : 0;
     const vw = rect ? rect.width : window.innerWidth;
-    const vh = rect ? rect.height : window.innerHeight - 48;
+    const vh = (rect ? rect.height : window.innerHeight - 48) - dockReserve;
     const gap = 6;
     const halfW = Math.round((vw - gap * 3) / 2);
     zCounterRef.current += 1;
@@ -466,16 +543,17 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         x: side === 'left' ? gap : halfW + gap * 2,
         y: gap,
         w: halfW,
-        h: vh - gap * 2,
+        h: Math.max(320, vh - gap * 2),
         z: zCounterRef.current,
       },
     }));
-  }, []);
+  }, [osTheme]);
 
   const handleSnapSplit = useCallback(() => {
     const rect = desktopRef.current?.getBoundingClientRect();
+    const dockReserve = osTheme === 'macos' ? 88 : 0;
     const vw = rect ? rect.width : window.innerWidth;
-    const vh = rect ? rect.height : window.innerHeight - 48;
+    const vh = (rect ? rect.height : window.innerHeight - 48) - dockReserve;
     const gap = 8;
     const leftW = Math.round((vw - gap * 3) * 0.42);
     const rightW = vw - leftW - gap * 3;
@@ -483,10 +561,10 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
     zCounterRef.current += 2;
     setWindows((prev) => ({
       ...prev,
-      exam: { open: true, minimized: false, maximized: false, x: gap, y: gap, w: leftW, h: vh - gap * 2, z: zCounterRef.current - 1 },
-      [ideTarget]: { open: true, minimized: false, maximized: false, x: leftW + gap * 2, y: gap, w: rightW, h: vh - gap * 2, z: zCounterRef.current },
+      exam: { open: true, minimized: false, maximized: false, x: gap, y: gap, w: leftW, h: Math.max(320, vh - gap * 2), z: zCounterRef.current - 1 },
+      [ideTarget]: { open: true, minimized: false, maximized: false, x: leftW + gap * 2, y: gap, w: rightW, h: Math.max(320, vh - gap * 2), z: zCounterRef.current },
     }));
-  }, [activeIdeKind]);
+  }, [activeIdeKind, osTheme]);
 
   const handleShowDesktop = useCallback(() => {
     setWindows((prev) => ({
@@ -576,8 +654,8 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
     exitCode: 0,
     execSec: '0.000',
     isRunning: false,
-    x: typeof window !== 'undefined' ? Math.max(40, window.innerWidth - 700) : 340,
-    y: typeof window !== 'undefined' ? Math.max(60, window.innerHeight - 500) : 140,
+    x: typeof window !== 'undefined' ? Math.max(24, window.innerWidth - 690) : 340,
+    y: typeof window !== 'undefined' ? Math.max(44, Math.round((window.innerHeight - 480) * 0.25)) : 80,
   });
 
   // Mouse drag/resize loop with strict viewport clamping
@@ -609,9 +687,14 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         const ny = Math.min(maxH - 36, Math.max(0, it.origY + (e.clientY - it.startY)));
         setWindows((prev) => ({ ...prev, [app]: { ...prev[app], x: nx, y: ny } }));
       } else {
+        const dockReserve = osTheme === 'macos' ? 88 : 0;
         const nw = it.type === 'resize-b' ? it.origW : Math.max(440, it.origW + (e.clientX - it.startX));
-        const nh = it.type === 'resize-r' ? it.origH : Math.max(300, it.origH + (e.clientY - it.startY));
-        setWindows((prev) => ({ ...prev, [app]: { ...prev[app], w: nw, h: nh } }));
+        const rawNh = it.type === 'resize-r' ? it.origH : Math.max(300, it.origH + (e.clientY - it.startY));
+        setWindows((prev) => {
+          const curY = prev[app]?.y ?? 0;
+          const nh = Math.min(rawNh, Math.max(300, maxH - dockReserve - curY));
+          return { ...prev, [app]: { ...prev[app], w: nw, h: nh } };
+        });
       }
     };
     const onUp = () => {
@@ -623,7 +706,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, []);
+  }, [osTheme]);
 
   // Win32 Save As / Open File Dialog
   const [fileDialog, setFileDialog] = useState<{
@@ -645,6 +728,18 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
   } | null>(null);
   const [promptInput, setPromptInput] = useState('');
   const [promptError, setPromptError] = useState('');
+
+  // In-app styled confirmation dialog replacing native window.confirm
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    cancelLabel?: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+
+  useEscapeClose(Boolean(fileDialog), () => setFileDialog(null));
 
   // Store separate Monaco editor + monaco namespace refs per IDE window
   const editorRefs = useRef<{ codeblocks: any; devcpp: any }>({ codeblocks: null, devcpp: null });
@@ -711,20 +806,46 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
   }, [effectiveProblems, savedDiskFiles]);
 
   // Auto-flush dirty saved files before opening USB Collector so latest code is always copied!
-  const handleTriggerProctorUsb = useCallback(() => {
-    const untitledCount = files.filter((f) => f.isUntitled && f.content.trim().length > 0).length;
-    if (untitledCount > 0 && !isLocked) {
-      const ok = window.confirm(
-        `Bạn còn ${untitledCount} tab chưa đặt tên (Untitled) đang có code!\n\nCác tab chưa lưu (Untitled) sẽ KHÔNG có trong C:\\ThiSinh\\ để chép sang USB.\nBấm Cancel để quay lại bấm Ctrl+S lưu tệp trước, hoặc OK để tiếp tục mở USB.`
-      );
-      if (!ok) return;
-    }
+  const flushAndOpenUsb = useCallback(() => {
     const flushed = files
       .filter((f) => !f.isUntitled)
       .map((f) => ({ ...f, dirty: false }));
     setFiles((prev) => prev.map((f) => (f.isUntitled ? f : { ...f, dirty: false })));
     onCallProctorUsb(flushed);
-  }, [files, isLocked, onCallProctorUsb]);
+  }, [files, onCallProctorUsb]);
+
+  const handleTriggerProctorUsb = useCallback(() => {
+    const untitledCount = files.filter((f) => f.isUntitled && f.content.trim().length > 0).length;
+    if (untitledCount > 0 && !isLocked) {
+      setConfirmDialog({
+        title: 'Chú ý tab chưa đặt tên',
+        message: `Bạn còn ${untitledCount} tab chưa đặt tên (Untitled) đang có code. Các tab chưa lưu sẽ không có trong C:\\ThiSinh\\ để chép sang USB. Quay lại bấm Ctrl+S để lưu tệp trước hoặc tiếp tục mở USB?`,
+        cancelLabel: 'Quay lại lưu tệp',
+        confirmLabel: 'Tiếp tục mở USB',
+        onConfirm: () => {
+          setConfirmDialog(null);
+          flushAndOpenUsb();
+        },
+      });
+      return;
+    }
+    flushAndOpenUsb();
+  }, [files, isLocked, flushAndOpenUsb]);
+
+  const requestLeaveTemporarily = useCallback(() => {
+    setStartMenuOpen(false);
+    setConfirmDialog({
+      title: 'Tạm rời máy thi?',
+      message: 'Bài làm đã lưu trong C:\\ThiSinh\\ vẫn được giữ nguyên trên máy. Bạn có thể quay lại tiếp tục làm bài bất cứ lúc nào.',
+      cancelLabel: 'Ở lại làm bài',
+      confirmLabel: 'Tạm rời máy thi',
+      danger: true,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        onLeaveTemporarily();
+      },
+    });
+  }, [onLeaveTemporarily]);
 
   const handleCreateUntitledFile = useCallback(() => {
     if (isLocked) return;
@@ -801,14 +922,23 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         countInside > 0
           ? `Xóa thư mục "${folderName}" cùng toàn bộ ${countInside} tệp bên trong?`
           : `Xóa thư mục trống "${folderName}"?`;
-      if (!window.confirm(msg)) return;
-      const removedIds = new Set(files.filter((f) => f.folder === folderName).map((f) => f.id));
-      setFolders((prev) => prev.filter((x) => x !== folderName));
-      setFiles((prev) => prev.filter((f) => f.folder !== folderName));
-      setOpenTabIds((prev) => prev.filter((id) => !removedIds.has(id)));
-      if (activeFileId && removedIds.has(activeFileId)) setActiveFileId(null);
-      if (selectedFolder === folderName) setSelectedFolder('');
-      if (explorerFolder === folderName) setExplorerFolder('');
+      setConfirmDialog({
+        title: 'Xác nhận xóa thư mục',
+        message: msg,
+        cancelLabel: 'Hủy',
+        confirmLabel: 'Xóa thư mục',
+        danger: true,
+        onConfirm: () => {
+          setConfirmDialog(null);
+          const removedIds = new Set(files.filter((f) => f.folder === folderName).map((f) => f.id));
+          setFolders((prev) => prev.filter((x) => x !== folderName));
+          setFiles((prev) => prev.filter((f) => f.folder !== folderName));
+          setOpenTabIds((prev) => prev.filter((id) => !removedIds.has(id)));
+          if (activeFileId && removedIds.has(activeFileId)) setActiveFileId(null);
+          if (selectedFolder === folderName) setSelectedFolder('');
+          if (explorerFolder === folderName) setExplorerFolder('');
+        },
+      });
     },
     [isLocked, files, activeFileId, selectedFolder, explorerFolder]
   );
@@ -893,22 +1023,27 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
 
   const handleDeleteFile = (file: OlympicVirtualFile) => {
     if (isLocked) return;
-    if (!window.confirm(`Xóa tệp "${file.name}" khỏi C:\\ThiSinh\\?`)) return;
-    setFiles((prev) => prev.filter((f) => f.id !== file.id));
-    setOpenTabIds((prev) => prev.filter((id) => id !== file.id));
-    if (activeFileId === file.id) {
-      const remaining = openTabIds.filter((id) => id !== file.id);
-      setActiveFileId(remaining[remaining.length - 1] || null);
-    }
+    setConfirmDialog({
+      title: 'Xác nhận xóa tệp',
+      message: `Xóa tệp "${file.name}" khỏi C:\\ThiSinh\\?`,
+      cancelLabel: 'Hủy',
+      confirmLabel: 'Xóa tệp',
+      danger: true,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        setFiles((prev) => prev.filter((f) => f.id !== file.id));
+        setOpenTabIds((prev) => prev.filter((id) => id !== file.id));
+        if (activeFileId === file.id) {
+          const remaining = openTabIds.filter((id) => id !== file.id);
+          setActiveFileId(remaining[remaining.length - 1] || null);
+        }
+      },
+    });
   };
 
-  const handleCloseTab = useCallback(
+  const closeTabImmediate = useCallback(
     (id: string) => {
       const f = files.find((x) => x.id === id);
-      if (f?.dirty && f.content.trim().length > 0 && !isLocked) {
-        const ok = window.confirm(`Tệp "${f.name}" có thay đổi chưa lưu. Bạn có chắc muốn đóng tab này?`);
-        if (!ok) return;
-      }
       if (f?.isUntitled) {
         setFiles((prev) => prev.filter((x) => x.id !== id));
       }
@@ -920,7 +1055,29 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         return next;
       });
     },
-    [files, isLocked, activeFileId]
+    [files, activeFileId]
+  );
+
+  const handleCloseTab = useCallback(
+    (id: string) => {
+      const f = files.find((x) => x.id === id);
+      if (f?.dirty && f.content.trim().length > 0 && !isLocked) {
+        setConfirmDialog({
+          title: 'Đóng tab chưa lưu?',
+          message: `Tệp "${f.name}" có thay đổi chưa lưu. Bạn có chắc muốn đóng tab này?`,
+          cancelLabel: 'Quay lại',
+          confirmLabel: 'Đóng tab',
+          danger: true,
+          onConfirm: () => {
+            setConfirmDialog(null);
+            closeTabImmediate(id);
+          },
+        });
+        return;
+      }
+      closeTabImmediate(id);
+    },
+    [files, isLocked, closeTabImmediate]
   );
 
   // Quick helper to create a missing .INP file directly from Console Popup
@@ -2616,16 +2773,344 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
           ? 'Preview (Đề Thi)'
           : 'Finder';
 
+  // Shared Exam Statement body used by both Desktop Exam Window and Mobile "Đề thi" tab
+  const renderExamStatementBody = () => {
+    const hasCombinedDoc = Boolean(contest.pdfUrl || contest.statementPdf || contest.statementHtml);
+    const showingCombinedDoc =
+      hasCombinedDoc && (!selectedStatementProbId || selectedStatementProbId === '__COMBINED__');
+    const activeProb = showingCombinedDoc
+      ? null
+      : effectiveProblems.find((p) => p.id === selectedStatementProbId) || effectiveProblems[0] || null;
+    const showTabBar = effectiveProblems.length > 0;
+    const readyMap = new Map(expectedFileChecklist.map((item) => [item.id, item.ready]));
+
+    return (
+      <div className="win-exam-body-shell">
+        {showTabBar && (
+          <div className="win-exam-header-tabs" role="tablist" aria-label="Danh sách bài thi">
+            {hasCombinedDoc && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showingCombinedDoc}
+                onClick={() => setSelectedStatementProbId('__COMBINED__')}
+                className={`win-exam-tab ${showingCombinedDoc ? 'is-active' : ''}`}
+              >
+                <FileText size={13} />
+                <span>Đề gốc PDF</span>
+              </button>
+            )}
+            {effectiveProblems.map((p, idx) => {
+              const isSel = !showingCombinedDoc && activeProb?.id === p.id;
+              const isReady = readyMap.get(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSel}
+                  onClick={() => setSelectedStatementProbId(p.id)}
+                  className={`win-exam-tab ${isSel ? 'is-active' : ''}`}
+                  title={isReady ? `Đã tạo ${getExpectedFileName(p)} trong C:\\ThiSinh\\` : `Chưa tạo ${getExpectedFileName(p)}`}
+                >
+                  <span>Câu {idx + 1}:</span>
+                  <span className="win-exam-tab-file">{getExpectedFileName(p)}</span>
+                  {isReady && (
+                    <span className="win-exam-tab-ready" aria-label="Đã tạo tệp">
+                      <CheckCircle2 size={12} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {showingCombinedDoc ? (
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: 'var(--sb-bg)' }}>
+            <StatementViewer
+              key={`contest_stmt_${contest.id}_${statementReloadKey}`}
+              url={resolveApiUrl(contest.pdfUrl || contest.statementPdf)}
+              statementPdf={contest.statementPdf ? resolveApiUrl(contest.statementPdf) : undefined}
+              serverUrl={serverUrl}
+              fileName={contest.pdfFileName || `${contest.title}.pdf`}
+              title={contest.title}
+              height="100%"
+              fallbackHtml={cleanStatementText(contest.statementHtml)}
+            />
+          </div>
+        ) : activeProb ? (
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <ProblemStatementReader
+              key={`prob_reader_${activeProb.id}_${statementReloadKey}`}
+              title={activeProb.title}
+              code={getExpectedFileName(activeProb)}
+              description={
+                Array.isArray(activeProb.samples) && activeProb.samples.length > 0
+                  ? stripExamplesSection(activeProb.description || activeProb.statement || '')
+                  : activeProb.description || activeProb.statement || ''
+              }
+              inputFormat={activeProb.inputDescription}
+              outputFormat={activeProb.outputDescription}
+              constraints={activeProb.constraints}
+              samples={activeProb.samples?.map((s) => ({
+                input: s.input,
+                output: s.output,
+                explanation: s.explanation,
+              }))}
+              timeLimitMs={activeProb.timeLimit >= 100 ? activeProb.timeLimit : activeProb.timeLimit * 1000}
+              memoryLimitMb={activeProb.memoryLimit}
+              documentUrl={
+                activeProb.pdfUrl || activeProb.statementPdf
+                  ? resolveApiUrl(activeProb.pdfUrl || activeProb.statementPdf)
+                  : undefined
+              }
+              documentFileName={activeProb.pdfFileName || `${activeProb.code}.pdf`}
+              serverUrl={serverUrl}
+              fallbackHtml={cleanStatementText(activeProb.statementHtml || activeProb.description)}
+              viewerHeight="100%"
+            />
+          </div>
+        ) : (
+          <div className="win-problem-sheet">
+            <strong>Đề thi không đính kèm tệp PDF/Word trên hệ thống.</strong>
+            <p>Danh sách bài thi cần tạo tệp mã nguồn:</p>
+            <ul>
+              {effectiveProblems.map((p, idx) => (
+                <li key={p.id}>
+                  Câu {idx + 1}: <strong style={{ fontFamily: 'var(--font-mono, monospace)' }}>{getExpectedFileName(p)}</strong> — {p.title} ({p.points} điểm)
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return createPortal(
     <div
       className="win-olympic-sandbox"
       data-os={osTheme}
+      data-sandbox-theme={sandboxTheme}
       onClick={() => {
         if (activeMenu) setActiveMenu(null);
         if (startMenuOpen) setStartMenuOpen(false);
         if (contextMenu) setContextMenu(null);
       }}
     >
+      {isMobile ? (
+        <div className="olympic-mobile-shell">
+          <header className="olympic-mobile-topbar">
+            <div className="olympic-mobile-title" title={contest.title}>
+              {contest.title}
+            </div>
+            <div className="olympic-mobile-actions">
+              <button
+                type="button"
+                className="olympic-copy-btn"
+                onClick={() => setSandboxTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                title={sandboxTheme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
+                aria-label="Đổi giao diện sáng tối"
+              >
+                {sandboxTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+              <div className={`olympic-mobile-timer ${remainingSeconds !== null && remainingSeconds < 300 ? 'is-urgent' : ''}`}>
+                <Timer size={12} />
+                <span>{formatTimer(remainingSeconds)}</span>
+              </div>
+              <button type="button" onClick={handleTriggerProctorUsb} className="olympic-mobile-usb-pill">
+                <Usb size={12} />
+                <span>USB Thu Bài</span>
+              </button>
+            </div>
+          </header>
+
+          <nav className="olympic-mobile-tabbar" aria-label="Điều hướng phòng thi">
+            {(
+              [
+                { id: 'exam', label: 'Đề thi', icon: <BookOpen size={14} /> },
+                { id: 'ide', label: 'Code', icon: <FileCode2 size={14} /> },
+                { id: 'files', label: 'Files', icon: <FolderOpen size={14} /> },
+                { id: 'usb', label: 'Nộp USB', icon: <Usb size={14} /> },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMobileTab(t.id)}
+                className={`olympic-mobile-tab ${mobileTab === t.id ? 'is-active' : ''}`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="olympic-mobile-body">
+            {mobileTab === 'exam' && renderExamStatementBody()}
+
+            {mobileTab === 'ide' && (
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '6px 10px', background: 'var(--sb-surface)', borderBottom: '1px solid var(--sb-border)', flexWrap: 'wrap' }}>
+                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '12px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '52vw' }}>
+                    {activeFile ? `${activeFile.dirty ? '*' : ''}${activeFile.name}` : 'Chưa mở tệp'}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button type="button" disabled={isLocked} onClick={() => openNewNamedFileDialog()} className="olympic-btn-secondary" style={{ padding: '5px 8px', fontSize: '12px' }}>
+                      <FilePlus2 size={13} /> Mới
+                    </button>
+                    <button type="button" disabled={isLocked || !activeFile} onClick={handleSaveActive} className="olympic-btn-secondary" style={{ padding: '5px 8px', fontSize: '12px' }}>
+                      <Save size={13} /> Lưu
+                    </button>
+                    <button type="button" disabled={isLocked || isBuilding || !activeFile} onClick={() => void handleBuildAndRun('codeblocks')} className="olympic-btn-primary" style={{ padding: '5px 10px', fontSize: '12px' }}>
+                      <Play size={13} /> Chạy
+                    </button>
+                  </div>
+                </div>
+                <div style={{ flex: 1, minHeight: '260px', position: 'relative' }}>
+                  {activeFile ? (
+                    <Editor
+                      key={`mobile_${activeFile.id}`}
+                      height="100%"
+                      language={getMonacoLanguage(activeFile.name)}
+                      theme={sandboxTheme === 'dark' ? 'vs-dark' : 'light'}
+                      value={activeFile.content}
+                      onChange={(val) => {
+                        if (isLocked) return;
+                        const nextVal = val ?? '';
+                        setFiles((prev) => prev.map((f) => (f.id === activeFile.id ? { ...f, content: nextVal, dirty: true } : f)));
+                      }}
+                      options={{
+                        readOnly: isLocked,
+                        fontSize: 13,
+                        minimap: { enabled: false },
+                        wordWrap: 'on',
+                        scrollBeyondLastLine: false,
+                        automaticLayout: true,
+                      }}
+                    />
+                  ) : (
+                    <div className="olympic-mobile-panel">
+                      <div className="olympic-mobile-card" style={{ textAlign: 'center', color: 'var(--sb-muted)' }}>
+                        <p style={{ margin: '0 0 10px' }}>Chưa có tệp mã nguồn nào đang mở.</p>
+                        <button type="button" disabled={isLocked} onClick={() => openNewNamedFileDialog()} className="olympic-btn-primary">
+                          <FilePlus2 size={14} /> Tạo tệp .CPP mới
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div style={{ maxHeight: '130px', overflow: 'auto', borderTop: '1px solid var(--sb-border)', background: 'var(--sb-surface)', padding: '6px 10px', fontFamily: 'var(--font-mono, monospace)', fontSize: '11.5px' }}>
+                  {buildLogLines.slice(-4).map((line, i) => (
+                    <div key={i} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{line}</div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {mobileTab === 'files' && (
+              <div className="olympic-mobile-panel">
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button type="button" disabled={isLocked} onClick={() => openNewNamedFileDialog()} className="olympic-btn-primary">
+                    <FilePlus2 size={14} /> Tạo tệp .CPP / .INP
+                  </button>
+                  <button type="button" disabled={isLocked} onClick={openNewFolderDialog} className="olympic-btn-secondary">
+                    <FolderPlus size={14} /> Tạo thư mục
+                  </button>
+                </div>
+
+                {savedDiskFiles.length === 0 ? (
+                  <div className="olympic-mobile-card" style={{ color: 'var(--sb-muted)', fontSize: '13px' }}>
+                    Thư mục C:\ThiSinh\ hiện đang trống. Bấm "Tạo tệp .CPP / .INP" để bắt đầu làm bài.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {savedDiskFiles.map((f) => (
+                      <div key={f.id} className={`olympic-mobile-file-row ${activeFileId === f.id ? 'is-active' : ''}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenTabIds((prev) => (prev.includes(f.id) ? prev : [...prev, f.id]));
+                            setActiveFileId(f.id);
+                            setMobileTab('ide');
+                          }}
+                          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', background: 'transparent', border: 'none', color: 'inherit', textAlign: 'left', padding: 0, cursor: 'pointer' }}
+                        >
+                          <FileCode2 size={16} color="#4f46e5" />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '13px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {f.folder ? `${f.folder}\\` : ''}{f.name}
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: 'var(--sb-muted)' }}>
+                              {f.content.length} ký tự{f.dirty ? ' • Chưa lưu' : ''}
+                            </div>
+                          </div>
+                        </button>
+                        {!isLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFile(f)}
+                            className="olympic-btn-secondary"
+                            style={{ padding: '5px 8px', color: '#dc2626' }}
+                            title="Xóa tệp"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mobileTab === 'usb' && (
+              <div className="olympic-mobile-panel">
+                <div className="olympic-mobile-card">
+                  <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontWeight: 700 }}>Danh sách tệp cần nộp</h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {expectedFileChecklist.map((item) => (
+                      <span
+                        key={item.id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '4px 9px',
+                          borderRadius: '6px',
+                          fontFamily: 'var(--font-mono, monospace)',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          background: item.ready ? 'var(--sb-ready-bg)' : 'var(--sb-surface-2)',
+                          border: `1px solid ${item.ready ? 'var(--sb-ready-border)' : 'var(--sb-border)'}`,
+                          color: item.ready ? 'var(--sb-ready-text)' : 'var(--sb-muted)',
+                        }}
+                      >
+                        {item.ready && <CheckCircle2 size={12} />}
+                        {item.expected}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="olympic-mobile-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--sb-muted)' }}>
+                    Thí sinh: <strong style={{ color: 'var(--sb-text)' }}>{studentLabel}</strong> • {savedDiskFiles.length} tệp đã lưu trong C:\ThiSinh\
+                  </div>
+                  <button type="button" onClick={handleTriggerProctorUsb} className="olympic-btn-primary" style={{ justifyContent: 'center' }}>
+                    <Usb size={15} /> Cắm USB Thu Bài &amp; Nộp
+                  </button>
+                  <button type="button" onClick={requestLeaveTemporarily} className="olympic-btn-danger" style={{ justifyContent: 'center' }}>
+                    <LogOut size={15} /> Tạm Rời Máy Thi
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* ════════════════════════════════════════════════════════════════
           MACOS TOP MENU BAR (shown only when osTheme === 'macos')
          ════════════════════════════════════════════════════════════════ */}
@@ -2648,7 +3133,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
             <button type="button" className="macos-menu-pill" onClick={handleCreateUntitledFile}>File</button>
             <button type="button" className="macos-menu-pill" onClick={handleSnapSplit}>Window</button>
             <button type="button" className="macos-menu-pill" onClick={handleShowDesktop}>Desktop</button>
-            <button type="button" className="macos-menu-pill" onClick={onLeaveTemporarily}>Tạm rời</button>
+            <button type="button" className="macos-menu-pill" onClick={requestLeaveTemporarily}>Tạm rời</button>
           </div>
 
           <div className="macos-menubar-right">
@@ -2765,6 +3250,26 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
                   {osTheme === 'macos' ? `Preview — ${contest.title}` : `Đề Thi Chính Thức — ${contest.title}`}
                 </span>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: osTheme === 'macos' ? 0 : 'auto', marginRight: '6px', flexShrink: 0 }} onMouseDown={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => setSandboxTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                  className="win-tool-btn"
+                  style={{ height: '22px', fontSize: '11px', padding: '1px 6px', flexShrink: 0, whiteSpace: 'nowrap' }}
+                  title={sandboxTheme === 'dark' ? 'Chuyển sang Light Classroom' : 'Chuyển sang Dark Crisp'}
+                >
+                  {sandboxTheme === 'dark' ? <Sun size={12} /> : <Moon size={12} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatementReloadKey((k) => k + 1)}
+                  className="win-tool-btn"
+                  style={{ height: '22px', fontSize: '11px', padding: '1px 7px', flexShrink: 0, whiteSpace: 'nowrap' }}
+                  title="Tải lại tệp đề thi"
+                >
+                  <RotateCw size={11} /> Tải lại đề
+                </button>
+              </div>
               {osTheme === 'win11' ? (
                 <WinCaptionButtons
                   light
@@ -2776,222 +3281,12 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
                   onClose={() => closeWindow('exam')}
                 />
               ) : (
-                <div style={{ width: '52px', flexShrink: 0 }} />
+                <div style={{ width: '12px', flexShrink: 0 }} />
               )}
             </div>
 
-            {/* Live Required Filename Checklist Bar + Quick Reload Statement */}
-            <div className="win-exam-checklist" style={{ justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 700, color: '#334155' }}>Tệp cần nộp:</span>
-                {expectedFileChecklist.map((item) => (
-                  <span
-                    key={item.id}
-                    className={`win-exam-file-pill ${item.ready ? 'is-ready' : ''}`}
-                    title={item.ready ? `Đã tạo ${item.expected} trong C:\\ThiSinh\\` : `Chưa thấy tệp ${item.expected} trong C:\\ThiSinh\\`}
-                  >
-                    {item.ready && <CheckCircle2 size={11} />}
-                    {item.expected}
-                  </span>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setStatementReloadKey((k) => k + 1)}
-                className="win-tool-btn"
-                style={{ height: '22px', fontSize: '11px', padding: '1px 7px' }}
-                title="Tải lại tệp đề thi"
-              >
-                <RotateCw size={11} /> Tải lại đề
-              </button>
-            </div>
-
-            <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#E2E8F0', display: 'flex', flexDirection: 'column' }}>
-              {(() => {
-                const hasCombinedDoc = Boolean(contest.pdfUrl || contest.statementPdf || contest.statementHtml);
-                const showingCombinedDoc =
-                  hasCombinedDoc && (!selectedStatementProbId || selectedStatementProbId === '__COMBINED__');
-                const activeProb = showingCombinedDoc
-                  ? null
-                  : effectiveProblems.find((p) => p.id === selectedStatementProbId) || effectiveProblems[0] || null;
-                const showTabBar = effectiveProblems.length > 0 && (hasCombinedDoc || effectiveProblems.length > 0);
-
-                return (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#FFFFFF' }}>
-                    {showTabBar && (
-                      <div style={{ display: 'flex', gap: '4px', padding: '6px 10px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', flexWrap: 'wrap' }}>
-                        {hasCombinedDoc && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedStatementProbId('__COMBINED__')}
-                            className={showingCombinedDoc ? 'win-btn-primary' : 'win-btn-secondary'}
-                            style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                          >
-                            Đề Gốc (PDF/Word)
-                          </button>
-                        )}
-                        {effectiveProblems.map((p, idx) => {
-                          const isSel = !showingCombinedDoc && activeProb?.id === p.id;
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setSelectedStatementProbId(p.id)}
-                              className={isSel ? 'win-btn-primary' : 'win-btn-secondary'}
-                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                            >
-                              Câu {idx + 1}: {getExpectedFileName(p)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {showingCombinedDoc ? (
-                      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#E2E8F0' }}>
-                        <StatementViewer
-                          key={`contest_stmt_${contest.id}_${statementReloadKey}`}
-                          url={resolveApiUrl(contest.pdfUrl || contest.statementPdf)}
-                          statementPdf={contest.statementPdf ? resolveApiUrl(contest.statementPdf) : undefined}
-                          serverUrl={serverUrl}
-                          fileName={contest.pdfFileName || `${contest.title}.pdf`}
-                          title={contest.title}
-                          height="100%"
-                          fallbackHtml={contest.statementHtml}
-                        />
-                      </div>
-                    ) : activeProb && (activeProb.pdfUrl || activeProb.statementPdf || activeProb.description) ? (
-                      <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-                        {activeProb.pdfUrl || activeProb.statementPdf ? (
-                          <StatementViewer
-                            key={`prob_stmt_${activeProb.id}_${statementReloadKey}`}
-                            url={resolveApiUrl(activeProb.pdfUrl || activeProb.statementPdf)}
-                            statementPdf={activeProb.statementPdf ? resolveApiUrl(activeProb.statementPdf) : undefined}
-                            serverUrl={serverUrl}
-                            fileName={activeProb.pdfFileName || `${activeProb.code}.pdf`}
-                            title={activeProb.title}
-                            height="100%"
-                            fallbackHtml={activeProb.statementHtml || activeProb.description}
-                          />
-                        ) : (
-                          <div className="win-problem-sheet">
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingBottom: '10px', marginBottom: '14px', borderBottom: '2px solid #E2E8F0' }}>
-                              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#1E3A8A' }}>
-                                {activeProb.title} ({getExpectedFileName(activeProb)})
-                              </h3>
-                              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', fontFamily: 'Consolas, monospace', background: '#F1F5F9', padding: '3px 8px', borderRadius: '5px' }}>
-                                {activeProb.timeLimit >= 100 ? `${(activeProb.timeLimit / 1000).toFixed(1)}s` : `${activeProb.timeLimit}s`} • {activeProb.memoryLimit}MB • {activeProb.points} điểm
-                              </span>
-                            </div>
-
-                            {activeProb.statementHtml ? (
-                              <div
-                                className="problem-statement-html"
-                                style={{ fontSize: '0.94em', lineHeight: 1.75 }}
-                                dangerouslySetInnerHTML={{ __html: renderMathInHtml(activeProb.statementHtml) }}
-                              />
-                            ) : activeProb.description ? (
-                              <MathText
-                                content={
-                                  Array.isArray(activeProb.samples) && activeProb.samples.length > 0
-                                    ? stripExamplesSection(activeProb.description)
-                                    : activeProb.description
-                                }
-                              />
-                            ) : null}
-
-                            {!activeProb.statementHtml && activeProb.inputDescription && (
-                              <div style={{ marginTop: '14px' }}>
-                                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
-                                  Dữ liệu vào ({activeProb.inputFile || 'STDIN'})
-                                </h4>
-                                <MathText content={activeProb.inputDescription} />
-                              </div>
-                            )}
-
-                            {!activeProb.statementHtml && activeProb.outputDescription && (
-                              <div style={{ marginTop: '14px' }}>
-                                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
-                                  Kết quả ra ({activeProb.outputFile || 'STDOUT'})
-                                </h4>
-                                <MathText content={activeProb.outputDescription} />
-                              </div>
-                            )}
-
-                            {!activeProb.statementHtml && activeProb.constraints && (
-                              <div style={{ marginTop: '14px' }}>
-                                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
-                                  Giới hạn &amp; Ràng buộc
-                                </h4>
-                                <MathText content={activeProb.constraints} />
-                              </div>
-                            )}
-
-                            {Array.isArray(activeProb.samples) && activeProb.samples.length > 0 && (
-                              <div style={{ marginTop: '16px' }}>
-                                <h4 style={{ margin: '0 0 8px', fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
-                                  Ví dụ minh họa
-                                </h4>
-                                {activeProb.samples.map((smp, sIdx) => (
-                                  <div key={sIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-                                    <div>
-                                      <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
-                                        {activeProb.inputFile || `Input #${sIdx + 1}`}
-                                      </div>
-                                      <pre style={{ margin: 0 }}>{smp.input}</pre>
-                                    </div>
-                                    <div>
-                                      <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
-                                        {activeProb.outputFile || `Output #${sIdx + 1}`}
-                                      </div>
-                                      <pre style={{ margin: 0 }}>{smp.output}</pre>
-                                    </div>
-                                    {smp.explanation && (
-                                      <div style={{ gridColumn: '1 / -1', fontSize: '12.5px', color: '#334155' }}>
-                                        <strong>Giải thích: </strong>
-                                        <MathText content={smp.explanation} style={{ display: 'inline' }} />
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ) : activeProb ? (
-                      <div className="win-problem-sheet">
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingBottom: '10px', marginBottom: '14px', borderBottom: '2px solid #E2E8F0' }}>
-                          <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#1E3A8A' }}>
-                            {activeProb.title} ({getExpectedFileName(activeProb)})
-                          </h3>
-                          <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', fontFamily: 'Consolas, monospace', background: '#F1F5F9', padding: '3px 8px', borderRadius: '5px' }}>
-                            {activeProb.timeLimit >= 100 ? `${(activeProb.timeLimit / 1000).toFixed(1)}s` : `${activeProb.timeLimit}s`} • {activeProb.memoryLimit}MB • {activeProb.points} điểm
-                          </span>
-                        </div>
-                        <p style={{ margin: '0 0 8px' }}>
-                          <strong>Câu này chưa có nội dung đề trên hệ thống.</strong> Giáo viên chưa nhập đề bài hoặc chưa đính kèm tệp PDF/Word cho câu này.
-                        </p>
-                        <p style={{ margin: 0, color: '#475569' }}>
-                          Hãy báo giám thị để được bổ sung đề. Tệp bài làm cần nộp: <strong>{getExpectedFileName(activeProb)}</strong>.
-                        </p>
-                      </div>
-                    ) : (
-                      <div style={{ padding: '20px', color: '#1E293B', fontSize: '13px', lineHeight: 1.6 }}>
-                        <strong>Đề thi không đính kèm tệp PDF/Word trên hệ thống.</strong>
-                        <p>Danh sách bài thi cần tạo tệp mã nguồn:</p>
-                        <ul>
-                          {effectiveProblems.map((p, idx) => (
-                            <li key={p.id}>
-                              Câu {idx + 1}: <strong>{getExpectedFileName(p)}</strong> — {p.title} ({p.points} điểm)
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              {renderExamStatementBody()}
             </div>
 
             {!windows.exam.maximized && (
@@ -3189,180 +3484,6 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         {renderIdeWindow('codeblocks')}
         {renderIdeWindow('devcpp')}
 
-        {/* ── DRAGGABLE POP-OUT BLACK CMD CONSOLE (cb_console_runner.exe / ConsolePauser.exe) ── */}
-        {consolePopup.open && consolePopup.live && (
-          <OlympicLiveConsole
-            key={`live_${consolePopup.sourceFileId}`}
-            code={consolePopup.liveCode}
-            fileName={files.find((f) => f.id === consolePopup.sourceFileId)?.name || 'main.cpp'}
-            exePath={consolePopup.exePath}
-            ideKind={consolePopup.ideKind}
-            osTheme={osTheme}
-            x={consolePopup.x}
-            y={consolePopup.y}
-            sessionKey={consolePopup.sessionKey}
-            onTitleMouseDown={(e) => {
-              if (e.button !== 0) return;
-              interactionRef.current = {
-                type: 'console-drag',
-                startX: e.clientX,
-                startY: e.clientY,
-                origX: consolePopup.x,
-                origY: consolePopup.y,
-                origW: 700,
-                origH: 440,
-              };
-            }}
-            onRestart={restartLiveConsole}
-            onClose={() => setConsolePopup((prev) => ({ ...prev, open: false }))}
-          />
-        )}
-        {consolePopup.open && !consolePopup.live && (
-          <div
-            style={{
-              position: 'absolute',
-              left: `${consolePopup.x}px`,
-              top: `${consolePopup.y}px`,
-              width: '660px',
-              maxWidth: 'calc(100vw - 32px)',
-              height: '420px',
-              zIndex: 9700,
-              background: '#0C0C0C',
-              border: '1px solid #475569',
-              borderRadius: '8px',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.75)',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              color: '#CCCCCC',
-            }}
-          >
-            <div
-              onMouseDown={(e) => {
-                if (e.button !== 0) return;
-                interactionRef.current = {
-                  type: 'console-drag',
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origX: consolePopup.x,
-                  origY: consolePopup.y,
-                  origW: 660,
-                  origH: 420,
-                };
-              }}
-              style={{
-                height: '32px',
-                background: '#FFFFFF',
-                color: '#0F172A',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0 8px 0 11px',
-                borderBottom: '1px solid #CBD5E1',
-                cursor: 'move',
-                flexShrink: 0,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', fontWeight: 600, overflow: 'hidden' }}>
-                <Terminal size={14} color="#0F172A" />
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: 'Consolas, monospace' }}>
-                  {consolePopup.exePath || 'cb_console_runner.exe'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConsolePopup((prev) => ({ ...prev, open: false }))}
-                className="win-caption-btn is-light is-close"
-                title="Đóng cửa sổ Console (Esc / Enter)"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#000000' }}>
-              <pre
-                style={{
-                  flex: 1,
-                  margin: 0,
-                  padding: '10px 12px',
-                  overflow: 'auto',
-                  background: '#000000',
-                  color: '#D4D4D4',
-                  fontFamily: 'Consolas, "Courier New", monospace',
-                  fontSize: '13px',
-                  lineHeight: 1.45,
-                  userSelect: 'text',
-                }}
-              >
-                {consolePopup.output}
-                {!consolePopup.isRunning && (
-                  <>
-                    {'\n\n'}
-                    {consolePopup.ideKind === 'devcpp'
-                      ? `--------------------------------\nProcess exited after ${consolePopup.execSec} seconds with return value ${consolePopup.exitCode}\nPress any key to continue . . .`
-                      : `Process returned ${consolePopup.exitCode} (0x${(consolePopup.exitCode >>> 0).toString(16)})   execution time : ${consolePopup.execSec} s\nPress any key to continue.`}
-                  </>
-                )}
-              </pre>
-
-              {/* Smart freopen QoL bar OR STDIN quick re-run bar */}
-              {consolePopup.inputFile || consolePopup.outputFile ? (
-                <div style={{ borderTop: '1px solid #262626', background: '#111827', padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '11.5px', color: '#CBD5E1' }}>
-                    Chế độ đọc/ghi tệp <code style={{ color: '#93C5FD' }}>freopen</code>
-                  </span>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    {consolePopup.missingInputFile && !isLocked && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickCreateInputFile(consolePopup.missingInputFile, consolePopup.targetFolder)}
-                        className="win-btn-primary"
-                        style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                      >
-                        + Tạo ngay {consolePopup.missingInputFile}
-                      </button>
-                    )}
-                    {consolePopup.inputFile && !consolePopup.missingInputFile && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickOpenFileByName(consolePopup.inputFile, consolePopup.targetFolder)}
-                        className="win-btn-secondary"
-                        style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                      >
-                        Sửa {consolePopup.inputFile}
-                      </button>
-                    )}
-                    {consolePopup.outputFile && !consolePopup.isRunning && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickOpenFileByName(consolePopup.outputFile, consolePopup.targetFolder)}
-                        className="win-btn-secondary"
-                        style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                      >
-                        Mở {consolePopup.outputFile}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div style={{ borderTop: '1px solid #262626', background: '#111111', padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
-                  <button
-                    type="button"
-                    disabled={consolePopup.isRunning || !(files.find((f) => f.id === consolePopup.sourceFileId) || activeFile)}
-                    onClick={() => {
-                      const target = files.find((f) => f.id === consolePopup.sourceFileId) || activeFile;
-                      if (target) void runExecuteForFile(target, consolePopup.ideKind, '');
-                    }}
-                    style={{ padding: '6px 12px', borderRadius: '5px', border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                  >
-                    <RotateCw size={13} /> Chạy lại
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* ── AUTHENTIC WINDOWS 11 CENTERED START MENU ── */}
         {startMenuOpen && (
           <div className="win11-start-menu win-dark-chrome" onClick={(e) => e.stopPropagation()}>
@@ -3415,10 +3536,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
               <button
                 type="button"
                 className="win-leave-btn"
-                onClick={() => {
-                  setStartMenuOpen(false);
-                  onLeaveTemporarily();
-                }}
+                onClick={requestLeaveTemporarily}
                 style={{ padding: '5px 12px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid rgba(239, 68, 68, 0.45)', borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Tạm Rời Máy Thi
@@ -3683,10 +3801,202 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
           )}
         </div>
       )}
+      </>
+      )}
+
+      {/* ── DRAGGABLE POP-OUT CMD CONSOLE (shared across Desktop & Mobile) ── */}
+      {consolePopup.open && consolePopup.live && (
+        <OlympicLiveConsole
+          key={`live_${consolePopup.sourceFileId}`}
+          code={consolePopup.liveCode}
+          fileName={files.find((f) => f.id === consolePopup.sourceFileId)?.name || 'main.cpp'}
+          exePath={consolePopup.exePath}
+          ideKind={consolePopup.ideKind}
+          osTheme={osTheme}
+          x={isMobile ? 8 : consolePopup.x}
+          y={isMobile ? 56 : consolePopup.y}
+          sessionKey={consolePopup.sessionKey}
+          onTitleMouseDown={(e) => {
+            if (e.button !== 0 || isMobile) return;
+            interactionRef.current = {
+              type: 'console-drag',
+              startX: e.clientX,
+              startY: e.clientY,
+              origX: consolePopup.x,
+              origY: consolePopup.y,
+              origW: 700,
+              origH: 440,
+            };
+          }}
+          onRestart={restartLiveConsole}
+          onClose={() => setConsolePopup((prev) => ({ ...prev, open: false }))}
+        />
+      )}
+      {consolePopup.open && !consolePopup.live && (
+        <div
+          style={{
+            position: 'fixed',
+            left: isMobile ? '8px' : `${consolePopup.x}px`,
+            top: isMobile ? '56px' : `${Math.min(consolePopup.y, Math.max(36, (typeof window !== 'undefined' ? window.innerHeight : 768) - 520))}px`,
+            width: isMobile ? 'calc(100vw - 16px)' : '660px',
+            maxWidth: 'calc(100vw - 16px)',
+            height: isMobile ? 'calc(100vh - 110px)' : '400px',
+            maxHeight: 'calc(100vh - 160px)',
+            zIndex: 9700,
+            background: '#0C0C0C',
+            border: '1px solid #475569',
+            borderRadius: '8px',
+            boxShadow: '0 24px 64px rgba(0,0,0,0.75)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            color: '#CCCCCC',
+          }}
+        >
+          <div
+            onMouseDown={(e) => {
+              if (e.button !== 0 || isMobile) return;
+              interactionRef.current = {
+                type: 'console-drag',
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: consolePopup.x,
+                origY: consolePopup.y,
+                origW: 660,
+                origH: 400,
+              };
+            }}
+            style={{
+              height: '32px',
+              background: '#FFFFFF',
+              color: '#0F172A',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 8px 0 11px',
+              borderBottom: '1px solid #CBD5E1',
+              cursor: isMobile ? 'default' : 'move',
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', fontWeight: 600, overflow: 'hidden' }}>
+              <Terminal size={14} color="#0F172A" />
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: 'Consolas, monospace' }}>
+                {consolePopup.exePath || 'cb_console_runner.exe'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConsolePopup((prev) => ({ ...prev, open: false }))}
+              className="win-caption-btn is-light is-close"
+              title="Đóng cửa sổ Console (Esc / Enter)"
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#000000' }}>
+            <pre
+              style={{
+                flex: 1,
+                margin: 0,
+                padding: '10px 12px',
+                overflow: 'auto',
+                background: '#000000',
+                color: '#D4D4D4',
+                fontFamily: 'Consolas, "Courier New", monospace',
+                fontSize: '13px',
+                lineHeight: 1.45,
+                userSelect: 'text',
+              }}
+            >
+              {consolePopup.output}
+              {!consolePopup.isRunning && (
+                <>
+                  {'\n\n'}
+                  {consolePopup.ideKind === 'devcpp'
+                    ? `--------------------------------\nProcess exited after ${consolePopup.execSec} seconds with return value ${consolePopup.exitCode}\nPress any key to continue . . .`
+                    : `Process returned ${consolePopup.exitCode} (0x${(consolePopup.exitCode >>> 0).toString(16)})   execution time : ${consolePopup.execSec} s\nPress any key to continue.`}
+                </>
+              )}
+            </pre>
+
+            {consolePopup.inputFile || consolePopup.outputFile ? (
+              <div style={{ borderTop: '1px solid #262626', background: '#111827', padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11.5px', color: '#CBD5E1' }}>
+                  Chế độ đọc/ghi tệp <code style={{ color: '#93C5FD' }}>freopen</code>
+                </span>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  {consolePopup.missingInputFile && !isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickCreateInputFile(consolePopup.missingInputFile, consolePopup.targetFolder)}
+                      className="win-btn-primary"
+                      style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                    >
+                      + Tạo ngay {consolePopup.missingInputFile}
+                    </button>
+                  )}
+                  {consolePopup.inputFile && !consolePopup.missingInputFile && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickOpenFileByName(consolePopup.inputFile, consolePopup.targetFolder)}
+                      className="win-btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                    >
+                      Sửa {consolePopup.inputFile}
+                    </button>
+                  )}
+                  {consolePopup.outputFile && !consolePopup.isRunning && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickOpenFileByName(consolePopup.outputFile, consolePopup.targetFolder)}
+                      className="win-btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                    >
+                      Mở {consolePopup.outputFile}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="olympic-console-stdin-bar">
+                <label htmlFor="olympic-console-stdin-textarea" style={{ fontSize: '11.5px', fontWeight: 600, color: '#CBD5E1' }}>
+                  Dữ liệu vào (Stdin)
+                </label>
+                <div className="olympic-console-stdin-row">
+                  <textarea
+                    id="olympic-console-stdin-textarea"
+                    className="olympic-console-stdin-input"
+                    value={consolePopup.stdin}
+                    onChange={(e) => setConsolePopup((prev) => ({ ...prev, stdin: e.target.value }))}
+                    placeholder="Nhập dữ liệu test cho cin / scanf..."
+                    rows={2}
+                  />
+                  <button
+                    type="button"
+                    disabled={consolePopup.isRunning || !(files.find((f) => f.id === consolePopup.sourceFileId) || activeFile)}
+                    onClick={() => {
+                      const target = files.find((f) => f.id === consolePopup.sourceFileId) || activeFile;
+                      if (target) void runExecuteForFile(target, consolePopup.ideKind, consolePopup.stdin);
+                    }}
+                    style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', background: '#16A34A', color: '#FFFFFF', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}
+                  >
+                    <RotateCw size={13} /> Chạy lại
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── WIN32 SAVE AS / OPEN FILE DIALOG ── */}
       {fileDialog && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="olympic-file-dialog-title"
           style={{ position: 'fixed', inset: 0, zIndex: 99995, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={() => setFileDialog(null)}
         >
@@ -3696,7 +4006,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
             style={{ width: '560px', maxWidth: '94vw', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '10px', boxShadow: '0 20px 54px rgba(0,0,0,0.42)', color: '#0F172A', overflow: 'hidden' }}
           >
             <div style={{ padding: '10px 14px', background: '#F3F4F6', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontWeight: 700, fontSize: '13px', color: '#0F172A' }}>
+              <span id="olympic-file-dialog-title" style={{ fontWeight: 700, fontSize: '13px', color: '#0F172A' }}>
                 {fileDialog.mode === 'save-as' ? 'Save file as... (Lưu vào C:\\ThiSinh\\)' : 'Open file... (Mở từ C:\\ThiSinh\\)'}
               </span>
               <button type="button" onClick={() => setFileDialog(null)} className="win-caption-btn is-light is-close">
@@ -3784,21 +4094,26 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         </div>
       )}
 
-      {/* ── PROMPT DIALOG (NEW FOLDER / RENAME FOLDER / RENAME FILE) ── */}
+      {/* Shared AppModal for New File / New Folder / Rename */}
       {promptDialog && (
-        <div
-          style={{ position: 'fixed', inset: 0, zIndex: 99998, background: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          onClick={() => setPromptDialog(null)}
-        >
-          <form
-            onSubmit={handleConfirmPrompt}
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '400px', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '10px', boxShadow: '0 16px 40px rgba(0,0,0,0.35)', color: '#0F172A', overflow: 'hidden' }}
+        <div className="olympic-ui-modal-layer">
+          <AppModal
+            isOpen={Boolean(promptDialog)}
+            onClose={() => setPromptDialog(null)}
+            title={promptDialog.title}
+            maxWidth={440}
+            footer={
+              <>
+                <button type="button" onClick={() => setPromptDialog(null)} className="olympic-btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" form="olympic-prompt-dialog-form" className="olympic-btn-primary">
+                  OK
+                </button>
+              </>
+            }
           >
-            <div style={{ padding: '10px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#0F172A', fontWeight: 700, fontSize: '13px' }}>
-              {promptDialog.title}
-            </div>
-            <div style={{ padding: '14px' }}>
+            <form id="olympic-prompt-dialog-form" onSubmit={handleConfirmPrompt}>
               <input
                 autoFocus
                 type="text"
@@ -3808,19 +4123,40 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
                   setPromptError('');
                 }}
                 placeholder={promptDialog.placeholder}
-                style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #94A3B8', background: '#FFFFFF', color: '#0F172A', fontFamily: 'Consolas, monospace', fontSize: '13px' }}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--sb-border, #94A3B8)',
+                  background: 'var(--sb-bg, #FFFFFF)',
+                  color: 'var(--sb-text, #0F172A)',
+                  fontFamily: 'var(--font-mono, Consolas, monospace)',
+                  fontSize: '13px',
+                }}
               />
               {promptError && (
-                <div style={{ marginTop: '6px', color: '#DC2626', fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <AlertTriangle size={12} /> {promptError}
+                <div style={{ marginTop: '6px', color: '#DC2626', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <AlertTriangle size={13} /> {promptError}
                 </div>
               )}
-              <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                <button type="button" onClick={() => setPromptDialog(null)} className="win-btn-secondary">Hủy</button>
-                <button type="submit" className="win-btn-primary">OK</button>
-              </div>
-            </div>
-          </form>
+            </form>
+          </AppModal>
+        </div>
+      )}
+
+      {/* Shared ConfirmModal for Leave Exam, Delete, and Unsaved USB warnings */}
+      {confirmDialog && (
+        <div className="olympic-ui-modal-layer">
+          <ConfirmModal
+            isOpen={Boolean(confirmDialog)}
+            title={confirmDialog.title}
+            description={confirmDialog.message}
+            cancelLabel={confirmDialog.cancelLabel || 'Hủy'}
+            confirmLabel={confirmDialog.confirmLabel}
+            variant={confirmDialog.danger ? 'danger' : 'primary'}
+            onCancel={() => setConfirmDialog(null)}
+            onConfirm={confirmDialog.onConfirm}
+          />
         </div>
       )}
     </div>,

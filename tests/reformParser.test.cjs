@@ -87,11 +87,11 @@ DEMUOC.OUT
   assert.equal(p1.inputFile, 'TONG.INP');
   assert.equal(p1.outputFile, 'TONG.OUT');
   assert.equal(p1.subtasks.length, 2);
-  assert.match(p1.description, /### 🎯 Yêu cầu/);
-  assert.match(p1.description, /### 📥 Dữ liệu vào/);
-  assert.match(p1.description, /### 📤 Dữ liệu ra/);
-  assert.match(p1.description, /### 🎯 Ràng buộc & Subtasks/);
-  assert.match(p1.description, /### 💡 Ví dụ/);
+  assert.match(p1.description, /### Yêu cầu/);
+  assert.match(p1.description, /### Dữ liệu vào/);
+  assert.match(p1.description, /### Dữ liệu ra/);
+  assert.match(p1.description, /### Ràng buộc & Subtasks/);
+  assert.match(p1.description, /### Ví dụ/);
 
   // Problem 2
   const p2 = result.problems[1];

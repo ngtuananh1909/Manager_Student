@@ -326,7 +326,6 @@ export const PlagiarismView: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     padding: '16px 20px',
-                    borderLeft: `5px solid ${flag.mau === 'do' ? 'var(--accent-rose)' : '#f59e0b'}`,
                     opacity: flag.trangThai === 'mo' ? 1 : 0.75
                   }}
                 >
@@ -518,7 +517,6 @@ export const PlagiarismView: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    borderLeft: `4px solid ${p.similarity >= 80 ? 'var(--accent-rose)' : 'var(--accent-amber)'}`,
                     padding: '16px 20px'
                   }}
                 >

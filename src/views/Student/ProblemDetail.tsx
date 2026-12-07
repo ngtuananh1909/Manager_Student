@@ -71,11 +71,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useNetwork } from '../../context/NetworkContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { StatusBanner } from '../../components/ui';
+import { ProblemStatementReader, SubmissionResultPanel } from '../../components/shared';
 import { RollingNumber } from '../../components/RollingNumber';
 import { StatementViewer } from '../../components/StatementViewer';
 import { ResizableSplitPane } from '../../components/ResizableSplitPane';
 import { ExamLockOverlay } from '../../components/ExamLockOverlay';
-import { DiffViewer } from '../../components/DiffViewer';
 import { LargeOutputViewer } from '../../components/LargeOutputViewer';
 import { ExternalIdeModal, ExternalIdeSyncSession } from '../../components/ExternalIdeModal';
 import { MathText, renderMathInHtml } from '../../components/MathText';
@@ -3350,431 +3350,81 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                       </div>
                     </>
                   ) : (
-                  <div style={{ fontSize: `${statementFontScale}%` }}>
-                    {/* Problem Title & Metadata Card */}
-                    <div style={{
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-lg)',
-                      padding: '16px 18px',
-                      marginBottom: '18px'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                          <span style={{
-                            fontFamily: 'var(--font-mono)',
-                            fontWeight: 600,
-                            fontSize: '0.95rem',
-                            color: 'var(--accent-cyan)',
-                            background: 'rgba(56, 189, 248, 0.12)',
-                            border: '1px solid rgba(56, 189, 248, 0.25)',
-                            padding: '3px 9px',
-                            borderRadius: '6px'
-                          }}>
-                            {activeProblem.code || problem.code}
-                          </span>
-                          <h2 style={{ fontSize: '1.22rem', fontWeight: 600, color: 'var(--text-main)', margin: 0, letterSpacing: '0em' }}>
-                            {activeProblem.title || problem.title}
-                          </h2>
-                        </div>
-
-                        <span style={{
+                  <div style={{ fontSize: `${statementFontScale}%`, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {/* Compact File I/O helper strip when problem requires freopen */}
+                    {isFreopenMode && (
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          alignSelf: 'flex-start',
+                          gap: '6px',
                           fontSize: '0.76rem',
+                          background: 'rgba(245, 158, 11, 0.1)',
+                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                          color: 'var(--accent-amber)',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
                           fontWeight: 600,
-                          padding: '3px 10px',
-                          borderRadius: '999px',
-                          background: 'rgba(99, 102, 241, 0.12)',
-                          color: 'var(--primary-light)',
-                          border: '1px solid rgba(99, 102, 241, 0.25)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}>
-                          <Sparkles size={12} /> {effPoints} điểm
+                        }}
+                      >
+                        <FileCode2 size={13} />
+                        <span>
+                          File I/O: <strong style={{ fontFamily: 'var(--font-mono)' }}>{effInputFile}</strong> → <strong style={{ fontFamily: 'var(--font-mono)' }}>{effOutputFile}</strong>
                         </span>
-                      </div>
-
-                      {/* Compact Technical Constraints Strip */}
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          fontSize: '0.76rem',
-                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
-                          padding: '4px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
-                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
-                        }}>
-                          <Clock size={12} style={{ color: 'var(--ccj-warning, var(--accent-amber))' }} />
-                          <span>Giới hạn thời gian: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>{effTimeLimit >= 1000 ? `${effTimeLimit / 1000}s` : `${effTimeLimit}ms`}</strong></span>
-                        </div>
-
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          fontSize: '0.76rem',
-                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
-                          padding: '4px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
-                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
-                        }}>
-                          <Cpu size={12} style={{ color: 'var(--ccj-secondary, var(--accent-cyan))' }} />
-                          <span>Bộ nhớ: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums' }}>{effMemoryLimit} MB</strong></span>
-                        </div>
-
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          fontSize: '0.76rem',
-                          background: 'var(--ccj-surface-container-high, var(--bg-surface-elevated))',
-                          padding: '4px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid var(--ccj-outline-variant, var(--border-subtle))',
-                          color: 'var(--ccj-on-surface-variant, var(--text-secondary))'
-                        }}>
-                          <Shield size={12} style={{ color: 'var(--ccj-success, var(--accent-emerald))' }} />
-                          <span>Bộ test: <strong style={{ color: 'var(--ccj-on-surface, var(--text-main))', fontVariantNumeric: 'tabular-nums' }}>{effTestCount} test</strong></span>
-                        </div>
-
-                        {/* IO Mode Badge */}
-                        {isFreopenMode ? (
-                          <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontSize: '0.76rem',
-                            background: 'rgba(245, 158, 11, 0.1)',
-                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                        <button
+                          type="button"
+                          onClick={handleInsertFreopen}
+                          style={{
+                            marginLeft: '4px',
+                            padding: '1px 6px',
+                            borderRadius: '4px',
+                            background: 'rgba(245, 158, 11, 0.2)',
+                            border: '1px solid rgba(245, 158, 11, 0.4)',
                             color: 'var(--accent-amber)',
-                            padding: '4px 10px',
-                            borderRadius: '6px',
-                            fontWeight: 600
-                          }}>
-                            <FileCode2 size={13} />
-                            <span>File I/O: <strong style={{ fontFamily: 'var(--font-mono)' }}>{effInputFile}</strong> → <strong style={{ fontFamily: 'var(--font-mono)' }}>{effOutputFile}</strong></span>
-                            <button
-                              type="button"
-                              onClick={handleInsertFreopen}
-                              style={{
-                                marginLeft: '4px',
-                                padding: '1px 6px',
-                                borderRadius: '4px',
-                                background: 'rgba(245, 158, 11, 0.2)',
-                                border: '1px solid rgba(245, 158, 11, 0.4)',
-                                color: 'var(--accent-amber)',
-                                fontSize: '0.68rem',
-                                fontWeight: 600,
-                                cursor: 'pointer'
-                              }}
-                              title="Chèn tự động lệnh freopen vào hàm main()"
-                            >
-                              + Chèn freopen
-                            </button>
-                          </div>
-                        ) : (
-                          <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            fontSize: '0.76rem',
-                            background: 'rgba(59, 130, 246, 0.1)',
-                            border: '1px solid rgba(59, 130, 246, 0.3)',
-                            color: 'var(--primary-light)',
-                            padding: '4px 10px',
-                            borderRadius: '6px',
-                            fontWeight: 600
-                          }}>
-                            <Code2 size={12} />
-                            <span>Vào/Ra chuẩn: <strong>cin / cout (stdin / stdout)</strong></span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Statement Content Body: Parsed Text / HTML + KaTeX */}
-                    <div style={{
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-lg)',
-                      padding: '18px 20px',
-                      marginBottom: '16px'
-                    }}>
-                      {effectiveStatementHtml ? (
-                        <div
-                          className="problem-statement-html"
-                          style={{
-                            fontSize: '0.94em',
-                            lineHeight: 1.75,
-                            color: 'var(--text-main)'
-                          }}
-                          dangerouslySetInnerHTML={{ __html: effectiveStatementHtml }}
-                        />
-                      ) : (activeProblem.statement || problem.statement) ? (
-                        <MathText
-                          content={activeProblem.statement || problem.statement}
-                          style={{
-                            fontSize: '0.94em',
-                            lineHeight: 1.78,
-                            color: 'var(--text-main)',
-                            fontFamily: 'var(--font-sans)'
-                          }}
-                        />
-                      ) : (
-                        <MathText
-                          content={activeProblem.description || problem.description || '(Đề bài chưa có mô tả chi tiết — bạn có thể chuyển sang tab "Full Đề Gốc" ở trên)'}
-                          style={{
-                            fontSize: '0.94em',
-                            lineHeight: 1.78,
-                            color: 'var(--text-main)'
-                          }}
-                        />
-                      )}
-                    </div>
-
-                    {/* Input / Output / Constraints sections if structured */}
-                    {(activeProblem.inputDescription || problem.inputDescription) && (
-                      <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-cyan)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
-                          DỮ LIỆU VÀO (INPUT)
-                        </h4>
-                        <MathText
-                          content={activeProblem.inputDescription || problem.inputDescription}
-                          style={{ fontSize: '0.9em', color: 'var(--text-secondary)', lineHeight: 1.65 }}
-                        />
-                      </div>
-                    )}
-
-                    {(activeProblem.outputDescription || problem.outputDescription) && (
-                      <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '12px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
-                          DỮ LIỆU RA (OUTPUT)
-                        </h4>
-                        <MathText
-                          content={activeProblem.outputDescription || problem.outputDescription}
-                          style={{ fontSize: '0.9em', color: 'var(--text-secondary)', lineHeight: 1.65 }}
-                        />
-                      </div>
-                    )}
-
-                    {(activeProblem.constraints || problem.constraints) && (
-                      <div style={{ background: 'var(--bg-surface)', padding: '14px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', marginBottom: '16px' }}>
-                        <h4 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '6px', textTransform: 'none', letterSpacing: '0em' }}>
-                          GIỚI HẠN / RÀNG BUỘC (CONSTRAINTS)
-                        </h4>
-                        <MathText
-                          content={activeProblem.constraints || problem.constraints}
-                          style={{ fontSize: '0.9em', color: 'var(--text-secondary)', lineHeight: 1.65 }}
-                        />
-                      </div>
-                    )}
-
-                    {/* VÍ DỤ MINH HỌA (SAMPLES) */}
-                    {samples.length > 0 && (
-                      <div style={{ marginTop: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-                          <h3 style={{
-                            fontSize: '0.92rem',
+                            fontSize: '0.68rem',
                             fontWeight: 600,
-                            color: 'var(--text-main)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            margin: 0,
-                            letterSpacing: '0.02em'
-                          }}>
-                            <Code2 size={16} color="var(--primary-light)" /> VÍ DỤ MINH HỌA (SAMPLE TESTS)
-                          </h3>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                            Bấm "Chạy thử ngay" để kiểm tra code với từng ví dụ
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                          {samples.map((sample, idx) => (
-                            <div
-                              key={sample.id || idx}
-                              style={{
-                                background: 'var(--bg-surface)',
-                                border: '1px solid var(--border-medium)',
-                                borderRadius: 'var(--radius-md)',
-                                overflow: 'hidden'
-                              }}
-                            >
-                              {/* Sample Card Header */}
-                              <div style={{
-                                background: 'var(--bg-surface-elevated)',
-                                padding: '8px 14px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                borderBottom: '1px solid var(--border-subtle)',
-                                gap: '8px',
-                                flexWrap: 'wrap'
-                              }}>
-                                <span style={{ fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
-                                  #{idx + 1} • {sample.name || `Ví dụ ${idx + 1}`}
-                                </span>
-
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline btn-sm"
-                                    style={{
-                                      fontSize: '0.72rem',
-                                      padding: '2px 8px',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px'
-                                    }}
-                                    onClick={() => loadSampleToCustomRun(sample.input)}
-                                    title="Chỉ nạp dữ liệu vào ô Input"
-                                  >
-                                    <Zap size={11} /> Nạp Input
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    style={{
-                                      fontSize: '0.72rem',
-                                      padding: '2px 9px',
-                                      borderColor: 'var(--primary)',
-                                      color: 'var(--primary-light)',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                      fontWeight: 600
-                                    }}
-                                    disabled={isRunningCustom || isSubmitting || isExamLocked}
-                                    onClick={() => handleRunCustom(sample.input)}
-                                    title="Nạp dữ liệu này và chạy thử code ngay lập tức"
-                                  >
-                                    <Play size={10} fill="currentColor" /> Chạy thử ngay
-                                  </button>
-                                </div>
-                              </div>
-
-                              {/* Input & Output Blocks */}
-                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1px', background: 'var(--border-subtle)' }}>
-                                {/* Sample Input */}
-                                <div style={{ background: 'var(--bg-surface)', padding: '10px 12px', display: 'flex', flexDirection: 'column' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-cyan)', letterSpacing: '0em' }}>
-                                      INPUT
-                                    </span>
-                                    <button
-                                      type="button"
-                                      style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        color: 'var(--text-muted)',
-                                        cursor: 'pointer',
-                                        fontSize: '0.72rem',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '3px',
-                                        padding: 0
-                                      }}
-                                      onClick={() => copyToClipboard(sample.input, 'in', idx)}
-                                      title="Chép dữ liệu Input"
-                                    >
-                                      {copiedSampleIdx?.type === 'in' && copiedSampleIdx?.idx === idx ? (
-                                        <>
-                                          <Check size={12} color="var(--accent-emerald)" />
-                                          <span style={{ color: 'var(--accent-emerald)' }}>Đã chép</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Copy size={12} />
-                                          <span>Chép</span>
-                                        </>
-                                      )}
-                                    </button>
-                                  </div>
-                                  <pre style={{
-                                    margin: 0,
-                                    fontFamily: 'var(--font-mono)',
-                                    fontSize: '0.84rem',
-                                    color: 'var(--text-main)',
-                                    whiteSpace: 'pre-wrap',
-                                    background: 'var(--bg-code)',
-                                    padding: '8px 10px',
-                                    borderRadius: '4px',
-                                    border: '1px solid var(--border-subtle)',
-                                    maxHeight: '160px',
-                                    overflowY: 'auto'
-                                  }}>
-                                    {sample.input || '(Trống)'}
-                                  </pre>
-                                </div>
-
-                                {/* Sample Output */}
-                                <div style={{ background: 'var(--bg-surface)', padding: '10px 12px', display: 'flex', flexDirection: 'column' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-emerald)', letterSpacing: '0em' }}>
-                                      OUTPUT MẪU
-                                    </span>
-                                    <button
-                                      type="button"
-                                      style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        color: 'var(--text-muted)',
-                                        cursor: 'pointer',
-                                        fontSize: '0.72rem',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '3px',
-                                        padding: 0
-                                      }}
-                                      onClick={() => copyToClipboard(sample.output, 'out', idx)}
-                                      title="Chép kết quả Output"
-                                    >
-                                      {copiedSampleIdx?.type === 'out' && copiedSampleIdx?.idx === idx ? (
-                                        <>
-                                          <Check size={12} color="var(--accent-emerald)" />
-                                          <span style={{ color: 'var(--accent-emerald)' }}>Đã chép</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Copy size={12} />
-                                          <span>Chép</span>
-                                        </>
-                                      )}
-                                    </button>
-                                  </div>
-                                  <pre style={{
-                                    margin: 0,
-                                    fontFamily: 'var(--font-mono)',
-                                    fontSize: '0.84rem',
-                                    color: 'var(--accent-emerald)',
-                                    whiteSpace: 'pre-wrap',
-                                    background: 'var(--bg-code)',
-                                    padding: '8px 10px',
-                                    borderRadius: '4px',
-                                    border: '1px solid var(--border-subtle)',
-                                    maxHeight: '160px',
-                                    overflowY: 'auto'
-                                  }}>
-                                    {sample.output || '(Trống)'}
-                                  </pre>
-                                </div>
-                              </div>
-
-                              {/* Explanation if any */}
-                              {sample.explanation && (
-                                <div style={{ background: 'var(--bg-surface-elevated)', padding: '8px 12px', fontSize: '0.78rem', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-subtle)' }}>
-                                  <strong>Giải thích: </strong><MathText content={sample.explanation} style={{ display: 'inline' }} />
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
+                            cursor: 'pointer',
+                          }}
+                          title="Chèn tự động lệnh freopen vào hàm main()"
+                        >
+                          + Chèn freopen
+                        </button>
                       </div>
+                    )}
+
+                    {/* Unified Problem Statement & Sample I/O Reader */}
+                    {effectiveStatementHtml && !(activeProblem.statement || problem.statement || activeProblem.description || problem.description) && !activeDocUrl ? (
+                      <div
+                        className="problem-statement-html"
+                        style={{
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 'var(--radius-lg)',
+                          padding: '18px 20px',
+                          fontSize: '0.94em',
+                          lineHeight: 1.75,
+                          color: 'var(--text-main)',
+                        }}
+                        dangerouslySetInnerHTML={{ __html: effectiveStatementHtml }}
+                      />
+                    ) : (
+                      <ProblemStatementReader
+                        title={activeProblem.title || problem.title}
+                        code={activeProblem.code || problem.code}
+                        description={activeProblem.statement || problem.statement || activeProblem.description || problem.description}
+                        inputFormat={activeProblem.inputDescription || problem.inputDescription}
+                        outputFormat={activeProblem.outputDescription || problem.outputDescription}
+                        constraints={activeProblem.constraints || problem.constraints}
+                        samples={samples}
+                        timeLimitMs={effTimeLimit}
+                        memoryLimitMb={effMemoryLimit}
+                        documentUrl={activeDocUrl}
+                        documentFileName={activeDocFileName}
+                        serverUrl={serverUrl}
+                        fallbackHtml={effectiveStatementHtml}
+                        defaultTab="parsed"
+                      />
                     )}
                   </div>
                   )
@@ -5817,344 +5467,71 @@ ${needFreopen ? `    freopen("${inpFile}", "r", stdin);\n    freopen("${outFile}
                           </div>
                         </div>
 
-                        {/* Compilation Error Display */}
-                        {currentSubmission.compileError && (
-                          <div style={{
-                            background: 'rgba(244, 63, 94, 0.08)',
-                            border: '1px solid rgba(244, 63, 94, 0.3)',
-                            borderRadius: 'var(--radius-md)',
-                            padding: '12px',
-                            marginBottom: '12px'
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-rose)', fontWeight: 600, fontSize: '0.82rem', marginBottom: '6px' }}>
-                              <AlertCircle size={15} /> THÔNG BÁO LỖI BIÊN DỊCH (COMPILATION ERROR)
-                            </div>
-                            <pre style={{
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: '0.8rem',
-                              color: 'var(--accent-rose)',
-                              whiteSpace: 'pre-wrap',
-                              margin: 0,
-                              maxHeight: '160px',
-                              overflowY: 'auto'
-                            }}>
-                              {currentSubmission.compileError}
-                            </pre>
-                          </div>
-                        )}
+                        {/* Unified Judge Result & Testcase Breakdown */}
+                        {(currentSubmission.compileError || (currentSubmission.details && currentSubmission.details.length > 0)) && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            <SubmissionResultPanel
+                              status={currentSubmission.status}
+                              score={currentSubmission.score}
+                              maxScore={problem.points || 100}
+                              passedTests={currentSubmission.passedTests}
+                              totalTests={currentSubmission.totalTests}
+                              timeMs={Number(currentSubmission.executionTime) || 0}
+                              memoryKb={currentSubmission.memoryUsed || 0}
+                              compileError={currentSubmission.compileError}
+                              testResults={currentSubmission.details || []}
+                              selectedTestIdx={expandedTestIdx}
+                              onSelectTest={(idx) => {
+                                const detail = currentSubmission.details?.[idx];
+                                if (detail) {
+                                  void handleToggleTestDetail(idx, detail);
+                                }
+                              }}
+                            />
 
-                        {/* Test Case Status Grid */}
-                        {currentSubmission.details && currentSubmission.details.length > 0 && (
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-                              <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <span>CHI TIẾT TỪNG TEST CASE ({currentSubmission.passedTests}/{currentSubmission.totalTests})</span>
-                                {currentSubmission.canViewDetails ? (
-                                  <span style={{
-                                    fontSize: '0.68rem',
-                                    padding: '1px 7px',
-                                    borderRadius: '12px',
-                                    background: 'rgba(16, 185, 129, 0.15)',
-                                    color: 'var(--accent-emerald)',
-                                    fontWeight: 600,
-                                    border: '1px solid rgba(16, 185, 129, 0.3)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px'
-                                  }}>
-                                    <Check size={10} /> Mở khóa xem test
-                                  </span>
-                                ) : (
-                                  <span style={{
-                                    fontSize: '0.68rem',
-                                    padding: '1px 7px',
-                                    borderRadius: '12px',
-                                    background: 'rgba(245, 158, 11, 0.15)',
-                                    color: 'var(--accent-amber)',
-                                    fontWeight: 600,
-                                    border: '1px solid rgba(245, 158, 11, 0.3)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px'
-                                  }}>
-                                    <Lock size={10} /> Bảo mật trong giờ thi
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
-                              gap: '8px'
-                            }}>
-                              {(() => {
-                                const isStrictHiddenExam = Boolean(
-                                  effectiveContestId &&
-                                  !isVirtualSession &&
-                                  (contestInfo?.hideTestDetailsForStudents || currentSubmission.canViewDetails === false)
-                                );
-                                const allow3dFlip =
-                                  !isStrictHiddenExam &&
-                                  !isReducedMotionActive() &&
-                                  document.documentElement.getAttribute('data-ui-3d') !== 'off';
-
-                                return currentSubmission.details.map((detail, idx) => {
-                                  const isPassed = detail.status === 'AC';
-                                  const isTleMle = detail.status === 'TLE' || detail.status === 'MLE';
-                                  const isRe = detail.status === 'RE';
-                                  const accentVar = isPassed
-                                    ? 'var(--status-ac-text)'
-                                    : isTleMle
-                                      ? 'var(--status-tle-text)'
-                                      : isRe
-                                        ? 'var(--status-re-text)'
-                                        : 'var(--status-wa-text)';
-                                  const borderColor = isPassed
-                                    ? 'var(--status-ac-border)'
-                                    : isTleMle
-                                      ? 'var(--status-tle-border)'
-                                      : isRe
-                                        ? 'var(--status-re-border)'
-                                        : 'var(--status-wa-border)';
-                                  const tintBg = isPassed
-                                    ? 'var(--status-ac-bg)'
-                                    : isTleMle
-                                      ? 'var(--status-tle-bg)'
-                                      : isRe
-                                        ? 'var(--status-re-bg)'
-                                        : 'var(--status-wa-bg)';
-
-                                  const testIndex = detail.testIndex || (idx + 1);
-                                  const isSelected = expandedTestIdx === idx;
-                                  const chipKey = `${currentSubmission.id}:tc:${testIndex}`;
-                                  const shouldFlip = !poppedTestKeysRef.current.has(chipKey);
-                                  if (shouldFlip) poppedTestKeysRef.current.add(chipKey);
-
-                                  const cardInner = (
-                                    <div
-                                      onClick={() => handleToggleTestDetail(idx, detail)}
-                                      style={{
-                                        background: isSelected ? 'var(--bg-surface-elevated)' : 'var(--bg-app)',
-                                        border: isSelected ? `2px solid ${accentVar}` : `1px solid ${borderColor}`,
-                                        borderRadius: '6px',
-                                        padding: '6px 10px',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: '6px',
-                                        cursor: 'pointer',
-                                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
-                                      }}
-                                      title={currentSubmission.canViewDetails ? `Bấm để xem chi tiết Test ${testIndex}` : `Test ${testIndex}`}
-                                    >
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                                        <span style={{
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          width: '20px',
-                                          height: '20px',
-                                          borderRadius: '50%',
-                                          background: tintBg,
-                                          color: accentVar,
-                                          fontWeight: 600,
-                                          fontSize: '0.74rem',
-                                          flexShrink: 0
-                                        }}>
-                                          {isPassed ? '✓' : '✗'}
-                                        </span>
-                                        <div style={{ minWidth: 0 }}>
-                                          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                                            <span>Test {String(testIndex).padStart(2, '0')}</span>
-                                            {currentSubmission.canViewDetails ? (
-                                              <Eye size={11} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
-                                            ) : (
-                                              <Lock size={10} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                                            )}
-                                          </div>
-                                          <div style={{ fontSize: '0.68rem', color: 'var(--ccj-on-surface-variant, var(--text-muted))', fontFamily: "var(--ccj-font-mono, 'Source Code Pro', var(--font-mono))", fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                            {detail.time || 0}ms • {detail.scoreEarned || 0}đ
-                                          </div>
-                                        </div>
-                                      </div>
-
-                                      <span
-                                        className="badge"
-                                        title={`Trạng thái Test ${testIndex}: ${detail.status}`}
-                                        style={{
-                                          background: tintBg,
-                                          color: accentVar,
-                                          border: `1px solid ${borderColor}`,
-                                          fontSize: '0.7rem',
-                                          fontWeight: 600,
-                                          padding: '2px 8px',
-                                          whiteSpace: 'nowrap',
-                                          flexShrink: 0,
-                                          letterSpacing: '0em'
-                                        }}
-                                      >
-                                        {detail.status}
-                                      </span>
-                                    </div>
-                                  );
-
-                                  if (!allow3dFlip) {
-                                    return <div key={chipKey}>{cardInner}</div>;
-                                  }
-
-                                  return (
-                                    <div key={chipKey} className="tc3d-flip-scene" data-testid={`tc3d-tile-${testIndex}`}>
-                                      <div
-                                        className={`tc3d-flip-inner ${shouldFlip ? 'is-flipping' : ''}`}
-                                        style={{ animationDelay: shouldFlip ? `${Math.min(idx, 12) * 18}ms` : undefined }}
-                                      >
-                                        <div className="tc3d-flip-front" aria-hidden="true">
-                                          Test #{String(testIndex).padStart(2, '0')}
-                                        </div>
-                                        <div className="tc3d-flip-back">
-                                          {cardInner}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                });
-                              })()}
-                            </div>
-
-                            {/* Selected Test Detail Panel */}
-                            {expandedTestIdx !== null && currentSubmission.details[expandedTestIdx] && (() => {
+                            {expandedTestIdx !== null && currentSubmission.details?.[expandedTestIdx] && (() => {
                               const detail = currentSubmission.details[expandedTestIdx];
                               const testIndex = detail.testIndex || (expandedTestIdx + 1);
-                              const isPassed = detail.status === 'AC';
-
-                              return (
-                                <div style={{
-                                  marginTop: '12px',
-                                  background: 'var(--bg-surface-elevated)',
-                                  border: `1px solid ${isPassed ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)'}`,
-                                  borderRadius: 'var(--radius-md)',
-                                  padding: '14px',
-                                  animation: 'fadeIn 0.2s ease-out'
-                                }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                      <div style={{
-                                        width: '26px',
-                                        height: '26px',
-                                        borderRadius: '6px',
-                                        background: isPassed ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.2)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)',
-                                        fontWeight: 600,
-                                        fontSize: '0.9rem'
-                                      }}>
-                                        {isPassed ? '✓' : '✗'}
-                                      </div>
-                                      <div>
-                                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                          <span>Chi Tiết Test {String(testIndex).padStart(2, '0')}</span>
-                                          <VerdictBadge status={detail.status} size="sm" />
-                                        </div>
-                                        <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                                          Thời gian: <strong>{detail.time || 0}ms</strong> • Bộ nhớ: <strong>{detail.memory || 0} KB</strong> • Điểm: <strong>{detail.scoreEarned || 0}đ</strong>
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      className="btn btn-outline btn-sm"
-                                      onClick={() => setExpandedTestIdx(null)}
-                                      style={{ padding: '2px 8px', fontSize: '0.73rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                    >
-                                      <X size={12} /> Đóng
-                                    </button>
+                              if (loadingFullTestIdx === expandedTestIdx) {
+                                return (
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '16px', color: 'var(--accent-cyan)', fontSize: '0.82rem' }}>
+                                    <RefreshCw size={15} className="animate-spin" />
+                                    <span>Đang tải nội dung test case từ máy chủ...</span>
                                   </div>
-
-                                  {loadingFullTestIdx === expandedTestIdx ? (
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '20px', color: 'var(--accent-cyan)' }}>
-                                      <RefreshCw size={16} className="animate-spin" />
-                                      <span>Đang tải nội dung test case từ máy chủ...</span>
+                                );
+                              }
+                              if ((currentSubmission.canViewDetails || detail.input !== undefined) && detail.input !== undefined) {
+                                return (
+                                  <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '10px 12px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
+                                        DỮ LIỆU ĐẦU VÀO (INPUT — TEST {String(testIndex).padStart(2, '0')}):
+                                      </span>
+                                      <button
+                                        type="button"
+                                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px', padding: 0 }}
+                                        onClick={() => copyToClipboard(detail.input || '', 'in', 999)}
+                                      >
+                                        <Copy size={11} /> Chép Input
+                                      </button>
                                     </div>
-                                  ) : (currentSubmission.canViewDetails || detail.input !== undefined) ? (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                      {detail.input !== undefined && (
-                                        <div>
-                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                            <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
-                                              DỮ LIỆU ĐẦU VÀO (INPUT):
-                                            </span>
-                                            <button
-                                              type="button"
-                                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px', padding: 0 }}
-                                              onClick={() => copyToClipboard(detail.input || '', 'in', 999)}
-                                            >
-                                              <Copy size={11} /> Chép Input
-                                            </button>
-                                          </div>
-                                          <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--text-main)', border: '1px solid var(--border-subtle)' }}>
-                                            {detail.input || '(Trống)'}
-                                          </pre>
-                                        </div>
-                                      )}
-
-                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                                        <div>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                            KẾT QUẢ BÀI LÀM (YOUR OUTPUT):
-                                          </div>
-                                          <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: isPassed ? 'var(--accent-emerald)' : 'var(--accent-rose)', border: '1px solid var(--border-subtle)' }}>
-                                            {detail.userOutput || '(Trống)'}
-                                          </pre>
-                                        </div>
-
-                                        <div>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-emerald)', marginBottom: '4px' }}>
-                                            ĐÁP ÁN ĐÚNG (EXPECTED OUTPUT):
-                                          </div>
-                                          <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--accent-emerald)', border: '1px solid var(--border-subtle)' }}>
-                                            {detail.expectedOutput || '(Trống)'}
-                                          </pre>
-                                        </div>
-                                      </div>
-
-                                      {detail.status === 'WA' && (detail.diff || detail.userOutput) && (
-                                        <div style={{ marginTop: '4px' }}>
-                                          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-amber)', marginBottom: '4px' }}>
-                                            SO SÁNH KHÁC BIẾT CHI TIẾT (DIFF WA):
-                                          </div>
-                                          <DiffViewer
-                                            diff={detail.diff || []}
-                                            truncated={detail.diffTruncated}
-                                            userOutput={detail.userOutput}
-                                            expectedOutput={detail.expectedOutput}
-                                            showRawFallback={true}
-                                          />
-                                        </div>
-                                      )}
+                                    <pre style={{ margin: 0, background: 'var(--bg-code)', padding: '8px 10px', borderRadius: '4px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', color: 'var(--text-main)', border: '1px solid var(--border-subtle)' }}>
+                                      {detail.input || '(Trống)'}
+                                    </pre>
+                                  </div>
+                                );
+                              }
+                              if (!currentSubmission.canViewDetails && detail.input === undefined) {
+                                return (
+                                  <div style={{ background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '6px', padding: '12px', textAlign: 'center' }}>
+                                    <Lock size={18} style={{ color: 'var(--accent-amber)', margin: '0 auto 4px auto' }} />
+                                    <div style={{ color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.82rem' }}>
+                                      Test Case Đang Được Bảo Mật Trong Kỳ Thi
                                     </div>
-                                  ) : (
-                                    <div style={{
-                                      background: 'rgba(245, 158, 11, 0.08)',
-                                      border: '1px solid rgba(245, 158, 11, 0.3)',
-                                      borderRadius: '6px',
-                                      padding: '14px',
-                                      textAlign: 'center'
-                                    }}>
-                                      <Lock size={22} style={{ color: 'var(--accent-amber)', margin: '0 auto 6px auto' }} />
-                                      <div style={{ color: 'var(--accent-amber)', fontWeight: 600, fontSize: '0.86rem', marginBottom: '3px' }}>
-                                        Test Case Đang Được Bảo Mật Trong Kỳ Thi
-                                      </div>
-                                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', margin: 0, lineHeight: 1.5 }}>
-                                        Nội dung chi tiết Input và Đáp án sẽ được mở sau khi thời gian thi chính thức kết thúc.
-                                      </p>
-                                    </div>
-                                  )}
-                                </div>
-                              );
+                                  </div>
+                                );
+                              }
+                              return null;
                             })()}
                           </div>
                         )}
