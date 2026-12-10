@@ -23,8 +23,42 @@ interface VersionRelease {
 
 const RELEASES: VersionRelease[] = [
   {
+    version: 'v2.1.4',
+    tag: 'Mới nhất · So với v2.1.3',
+    summary:
+      'Tích hợp chế độ Olympic OS Sandbox ngay trong Phòng Tự Luyện (/sandbox) kèm Drag-to-Edge Snap Assist & phím tắt cửa sổ; nâng cấp Live Monitor thành Interactive Control Center (ghim học sinh, lọc theo ghim, chuyển nhanh Prev/Next trong Inspector); và bổ sung chế độ Xem trước kỳ thi như học sinh (Preview as Student) trong Quản lý Kỳ Thi.',
+    groups: [
+      {
+        title: 'Olympic OS Sandbox & Thi Thử Cá Nhân (/sandbox)',
+        icon: 'ide',
+        items: [
+          'Thêm nút chuyển đổi chế độ "Olympic OS" ngay trên thanh công cụ Phòng Tự Luyện (/sandbox), cho phép thi thử đề cá nhân trong môi trường giả lập Windows 11 / macOS + Code::Blocks / Dev-C++ và nộp bài chấm trực tiếp.',
+          'Bổ sung Drag-to-Edge Snap Assist (kéo cửa sổ sát mép trái/phải/trên để hiện khung xem trước và tự động chia nửa màn hình hoặc phóng to) trong OlympicCodeBlocksWorkbench.',
+          'Hỗ trợ phím tắt cửa sổ nhanh Alt + Mũi tên Trái / Phải / Lên để chia đôi hoặc phóng to cửa sổ đang focus.',
+        ],
+      },
+      {
+        title: 'Live Monitor — Interactive Control Center',
+        icon: 'shield',
+        items: [
+          'Thêm tính năng Ghim học sinh (Pin) trực tiếp trên từng ô màn hình CCTV và trong Inspector; học sinh được ghim luôn ưu tiên lên đầu lưới và lưu bền vững theo từng kỳ thi.',
+          'Bổ sung bộ lọc KPI "Đã ghim" giúp giáo viên theo dõi nhanh nhóm thí sinh cần chú ý.',
+          'Nâng cấp Unified Inspector với nút điều hướng Trước / Sau (Prev / Next) và nút Ghim ngay trên thanh tiêu đề để chuyển nhanh giữa các thí sinh mà không cần đóng mở lại cửa sổ.',
+        ],
+      },
+      {
+        title: 'Contest Preview — Xem Trước Kỳ Thi Như Học Sinh',
+        icon: 'vfx',
+        items: [
+          'Thêm nút "Xem Trước Như Học Sinh" trong cả danh sách kỳ thi lẫn form Wizard tạo/chỉnh sửa kỳ thi (hỗ trợ xem trước cả bản nháp chưa lưu).',
+          'Modal Xem Trước gồm 2 chế độ: (1) Sảnh chờ (Lobby) hiển thị mô tả, quy định chống gian lận, I/O, mã PIN và danh sách bài tập; (2) Giao diện Phòng thi mẫu với đề PDF/DOCX/văn bản, test mẫu và khung code mẫu.',
+        ],
+      },
+    ],
+  },
+  {
     version: 'v2.1.3',
-    tag: 'Mới nhất · So với v2.0.0',
+    tag: 'So với v2.0.0',
     summary:
       'Hall of Fame chia sẻ hồ sơ thành tích, phòng thi Olympic với console tương tác và IDE giống thật, sửa hiển thị đề, đồng bộ bố cục đề/IDE. Tối ưu tốc độ tải đầu cho máy học sinh (giãn nhịp prefetch chống nghẽn kết nối), hoàn thiện Auto Update LAN (hỗ trợ cả Desktop & Web + tùy chỉnh thư mục & tải lên .exe), bổ sung Khảo sát trải nghiệm Google Forms cho học sinh, trọn bộ Nhật Thực Trảm Không và hệ thống Nhiệm vụ & Cày điểm.',
     groups: [

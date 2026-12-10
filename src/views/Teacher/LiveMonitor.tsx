@@ -39,7 +39,8 @@ import {
   Pause,
   Play,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Pin
 } from 'lucide-react';
 import { ConfirmModal } from '../../components/ui';
 
@@ -60,6 +61,8 @@ interface StudentScreenTileProps {
   onMouseLeave: (userId: string) => void;
   onInspect: (student: StudentRow) => void;
   onQuickAlert: (userId: string) => void;
+  isPinned: boolean;
+  onTogglePin: (userId: string) => void;
   onLock: (userId: string) => void;
   onUnlock: (userId: string) => void;
 }
@@ -82,6 +85,8 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
   onMouseLeave,
   onInspect,
   onQuickAlert,
+  isPinned,
+  onTogglePin,
   onLock,
   onUnlock
 }) => {
@@ -343,6 +348,30 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             : (telemetryActiveWindow || 'ChauCaoJudge')}
         </div>
 
+        {/* Top-right Pinned indicator (always visible when pinned) */}
+        {isPinned && !isHovered && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '6px',
+              right: '6px',
+              background: 'rgba(245, 158, 11, 0.92)',
+              color: '#0f172a',
+              borderRadius: '999px',
+              padding: '2px 6px',
+              fontSize: '0.65rem',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+              zIndex: 4,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.35)'
+            }}
+          >
+            <Pin size={10} /> GHIM
+          </div>
+        )}
+
         {/* Bottom-right: Hover Quick Actions */}
         {isHovered && (
           <div
@@ -356,6 +385,26 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
             }}
             onClick={e => e.stopPropagation()}
           >
+            <button
+              type="button"
+              onClick={() => onTogglePin(student.userId)}
+              style={{
+                background: isPinned ? 'rgba(245, 158, 11, 0.95)' : 'rgba(15, 23, 42, 0.9)',
+                border: isPinned ? 'none' : '1px solid rgba(255,255,255,0.2)',
+                color: isPinned ? '#0f172a' : '#fbbf24',
+                borderRadius: '4px',
+                padding: '3px 7px',
+                fontSize: '0.7rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px',
+                fontWeight: 700
+              }}
+              title={isPinned ? 'Bỏ ghim học sinh' : 'Ghim học sinh lên đầu'}
+            >
+              <Pin size={12} />
+            </button>
             <button
               type="button"
               onClick={() => onQuickAlert(student.userId)}
@@ -565,8 +614,27 @@ export const LiveMonitor: React.FC = () => {
   const [queueStatus, setQueueStatus] = useState<{ queueLength: number; activeWorkers: number }>({ queueLength: 0, activeWorkers: 0 });
   const [liveProgressMap, setLiveProgressMap] = useState<Record<string, LiveProgress>>({});
 
-  // Clean UI: 5 Interactive KPI Pills & Filters
-  const [kpiFilter, setKpiFilter] = useState<'all' | 'working' | 'submitted' | 'attention' | 'locked'>('all');
+  // Clean UI: 6 Interactive KPI Pills & Filters (including Pinned students)
+  const [kpiFilter, setKpiFilter] = useState<'all' | 'pinned' | 'working' | 'submitted' | 'attention' | 'locked'>('all');
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`livemonitor_pins_${selectedContestId || 'all'}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`livemonitor_pins_${selectedContestId || 'all'}`);
+      setPinnedIds(raw ? JSON.parse(raw) : []);
+    } catch { setPinnedIds([]); }
+  }, [selectedContestId]);
+  const togglePinStudent = useCallback((userId: string) => {
+    setPinnedIds(prev => {
+      const next = prev.includes(userId) ? prev.filter(id => id !== userId) : [userId, ...prev];
+      try { localStorage.setItem(`livemonitor_pins_${selectedContestId || 'all'}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, [selectedContestId]);
   const [searchQuery, setSearchQuery] = useState('');
   const [problemFilter, setProblemFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'score_desc' | 'name' | 'judging' | 'warnings' | 'recent'>('score_desc');
@@ -1343,7 +1411,9 @@ export const LiveMonitor: React.FC = () => {
       }
 
       // 2. Interactive KPI Tab Filter
-      if (kpiFilter === 'working') {
+      if (kpiFilter === 'pinned') {
+        if (!pinnedIds.includes(student.userId)) return false;
+      } else if (kpiFilter === 'working') {
         if (!student.isOnline || student.status !== 'IN_PROGRESS') return false;
       } else if (kpiFilter === 'submitted') {
         if (student.submittedCount === 0 && !student.currentJudgingProblem) return false;
@@ -1367,6 +1437,9 @@ export const LiveMonitor: React.FC = () => {
 
       return true;
     }).sort((a, b) => {
+      const aPinned = pinnedIds.includes(a.userId) ? 1 : 0;
+      const bPinned = pinnedIds.includes(b.userId) ? 1 : 0;
+      if (aPinned !== bPinned) return bPinned - aPinned;
       if (sortBy === 'name') return a.fullName.localeCompare(b.fullName, 'vi');
       if (sortBy === 'score_desc') return b.totalScore - a.totalScore;
       if (sortBy === 'judging') {
@@ -1382,7 +1455,7 @@ export const LiveMonitor: React.FC = () => {
       }
       return 0;
     });
-  }, [studentsList, searchQuery, kpiFilter, problemFilter, sortBy, lockStates, studentPings, telemetryMap]);
+  }, [studentsList, searchQuery, kpiFilter, problemFilter, sortBy, lockStates, studentPings, telemetryMap, pinnedIds]);
 
   // CCTV Pagination (12 or 16 screens/page) & server page subscription sync (saves 90% bandwidth for off-page PCs!)
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
@@ -1899,6 +1972,29 @@ export const LiveMonitor: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => setKpiFilter('pinned')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '4px 9px',
+                borderRadius: '6px',
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                cursor: 'pointer',
+                background: kpiFilter === 'pinned' ? 'rgba(245, 158, 11, 0.25)' : pinnedIds.length > 0 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(255,255,255,0.04)',
+                color: pinnedIds.length > 0 ? '#fbbf24' : 'var(--text-secondary)',
+                border: `1px solid ${kpiFilter === 'pinned' ? '#f59e0b' : pinnedIds.length > 0 ? 'rgba(245, 158, 11, 0.38)' : 'var(--border-subtle)'}`,
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
+              }}
+            >
+              <Pin size={11} />
+              Đã ghim ({pinnedIds.filter(id => studentsList.some(s => s.userId === id)).length})
+            </button>
+
+            <button
+              type="button"
               onClick={() => setKpiFilter('locked')}
               style={{
                 display: 'inline-flex',
@@ -2064,6 +2160,8 @@ export const LiveMonitor: React.FC = () => {
                   onMouseLeave={handleCardMouseLeave}
                   onInspect={openUnifiedInspector}
                   onQuickAlert={(uid) => handleSendQuickAlert(uid, 'Thầy/Cô nhắc nhở: Hãy tập trung vào bài làm của mình.', 'warning')}
+                  isPinned={pinnedIds.includes(student.userId)}
+                  onTogglePin={togglePinStudent}
                   onLock={(uid) => handleLockStudent(uid, 'Nghi vấn chuyển tab / rời màn hình thi')}
                   onUnlock={handleUnlockStudent}
                 />
@@ -2327,8 +2425,50 @@ export const LiveMonitor: React.FC = () => {
                 </div>
               </div>
 
-              {/* Status Chips */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              {/* Status Chips + Prev/Next Student Navigation */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                {(() => {
+                  const curIdx = filteredStudents.findIndex(s => s.userId === inspectStudent.userId);
+                  const prevStu = curIdx > 0 ? filteredStudents[curIdx - 1] : null;
+                  const nextStu = curIdx >= 0 && curIdx < filteredStudents.length - 1 ? filteredStudents[curIdx + 1] : null;
+                  const isCurPinned = pinnedIds.includes(inspectStudent.userId);
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginRight: '4px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={!prevStu}
+                        onClick={() => prevStu && openUnifiedInspector(prevStu)}
+                        title={prevStu ? `Trước: ${prevStu.fullName}` : 'Đang ở thí sinh đầu tiên'}
+                        style={{ padding: '5px 7px', borderRadius: '6px' }}
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+                      <span style={{ fontSize: '0.73rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', minWidth: '42px', textAlign: 'center' }}>
+                        {curIdx >= 0 ? `${curIdx + 1}/${filteredStudents.length}` : '-'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={!nextStu}
+                        onClick={() => nextStu && openUnifiedInspector(nextStu)}
+                        title={nextStu ? `Tiếp: ${nextStu.fullName}` : 'Đang ở thí sinh cuối cùng'}
+                        style={{ padding: '5px 7px', borderRadius: '6px' }}
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isCurPinned ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => togglePinStudent(inspectStudent.userId)}
+                        title={isCurPinned ? 'Bỏ ghim học sinh' : 'Ghim học sinh lên đầu'}
+                        style={{ padding: '5px 8px', borderRadius: '6px', marginLeft: '2px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Pin size={13} />
+                      </button>
+                    </div>
+                  );
+                })()}
                 <div style={{ background: 'var(--ccj-surface-low, var(--bg-surface))', padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--ccj-outline-variant, var(--border-subtle))', textAlign: 'center' }}>
                   <span style={{ fontSize: '0.7rem', color: 'var(--ccj-outline, var(--text-muted))', display: 'block' }}>ĐIỂM SỐ</span>
                   <strong className="tabular-nums" style={{ fontSize: '0.95rem', color: 'var(--ccj-secondary, var(--accent-cyan))', fontFamily: 'var(--font-mono)' }}>

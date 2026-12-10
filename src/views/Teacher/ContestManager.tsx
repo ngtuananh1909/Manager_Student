@@ -138,6 +138,35 @@ export const ContestManager: React.FC = () => {
     scoringMode: 'LIVE_BEST'
   });
 
+  // Teacher "Preview as Student" Modal State
+  const [previewContestData, setPreviewContestData] = useState<{
+    title: string;
+    description?: string;
+    durationMinutes: number;
+    mode: 'offline' | 'online';
+    scoringMode?: string;
+    ioMode?: string;
+    pinCode?: string;
+    antiCheat?: { preventTabSwitch?: boolean; maxTabViolations?: number; preventCopyPaste?: boolean; matchDevice?: boolean };
+    pdfUrl?: string;
+    pdfFileName?: string;
+    statementHtml?: string;
+    problems: Array<{
+      id: string;
+      code: string;
+      title: string;
+      points: number;
+      timeLimit: number;
+      memoryLimit: number;
+      statement?: string;
+      samples?: Array<{ input: string; output: string }>;
+      pdfUrl?: string;
+      pdfFileName?: string;
+    }>;
+  } | null>(null);
+  const [previewTab, setPreviewTab] = useState<'lobby' | 'arena'>('lobby');
+  const [previewProblemIdx, setPreviewProblemIdx] = useState<number>(0);
+
   // Contest-Level PDF Attachment State
   const [pendingContestPdf, setPendingContestPdf] = useState<{ name: string; base64: string } | null>(null);
   const [removeContestPdf, setRemoveContestPdf] = useState<boolean>(false);
@@ -493,6 +522,93 @@ export const ContestManager: React.FC = () => {
     setExpandedProblemCodes(new Set());
     setProblemPickerTab('selected');
     setIsModalOpen(true);
+  };
+
+  const openPreviewFromContest = (c: Contest) => {
+    const mappedProblems = (c.problemIds || []).map((pid) => {
+      const p = problems.find((item) => item.id === pid || item.code === pid);
+      return {
+        id: pid,
+        code: p?.code || pid,
+        title: p?.title || p?.code || pid,
+        points: p?.points || 100,
+        timeLimit: p?.timeLimit || 1000,
+        memoryLimit: p?.memoryLimit || c.memoryLimit || 256,
+        statement: p?.statement || '',
+        samples: p?.samples || [],
+        pdfUrl: p?.pdfUrl ? `${serverUrl}${p.pdfUrl}` : undefined,
+        pdfFileName: p?.pdfFileName,
+      };
+    });
+    setPreviewContestData({
+      title: c.title,
+      description: c.description,
+      durationMinutes: c.durationMinutes || 45,
+      mode: c.mode || 'offline',
+      scoringMode: c.scoringMode,
+      ioMode: c.ioMode || 'stdin',
+      pinCode: c.pinCode,
+      antiCheat: c.antiCheat,
+      pdfUrl: c.pdfUrl ? `${serverUrl}${c.pdfUrl}` : undefined,
+      pdfFileName: c.pdfFileName,
+      statementHtml: c.statementHtml,
+      problems: mappedProblems,
+    });
+    setPreviewTab('lobby');
+    setPreviewProblemIdx(0);
+  };
+
+  const openPreviewFromDraft = () => {
+    const draftProbs = importedFolderProblems.length > 0
+      ? importedFolderProblems.map((fp, idx) => ({
+          id: fp.id || `draft-${idx}`,
+          code: fp.code || `BAI${idx + 1}`,
+          title: fp.title || fp.code || `Bài ${idx + 1}`,
+          points: fp.points || 100,
+          timeLimit: fp.timeLimit ? fp.timeLimit * 1000 : 1000,
+          memoryLimit: fp.memoryLimit || formContest.memoryLimit || 256,
+          statement: fp.statement || fp.description || '',
+          samples: (fp.samples || []).map((s) => ({ input: s.input, output: s.output })),
+          pdfUrl: undefined,
+          pdfFileName: undefined,
+        }))
+      : (formContest.problemIds || []).map((pid) => {
+          const p = problems.find((item) => item.id === pid || item.code === pid);
+          return {
+            id: pid,
+            code: p?.code || pid,
+            title: p?.title || p?.code || pid,
+            points: p?.points || 100,
+            timeLimit: p?.timeLimit || 1000,
+            memoryLimit: p?.memoryLimit || formContest.memoryLimit || 256,
+            statement: p?.statement || '',
+            samples: p?.samples || [],
+            pdfUrl: p?.pdfUrl ? `${serverUrl}${p.pdfUrl}` : undefined,
+            pdfFileName: p?.pdfFileName,
+          };
+        });
+
+    const editingTarget = editingContestId ? contests.find((c) => c.id === editingContestId) : undefined;
+    const draftPdfUrl = pendingContestPdf
+      ? pendingContestPdf.base64
+      : (!removeContestPdf && editingTarget?.pdfUrl ? `${serverUrl}${editingTarget.pdfUrl}` : undefined);
+
+    setPreviewContestData({
+      title: formContest.title?.trim() || 'Kỳ thi chưa đặt tên (Bản nháp)',
+      description: formContest.description,
+      durationMinutes: formContest.durationMinutes || 45,
+      mode: (formContest.mode as 'offline' | 'online') || 'offline',
+      scoringMode: formContest.scoringMode,
+      ioMode: formContest.requireFreopen ? 'freopen' : 'stdin',
+      pinCode: formContest.pinCode,
+      antiCheat: formContest.antiCheat,
+      pdfUrl: draftPdfUrl,
+      pdfFileName: pendingContestPdf?.name || (!removeContestPdf ? editingTarget?.pdfFileName : undefined),
+      statementHtml: editingTarget?.statementHtml,
+      problems: draftProbs,
+    });
+    setPreviewTab('lobby');
+    setPreviewProblemIdx(0);
   };
 
   const handleOpenEditModal = (c: Contest) => {
@@ -2381,6 +2497,14 @@ export const ContestManager: React.FC = () => {
                               <button
                                 type="button"
                                 className="btn btn-outline btn-sm"
+                                onClick={() => { setOpenRowMenuId(null); openPreviewFromContest(c); }}
+                                style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem', color: 'var(--accent-cyan)' }}
+                              >
+                                <Eye size={12} /> Xem trước (Góc nhìn HS)
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
                                 onClick={() => { setOpenRowMenuId(null); handleOpenLeaderboard(c); }}
                                 style={{ justifyContent: 'flex-start', gap: '6px', fontSize: '0.76rem' }}
                               >
@@ -2487,6 +2611,7 @@ export const ContestManager: React.FC = () => {
           updateProblemConfig={updateProblemConfig}
           handleDeleteImportedProblem={handleDeleteImportedProblem}
           handleOpenSampleModal={openSampleModal}
+          onPreviewContest={openPreviewFromDraft}
         />
       )}
 
@@ -3578,6 +3703,279 @@ export const ContestManager: React.FC = () => {
           }
         }}
       />
+
+      {/* ── MODAL: XEM TRƯỚC KỲ THI NHƯ HỌC SINH (PREVIEW AS STUDENT) ── */}
+      {previewContestData && createPortal(
+        <div className="modal-overlay" onClick={() => setPreviewContestData(null)} style={{ zIndex: 1400 }}>
+          <div
+            className="glass-panel"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '94vw',
+              maxWidth: '1240px',
+              height: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: 0,
+              overflow: 'hidden',
+              borderRadius: '16px',
+              border: '1px solid rgba(56, 189, 248, 0.35)'
+            }}
+          >
+            {/* Preview Banner + Tab Switcher */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '12px 18px',
+              background: 'linear-gradient(90deg, rgba(14,165,233,0.16), rgba(99,102,241,0.12))',
+              borderBottom: '1px solid var(--border-subtle)',
+              flexWrap: 'wrap'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span className="badge" style={{ background: 'rgba(56,189,248,0.2)', color: '#38bdf8', border: '1px solid rgba(56,189,248,0.45)', fontWeight: 700, fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Eye size={12} /> XEM TRƯỚC NHƯ HỌC SINH
+                </span>
+                <strong style={{ fontSize: '0.96rem', color: 'var(--text-main)' }}>{previewContestData.title}</strong>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', background: 'var(--bg-surface)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    className={`linear-tab ${previewTab === 'lobby' ? 'active' : ''}`}
+                    onClick={() => setPreviewTab('lobby')}
+                    style={{ fontSize: '0.78rem', padding: '5px 12px' }}
+                  >
+                    1. Sảnh Chờ (Lobby)
+                  </button>
+                  <button
+                    type="button"
+                    className={`linear-tab ${previewTab === 'arena' ? 'active' : ''}`}
+                    onClick={() => setPreviewTab('arena')}
+                    style={{ fontSize: '0.78rem', padding: '5px 12px' }}
+                  >
+                    2. Giao Diện Phòng Thi ({previewContestData.problems.length} bài)
+                  </button>
+                </div>
+                <button type="button" className="btn btn-outline btn-sm" aria-label="Đóng xem trước" onClick={() => setPreviewContestData(null)}>
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* Body */}
+            {previewTab === 'lobby' ? (
+              <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: '20px', alignItems: 'start' }}>
+                <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span className="badge badge-primary">{previewContestData.mode === 'offline' ? 'Phòng máy LAN' : 'Trực tuyến'}</span>
+                    <span className="badge" style={{ background: 'rgba(16,185,129,0.14)', color: 'var(--accent-emerald)' }}>
+                      {previewContestData.durationMinutes} phút
+                    </span>
+                    <span className="badge" style={{ background: 'rgba(245,158,11,0.14)', color: 'var(--accent-amber)' }}>
+                      {previewContestData.ioMode === 'freopen' ? 'Đọc/ghi file (freopen)' : 'Standard I/O (stdin/stdout)'}
+                    </span>
+                    {previewContestData.pinCode && (
+                      <span className="badge" style={{ background: 'rgba(244,63,94,0.14)', color: 'var(--accent-rose)' }}>
+                        <Lock size={11} /> Yêu cầu mã PIN
+                      </span>
+                    )}
+                  </div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{previewContestData.title}</h2>
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>
+                    {previewContestData.description?.trim() || 'Không có mô tả thêm cho kỳ thi này.'}
+                  </p>
+
+                  <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ShieldAlert size={14} color="var(--accent-amber)" /> Quy định phòng thi
+                    </div>
+                    <div style={{ color: 'var(--text-secondary)' }}>
+                      • Chống chuyển tab: <strong>{previewContestData.antiCheat?.preventTabSwitch ? `Bật (tối đa ${previewContestData.antiCheat?.maxTabViolations ?? 3} lần)` : 'Tắt'}</strong>
+                    </div>
+                    <div style={{ color: 'var(--text-secondary)' }}>
+                      • Chặn Copy/Paste: <strong>{previewContestData.antiCheat?.preventCopyPaste ? 'Bật' : 'Tắt'}</strong> • Khóa thiết bị: <strong>{previewContestData.antiCheat?.matchDevice ? 'Bật' : 'Tắt'}</strong>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setPreviewTab('arena')}
+                    style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Play size={14} /> Vào Thử Giao Diện Phòng Thi →
+                  </button>
+                </div>
+
+                <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span>Danh sách bài tập ({previewContestData.problems.length})</span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
+                      Tổng: {previewContestData.problems.reduce((s, p) => s + (Number(p.points) || 0), 0)}đ
+                    </span>
+                  </div>
+                  {previewContestData.problems.length === 0 ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                      Chưa có bài tập nào được gắn vào kỳ thi này.
+                    </div>
+                  ) : (
+                    previewContestData.problems.map((p, idx) => (
+                      <div
+                        key={p.id}
+                        onClick={() => { setPreviewProblemIdx(idx); setPreviewTab('arena'); }}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px'
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                            <span style={{ color: 'var(--primary)', fontFamily: 'var(--font-mono)', marginRight: '6px' }}>#{idx + 1} {p.code}</span>
+                            {p.title}
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                            {p.timeLimit}ms • {p.memoryLimit}MB
+                          </div>
+                        </div>
+                        <span className="badge badge-primary" style={{ fontFamily: 'var(--font-mono)' }}>{p.points}đ</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                {/* Simulated Student Exam Problem Bar */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 16px', background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)', overflowX: 'auto' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {previewContestData.problems.map((p, idx) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setPreviewProblemIdx(idx)}
+                        style={{
+                          padding: '5px 11px',
+                          borderRadius: '8px',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: `1px solid ${previewProblemIdx === idx ? 'var(--primary)' : 'var(--border-subtle)'}`,
+                          background: previewProblemIdx === idx ? 'rgba(99,102,241,0.16)' : 'var(--bg-surface-elevated)',
+                          color: previewProblemIdx === idx ? 'var(--primary)' : 'var(--text-main)',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        Bài {idx + 1}: {p.code} ({p.points}đ)
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '0.84rem', color: 'var(--accent-emerald)', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+                    <Clock size={13} /> {String(previewContestData.durationMinutes).padStart(2, '0')}:00
+                  </div>
+                </div>
+
+                {/* Split Preview: Statement (Left) + Simulated Editor (Right) */}
+                {(() => {
+                  const curProb = previewContestData.problems[previewProblemIdx] || previewContestData.problems[0];
+                  const viewerSrc = curProb?.pdfUrl || previewContestData.pdfUrl || '';
+                  const viewerFile = curProb?.pdfFileName || previewContestData.pdfFileName;
+                  return (
+                    <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', overflow: 'hidden' }}>
+                      <div style={{ minHeight: 0, overflowY: 'auto', padding: '16px', borderRight: '1px solid var(--border-subtle)' }}>
+                        {viewerSrc || previewContestData.statementHtml ? (
+                          <div style={{ height: '100%', minHeight: '420px' }}>
+                            <StatementViewer
+                              src={viewerSrc}
+                              fileName={viewerFile}
+                              title={curProb ? `${curProb.code} — ${curProb.title}` : previewContestData.title}
+                              serverUrl={serverUrl}
+                              fallbackHtml={previewContestData.statementHtml}
+                            />
+                          </div>
+                        ) : curProb ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <h3 style={{ margin: 0 }}>{curProb.code}: {curProb.title}</h3>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              Giới hạn: {curProb.timeLimit}ms • {curProb.memoryLimit}MB • Điểm: {curProb.points}đ
+                            </div>
+                            <div style={{ fontSize: '0.88rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                              {curProb.statement?.trim() || 'Chưa có nội dung đề bài văn bản (hoặc đề nằm trong file PDF/DOCX chung).'}
+                            </div>
+                            {Array.isArray(curProb.samples) && curProb.samples.length > 0 && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
+                                {curProb.samples.map((s, sIdx) => (
+                                  <div key={sIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', padding: '10px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+                                    <div>
+                                      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>INPUT MẪU #{sIdx + 1}</div>
+                                      <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.78rem', whiteSpace: 'pre-wrap' }}>{s.input}</pre>
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>OUTPUT MẪU #{sIdx + 1}</div>
+                                      <pre style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: '0.78rem', whiteSpace: 'pre-wrap' }}>{s.output}</pre>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Chưa có đề bài hoặc file PDF để hiển thị.
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', background: '#0b1020', padding: '16px', gap: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', color: '#94a3b8' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', color: '#38bdf8', fontWeight: 600 }}>
+                            {curProb ? `${curProb.code}.cpp` : 'solution.cpp'} (C++11 / g++ -O2)
+                          </span>
+                          <span>Chế độ xem trước — Không nộp bài thật</span>
+                        </div>
+                        <pre style={{
+                          flex: 1,
+                          margin: 0,
+                          padding: '14px',
+                          borderRadius: '10px',
+                          background: '#0f172a',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          color: '#cbd5e1',
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.82rem',
+                          lineHeight: 1.55,
+                          overflow: 'auto'
+                        }}>{`#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+${previewContestData.ioMode === 'freopen' && curProb ? `    freopen("${curProb.code.toLowerCase()}.inp", "r", stdin);
+    freopen("${curProb.code.toLowerCase()}.out", "w", stdout);
+` : ''}    return 0;
+}`}</pre>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
 
       {toast && (
         <div

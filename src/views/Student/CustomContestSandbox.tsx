@@ -3,8 +3,10 @@ import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import Editor from '@monaco-editor/react';
 import { apiFetch } from '../../lib/api';
-import { StudentCustomContest, CustomTestCase, Problem } from '../../types';
+import { StudentCustomContest, CustomTestCase, Problem, Contest } from '../../types';
 import { useNetwork } from '../../context/NetworkContext';
+import { useAuth } from '../../context/AuthContext';
+import { OlympicCodeBlocksWorkbench, OlympicVirtualFile } from '../../components/OlympicCodeBlocksWorkbench';
 import { isReducedMotionActive } from '../../context/ThemeContext';
 import { VerdictBadge } from '../../components/VerdictBadge';
 import { DiffViewer } from '../../components/DiffViewer';
@@ -42,7 +44,8 @@ import {
   BookOpen,
   Sliders,
   Zap,
-  ShieldCheck
+  ShieldCheck,
+  Monitor
 } from 'lucide-react';
 
 gsap.registerPlugin(useGSAP);
@@ -261,6 +264,8 @@ const isMotionDisabled = () =>
 
 export const CustomContestSandbox: React.FC = () => {
   const { serverUrl } = useNetwork();
+  const { user } = useAuth();
+  const [arenaMode, setArenaMode] = useState<'standard' | 'olympic'>('standard');
   const [contests, setContests] = useState<PersonalContest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -861,6 +866,115 @@ export const CustomContestSandbox: React.FC = () => {
   runShortcutRef.current = handleRunActiveProblem;
   saveShortcutRef.current = handleSaveActiveCode;
 
+  // Build Contest + Problem[] adapters for Olympic OS Sandbox mode
+  const olympicContestAdapter = useMemo<Contest | null>(() => {
+    if (!activeContest) return null;
+    return {
+      id: activeContest.id,
+      title: activeContest.title,
+      description: activeContest.description || '',
+      mode: 'offline',
+      scoringMode: 'OLYMPIC_LATEST',
+      classIds: [],
+      problemIds: activeContest.problems.map((p) => p.id),
+      startTime: activeContest.createdAt,
+      endTime: activeContest.updatedAt || activeContest.createdAt,
+      durationMinutes: activeContest.durationMinutes || 45,
+      status: 'running',
+      gradingMode: 'direct',
+      freezeScoreboardMinutes: 0,
+      ioMode: activeContest.requireFreopen ? 'freopen' : 'stdin',
+      antiCheat: { preventTabSwitch: false, maxTabViolations: 0, preventCopyPaste: false },
+      createdAt: activeContest.createdAt,
+    };
+  }, [activeContest]);
+
+  const olympicProblemsAdapter = useMemo<Problem[]>(() => {
+    if (!activeContest) return [];
+    return activeContest.problems.map((p) => ({
+      id: p.id,
+      code: p.code,
+      title: p.title,
+      category: 'sandbox',
+      description: p.description || '',
+      statementHtml: p.statementHtml,
+      timeLimit: p.timeLimit || 1000,
+      memoryLimit: p.memoryLimit || 256,
+      points: p.points || 100,
+      difficulty: 'Trung bình',
+      tags: ['sandbox'],
+      ioMode: p.ioMode === 'freopen' ? 'freopen' : 'stdin',
+      inputFile: p.inputFile,
+      outputFile: p.outputFile,
+      samples: (p.samples || []).map((s) => ({ input: s.input, output: s.output })),
+      testCases: [],
+      createdAt: activeContest.createdAt,
+    }));
+  }, [activeContest]);
+
+  const handleOlympicSubmitFiles = useCallback(async (files: OlympicVirtualFile[]) => {
+    if (!activeContest || grading) return;
+    const cppFiles = files.filter((f) => f.name.toLowerCase().endsWith('.cpp') && f.content.trim());
+    if (cppFiles.length === 0) {
+      showSandboxToast('error', 'Chưa có file .cpp nào trong thư mục thi để nộp.');
+      return;
+    }
+
+    setGrading(true);
+    let updatedContest = activeContest;
+    let gradedCount = 0;
+    try {
+      for (const prob of activeContest.problems) {
+        const expectedBase = (prob.inputFile?.replace(/\.[^.]+$/, '') || prob.code || '').toLowerCase();
+        const matched = cppFiles.find((f) => {
+          const base = f.name.replace(/\.cpp$/i, '').toLowerCase();
+          return base === expectedBase || base === prob.code.toLowerCase();
+        });
+        if (!matched) continue;
+
+        const res = await apiFetch(`${serverUrl}/api/student/custom-contests/${activeContest.id}/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ problemId: prob.id, code: matched.content }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok) {
+          gradedCount += 1;
+          const runResult = payload.result || payload;
+          updatedContest = payload.contest
+            ? normalizePersonalContest(payload.contest)
+            : {
+                ...updatedContest,
+                problems: updatedContest.problems.map((p) =>
+                  p.id === prob.id
+                    ? {
+                        ...p,
+                        lastCode: matched.content,
+                        lastRunResult: runResult,
+                        bestScore: Math.max(Number(p.bestScore) || 0, Number(runResult.score) || 0),
+                        bestStatus: runResult.status === 'AC' || p.bestStatus === 'AC' ? 'AC' : String(runResult.status || p.bestStatus || ''),
+                        attempts: (Number(p.attempts) || 0) + 1,
+                      }
+                    : p
+                ),
+              };
+        }
+      }
+      if (gradedCount === 0) {
+        showSandboxToast('error', 'Không tìm thấy file .cpp trùng tên mã bài (vd: BAI1.cpp).');
+      } else {
+        setActiveContest(updatedContest);
+        void fetchContests();
+        showSandboxToast('success', `Đã chấm ${gradedCount} bài từ Olympic OS Sandbox!`);
+        setShowSummaryModal(true);
+      }
+    } catch (err: any) {
+      showSandboxToast('error', 'Lỗi chấm bài từ Olympic OS: ' + (err?.message || 'Unknown'));
+    } finally {
+      setGrading(false);
+    }
+  }, [activeContest, grading, serverUrl, showSandboxToast, fetchContests]);
+
   const handleFinishPersonalContest = async () => {
     if (!activeContest) return;
     setTimerRunning(false);
@@ -1113,6 +1227,18 @@ export const CustomContestSandbox: React.FC = () => {
               <RotateCcw size={13} />
             </button>
 
+            <button
+              type="button"
+              data-testid="btn-toggle-olympic-mode"
+              className={`btn btn-sm pcs-pressable ${arenaMode === 'olympic' ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => setArenaMode((m) => (m === 'olympic' ? 'standard' : 'olympic'))}
+              title="Chuyển đổi giữa giao diện Chuẩn và giả lập Olympic OS (Windows/macOS + Code::Blocks/Dev-C++)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}
+            >
+              <Monitor size={13} />
+              {arenaMode === 'olympic' ? 'Thoát Olympic OS' : 'Olympic OS'}
+            </button>
+
             <div
               style={{
                 padding: '5px 12px',
@@ -1140,6 +1266,22 @@ export const CustomContestSandbox: React.FC = () => {
           </div>
         </div>
 
+        {arenaMode === 'olympic' && olympicContestAdapter ? (
+          <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
+            <OlympicCodeBlocksWorkbench
+              contest={olympicContestAdapter}
+              problems={olympicProblemsAdapter}
+              userId={user?.id || 'sandbox-student'}
+              studentLabel={user?.fullName || user?.username || 'Sandbox Student'}
+              serverUrl={serverUrl}
+              remainingSeconds={remainingSeconds}
+              isLocked={false}
+              onCallProctorUsb={handleOlympicSubmitFiles}
+              onLeaveTemporarily={() => setArenaMode('standard')}
+            />
+          </div>
+        ) : (
+        <>
         {/* Multi-Problem Switcher Pill Strip */}
         <div
           data-testid="problem-switcher-bar"
@@ -1540,6 +1682,9 @@ export const CustomContestSandbox: React.FC = () => {
             </div>
           </div>
         </div>
+
+        </>
+        )}
 
         {/* End-of-Contest Summary Modal */}
         {showSummaryModal && (

@@ -12,7 +12,8 @@ import {
   Layers,
   Lock,
   FileCode2,
-  Sparkles
+  Sparkles,
+  Eye
 } from 'lucide-react';
 import { Contest, Problem, ClassGroup, User } from '../../types';
 import { WizardImportedProblem, WizardStepIndex } from './types';
@@ -71,6 +72,7 @@ interface ContestWizardModalProps {
   ) => void;
   handleDeleteImportedProblem: (code: string) => void;
   handleOpenSampleModal: () => void;
+  onPreviewContest?: () => void;
 }
 
 const STEPS: { step: WizardStepIndex; title: string; subtitle: string }[] = [
@@ -101,7 +103,8 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
     handleClearDraft,
     handleCloseModalWithCheck,
     handleSaveContest,
-    importedFolderProblems
+    importedFolderProblems,
+    onPreviewContest
   } = props;
 
   const isEditMode = Boolean(editingContestId);
@@ -424,6 +427,17 @@ export const ContestWizardModal: React.FC<ContestWizardModalProps> = (props) => 
 
             {/* Wizard Navigation Footer Buttons */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px' }}>
+              {onPreviewContest && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={onPreviewContest}
+                  style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'var(--accent-cyan)', borderColor: 'rgba(56, 189, 248, 0.38)' }}
+                  title="Xem trước giao diện kỳ thi dưới góc nhìn học sinh (ngay cả bản nháp)"
+                >
+                  <Eye size={14} /> Xem Trước Như Học Sinh
+                </button>
+              )}
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"

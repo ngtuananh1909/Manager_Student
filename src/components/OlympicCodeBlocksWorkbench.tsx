@@ -610,6 +610,10 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
     };
   };
 
+  // Drag-to-edge Snap Assist preview ('left' | 'right' | 'top')
+  const [snapPreview, setSnapPreview] = useState<'left' | 'right' | 'top' | null>(null);
+  const snapPreviewRef = useRef<'left' | 'right' | 'top' | null>(null);
+
   // ── SHARED BUILT-IN IDE STATE ──
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [bottomTab, setBottomTab] = useState<BottomTabId>('build_log');
@@ -686,6 +690,16 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         const nx = Math.min(maxW - 140, Math.max(-it.origW + 140, it.origX + (e.clientX - it.startX)));
         const ny = Math.min(maxH - 36, Math.max(0, it.origY + (e.clientY - it.startY)));
         setWindows((prev) => ({ ...prev, [app]: { ...prev[app], x: nx, y: ny } }));
+        // Detect drag-to-edge Snap Assist zone
+        if (rect) {
+          const relX = e.clientX - rect.left;
+          const relY = e.clientY - rect.top;
+          const nextSnap = relX < 18 ? 'left' : relX > rect.width - 18 ? 'right' : relY < 10 ? 'top' : null;
+          if (snapPreviewRef.current !== nextSnap) {
+            snapPreviewRef.current = nextSnap;
+            setSnapPreview(nextSnap);
+          }
+        }
       } else {
         const dockReserve = osTheme === 'macos' ? 88 : 0;
         const nw = it.type === 'resize-b' ? it.origW : Math.max(440, it.origW + (e.clientX - it.startX));
@@ -698,6 +712,17 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
       }
     };
     const onUp = () => {
+      const it = interactionRef.current;
+      const pendingSnap = snapPreviewRef.current;
+      if (it?.type === 'drag' && it.app && pendingSnap) {
+        if (pendingSnap === 'top') {
+          setWindows((prev) => ({ ...prev, [it.app!]: { ...prev[it.app!], maximized: true } }));
+        } else {
+          snapWindowHalf(it.app, pendingSnap);
+        }
+      }
+      snapPreviewRef.current = null;
+      setSnapPreview(null);
       interactionRef.current = null;
     };
     window.addEventListener('mousemove', onMove);
@@ -706,7 +731,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [osTheme]);
+  }, [osTheme, snapWindowHalf]);
 
   // Win32 Save As / Open File Dialog
   const [fileDialog, setFileDialog] = useState<{
@@ -1698,6 +1723,25 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
 
       const activeIdeOpen = windows[activeIdeKind].open && !windows[activeIdeKind].minimized;
       const modalBlocking = Boolean(fileDialog || promptDialog);
+
+      // OS Window Snap Shortcuts (Alt + ArrowLeft / ArrowRight / ArrowUp)
+      if (!modalBlocking && e.altKey && !mod && !e.shiftKey && focusedApp) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          snapWindowHalf(focusedApp, 'left');
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          snapWindowHalf(focusedApp, 'right');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          toggleMaximizeWindow(focusedApp);
+          return;
+        }
+      }
 
       // Font size zoom (Ctrl/Cmd + = / - / 0)
       if (activeIdeOpen && !modalBlocking && mod && (e.key === '=' || e.key === '+')) {
@@ -3228,6 +3272,26 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
             </button>
           ))}
         </div>
+
+        {/* Drag-to-edge Snap Assist Ghost Preview */}
+        {snapPreview && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 6,
+              left: snapPreview === 'right' ? 'calc(50% + 3px)' : 6,
+              width: snapPreview === 'top' ? 'calc(100% - 12px)' : 'calc(50% - 9px)',
+              height: osTheme === 'macos' ? 'calc(100% - 96px)' : 'calc(100% - 12px)',
+              borderRadius: '10px',
+              background: 'rgba(59, 130, 246, 0.16)',
+              border: '2px dashed rgba(96, 165, 250, 0.78)',
+              boxShadow: '0 0 24px rgba(59, 130, 246, 0.25)',
+              pointerEvents: 'none',
+              zIndex: 9998,
+              transition: 'all 120ms ease-out',
+            }}
+          />
+        )}
 
         {/* ── WINDOW 1: ĐỀ THI CHÍNH THỨC (PDF / WORD + FILENAME CHECKLIST) ── */}
         {windows.exam.open && !windows.exam.minimized && (
