@@ -264,7 +264,439 @@ export const UserAvatar3D: React.FC<UserAvatar3DProps> = ({
     frameRarity === 'grandmaster' ||
     frameRarity === 'legendary_grandmaster';
 
+  const hasBezelOrnament =
+    size !== 'xs' &&
+    (frameRarity === 'specialist' ||
+      frameRarity === 'expert' ||
+      frameRarity === 'candidate_master' ||
+      frameRarity === 'master' ||
+      frameRarity === 'grandmaster' ||
+      frameRarity === 'legendary_grandmaster');
+
+  const renderFrameBezelSvg = () => {
+    const bezelGradId = `${crownGradId}-bezel`;
+    const isEclipse = frameStyle === 'eclipse_sever';
+    const isPrism = frameStyle === 'celestial_prism';
+    const isSakura = frameStyle === 'sakura_dragon';
+    const isVoid = frameStyle === 'void_infinity';
+    const isJade = frameStyle === 'jade_dragon';
+    const isPhoenix = frameStyle === 'solar_phoenix';
+    const isThunder = frameStyle === 'thunder_sovereign';
+    const isSeraph = frameStyle === 'glacial_seraph';
+    const isBloodRose = frameStyle === 'blood_moon_rose';
+
+    if (frameRarity === 'legendary_grandmaster') {
+      return (
+        <svg className="cf-avatar-bezel-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={bezelGradId} x1="8" y1="8" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+              {isPrism ? (
+                <>
+                  <stop offset="0%" stopColor="#fde047" />
+                  <stop offset="35%" stopColor="#38bdf8" />
+                  <stop offset="70%" stopColor="#c084fc" />
+                  <stop offset="100%" stopColor="#f472b6" />
+                </>
+              ) : isSakura ? (
+                <>
+                  <stop offset="0%" stopColor="#fff1f2" />
+                  <stop offset="45%" stopColor="#fb7185" />
+                  <stop offset="100%" stopColor="#fbbf24" />
+                </>
+              ) : isEclipse ? (
+                <>
+                  <stop offset="0%" stopColor="#ffd166" />
+                  <stop offset="45%" stopColor="#ff1e42" />
+                  <stop offset="80%" stopColor="#ffffff" />
+                  <stop offset="100%" stopColor="#ffd166" />
+                </>
+              ) : isVoid ? (
+                <>
+                  <stop offset="0%" stopColor="#38bdf8" />
+                  <stop offset="45%" stopColor="#c084fc" />
+                  <stop offset="80%" stopColor="#e879f9" />
+                  <stop offset="100%" stopColor="#38bdf8" />
+                </>
+              ) : isJade ? (
+                <>
+                  <stop offset="0%" stopColor="#fef08a" />
+                  <stop offset="45%" stopColor="#34d399" />
+                  <stop offset="80%" stopColor="#10b981" />
+                  <stop offset="100%" stopColor="#fbbf24" />
+                </>
+              ) : isPhoenix ? (
+                <>
+                  <stop offset="0%" stopColor="#fffbeb" />
+                  <stop offset="35%" stopColor="#fde047" />
+                  <stop offset="70%" stopColor="#f97316" />
+                  <stop offset="100%" stopColor="#ef4444" />
+                </>
+              ) : isThunder ? (
+                <>
+                  <stop offset="0%" stopColor="#e0e7ff" />
+                  <stop offset="40%" stopColor="#22d3ee" />
+                  <stop offset="75%" stopColor="#8b5cf6" />
+                  <stop offset="100%" stopColor="#4f46e5" />
+                </>
+              ) : isSeraph ? (
+                <>
+                  <stop offset="0%" stopColor="#ffffff" />
+                  <stop offset="40%" stopColor="#bae6fd" />
+                  <stop offset="75%" stopColor="#38bdf8" />
+                  <stop offset="100%" stopColor="#c4b5fd" />
+                </>
+              ) : isBloodRose ? (
+                <>
+                  <stop offset="0%" stopColor="#fda4af" />
+                  <stop offset="45%" stopColor="#e11d48" />
+                  <stop offset="80%" stopColor="#fbbf24" />
+                  <stop offset="100%" stopColor="#9f1239" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="#fef08a" />
+                  <stop offset="50%" stopColor="#ef4444" />
+                  <stop offset="100%" stopColor="#f59e0b" />
+                </>
+              )}
+            </linearGradient>
+          </defs>
+          {isVoid ? (
+            <>
+              {/* Interlocking singularity diamond arcs */}
+              <circle cx="60" cy="60" r="52" stroke={`url(#${bezelGradId})`} strokeWidth="1.4" strokeDasharray="16 8 4 8" opacity="0.88" />
+              <polygon points="10,60 18,52 22,60 18,68" fill={`url(#${bezelGradId})`} stroke="#ffffff" strokeWidth="0.7" />
+              <polygon points="110,60 102,52 98,60 102,68" fill={`url(#${bezelGradId})`} stroke="#ffffff" strokeWidth="0.7" />
+              <polygon points="60,114 66,106 60,101 54,106" fill="#38bdf8" stroke="#ffffff" strokeWidth="0.8" />
+              <circle cx="22" cy="24" r="2.6" fill="#e879f9" stroke="#ffffff" strokeWidth="0.7" />
+              <circle cx="98" cy="24" r="2.6" fill="#38bdf8" stroke="#ffffff" strokeWidth="0.7" />
+              <circle cx="22" cy="96" r="2.2" fill="#38bdf8" />
+              <circle cx="98" cy="96" r="2.2" fill="#e879f9" />
+            </>
+          ) : isJade ? (
+            <>
+              {/* Eastern jade-gold cloud scroll arcs */}
+              <path d="M18 34 C8 46, 8 74, 18 86 C12 78, 12 68, 17 60 C12 52, 12 42, 18 34 Z" fill={`url(#${bezelGradId})`} stroke="#fef08a" strokeWidth="0.8" />
+              <path d="M102 34 C112 46, 112 74, 102 86 C108 78, 108 68, 103 60 C108 52, 108 42, 102 34 Z" fill={`url(#${bezelGradId})`} stroke="#fef08a" strokeWidth="0.8" />
+              <path d="M26 98 C38 112, 82 112, 94 98" stroke="#fbbf24" strokeWidth="2.1" strokeLinecap="round" />
+              <circle cx="60" cy="110" r="4" fill="#34d399" stroke="#fef08a" strokeWidth="1.2" />
+              <circle cx="26" cy="22" r="2.2" fill="#fef08a" />
+              <circle cx="94" cy="22" r="2.2" fill="#fef08a" />
+            </>
+          ) : isPhoenix ? (
+            <>
+              {/* Swept multi-tiered phoenix fire wings */}
+              <path d="M16 40 C4 48, 3 66, 14 82 L19 72 C13 64, 13 54, 19 46 Z" fill={`url(#${bezelGradId})`} stroke="#fffbeb" strokeWidth="0.8" />
+              <path d="M104 40 C116 48, 117 66, 106 82 L101 72 C107 64, 107 54, 101 46 Z" fill={`url(#${bezelGradId})`} stroke="#fffbeb" strokeWidth="0.8" />
+              <path d="M10 60 L2 52 L8 68 Z M110 60 L118 52 L112 68 Z" fill="#fde047" opacity="0.92" />
+              <path d="M44 106 L60 116 L76 106 L60 109 Z" fill={`url(#${bezelGradId})`} stroke="#fffbeb" strokeWidth="0.8" />
+              <circle cx="24" cy="24" r="2.3" fill="#fde047" />
+              <circle cx="96" cy="24" r="2.3" fill="#fde047" />
+            </>
+          ) : isThunder ? (
+            <>
+              {/* Electro lightning bolt side crests */}
+              <path d="M18 32 L7 52 L16 54 L6 78 L19 64 L13 62 Z" fill={`url(#${bezelGradId})`} stroke="#ffffff" strokeWidth="0.75" strokeLinejoin="round" />
+              <path d="M102 32 L113 52 L104 54 L114 78 L101 64 L107 62 Z" fill={`url(#${bezelGradId})`} stroke="#ffffff" strokeWidth="0.75" strokeLinejoin="round" />
+              <polygon points="60,115 65,107 60,102 55,107" fill="#22d3ee" stroke="#ffffff" strokeWidth="0.8" />
+              <path d="M24 22 L30 28 M96 22 L90 28 M24 98 L30 92 M96 98 L90 92" stroke="#22d3ee" strokeWidth="1.6" strokeLinecap="round" />
+            </>
+          ) : isSeraph ? (
+            <>
+              {/* 6-tier crystal seraph wing feathers */}
+              <path d="M16 38 L4 34 L12 49 L3 54 L12 64 L5 74 L17 78" stroke={`url(#${bezelGradId})`} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M104 38 L116 34 L108 49 L117 54 L108 64 L115 74 L103 78" stroke={`url(#${bezelGradId})`} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+              <polygon points="60,115 65,108 60,101 55,108" fill="#e0f2fe" stroke="#38bdf8" strokeWidth="0.9" />
+              <circle cx="24" cy="24" r="2.4" fill="#ffffff" />
+              <circle cx="96" cy="24" r="2.4" fill="#ffffff" />
+              <circle cx="22" cy="94" r="1.9" fill="#bae6fd" />
+              <circle cx="98" cy="94" r="1.9" fill="#bae6fd" />
+            </>
+          ) : isBloodRose ? (
+            <>
+              {/* Baroque thorn vines & gilded crimson filigree */}
+              <path d="M20 28 C8 44, 8 76, 20 92 M100 28 C112 44, 112 76, 100 92" stroke="#fbbf24" strokeWidth="1.9" strokeLinecap="round" />
+              <path d="M13 48 L6 45 L11 54 M13 72 L6 75 L11 66 M107 48 L114 45 L109 54 M107 72 L114 75 L109 66" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="13" cy="60" r="3.6" fill="#e11d48" stroke="#fda4af" strokeWidth="0.9" />
+              <circle cx="107" cy="60" r="3.6" fill="#e11d48" stroke="#fda4af" strokeWidth="0.9" />
+              <polygon points="60,115 66,108 60,102 54,108" fill="#e11d48" stroke="#fbbf24" strokeWidth="0.9" />
+            </>
+          ) : (
+            <>
+              {/* Outer sovereign filigree arcs */}
+              <path
+                d="M22 30 C11 45, 11 75, 22 90 M98 30 C109 45, 109 75, 98 90"
+                stroke={`url(#${bezelGradId})`}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+              {/* Swept side astral wings */}
+              <path
+                d="M14 52 L4 44 L11 60 L4 76 L14 68 Z"
+                fill={`url(#${bezelGradId})`}
+                stroke="#ffffff"
+                strokeWidth="0.7"
+                strokeLinejoin="round"
+                opacity="0.92"
+              />
+              <path
+                d="M106 52 L116 44 L109 60 L116 76 L106 68 Z"
+                fill={`url(#${bezelGradId})`}
+                stroke="#ffffff"
+                strokeWidth="0.7"
+                strokeLinejoin="round"
+                opacity="0.92"
+              />
+              {/* Bottom sovereign diamond keystone */}
+              <polygon
+                points="60,115 66,108 60,103 54,108"
+                fill={`url(#${bezelGradId})`}
+                stroke="#ffffff"
+                strokeWidth="0.9"
+              />
+              {/* 4 diagonal star glints */}
+              <circle cx="24" cy="24" r="2.2" fill="#ffffff" opacity="0.9" />
+              <circle cx="96" cy="24" r="2.2" fill="#ffffff" opacity="0.9" />
+              <circle cx="24" cy="96" r="2" fill={`url(#${bezelGradId})`} />
+              <circle cx="96" cy="96" r="2" fill={`url(#${bezelGradId})`} />
+              {isEclipse && (
+                <line
+                  x1="14"
+                  y1="96"
+                  x2="106"
+                  y2="24"
+                  stroke="#ffd166"
+                  strokeWidth="1.2"
+                  strokeDasharray="6 94"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+              )}
+            </>
+          )}
+        </svg>
+      );
+    }
+
+    if (frameRarity === 'grandmaster' || frameRarity === 'master') {
+      const isGM = frameRarity === 'grandmaster';
+      return (
+        <svg className="cf-avatar-bezel-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={bezelGradId} x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={isGM ? '#fde68a' : '#fef08a'} />
+              <stop offset="50%" stopColor={isGM ? '#ef4444' : '#f59e0b'} />
+              <stop offset="100%" stopColor={isGM ? '#fca5a5' : '#ea580c'} />
+            </linearGradient>
+          </defs>
+          {/* Side winged chevrons */}
+          <path
+            d="M15 48 L7 60 L15 72 M105 48 L113 60 L105 72"
+            stroke={`url(#${bezelGradId})`}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Top & bottom faceted gem crests */}
+          <polygon
+            points="60,5 65,11 60,16 55,11"
+            fill={`url(#${bezelGradId})`}
+            stroke="#ffffff"
+            strokeWidth="0.8"
+          />
+          <polygon
+            points="60,115 64.5,109 60,104.5 55.5,109"
+            fill={`url(#${bezelGradId})`}
+            stroke="#ffffff"
+            strokeWidth="0.7"
+          />
+          {/* Diagonal orbital ticks */}
+          <path
+            d="M24 24 L29 29 M96 24 L91 29 M24 96 L29 91 M96 96 L91 91"
+            stroke="#ffffff"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            opacity="0.78"
+          />
+        </svg>
+      );
+    }
+
+    if (frameRarity === 'candidate_master') {
+      return (
+        <svg className="cf-avatar-bezel-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={bezelGradId} x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#f5d0fe" />
+              <stop offset="50%" stopColor="#c026d3" />
+              <stop offset="100%" stopColor="#a855f7" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M26 18 A48 48 0 0 0 18 94 M94 18 A48 48 0 0 1 102 94"
+            stroke={`url(#${bezelGradId})`}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            opacity="0.88"
+          />
+          <polygon points="60,7 64,12 60,16 56,12" fill="#f5d0fe" stroke="#c026d3" strokeWidth="0.7" />
+          <polygon points="60,113 64,108 60,104 56,108" fill="#f5d0fe" stroke="#c026d3" strokeWidth="0.7" />
+        </svg>
+      );
+    }
+
+    // Specialist & Expert: crisp metallic compass bezel ticks
+    const tickColor = frameRarity === 'expert' ? '#93c5fd' : '#67e8f9';
+    return (
+      <svg className="cf-avatar-bezel-svg" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+        <path
+          d="M60 7 V13 M60 107 V113 M7 60 H13 M107 60 H113"
+          stroke={tickColor}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          opacity="0.9"
+        />
+        <circle cx="60" cy="10" r="1.8" fill="#ffffff" />
+        <circle cx="60" cy="110" r="1.8" fill="#ffffff" />
+      </svg>
+    );
+  };
+
   const renderLgmEmblem = () => {
+    if (frameStyle === 'eclipse_sever') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.32em" height="0.88em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="4" y1="2" x2="32" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#ffd166" />
+              <stop offset="50%" stopColor="#ff1e42" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M18 2.5 C12 5.5 9.5 11.5 12.5 17.5 C15.2 21.5 21.5 22 25.5 18 C21 19 16.5 16.5 16 11.5 C15.6 7.5 17.2 4.5 18 2.5 Z"
+            fill={`url(#${crownGradId})`}
+            stroke="#12040a"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <line x1="4" y1="18.5" x2="32" y2="5.5" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="6" y1="17.5" x2="30" y2="6.5" stroke="#ffd166" strokeWidth="0.9" strokeLinecap="round" />
+          <circle cx="18" cy="12" r="2.2" fill="#ffffff" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'void_infinity') {
+      return (
+        <svg viewBox="0 0 36 22" width="1.35em" height="0.85em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="2" y1="4" x2="34" y2="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="50%" stopColor="#e879f9" />
+              <stop offset="100%" stopColor="#7c3aed" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M10 16 C5.5 16 3 13.5 3 11 C3 8.5 5.5 6 10 6 C14 6 16.5 9 18 11 C19.5 13 22 16 26 16 C30.5 16 33 13.5 33 11 C33 8.5 30.5 6 26 6 C22 6 19.5 9 18 11 C16.5 13 14 16 10 16 Z"
+            stroke={`url(#${crownGradId})`}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="18" cy="11" r="2.4" fill="#ffffff" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'jade_dragon') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.32em" height="0.88em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="4" y1="4" x2="32" y2="20" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="55%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#fbbf24" />
+            </linearGradient>
+          </defs>
+          <path d="M5 17 C8 10 12 8 15 12 M31 17 C28 10 24 8 21 12" stroke={`url(#${crownGradId})`} strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="18" cy="11" r="4.6" fill="#10b981" stroke="#fef08a" strokeWidth="1.5" />
+          <circle cx="16.8" cy="9.6" r="1.4" fill="#ffffff" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'solar_phoenix') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.34em" height="0.9em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="4" y1="2" x2="32" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fffbeb" />
+              <stop offset="45%" stopColor="#fde047" />
+              <stop offset="100%" stopColor="#f97316" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M18 2 L21 10 L31 6 L24 15 L30 19 L18 17 L6 19 L12 15 L5 6 L15 10 Z"
+            fill={`url(#${crownGradId})`}
+            stroke="#9a3412"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <circle cx="18" cy="12" r="2.2" fill="#ffffff" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'thunder_sovereign') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.32em" height="0.88em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="6" y1="2" x2="30" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="50%" stopColor="#22d3ee" />
+              <stop offset="100%" stopColor="#8b5cf6" />
+            </linearGradient>
+          </defs>
+          <polygon
+            points="18,2 25,11 20,11 23,22 11,11 16,11"
+            fill={`url(#${crownGradId})`}
+            stroke="#1e1b4b"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <path d="M5 13 L10 9 M31 13 L26 9" stroke="#22d3ee" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'glacial_seraph') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.34em" height="0.9em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="6" y1="2" x2="30" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="55%" stopColor="#bae6fd" />
+              <stop offset="100%" stopColor="#38bdf8" />
+            </linearGradient>
+          </defs>
+          <polygon points="18,2 22,12 18,22 14,12" fill={`url(#${crownGradId})`} stroke="#ffffff" strokeWidth="1" />
+          <path d="M5 14 L14 11 L9 18 Z M31 14 L22 11 L27 18 Z" fill="#e0f2fe" stroke="#38bdf8" strokeWidth="0.9" strokeLinejoin="round" />
+          <circle cx="18" cy="12" r="2" fill="#ffffff" />
+        </svg>
+      );
+    }
+    if (frameStyle === 'blood_moon_rose') {
+      return (
+        <svg viewBox="0 0 36 24" width="1.34em" height="0.9em" fill="none">
+          <defs>
+            <linearGradient id={crownGradId} x1="6" y1="3" x2="30" y2="21" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fda4af" />
+              <stop offset="50%" stopColor="#e11d48" />
+              <stop offset="100%" stopColor="#881337" />
+            </linearGradient>
+          </defs>
+          <path d="M6 17 C10 13 13 14 18 14 C23 14 26 13 30 17" stroke="#fbbf24" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="18" cy="11" r="6" fill={`url(#${crownGradId})`} stroke="#fbbf24" strokeWidth="1.1" />
+          <path d="M15 11 C15 8.5 21 8.5 21 11 C21 13.5 16.5 13.5 16.5 11.5 C16.5 10 19.5 10 19.5 11.5" stroke="#fff1f2" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
+      );
+    }
     if (frameStyle === 'celestial_prism') {
       return (
         <svg viewBox="0 0 32 24" width="1.18em" height="0.88em" fill="none">
@@ -378,6 +810,7 @@ export const UserAvatar3D: React.FC<UserAvatar3DProps> = ({
     >
       {hasOuterRingA && <span className="cf-avatar-ring-a" aria-hidden="true" />}
       {hasOuterRingB && <span className="cf-avatar-ring-b" aria-hidden="true" />}
+      {hasBezelOrnament && renderFrameBezelSvg()}
       {frameRarity === 'legendary_grandmaster' && size !== 'xs' && (
         <span className="cf-avatar-crown" aria-hidden="true">
           {renderLgmEmblem()}

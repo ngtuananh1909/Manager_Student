@@ -81,6 +81,74 @@
   transform-style: preserve-3d;
 }
 
+/* AAA Sculpted 3D SVG Bezel Ornament Layer */
+.cf-avatar-bezel-svg {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--cf-glow, #ef4444) 68%, transparent))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.48));
+  animation: cf-bezel-breathe 3.6s ease-in-out infinite;
+}
+
+.cf-avatar-sm .cf-avatar-bezel-svg {
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+}
+
+/* Specular glass glint across sculpted high-tier avatar portraits */
+.cf-frame-master .cf-avatar-inner::after,
+.cf-frame-grandmaster .cf-avatar-inner::after,
+.cf-frame-legendary_grandmaster .cf-avatar-inner::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.28) 49%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 64%
+  );
+  transform: translate3d(-110%, 0, 0);
+  animation: cf-avatar-specular-sweep 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes cf-bezel-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.035);
+    opacity: 1;
+  }
+}
+
+@keyframes cf-avatar-specular-sweep {
+  0%, 62% {
+    transform: translate3d(-115%, 0, 0);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  92% {
+    transform: translate3d(115%, 0, 0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(115%, 0, 0);
+    opacity: 0;
+  }
+}
+
 .cf-avatar-crown {
   position: absolute;
   top: -12px;
@@ -187,7 +255,11 @@
 /* Tier 6: Master — Liquid Metallic Conic Bevel + Solar 3D Orbital Halo */
 .cf-frame-master .cf-avatar-inner {
   border: 3px solid var(--cf-p1, #f59e0b);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--cf-glow, #f59e0b) 66%, transparent);
+  box-shadow:
+    0 0 0 1.5px rgba(254, 240, 138, 0.45),
+    0 0 24px color-mix(in srgb, var(--cf-glow, #f59e0b) 72%, transparent),
+    inset 0 2px 5px rgba(255, 255, 255, 0.42),
+    inset 0 -3px 7px rgba(0, 0, 0, 0.45);
 }
 .cf-frame-master .cf-avatar-ring-a {
   inset: -4.5px;
@@ -225,7 +297,11 @@
 /* Tier 7: Grandmaster — Blazing Multi-Stop Conic Bevel + Fast 3D Energy Halo */
 .cf-frame-grandmaster .cf-avatar-inner {
   border: 3px solid var(--cf-p1, #ef4444);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--cf-glow, #ef4444) 72%, transparent);
+  box-shadow:
+    0 0 0 1.5px rgba(254, 202, 202, 0.5),
+    0 0 28px color-mix(in srgb, var(--cf-glow, #ef4444) 78%, transparent),
+    inset 0 2px 6px rgba(255, 255, 255, 0.42),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.5);
 }
 .cf-frame-grandmaster .cf-avatar-ring-a {
   inset: -5px;
@@ -366,6 +442,103 @@
 .cf-frame-legendary_grandmaster.cf-style-eclipse_sever .cf-avatar-ring-b::after {
   background: #ffd166;
   box-shadow: 0 0 12px 3px #ff1e42, 0 0 5px 1px #ffffff;
+}
+
+/* 6 Apex Sculpted LGM Avatar Frames: Void Infinity, Jade Dragon, Solar Phoenix, Thunder Sovereign, Glacial Seraph, Blood Moon Rose */
+.cf-frame-legendary_grandmaster.cf-style-void_infinity .cf-avatar-inner {
+  border: 3px solid #7c3aed;
+  box-shadow: 0 0 0 2px #090414, 0 0 28px rgba(168, 85, 247, 0.85), inset 0 0 12px rgba(56, 189, 248, 0.35);
+}
+.cf-frame-legendary_grandmaster.cf-style-void_infinity .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #090414, #7c3aed, #38bdf8, #ffffff, #e879f9, #4c1d95, #090414);
+  box-shadow: 0 0 20px rgba(168, 85, 247, 0.8);
+}
+.cf-frame-legendary_grandmaster.cf-style-void_infinity .cf-avatar-ring-b {
+  border-color: rgba(124, 58, 237, 0.45);
+  border-top-color: #38bdf8;
+  border-bottom-color: #e879f9;
+  border-right-color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
+}
+
+.cf-frame-legendary_grandmaster.cf-style-jade_dragon .cf-avatar-inner {
+  border: 3px solid #10b981;
+  box-shadow: 0 0 0 2px #064e3b, 0 0 26px rgba(16, 185, 129, 0.82), inset 0 0 12px rgba(251, 191, 36, 0.28);
+}
+.cf-frame-legendary_grandmaster.cf-style-jade_dragon .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #064e3b, #10b981, #fef08a, #34d399, #fbbf24, #065f46, #064e3b);
+  box-shadow: 0 0 20px rgba(52, 211, 153, 0.78);
+}
+.cf-frame-legendary_grandmaster.cf-style-jade_dragon .cf-avatar-ring-b {
+  border-color: rgba(16, 185, 129, 0.45);
+  border-top-color: #fef08a;
+  border-bottom-color: #34d399;
+  border-right-color: #fbbf24;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.58);
+}
+
+.cf-frame-legendary_grandmaster.cf-style-solar_phoenix .cf-avatar-inner {
+  border: 3px solid #f97316;
+  box-shadow: 0 0 0 2px #450a0a, 0 0 30px rgba(249, 115, 22, 0.88), inset 0 0 12px rgba(253, 224, 71, 0.35);
+}
+.cf-frame-legendary_grandmaster.cf-style-solar_phoenix .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #7c2d12, #f97316, #fde047, #ffffff, #ef4444, #fb923c, #7c2d12);
+  box-shadow: 0 0 22px rgba(249, 115, 22, 0.85);
+}
+.cf-frame-legendary_grandmaster.cf-style-solar_phoenix .cf-avatar-ring-b {
+  border-color: rgba(249, 115, 22, 0.45);
+  border-top-color: #fffbeb;
+  border-bottom-color: #ef4444;
+  border-right-color: #fde047;
+  box-shadow: 0 0 16px rgba(253, 224, 71, 0.68);
+}
+
+.cf-frame-legendary_grandmaster.cf-style-thunder_sovereign .cf-avatar-inner {
+  border: 3px solid #8b5cf6;
+  box-shadow: 0 0 0 2px #1e1b4b, 0 0 28px rgba(139, 92, 246, 0.86), inset 0 0 12px rgba(34, 211, 238, 0.32);
+}
+.cf-frame-legendary_grandmaster.cf-style-thunder_sovereign .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #1e1b4b, #8b5cf6, #22d3ee, #ffffff, #6366f1, #22d3ee, #1e1b4b);
+  box-shadow: 0 0 20px rgba(139, 92, 246, 0.82);
+}
+.cf-frame-legendary_grandmaster.cf-style-thunder_sovereign .cf-avatar-ring-b {
+  border-color: rgba(139, 92, 246, 0.5);
+  border-top-color: #22d3ee;
+  border-bottom-color: #a78bfa;
+  border-right-color: #ffffff;
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.7);
+}
+
+.cf-frame-legendary_grandmaster.cf-style-glacial_seraph .cf-avatar-inner {
+  border: 3px solid #38bdf8;
+  box-shadow: 0 0 0 2px #0f172a, 0 0 28px rgba(56, 189, 248, 0.84), inset 0 0 14px rgba(224, 242, 254, 0.42);
+}
+.cf-frame-legendary_grandmaster.cf-style-glacial_seraph .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #0c4a6e, #38bdf8, #ffffff, #c4b5fd, #bae6fd, #0ea5e9, #0c4a6e);
+  box-shadow: 0 0 20px rgba(125, 211, 252, 0.82);
+}
+.cf-frame-legendary_grandmaster.cf-style-glacial_seraph .cf-avatar-ring-b {
+  border-color: rgba(186, 230, 253, 0.48);
+  border-top-color: #ffffff;
+  border-bottom-color: #38bdf8;
+  border-right-color: #c4b5fd;
+  box-shadow: 0 0 16px rgba(186, 230, 253, 0.72);
+}
+
+.cf-frame-legendary_grandmaster.cf-style-blood_moon_rose .cf-avatar-inner {
+  border: 3px solid #be123c;
+  box-shadow: 0 0 0 2px #1f040c, 0 0 28px rgba(225, 29, 72, 0.86), inset 0 0 12px rgba(251, 191, 36, 0.28);
+}
+.cf-frame-legendary_grandmaster.cf-style-blood_moon_rose .cf-avatar-ring-a {
+  background: conic-gradient(from 0deg, #1f040c, #be123c, #fbbf24, #fda4af, #e11d48, #fbbf24, #1f040c);
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.82);
+}
+.cf-frame-legendary_grandmaster.cf-style-blood_moon_rose .cf-avatar-ring-b {
+  border-color: rgba(190, 18, 60, 0.5);
+  border-top-color: #fbbf24;
+  border-bottom-color: #fda4af;
+  border-right-color: #e11d48;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.58);
 }
 
 @keyframes cf-crown-float {
@@ -651,30 +824,34 @@ html[data-theme="custom"][data-custom-base="cozy"] .cf-name-legendary_grandmaste
   --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #e879f9) 24%, transparent);
   --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #c026d3) 62%, transparent);
   box-shadow:
-    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #c026d3) 74%, transparent),
-    0 14px 36px -6px color-mix(in srgb, var(--cf-glow, #c026d3) 44%, transparent);
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #c026d3) 78%, transparent),
+    0 14px 38px -6px color-mix(in srgb, var(--cf-glow, #c026d3) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 .cf-aura-master {
   --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #fbbf24) 26%, transparent);
   --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #f59e0b) 66%, transparent);
   box-shadow:
-    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #f59e0b) 80%, transparent),
-    0 16px 38px -6px color-mix(in srgb, var(--cf-glow, #f59e0b) 48%, transparent);
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #f59e0b) 84%, transparent),
+    0 16px 40px -6px color-mix(in srgb, var(--cf-glow, #f59e0b) 52%, transparent),
+    inset 0 1px 0 rgba(254, 240, 138, 0.3);
 }
 .cf-aura-grandmaster {
   --cf-aura-sweep: color-mix(in srgb, var(--cf-accent, #f87171) 26%, transparent);
   --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #ef4444) 70%, transparent);
   box-shadow:
-    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #ef4444) 84%, transparent),
-    0 16px 42px -6px color-mix(in srgb, var(--cf-glow, #ef4444) 54%, transparent);
+    0 0 0 2.5px color-mix(in srgb, var(--cf-p1, #ef4444) 88%, transparent),
+    0 16px 44px -6px color-mix(in srgb, var(--cf-glow, #ef4444) 58%, transparent),
+    inset 0 1px 0 rgba(254, 202, 202, 0.32);
 }
 .cf-aura-legendary_grandmaster {
   --cf-aura-sweep: color-mix(in srgb, var(--cf-p1, #ef4444) 28%, transparent);
   --cf-aura-mote: color-mix(in srgb, var(--cf-glow, #ef4444) 80%, transparent);
   box-shadow:
     0 0 0 2.5px var(--cf-p1, #ef4444),
-    0 0 0 5.5px color-mix(in srgb, var(--cf-p2, #111114) 85%, transparent),
-    0 18px 46px -4px color-mix(in srgb, var(--cf-glow, #dc2626) 58%, transparent);
+    0 0 0 5.5px color-mix(in srgb, var(--cf-p2, #111114) 88%, transparent),
+    0 20px 50px -4px color-mix(in srgb, var(--cf-glow, #dc2626) 64%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 /* Volumetric diagonal light-sweep overlay on high-tier auras */
@@ -1171,6 +1348,8 @@ html[data-ide-fullscreen="true"] .ccj-vfx-eclipse-corner {
    -------------------------------------------------------------------------- */
 html[data-ui-3d="off"] .cf-avatar-ring-a,
 html[data-ui-3d="off"] .cf-avatar-ring-b,
+html[data-ui-3d="off"] .cf-avatar-bezel-svg,
+html[data-ui-3d="off"] .cf-avatar-inner::after,
 html[data-ui-3d="off"] .cf-avatar-crown,
 html[data-ui-3d="off"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
 html[data-ui-3d="off"] .cf-name-master,
@@ -1183,6 +1362,8 @@ html[data-ui-3d="off"] .sub-row-ac-shimmer,
 html[data-ui-3d="off"] .pd-plasma-fill::after,
 html[data-exam-focus="true"] .cf-avatar-ring-a,
 html[data-exam-focus="true"] .cf-avatar-ring-b,
+html[data-exam-focus="true"] .cf-avatar-bezel-svg,
+html[data-exam-focus="true"] .cf-avatar-inner::after,
 html[data-exam-focus="true"] .cf-avatar-crown,
 html[data-exam-focus="true"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
 html[data-exam-focus="true"] .cf-name-master,
@@ -1195,6 +1376,8 @@ html[data-exam-focus="true"] .sub-row-ac-shimmer,
 html[data-exam-focus="true"] .pd-plasma-fill::after,
 html[data-reduced-motion="true"] .cf-avatar-ring-a,
 html[data-reduced-motion="true"] .cf-avatar-ring-b,
+html[data-reduced-motion="true"] .cf-avatar-bezel-svg,
+html[data-reduced-motion="true"] .cf-avatar-inner::after,
 html[data-reduced-motion="true"] .cf-avatar-crown,
 html[data-reduced-motion="true"] .cf-frame-legendary_grandmaster .cf-avatar-inner,
 html[data-reduced-motion="true"] .cf-name-master,
@@ -1223,6 +1406,8 @@ html[data-reduced-motion="true"] .ccj-vfx-eclipse-corner {
 @media (prefers-reduced-motion: reduce) {
   .cf-avatar-ring-a,
   .cf-avatar-ring-b,
+  .cf-avatar-bezel-svg,
+  .cf-avatar-inner::after,
   .cf-avatar-crown,
   .cf-frame-legendary_grandmaster .cf-avatar-inner,
   .cf-name-master,

@@ -483,7 +483,7 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
                 alignItems: 'center',
                 gap: '3px'
               }}
-              title="Soi chi tiết 960×540 (6 FPS)"
+              title="Soi chi tiết 960×540 (lên tới 30 FPS)" 
             >
               <Maximize2 size={12} />
             </button>
@@ -494,7 +494,12 @@ const StudentScreenTile = React.memo<StudentScreenTileProps>(({
   );
 });
 
-const FocusedScreenViewport = React.memo<{ userId: string; fullName: string }>(({ userId, fullName }) => {
+const FocusedScreenViewport = React.memo<{
+  userId: string;
+  fullName: string;
+  focusFps: 6 | 15 | 30;
+  onChangeFocusFps: (fps: 6 | 15 | 30) => void;
+}>(({ userId, fullName, focusFps, onChangeFocusFps }) => {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const emptyRef = useRef<HTMLDivElement | null>(null);
   const metaRef = useRef<HTMLSpanElement | null>(null);
@@ -510,11 +515,11 @@ const FocusedScreenViewport = React.memo<{ userId: string; fullName: string }>((
       }
       if (metaRef.current) {
         const kb = entry.bytes > 0 ? ` • ${Math.max(1, Math.round(entry.bytes / 1024))} KB` : '';
-        metaRef.current.textContent = `LIVE ${entry.fps || 6} FPS HD (960×540 JPEG${kb})`;
+        metaRef.current.textContent = `LIVE ${entry.fps || focusFps} FPS HD (960×540 JPEG${kb})`;
       }
     });
     return unsub;
-  }, [userId]);
+  }, [userId, focusFps]);
 
   return (
     <div
@@ -543,7 +548,43 @@ const FocusedScreenViewport = React.memo<{ userId: string; fullName: string }>((
       </div>
       <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', alignItems: 'center', gap: '5px', background: 'rgba(0,0,0,0.72)', padding: '3px 8px', borderRadius: '14px', fontSize: '0.68rem', fontWeight: 600, color: '#fff' }}>
         <div className="live-indicator-dot" />
-        <span ref={metaRef}>LIVE 6 FPS HD (960×540 JPEG)</span>
+        <span ref={metaRef}>LIVE {focusFps} FPS HD (960×540 JPEG)</span>
+      </div>
+      <div
+        style={{
+          position: 'absolute',
+          top: '8px',
+          right: '8px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '2px',
+          background: 'rgba(0,0,0,0.72)',
+          border: '1px solid rgba(255,255,255,0.16)',
+          borderRadius: '14px',
+          padding: '2px'
+        }}
+        title="Chọn tốc độ khung hình khi soi chi tiết (lên tới 30 FPS)"
+      >
+        {([6, 15, 30] as const).map((opt) => (
+          <button
+            key={opt}
+            type="button"
+            data-testid={`monitor-focus-fps-${opt}`}
+            onClick={() => onChangeFocusFps(opt)}
+            style={{
+              fontSize: '0.66rem',
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: '10px',
+              border: 'none',
+              cursor: 'pointer',
+              background: focusFps === opt ? 'var(--primary)' : 'transparent',
+              color: focusFps === opt ? '#fff' : 'rgba(255,255,255,0.75)'
+            }}
+          >
+            {opt} FPS
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -646,7 +687,8 @@ export const LiveMonitor: React.FC = () => {
 
   // 2 View Modes: CCTV Grid (Lưới Màn Hình) & Scoreboard Matrix (Bảng Điểm & Bài Nộp)
   const [viewMode, setViewMode] = useState<'cctv' | 'matrix'>('cctv');
-  const [gridFps, setGridFps] = useState<0.5 | 1 | 2>(1);
+  const [gridFps, setGridFps] = useState<0.5 | 1 | 2 | 5 | 15 | 30>(1);
+  const [focusFps, setFocusFps] = useState<6 | 15 | 30>(30);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [pageSize, setPageSize] = useState<12 | 16>(12);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -876,7 +918,8 @@ export const LiveMonitor: React.FC = () => {
 
     const onMonitorConfig = (cfg: any) => {
       if (!cfg || typeof cfg !== 'object') return;
-      if (cfg.fps === 0.5 || cfg.fps === 1 || cfg.fps === 2) setGridFps(cfg.fps);
+      if (cfg.fps === 0.5 || cfg.fps === 1 || cfg.fps === 2 || cfg.fps === 5 || cfg.fps === 15 || cfg.fps === 30) setGridFps(cfg.fps);
+      if (cfg.focusFps === 6 || cfg.focusFps === 15 || cfg.focusFps === 30) setFocusFps(cfg.focusFps);
       if (typeof cfg.paused === 'boolean') setIsPaused(cfg.paused);
     };
 
@@ -992,10 +1035,17 @@ export const LiveMonitor: React.FC = () => {
     }
   }, [inspectStudent, socket]);
 
-  const handleChangeGridFps = (nextFps: 0.5 | 1 | 2) => {
+  const handleChangeGridFps = (nextFps: 0.5 | 1 | 2 | 5 | 15 | 30) => {
     setGridFps(nextFps);
     if (socket) {
       socket.emit('monitor:set_fps', { fps: nextFps });
+    }
+  };
+
+  const handleChangeFocusFps = (nextFps: 6 | 15 | 30) => {
+    setFocusFps(nextFps);
+    if (socket) {
+      socket.emit('monitor:set_focus_fps', { fps: nextFps });
     }
   };
 
@@ -1803,9 +1853,9 @@ export const LiveMonitor: React.FC = () => {
                         borderRadius: '6px',
                         padding: '2px'
                       }}
-                      title="Tốc độ khung hình lưới CCTV (mặc định 1 FPS để siêu mượt 50–100 máy)"
+                      title="Tốc độ khung hình lưới CCTV (hỗ trợ tối đa 30 FPS; mặc định 1 FPS để siêu mượt 50–100 máy)"
                     >
-                      {([0.5, 1, 2] as const).map((fpsOpt) => (
+                      {([0.5, 1, 2, 5, 15, 30] as const).map((fpsOpt) => (
                         <button
                           key={fpsOpt}
                           type="button"
@@ -2514,7 +2564,12 @@ export const LiveMonitor: React.FC = () => {
 
               {/* CỘT TRÁI (62%): STREAM 6 FPS HD (960×540 JPEG) + ĐIỀU KHIỂN PHẢN ỨNG NHANH */}
               <div style={{ flex: '1 1 62%', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto' }}>
-                <FocusedScreenViewport userId={inspectStudent.userId} fullName={inspectStudent.fullName} />
+                <FocusedScreenViewport
+                  userId={inspectStudent.userId}
+                  fullName={inspectStudent.fullName}
+                  focusFps={focusFps}
+                  onChangeFocusFps={handleChangeFocusFps}
+                />
 
                 {/* Dòng trạng thái phần cứng (Hardware Match check) */}
                 <div style={{

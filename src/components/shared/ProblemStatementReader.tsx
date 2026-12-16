@@ -61,6 +61,7 @@ export const ProblemStatementReader: React.FC<ProblemStatementReaderProps> = ({
   const cleanDescription = useMemo(() => sanitizeClientDisplayText(description), [description]);
   const hasParsedContent = Boolean(cleanDescription || samples.length > 0 || inputFormat || outputFormat);
   const hasOriginalDoc = Boolean(documentUrl);
+  const hasFallbackHtml = Boolean(fallbackHtml && fallbackHtml.trim().length > 0);
 
   const [activeTab, setActiveTab] = useState<'parsed' | 'original'>(() => {
     if (defaultTab === 'original' && hasOriginalDoc) return 'original';
@@ -230,9 +231,20 @@ export const ProblemStatementReader: React.FC<ProblemStatementReaderProps> = ({
 
       {/* Body */}
       {activeTab === 'original' && hasOriginalDoc ? (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           <StatementViewer
             url={documentUrl || ''}
+            fileName={documentFileName || ''}
+            title={title || ''}
+            serverUrl={serverUrl}
+            fallbackHtml={fallbackHtml}
+            height={viewerHeight}
+          />
+        </div>
+      ) : !hasParsedContent && hasFallbackHtml ? (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <StatementViewer
+            url=""
             fileName={documentFileName || ''}
             title={title || ''}
             serverUrl={serverUrl}
@@ -433,6 +445,7 @@ export const ProblemStatementReader: React.FC<ProblemStatementReaderProps> = ({
                               padding: '8px 10px',
                               borderRadius: 'var(--radius-sm, 6px)',
                               background: 'var(--bg-code, #0c0f16)',
+                              color: 'var(--text-main)',
                               fontFamily: 'var(--font-mono)',
                               fontSize: '0.82rem',
                               lineHeight: 1.45,
@@ -443,6 +456,20 @@ export const ProblemStatementReader: React.FC<ProblemStatementReaderProps> = ({
                             {s.output || '(Chưa có output)'}
                           </pre>
                         </div>
+                        {s.explanation && s.explanation.trim().length > 0 && (
+                          <div
+                            style={{
+                              gridColumn: '1 / -1',
+                              paddingTop: '6px',
+                              borderTop: '1px dashed var(--border-subtle)',
+                              fontSize: '0.83rem',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            <strong style={{ color: 'var(--text-main)', marginRight: '6px' }}>Giải thích:</strong>
+                            <MathText content={sanitizeClientDisplayText(s.explanation)} />
+                          </div>
+                        )}
                       </div>
                     );
                   })}

@@ -24,6 +24,12 @@ export type TakeoverEffectId =
 
 export type ViewportBorderStyleId =
   | 'vb_eclipse_sever'
+  | 'vb_void_infinity'
+  | 'vb_jade_dragon'
+  | 'vb_solar_phoenix'
+  | 'vb_thunder_sovereign'
+  | 'vb_glacial_seraph'
+  | 'vb_blood_moon_rose'
   | 'vb_galaxy_nebula'
   | 'vb_cute_corners'
   | 'vb_streak_aura'
@@ -276,6 +282,54 @@ export const VIEWPORT_BORDER_META: VfxOptionMeta<ViewportBorderStyleId>[] = [
     description: 'Viền plasma nhật hoa đỏ–hoàng kim dọc 4 cạnh kèm 4 ấn kiếm tinh tú ở góc màn hình.',
     isDefaultFree: true,
     accent: '#ff1e42'
+  },
+  {
+    id: 'vb_void_infinity',
+    label: 'Viền Hư Không Vô Cực',
+    group: 'cosmic',
+    description: 'Khung viền tử sắc–lam điện năng lượng hư không kèm 4 ấn Vô Cực điêu khắc ở 4 góc.',
+    isDefaultFree: true,
+    accent: '#a855f7'
+  },
+  {
+    id: 'vb_jade_dragon',
+    label: 'Viền Bạch Long Ngọc Bích',
+    group: 'cosmic',
+    description: 'Long mạch ngọc bích–hoàng kim chạy dọc 4 cạnh cùng họa tiết vân mây cổ điển.',
+    isDefaultFree: true,
+    accent: '#10b981'
+  },
+  {
+    id: 'vb_solar_phoenix',
+    label: 'Viền Phượng Hoàng Thánh Hỏa',
+    group: 'cosmic',
+    description: 'Đôi cánh lông vũ phượng hoàng rực lửa vàng kim ôm 4 góc màn hình cùng dải ánh dương.',
+    isDefaultFree: true,
+    accent: '#f97316'
+  },
+  {
+    id: 'vb_thunder_sovereign',
+    label: 'Viền Lôi Thần Tinh Vực',
+    group: 'cyber',
+    description: 'Tia lôi điện tím–lam sắc bén bao quanh khung code kèm 4 lôi ấn phát sáng ở góc.',
+    isDefaultFree: true,
+    accent: '#8b5cf6'
+  },
+  {
+    id: 'vb_glacial_seraph',
+    label: 'Viền Thiên Nga Băng Tuyết',
+    group: 'cosmic',
+    description: 'Cánh pha lê băng tinh ánh kim cương cực quang chạm khắc tinh tế quanh 4 góc màn hình.',
+    isDefaultFree: true,
+    accent: '#38bdf8'
+  },
+  {
+    id: 'vb_blood_moon_rose',
+    label: 'Viền Hoa Hồng Huyết Nguyệt',
+    group: 'cute',
+    description: 'Viền huyết nguyệt đỏ nhung dát vàng cổ điển điểm 4 đóa hồng gai sang trọng ở 4 góc.',
+    isDefaultFree: true,
+    accent: '#e11d48'
   },
   {
     id: 'vb_cute_corners',
@@ -540,6 +594,18 @@ export const COSMETIC_TO_TAKEOVER: Readonly<Record<string, TakeoverEffectId>> = 
 export const COSMETIC_TO_BORDER: Readonly<Record<string, ViewportBorderStyleId>> = {
   vb_eclipse_sever: 'vb_eclipse_sever',
   eclipse_sever: 'vb_eclipse_sever',
+  vb_void_infinity: 'vb_void_infinity',
+  void_infinity: 'vb_void_infinity',
+  vb_jade_dragon: 'vb_jade_dragon',
+  jade_dragon: 'vb_jade_dragon',
+  vb_solar_phoenix: 'vb_solar_phoenix',
+  solar_phoenix: 'vb_solar_phoenix',
+  vb_thunder_sovereign: 'vb_thunder_sovereign',
+  thunder_sovereign: 'vb_thunder_sovereign',
+  vb_glacial_seraph: 'vb_glacial_seraph',
+  glacial_seraph: 'vb_glacial_seraph',
+  vb_blood_moon_rose: 'vb_blood_moon_rose',
+  blood_moon_rose: 'vb_blood_moon_rose',
   vb_galaxy_nebula: 'vb_galaxy_nebula',
   vb_cute_corners: 'vb_cute_corners',
   vb_streak_aura: 'vb_streak_aura',

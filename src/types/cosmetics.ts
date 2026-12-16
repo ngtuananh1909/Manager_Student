@@ -39,7 +39,13 @@ export type CosmeticPaletteStyle =
   | 'celestial_prism'
   | 'sakura_dragon'
   | 'event_horizon_crownfall'
-  | 'eclipse_sever';
+  | 'eclipse_sever'
+  | 'void_infinity'
+  | 'jade_dragon'
+  | 'solar_phoenix'
+  | 'thunder_sovereign'
+  | 'glacial_seraph'
+  | 'blood_moon_rose';
 
 export interface CosmeticPalette {
   primary: string;
@@ -298,6 +304,12 @@ export const COSMETIC_PALETTES: Readonly<Record<CosmeticPaletteStyle, CosmeticPa
   sakura_dragon: { primary: '#f43f5e', secondary: '#f9a8d4', accent: '#fbbf24', glow: '#fb7185', style: 'sakura_dragon' },
   event_horizon_crownfall: { primary: '#06131f', secondary: '#0b2635', accent: '#f6d98b', glow: '#79e7e2', style: 'event_horizon_crownfall' },
   eclipse_sever: { primary: '#ff1e42', secondary: '#12040a', accent: '#ffd166', glow: '#ff3b5c', style: 'eclipse_sever' },
+  void_infinity: { primary: '#7c3aed', secondary: '#090414', accent: '#38bdf8', glow: '#e879f9', style: 'void_infinity' },
+  jade_dragon: { primary: '#10b981', secondary: '#064e3b', accent: '#fbbf24', glow: '#34d399', style: 'jade_dragon' },
+  solar_phoenix: { primary: '#f97316', secondary: '#450a0a', accent: '#fde047', glow: '#fb923c', style: 'solar_phoenix' },
+  thunder_sovereign: { primary: '#8b5cf6', secondary: '#1e1b4b', accent: '#22d3ee', glow: '#a78bfa', style: 'thunder_sovereign' },
+  glacial_seraph: { primary: '#0ea5e9', secondary: '#0f172a', accent: '#e0f2fe', glow: '#7dd3fc', style: 'glacial_seraph' },
+  blood_moon_rose: { primary: '#be123c', secondary: '#1f040c', accent: '#fbbf24', glow: '#fb7185', style: 'blood_moon_rose' },
 };
 
 /** Darker WCAG-AA-legible palette text colors for Light & Cozy Pastel Bento backgrounds */
@@ -324,6 +336,12 @@ export const COSMETIC_LIGHT_TEXT_BY_STYLE: Readonly<Record<CosmeticPaletteStyle,
   sakura_dragon: { primary: '#be123c', secondary: '#b45309' },
   event_horizon_crownfall: { primary: '#374151', secondary: '#92400e' },
   eclipse_sever: { primary: '#be123c', secondary: '#92400e' },
+  void_infinity: { primary: '#6d28d9', secondary: '#0369a1' },
+  jade_dragon: { primary: '#047857', secondary: '#b45309' },
+  solar_phoenix: { primary: '#c2410c', secondary: '#b45309' },
+  thunder_sovereign: { primary: '#5b21b6', secondary: '#0e7490' },
+  glacial_seraph: { primary: '#0369a1', secondary: '#4338ca' },
+  blood_moon_rose: { primary: '#9f1239', secondary: '#92400e' },
 };
 
 const P = COSMETIC_PALETTES;
@@ -401,6 +419,12 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'frame_lgm_celestial_prism', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Celestial Prism', description: 'Vương miện đa sắc cầu vồng kim cương xoay 3D tuyệt đỉnh.', shardPrice: 2400, pointsPrice: null, palette: P.celestial_prism },
   { id: 'frame_lgm_sakura_dragon', category: 'avatar_frame', rarity: 'legendary_grandmaster', name: 'Khung LGM Sakura Dragon', description: 'Vương miện anh đào vàng hồng–lôi long đỏ thẫm độc quyền LGM.', shardPrice: 2400, pointsPrice: null, palette: P.sakura_dragon },
   { id: 'frame_eclipse_sever', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Nhật Thực Trảm Không', description: 'Vòng nhật thực đỏ thẫm–hoàng kim xoay đối chiều bị đường kinh tuyến ánh sáng xẻ đôi quanh khung đại diện.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
+  { id: 'frame_void_infinity', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Hư Không Vô Cực', description: 'Vòng hư không tử sắc–lam điện xoay 3D kèm biểu tượng Vô Cực lơ lửng đầy uy quyền.', shardPrice: 0, pointsPrice: 0, palette: P.void_infinity },
+  { id: 'frame_jade_dragon', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Bạch Long Ngọc Bích', description: 'Vân mây ngọc bích khảm hoàng kim chạm khắc tinh xảo cùng minh châu tỏa sáng.', shardPrice: 0, pointsPrice: 0, palette: P.jade_dragon },
+  { id: 'frame_solar_phoenix', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Phượng Hoàng Thánh Hỏa', description: 'Đôi cánh phượng hoàng lửa vàng rực rỡ ôm trọn khung đại diện kèm vương miện thái dương.', shardPrice: 0, pointsPrice: 0, palette: P.solar_phoenix },
+  { id: 'frame_thunder_sovereign', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Lôi Thần Tinh Vực', description: 'Vòng sấm sét tử điện–lam quang sắc lạnh kèm lôi ấn xoay 3D quanh khung.', shardPrice: 0, pointsPrice: 0, palette: P.thunder_sovereign },
+  { id: 'frame_glacial_seraph', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Thiên Nga Băng Tuyết', description: 'Đôi cánh pha lê băng tuyết 6 tầng ánh cực quang kèm vương miện kim cương tuyết.', shardPrice: 0, pointsPrice: 0, palette: P.glacial_seraph },
+  { id: 'frame_blood_moon_rose', category: 'avatar_frame', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Khung Hoa Hồng Huyết Nguyệt', description: 'Họa tiết hoa hồng đỏ nhung quấn gai vàng cổ điển đầy khí chất hoàng tộc.', shardPrice: 0, pointsPrice: 0, palette: P.blood_moon_rose },
 
   // ── 3. Codeforces Nameplates (20 items across 8 tiers) ─────────────────────
   { id: 'name_newbie', category: 'nameplate', rarity: 'newbie', name: 'Tên Newbie Xám', description: 'Hiển thị tên phong cách Codeforces Newbie.', shardPrice: 50, pointsPrice: 80, palette: P.silver_spark },
@@ -482,6 +506,12 @@ export const COSMETIC_ITEMS: ReadonlyArray<CosmeticItem> = [
   { id: 'vb_cyber_circuit', category: 'viewport_border', rarity: 'master', name: 'Cyber Neon Circuit', description: 'Mạch điện tử neon sắc nét nhịp xung quanh 4 cạnh phòng code.', shardPrice: 900, pointsPrice: 1200, palette: P.neon_synthwave },
   { id: 'vb_galaxy_nebula', category: 'viewport_border', rarity: 'grandmaster', name: 'Galaxy Nebula Edge', description: 'Dải cực quang tinh vân vũ trụ lướt nhẹ quanh khung màn hình.', shardPrice: 1500, pointsPrice: 2000, palette: P.abyssal_frost },
   { id: 'vb_eclipse_sever', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Nhật Thực Trảm Không', description: 'Viền plasma nhật hoa đỏ–hoàng kim quanh 4 cạnh màn hình kèm 4 ấn kiếm tinh tú ở góc.', shardPrice: 0, pointsPrice: 0, palette: P.eclipse_sever },
+  { id: 'vb_void_infinity', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Hư Không Vô Cực', description: 'Khung viền tử sắc–lam điện năng lượng hư không kèm 4 ấn Vô Cực điêu khắc ở 4 góc.', shardPrice: 0, pointsPrice: 0, palette: P.void_infinity },
+  { id: 'vb_jade_dragon', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Bạch Long Ngọc Bích', description: 'Đường long mạch ngọc bích–hoàng kim chạy dọc 4 cạnh cùng họa tiết vân mây cổ điển.', shardPrice: 0, pointsPrice: 0, palette: P.jade_dragon },
+  { id: 'vb_solar_phoenix', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Phượng Hoàng Thánh Hỏa', description: 'Lông vũ phượng hoàng rực lửa vàng kim ôm 4 góc màn hình cùng dải ánh dương ấm áp.', shardPrice: 0, pointsPrice: 0, palette: P.solar_phoenix },
+  { id: 'vb_thunder_sovereign', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Lôi Thần Tinh Vực', description: 'Tia lôi điện tím–lam sắc bén bao quanh khung code kèm 4 lôi ấn phát sáng ở góc.', shardPrice: 0, pointsPrice: 0, palette: P.thunder_sovereign },
+  { id: 'vb_glacial_seraph', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Thiên Nga Băng Tuyết', description: 'Cánh pha lê băng tinh ánh kim cương cực quang chạm khắc tinh tế quanh 4 góc màn hình.', shardPrice: 0, pointsPrice: 0, palette: P.glacial_seraph },
+  { id: 'vb_blood_moon_rose', category: 'viewport_border', rarity: 'legendary_grandmaster', isDefaultFree: true, name: 'Viền Hoa Hồng Huyết Nguyệt', description: 'Viền huyết nguyệt đỏ nhung dát vàng cổ điển điểm 4 đóa hồng gai sang trọng ở 4 góc.', shardPrice: 0, pointsPrice: 0, palette: P.blood_moon_rose },
 
   // ── 7. Cursor Trails & Click Bursts (6 items: 2 free starters + 4 Gacha/Shop)
   { id: 'ct_stardust', category: 'cursor_trail', rarity: 'newbie', isDefaultFree: true, name: 'Stardust Trail', description: 'Vệt bụi sao lấp lánh nhẹ nhàng bám theo con trỏ chuột.', shardPrice: 0, pointsPrice: 0, palette: P.silver_spark },

@@ -58,6 +58,8 @@ import {
   type AnimeSceneArtKey,
 } from './VfxStudio/animeSceneAssets';
 import { resolveCutscenePlaybackUrl, warmLocalCutsceneVideoUrls } from './VfxStudio/cutsceneVideoStore';
+import { getBundledCutsceneVideo } from './VfxStudio/bundledCutsceneVideos';
+import { WebGLVfxCanvas } from './VfxStudio/WebGLVfxCanvas';
 import {
   readVfxSettings,
   triggerFullscreenTakeover,
@@ -3006,7 +3008,7 @@ export const Celebration3D: React.FC = () => {
         acEffectId: payload.acEffectId,
       });
 
-      // Resolve custom video cutscene override (explicit payload -> personal IndexedDB/URL -> host LAN clip)
+      // Resolve video cutscene override (1. payload -> 2. personal IndexedDB -> 3. host LAN -> 4. bundled default -> 5. Canvas/WebGL)
       const effectKey = payload.acEffectId ? String(payload.acEffectId) : '';
       const localMap = vfxSettings.customCutsceneVideos || {};
       const localBinding = (effectKey && localMap[effectKey]) || localMap['__default__'] || null;
@@ -3014,11 +3016,13 @@ export const Celebration3D: React.FC = () => {
         (effectKey && serverVideosRef.current.find((v) => v.acEffectId === effectKey)) ||
         serverVideosRef.current.find((v) => v.acEffectId === '__default__') ||
         null;
+      const bundledMatch = effectKey ? getBundledCutsceneVideo(effectKey) : null;
 
       const rawCandidateUrl =
         payload.videoUrl ||
         localBinding?.videoUrl ||
         serverMatch?.streamUrl ||
+        bundledMatch?.videoUrl ||
         null;
 
       const videoUrl =
@@ -3030,6 +3034,7 @@ export const Celebration3D: React.FC = () => {
         payload.videoEndFlashMode ||
         localBinding?.endFlashMode ||
         serverMatch?.endFlashMode ||
+        bundledMatch?.endFlashMode ||
         'whiteout';
 
       const minTotalFloor = rankOrder >= 4 && !reduced ? 3000 : rawTiming.totalDurationMs;
@@ -3037,12 +3042,14 @@ export const Celebration3D: React.FC = () => {
         payload.videoTotalDurationMs ||
         localBinding?.totalDurationMs ||
         serverMatch?.totalDurationMs ||
+        bundledMatch?.totalDurationMs ||
         rawTiming.totalDurationMs;
       const resolvedVideoTotal = Math.max(minTotalFloor, Math.min(20000, Math.round(requestedTotal)));
       const requestedReveal =
         payload.videoRevealAtMs ||
         localBinding?.revealAtMs ||
         serverMatch?.revealAtMs ||
+        bundledMatch?.revealAtMs ||
         Math.round(resolvedVideoTotal * 0.56);
       const videoRevealAtMs = Math.max(300, Math.min(resolvedVideoTotal - 700, Math.round(requestedReveal)));
 
@@ -4109,7 +4116,29 @@ export const Celebration3D: React.FC = () => {
           />
         </>
       ) : (
-        !reduced && <canvas ref={canvasRef} className="celebration3d-canvas" aria-hidden="true" />
+        !reduced && (
+          <>
+            {burst.rankOrder >= 4 && (
+              <WebGLVfxCanvas
+                mode={
+                  burst.payload.acEffectId === 'ac_anime_eclipse_sever'
+                    ? 'eclipse_sever'
+                    : burst.rankOrder >= 7
+                      ? 'celestial_summon'
+                      : 'prism_aurora'
+                }
+                primaryHex={burst.primary}
+                secondaryHex={burst.secondary}
+                accentHex={burst.glow}
+                intensity={beat === 'impact' || beat === 'rank_break' ? 1.3 : beat === 'anticipation' ? 0.95 : 0.72}
+                pointerRef={pointerStateRef}
+                opacity={0.78}
+                style={{ zIndex: 1 }}
+              />
+            )}
+            <canvas ref={canvasRef} className="celebration3d-canvas" aria-hidden="true" />
+          </>
+        )
       )}
 
       {!reduced && (

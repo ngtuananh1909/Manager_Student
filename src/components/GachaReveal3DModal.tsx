@@ -30,6 +30,7 @@ import {
   formatCutsceneEyebrow,
 } from './VfxStudio/cutsceneConfig';
 import { Emblem3DImg } from './VfxStudio/emblemAssets';
+import { WebGLVfxCanvas } from './VfxStudio/WebGLVfxCanvas';
 import {
   loadVfxSettings,
   triggerFullscreenTakeover,
@@ -2239,6 +2240,25 @@ export const GachaReveal3DModal: React.FC<GachaReveal3DModalProps> = ({
           className="gacha3d-backdrop-rays"
           style={{ ['--backdrop-ray-glow' as string]: topTokens.glow }}
           aria-hidden="true"
+        />
+      )}
+
+      {/* Full-Viewport 60fps GPU WebGL Shader Stage for High-Rarity Summons (Expert+) */}
+      {topRankOrder >= 4 && !isReducedMotionActive() && ui3dLevel !== 'off' && (
+        <WebGLVfxCanvas
+          mode="celestial_summon"
+          primaryHex={stageTokens.border}
+          secondaryHex={stageTokens.accent}
+          accentHex={stageTokens.secondary}
+          intensity={
+            cinemaStage === 'burst' || cinemaStage === 'rank_break'
+              ? 1.35
+              : cinemaStage === 'meteor'
+                ? 0.95
+                : 0.68
+          }
+          opacity={0.74}
+          style={{ zIndex: 1 }}
         />
       )}
 

@@ -713,11 +713,25 @@
 }
 
 .win-dark-chrome .win-timer-chip {
+  background: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  color: #fde047 !important;
+}
+
+.win-dark-chrome .win-timer-chip span,
+.win-dark-chrome .win-timer-chip svg {
   color: #fde047 !important;
 }
 
 .win-dark-chrome .win-timer-chip.is-urgent {
-  color: #fee2e2 !important;
+  background: #991b1b !important;
+  border-color: #fca5a5 !important;
+  color: #ffffff !important;
+}
+
+.win-dark-chrome .win-timer-chip.is-urgent span,
+.win-dark-chrome .win-timer-chip.is-urgent svg {
+  color: #ffffff !important;
 }
 
 .win-dark-chrome .win-leave-btn {

@@ -229,7 +229,7 @@ export const JudgeSettings: React.FC = () => {
   }, [showDeviceModal]);
 
   // Auto-Update State
-  const [currentAppVersion, setCurrentAppVersion] = useState<string>('2.1.3');
+  const [currentAppVersion, setCurrentAppVersion] = useState<string>('2.1.5');
   const [updateServerInfo, setUpdateServerInfo] = useState<any>(null);
   const [publishMessage, setPublishMessage] = useState<string>('');
   const [tunnelCompatStatus, setTunnelCompatStatus] = useState<{ ok: boolean; message: string } | null>(null);

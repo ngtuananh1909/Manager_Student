@@ -45,6 +45,7 @@ export const AppModal: React.FC<AppModalProps> = ({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const backdropMouseDownRef = useRef(false);
 
   useEscapeClose(isOpen && closeOnEscape, onClose);
 
@@ -68,8 +69,13 @@ export const AppModal: React.FC<AppModalProps> = ({
   return (
     <div
       role="presentation"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && closeOnBackdrop) {
+        const startedOnBackdrop = backdropMouseDownRef.current;
+        backdropMouseDownRef.current = false;
+        if (startedOnBackdrop && e.target === e.currentTarget && closeOnBackdrop) {
           onClose();
         }
       }}

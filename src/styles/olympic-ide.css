@@ -412,6 +412,28 @@
   --sb-ready-text: #047857;
 }
 
+/* Bridge Sandbox dark/light theme tokens into ProblemStatementReader & allow text selection */
+.win-olympic-sandbox .ccj-statement-reader {
+  --bg-surface: var(--sb-surface);
+  --bg-card: var(--sb-surface-2);
+  --bg-surface-elevated: var(--sb-surface-2);
+  --bg-code: var(--sb-code-bg);
+  --text-main: var(--sb-text);
+  --text-secondary: var(--sb-muted);
+  --border-subtle: var(--sb-border);
+  --primary: var(--sb-accent);
+  --primary-subtle: var(--sb-accent-soft);
+  user-select: text;
+}
+.win-olympic-sandbox[data-sandbox-theme="dark"] .ccj-statement-reader {
+  --primary-light: #a5b4fc;
+  color-scheme: dark;
+}
+.win-olympic-sandbox[data-sandbox-theme="light"] .ccj-statement-reader {
+  --primary-light: #4338ca;
+  color-scheme: light;
+}
+
 /* ───────── Exam Statement Window (2-row compact header + sans prose) ───────── */
 .win-exam-body-shell {
   flex: 1;

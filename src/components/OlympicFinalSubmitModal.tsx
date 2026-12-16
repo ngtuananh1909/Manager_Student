@@ -262,7 +262,20 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
   );
 
   const executeUsbSubmit = async () => {
-    if (isSubmitting || usbCount === 0) return;
+    if (isSubmitting) return;
+
+    if (usbCount === 0) {
+      setIsSubmitting(true);
+      setBannerMsg({
+        type: 'info',
+        text: 'Đã xác nhận kết thúc phiên thi với 0 tệp bài làm. Đang thoát phòng thi...',
+      });
+      setTimeout(() => {
+        setIsSubmitting(false);
+        onComplete(0);
+      }, 500);
+      return;
+    }
 
     setIsSubmitting(true);
     setBannerMsg(null);
@@ -361,11 +374,11 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
   };
 
   const handleRequestUsbSubmit = () => {
-    if (isSubmitting || usbCount === 0) return;
+    if (isSubmitting) return;
     setConfirmDialogOpen(true);
   };
 
-  // One-shot safety auto-submit in the final 10 seconds of grace so students who forget to click "Ký nộp" never lose staged valid solutions
+  // One-shot safety auto-submit/auto-exit when grace countdown runs out so students never get stuck at 00:00
   useEffect(() => {
     if (!isOpen || !isTimeUpGrace || isSubmitting || autoSubmitFiredRef.current) return;
     if (graceSecondsLeft <= 10 && usbCount > 0) {
@@ -375,6 +388,10 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
         type: 'info',
         text: 'Còn dưới 10 giây hạn chép USB — hệ thống tự động niêm phong và gửi toàn bộ bài hợp lệ trong USB...',
       });
+      void executeUsbSubmit();
+    } else if (graceSecondsLeft <= 0 && usbCount === 0) {
+      autoSubmitFiredRef.current = true;
+      setConfirmDialogOpen(false);
       void executeUsbSubmit();
     }
   }, [isOpen, isTimeUpGrace, graceSecondsLeft, usbCount, isSubmitting]);
@@ -390,9 +407,15 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
 
   return createPortal(
     <div
-      className="win-olympic-sandbox olympic-ui-modal-layer"
+      className="olympic-ui-modal-layer"
       style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99996,
+        background: 'transparent',
         fontFamily: '"Segoe UI Variable", "Segoe UI", Tahoma, sans-serif',
+        ['--z-modal-backdrop' as any]: 99996,
+        ['--z-modal' as any]: 99997,
       }}
     >
       <style>{`
@@ -546,7 +569,9 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
               </div>
               {usbCount === 0 && (
                 <div style={{ fontSize: '11.5px', color: '#B45309', marginTop: '2px', fontWeight: 500 }}>
-                  Hãy chép ít nhất 1 tệp bài làm hợp lệ vào USB để mở khóa nút nộp bài.
+                  {isTimeUpGrace
+                    ? 'Không có tệp hợp lệ để nộp — bạn có thể bấm "Ký xác nhận kết thúc (0 bài)" để thoát phòng thi.'
+                    : 'Chép tệp hợp lệ sang USB để nộp bài, bấm "Quay lại máy thi" để làm tiếp, hoặc ký kết thúc (0 bài).'}
                 </div>
               )}
             </div>
@@ -574,27 +599,26 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
 
               <button
                 type="button"
-                disabled={isSubmitting || usbCount === 0}
+                disabled={isSubmitting}
                 onClick={handleRequestUsbSubmit}
-                aria-disabled={isSubmitting || usbCount === 0}
+                aria-disabled={isSubmitting}
                 style={{
                   padding: '7px 16px',
                   borderRadius: '6px',
-                  border: usbCount > 0 ? 'none' : '1px solid #CBD5E1',
-                  background: usbCount > 0 ? '#2563EB' : '#E2E8F0',
-                  color: usbCount > 0 ? '#FFFFFF' : '#94A3B8',
+                  border: usbCount > 0 ? 'none' : '1px solid #FECACA',
+                  background: usbCount > 0 ? '#2563EB' : '#FEF2F2',
+                  color: usbCount > 0 ? '#FFFFFF' : '#B91C1C',
                   fontSize: '12.5px',
                   fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  cursor: isSubmitting || usbCount === 0 ? 'not-allowed' : 'pointer',
-                  opacity: usbCount === 0 ? 0.85 : 1,
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 size={16} className="spin" /> Đang niêm phong USB...
+                    <Loader2 size={16} className="spin" /> {usbCount > 0 ? 'Đang niêm phong USB...' : 'Đang kết thúc phiên thi...'}
                   </>
                 ) : usbCount > 0 ? (
                   <>
@@ -1003,10 +1027,10 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
       {/* Shared ConfirmModal for final USB submission */}
       <ConfirmModal
         isOpen={confirmDialogOpen}
-        title="Xác nhận nộp bài & kết thúc thi"
-        variant={usbCount < uniqueProblems.length ? 'warning' : 'primary'}
-        cancelLabel="Quay lại làm tiếp"
-        confirmLabel="Xác nhận nộp bài"
+        title={usbCount === 0 ? 'Xác nhận kết thúc thi với 0 bài nộp?' : 'Xác nhận nộp bài & kết thúc thi'}
+        variant={usbCount === 0 ? 'danger' : usbCount < uniqueProblems.length ? 'warning' : 'primary'}
+        cancelLabel={isTimeUpGrace ? 'Xem lại USB' : 'Quay lại làm tiếp'}
+        confirmLabel={usbCount === 0 ? 'Xác nhận kết thúc (0 bài)' : 'Xác nhận nộp bài'}
         isLoading={isSubmitting}
         onCancel={() => setConfirmDialogOpen(false)}
         onConfirm={() => {
@@ -1014,7 +1038,12 @@ export const OlympicFinalSubmitModal: React.FC<OlympicFinalSubmitModalProps> = (
           void executeUsbSubmit();
         }}
         description={
-          usbCount < uniqueProblems.length ? (
+          usbCount === 0 ? (
+            <>
+              Trong USB hiện <strong>chưa có tệp bài làm nào (0/{uniqueProblems.length} bài)</strong>. Sau khi xác nhận,
+              phiên thi sẽ kết thúc ngay lập tức với <strong>0 bài được nộp</strong> và không thể quay lại làm tiếp.
+            </>
+          ) : usbCount < uniqueProblems.length ? (
             <>
               Trong USB hiện có <strong>{usbCount}/{uniqueProblems.length}</strong> bài hợp lệ (còn thiếu{' '}
               <strong>{uniqueProblems.length - usbCount} bài</strong>). Sau khi xác nhận, hệ thống sẽ rút USB, niêm phong{' '}

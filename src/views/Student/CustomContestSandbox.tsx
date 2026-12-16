@@ -966,6 +966,7 @@ export const CustomContestSandbox: React.FC = () => {
         setActiveContest(updatedContest);
         void fetchContests();
         showSandboxToast('success', `Đã chấm ${gradedCount} bài từ Olympic OS Sandbox!`);
+        setArenaMode('standard');
         setShowSummaryModal(true);
       }
     } catch (err: any) {
@@ -1101,7 +1102,7 @@ export const CustomContestSandbox: React.FC = () => {
             position: 'fixed',
             top: '56px',
             right: '16px',
-            zIndex: 2500,
+            zIndex: 99998,
             maxWidth: '380px',
             padding: '10px 14px',
             borderRadius: '10px',
@@ -1692,7 +1693,7 @@ export const CustomContestSandbox: React.FC = () => {
             className="modal-overlay"
             data-testid="private-contest-summary"
             onClick={() => setShowSummaryModal(false)}
-            style={{ zIndex: 1300 }}
+            style={{ zIndex: 99997 }}
           >
             <div
               className="glass-panel"
@@ -1817,7 +1818,7 @@ export const CustomContestSandbox: React.FC = () => {
             position: 'fixed',
             top: '56px',
             right: '16px',
-            zIndex: 2500,
+            zIndex: 99998,
             maxWidth: '380px',
             padding: '10px 14px',
             borderRadius: '10px',

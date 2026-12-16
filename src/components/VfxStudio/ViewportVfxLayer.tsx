@@ -197,6 +197,243 @@ function drawEclipseCrossSlash(
   ctx.restore();
 }
 
+const ViewportEnergyRails: React.FC<{ variant: string }> = ({ variant }) => (
+  <>
+    <span className={`ccj-vfx-energy-rail top rail-${variant}`} />
+    <span className={`ccj-vfx-energy-rail bottom rail-${variant}`} />
+    <span className={`ccj-vfx-energy-rail left rail-${variant}`} />
+    <span className={`ccj-vfx-energy-rail right rail-${variant}`} />
+  </>
+);
+
+const ViewportCornerFiligree: React.FC<{
+  pos: 'tl' | 'tr' | 'bl' | 'br';
+  variant:
+    | 'galaxy'
+    | 'frost'
+    | 'cyber'
+    | 'sakura'
+    | 'streak'
+    | 'void_infinity'
+    | 'jade_dragon'
+    | 'solar_phoenix'
+    | 'thunder_sovereign'
+    | 'glacial_seraph'
+    | 'blood_moon_rose';
+}> = ({ pos, variant }) => (
+  <div className={`ccj-vfx-filigree-corner ${pos} filigree-${variant}`}>
+    {variant === 'void_infinity' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <path d="M4 50 C4 22, 22 4, 50 4" stroke="#a855f7" strokeWidth="2.2" strokeLinecap="round" />
+        <path d="M10 42 C10 22, 22 10, 42 10" stroke="#38bdf8" strokeWidth="1.4" strokeDasharray="6 4" />
+        <path
+          d="M12 18 C8.5 18 7 15.5 7 13.5 C7 11.5 8.5 9.5 12 9.5 C15 9.5 17 12.5 19 13.5 C21 14.5 23 18 26.5 18 C29.5 18 31 15.5 31 13.5 C31 11.5 29.5 9.5 26.5 9.5 C23 9.5 21 12.5 19 13.5"
+          stroke="#e879f9"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <circle cx="19" cy="13.5" r="2.2" fill="#ffffff" />
+        <polygon points="48,4 54,4 50,8" fill="#38bdf8" />
+        <polygon points="4,48 4,54 8,50" fill="#e879f9" />
+      </svg>
+    )}
+    {variant === 'jade_dragon' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <path
+          d="M5 50 V16 C5 9 9 5 16 5 H50"
+          stroke="#10b981"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M12 40 V20 C12 14 14 12 20 12 H40"
+          stroke="#fbbf24"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M18 28 C14 28 13 24 16 22 C19 20 22 22 22 18 C22 14 26 14 28 18"
+          stroke="#6ee7b7"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <circle cx="16" cy="16" r="3.4" fill="#34d399" stroke="#fef08a" strokeWidth="1.2" />
+        <circle cx="15" cy="15" r="1" fill="#ffffff" />
+      </svg>
+    )}
+    {variant === 'solar_phoenix' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <path
+          d="M4 4 C22 4 38 7 52 13 C36 14 25 18 18 24 C18 36 14 44 12 52 C7 38 4 22 4 4 Z"
+          fill="rgba(249, 115, 22, 0.24)"
+          stroke="#fde047"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M6 6 L34 22 M6 6 L22 34" stroke="#fffbeb" strokeWidth="1.3" strokeLinecap="round" />
+        <polygon points="14,14 22,12 18,18 12,22" fill="#fde047" stroke="#ffffff" strokeWidth="0.7" />
+      </svg>
+    )}
+    {variant === 'thunder_sovereign' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <path
+          d="M4 50 L4 22 L12 18 L8 10 L20 10 L24 4 L50 4"
+          stroke="#8b5cf6"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8 38 L14 26 L11 26 L22 12 L26 15 L38 8"
+          stroke="#22d3ee"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polygon points="14,14 20,16 16,20" fill="#ffffff" />
+      </svg>
+    )}
+    {variant === 'glacial_seraph' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <polygon
+          points="4,4 46,6 24,18 18,24 6,46"
+          fill="rgba(186, 230, 253, 0.24)"
+          stroke="#e0f2fe"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="10,10 34,12 20,20 12,34"
+          fill="rgba(56, 189, 248, 0.26)"
+          stroke="#ffffff"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <line x1="4" y1="4" x2="32" y2="32" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="18" cy="18" r="2.4" fill="#ffffff" />
+      </svg>
+    )}
+    {variant === 'blood_moon_rose' && (
+      <svg viewBox="0 0 60 60" width="54" height="54" fill="none" aria-hidden="true">
+        <path d="M5 48 C6 22, 22 6, 48 5" stroke="#fbbf24" strokeWidth="2.1" strokeLinecap="round" />
+        <path d="M12 40 C13 24, 24 13, 40 12" stroke="#e11d48" strokeWidth="1.3" strokeLinecap="round" />
+        <path d="M26 9 L30 5 M9 26 L5 30" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="5.5" fill="#be123c" stroke="#fbbf24" strokeWidth="1.1" />
+        <path d="M13.5 16 C13.5 13.5 18.5 13.5 18.5 16 C18.5 18 14.8 18 14.8 16.3 C14.8 15 17.2 15 17.2 16.2" stroke="#fda4af" strokeWidth="1.1" strokeLinecap="round" />
+      </svg>
+    )}
+    {variant === 'galaxy' && (
+      <svg viewBox="0 0 56 56" width="52" height="52" fill="none" aria-hidden="true">
+        <path
+          d="M4 46 C4 20, 20 4, 46 4"
+          stroke="url(#ccj-gal-g)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M10 38 C10 21, 21 10, 38 10"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1.1"
+          strokeDasharray="4 4"
+        />
+        <path
+          d="M14 6 L16.5 11.5 L22 14 L16.5 16.5 L14 22 L11.5 16.5 L6 14 L11.5 11.5 Z"
+          fill="#fef08a"
+          stroke="#ffffff"
+          strokeWidth="0.7"
+        />
+        <circle cx="32" cy="8" r="1.8" fill="#38bdf8" />
+        <circle cx="8" cy="32" r="1.8" fill="#c084fc" />
+        <defs>
+          <linearGradient id="ccj-gal-g" x1="4" y1="4" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fde047" />
+            <stop offset="50%" stopColor="#818cf8" />
+            <stop offset="100%" stopColor="#38bdf8" />
+          </linearGradient>
+        </defs>
+      </svg>
+    )}
+    {variant === 'frost' && (
+      <svg viewBox="0 0 56 56" width="52" height="52" fill="none" aria-hidden="true">
+        <polygon
+          points="4,4 34,8 18,18 8,34"
+          fill="rgba(186, 230, 253, 0.28)"
+          stroke="#e0f2fe"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="8,8 48,10 22,22 10,48"
+          fill="rgba(56, 189, 248, 0.16)"
+          stroke="#7dd3fc"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <line x1="4" y1="4" x2="28" y2="28" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="18" cy="18" r="2.2" fill="#ffffff" />
+      </svg>
+    )}
+    {variant === 'cyber' && (
+      <svg viewBox="0 0 60 60" width="56" height="56" fill="none" aria-hidden="true">
+        <path
+          d="M4 48 V12 L12 4 H48"
+          stroke="#22d3ee"
+          strokeWidth="2.4"
+          strokeLinecap="square"
+          strokeLinejoin="miter"
+        />
+        <path
+          d="M11 36 V16 L16 11 H36"
+          stroke="#ec4899"
+          strokeWidth="1.3"
+          strokeDasharray="6 3"
+        />
+        <rect x="3" y="3" width="6" height="6" fill="#ffffff" />
+        <circle cx="48" cy="4" r="2.2" fill="#22d3ee" />
+        <circle cx="4" cy="48" r="2.2" fill="#ec4899" />
+      </svg>
+    )}
+    {variant === 'sakura' && (
+      <svg viewBox="0 0 56 56" width="52" height="52" fill="none" aria-hidden="true">
+        <path
+          d="M5 46 C6 22, 22 6, 46 5"
+          stroke="#f9a8d4"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M11 38 C12 22, 22 12, 38 11"
+          stroke="#fde68a"
+          strokeWidth="1"
+          strokeLinecap="round"
+          opacity="0.82"
+        />
+        <circle cx="44" cy="7" r="2" fill="#fbcfe8" />
+        <circle cx="7" cy="44" r="2" fill="#fbcfe8" />
+      </svg>
+    )}
+    {variant === 'streak' && (
+      <svg viewBox="0 0 56 56" width="52" height="52" fill="none" aria-hidden="true">
+        <path
+          d="M5 42 L5 12 L12 5 L42 5"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12 30 L12 15 L15 12 L30 12"
+          stroke="#ffffff"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          opacity="0.78"
+        />
+        <polygon points="10,10 18,12 12,18" fill="#ffffff" />
+      </svg>
+    )}
+  </div>
+);
+
 const AstralCornerBladeSigil: React.FC<{ pos: 'tl' | 'tr' | 'bl' | 'br' }> = ({ pos }) => (
   <div className={`ccj-vfx-eclipse-corner ${pos}`}>
     <span className="ccj-vfx-cheer-spark ccj-vfx-eclipse-flare" />
@@ -981,10 +1218,25 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
 
           {activeBorderStyle === 'vb_galaxy_nebula' && (
             <>
+              <ViewportEnergyRails variant="galaxy" />
+              <ViewportCornerFiligree pos="tl" variant="galaxy" />
+              <ViewportCornerFiligree pos="tr" variant="galaxy" />
+              <ViewportCornerFiligree pos="bl" variant="galaxy" />
+              <ViewportCornerFiligree pos="br" variant="galaxy" />
               <span className="ccj-vfx-nebula-blob tl" />
               <span className="ccj-vfx-nebula-blob tr" />
               <span className="ccj-vfx-nebula-blob bl" />
               <span className="ccj-vfx-nebula-blob br" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_streak_aura' && (
+            <>
+              <ViewportEnergyRails variant="streak" />
+              <ViewportCornerFiligree pos="tl" variant="streak" />
+              <ViewportCornerFiligree pos="tr" variant="streak" />
+              <ViewportCornerFiligree pos="bl" variant="streak" />
+              <ViewportCornerFiligree pos="br" variant="streak" />
             </>
           )}
 
@@ -1005,6 +1257,11 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
 
           {activeBorderStyle === 'vb_frost_ice' && (
             <>
+              <ViewportEnergyRails variant="frost" />
+              <ViewportCornerFiligree pos="tl" variant="frost" />
+              <ViewportCornerFiligree pos="tr" variant="frost" />
+              <ViewportCornerFiligree pos="bl" variant="frost" />
+              <ViewportCornerFiligree pos="br" variant="frost" />
               <span className="ccj-vfx-frost-corner tl" />
               <span className="ccj-vfx-frost-corner tr" />
               <span className="ccj-vfx-frost-corner bl" />
@@ -1014,6 +1271,11 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
 
           {activeBorderStyle === 'vb_sakura_petals' && (
             <>
+              <ViewportEnergyRails variant="sakura" />
+              <ViewportCornerFiligree pos="tl" variant="sakura" />
+              <ViewportCornerFiligree pos="tr" variant="sakura" />
+              <ViewportCornerFiligree pos="bl" variant="sakura" />
+              <ViewportCornerFiligree pos="br" variant="sakura" />
               {(['tl', 'tr', 'bl', 'br'] as const).map(pos => (
                 <div key={pos} className={`ccj-vfx-corner-cluster ${pos}`}>
                   <span className="ccj-vfx-cheer-spark" />
@@ -1025,10 +1287,11 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
 
           {activeBorderStyle === 'vb_cyber_circuit' && (
             <>
-              <span className="ccj-vfx-circuit-bracket tl" />
-              <span className="ccj-vfx-circuit-bracket tr" />
-              <span className="ccj-vfx-circuit-bracket bl" />
-              <span className="ccj-vfx-circuit-bracket br" />
+              <ViewportEnergyRails variant="cyber" />
+              <ViewportCornerFiligree pos="tl" variant="cyber" />
+              <ViewportCornerFiligree pos="tr" variant="cyber" />
+              <ViewportCornerFiligree pos="bl" variant="cyber" />
+              <ViewportCornerFiligree pos="br" variant="cyber" />
             </>
           )}
 
@@ -1042,6 +1305,66 @@ export const ViewportVfxLayer: React.FC<ViewportVfxLayerProps> = ({
               <AstralCornerBladeSigil pos="tr" />
               <AstralCornerBladeSigil pos="bl" />
               <AstralCornerBladeSigil pos="br" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_void_infinity' && (
+            <>
+              <ViewportEnergyRails variant="void_infinity" />
+              <ViewportCornerFiligree pos="tl" variant="void_infinity" />
+              <ViewportCornerFiligree pos="tr" variant="void_infinity" />
+              <ViewportCornerFiligree pos="bl" variant="void_infinity" />
+              <ViewportCornerFiligree pos="br" variant="void_infinity" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_jade_dragon' && (
+            <>
+              <ViewportEnergyRails variant="jade_dragon" />
+              <ViewportCornerFiligree pos="tl" variant="jade_dragon" />
+              <ViewportCornerFiligree pos="tr" variant="jade_dragon" />
+              <ViewportCornerFiligree pos="bl" variant="jade_dragon" />
+              <ViewportCornerFiligree pos="br" variant="jade_dragon" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_solar_phoenix' && (
+            <>
+              <ViewportEnergyRails variant="solar_phoenix" />
+              <ViewportCornerFiligree pos="tl" variant="solar_phoenix" />
+              <ViewportCornerFiligree pos="tr" variant="solar_phoenix" />
+              <ViewportCornerFiligree pos="bl" variant="solar_phoenix" />
+              <ViewportCornerFiligree pos="br" variant="solar_phoenix" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_thunder_sovereign' && (
+            <>
+              <ViewportEnergyRails variant="thunder_sovereign" />
+              <ViewportCornerFiligree pos="tl" variant="thunder_sovereign" />
+              <ViewportCornerFiligree pos="tr" variant="thunder_sovereign" />
+              <ViewportCornerFiligree pos="bl" variant="thunder_sovereign" />
+              <ViewportCornerFiligree pos="br" variant="thunder_sovereign" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_glacial_seraph' && (
+            <>
+              <ViewportEnergyRails variant="glacial_seraph" />
+              <ViewportCornerFiligree pos="tl" variant="glacial_seraph" />
+              <ViewportCornerFiligree pos="tr" variant="glacial_seraph" />
+              <ViewportCornerFiligree pos="bl" variant="glacial_seraph" />
+              <ViewportCornerFiligree pos="br" variant="glacial_seraph" />
+            </>
+          )}
+
+          {activeBorderStyle === 'vb_blood_moon_rose' && (
+            <>
+              <ViewportEnergyRails variant="blood_moon_rose" />
+              <ViewportCornerFiligree pos="tl" variant="blood_moon_rose" />
+              <ViewportCornerFiligree pos="tr" variant="blood_moon_rose" />
+              <ViewportCornerFiligree pos="bl" variant="blood_moon_rose" />
+              <ViewportCornerFiligree pos="br" variant="blood_moon_rose" />
             </>
           )}
         </div>

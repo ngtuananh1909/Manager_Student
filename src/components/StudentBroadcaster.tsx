@@ -70,7 +70,8 @@ export const StudentBroadcaster: React.FC = () => {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           cursor: 'always',
-          displaySurface: 'monitor'
+          displaySurface: 'monitor',
+          frameRate: { ideal: 30, max: 30 }
         } as any,
         audio: false
       });
@@ -196,7 +197,7 @@ export const StudentBroadcaster: React.FC = () => {
     let monitorActive = false;
     let monitorPaused = false;
     let gridFps = 1;
-    let focusFps = 6;
+    let focusFps = 30;
     let focusUserId: string | null = null;
     let activePageUserIds: string[] | null = null;
 
@@ -259,13 +260,15 @@ export const StudentBroadcaster: React.FC = () => {
 
     const getEffectiveIntervalMs = (): number => {
       if (isThisStudentFocused()) {
-        return Math.max(125, Math.round(1000 / Math.max(5, Math.min(8, focusFps))));
+        const safeFocusFps = Math.max(1, Math.min(30, focusFps || 30));
+        return Math.max(33, Math.round(1000 / safeFocusFps));
       }
+      const safeFps = Math.max(0.25, Math.min(30, gridFps || 1));
+      const gridInterval = Math.max(33, Math.round(1000 / safeFps));
       if (Date.now() < burstUntil) {
-        return 500; // 2 FPS during 5s alert burst
+        return Math.min(500, gridInterval); // At least 2 FPS during 5s alert burst
       }
-      const safeFps = Math.max(0.25, Math.min(2, gridFps || 1));
-      return Math.round(1000 / safeFps);
+      return gridInterval;
     };
 
     const emitBinaryFrame = (
@@ -317,7 +320,7 @@ export const StudentBroadcaster: React.FC = () => {
           await captureAndEmit();
         }
         const elapsed = Date.now() - startTime;
-        const nextDelay = Math.max(40, getEffectiveIntervalMs() - elapsed);
+        const nextDelay = Math.max(10, getEffectiveIntervalMs() - elapsed);
         scheduleNextCapture(nextDelay);
       }, delay);
     };
@@ -355,6 +358,8 @@ export const StudentBroadcaster: React.FC = () => {
     const handleMonitorConfig = (cfg: any) => {
       if (!cfg || typeof cfg !== 'object') return;
       const wasStreaming = shouldStreamNow();
+      const prevGridFps = gridFps;
+      const prevFocusFps = focusFps;
       if (cfg.active !== undefined) monitorActive = Boolean(cfg.active);
       if (cfg.paused !== undefined) monitorPaused = Boolean(cfg.paused);
       if (typeof cfg.fps === 'number' && cfg.fps > 0) gridFps = cfg.fps;
@@ -371,7 +376,7 @@ export const StudentBroadcaster: React.FC = () => {
           clearTimeout(timerId);
           timerId = null;
         }
-      } else if (!wasStreaming || isThisStudentFocused()) {
+      } else if (!wasStreaming || isThisStudentFocused() || gridFps !== prevGridFps || focusFps !== prevFocusFps) {
         scheduleNextCapture(0);
       }
     };

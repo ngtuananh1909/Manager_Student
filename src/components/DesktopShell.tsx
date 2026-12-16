@@ -1006,7 +1006,7 @@ export const DesktopShell: React.FC<Props> = ({ activeTab, setActiveTab, childre
                     }}
                   >
                     <History size={14} style={{ color: 'var(--primary-light)' }} />
-                    <span>Update Logs v2.1.3</span>
+                    <span>Update Logs v2.1.5</span>
                   </button>
 
                   <button

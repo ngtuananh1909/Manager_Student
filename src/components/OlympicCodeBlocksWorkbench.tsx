@@ -2871,7 +2871,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
         )}
 
         {showingCombinedDoc ? (
-          <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: 'var(--sb-bg)' }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--sb-bg)' }}>
             <StatementViewer
               key={`contest_stmt_${contest.id}_${statementReloadKey}`}
               url={resolveApiUrl(contest.pdfUrl || contest.statementPdf)}
@@ -2884,7 +2884,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
             />
           </div>
         ) : activeProb ? (
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             <ProblemStatementReader
               key={`prob_reader_${activeProb.id}_${statementReloadKey}`}
               title={activeProb.title}
@@ -3187,7 +3187,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
             </div>
             <div
               className={`win-timer-chip ${remainingSeconds !== null && remainingSeconds < 300 ? 'is-urgent' : ''}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '1px 8px', borderRadius: '4px', background: remainingSeconds !== null && remainingSeconds < 300 ? '#991B1B' : 'rgba(0,0,0,0.35)', fontFamily: 'Consolas, monospace', fontWeight: 700, fontSize: '12px' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '1px 8px', borderRadius: '4px', fontFamily: 'Consolas, monospace', fontWeight: 700, fontSize: '12px' }}
             >
               <Timer size={12} /> <span>{formatTimer(remainingSeconds)}</span>
             </div>
@@ -3737,7 +3737,7 @@ export const OlympicCodeBlocksWorkbench: React.FC<OlympicCodeBlocksWorkbenchProp
 
             <div
               className={`win-timer-chip ${remainingSeconds !== null && remainingSeconds < 300 ? 'is-urgent' : ''}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: remainingSeconds !== null && remainingSeconds < 300 ? '#991B1B' : 'rgba(15, 23, 42, 0.9)', border: '1px solid rgba(255,255,255,0.22)', padding: '4px 10px', borderRadius: '5px', fontFamily: 'Consolas, monospace', fontSize: '12.5px', fontWeight: 700 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '5px', fontFamily: 'Consolas, monospace', fontSize: '12.5px', fontWeight: 700 }}
               title="Thời gian làm bài Olympic còn lại"
             >
               <Timer size={13} />

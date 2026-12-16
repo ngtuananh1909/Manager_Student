@@ -23,8 +23,56 @@ interface VersionRelease {
 
 const RELEASES: VersionRelease[] = [
   {
+    version: 'v2.1.5',
+    tag: 'Mới nhất · So với v2.1.4',
+    summary:
+      'Nâng cấp toàn diện hệ thống hiệu ứng lên GPU WebGL GLSL Shader thời gian thực, thẻ bài Hall of Fame 3D Holographic Foil, điêu khắc lại toàn bộ Khung Avatar & Viền Màn Hình kèm 6 bộ khung Huyền Thoại mới miễn phí, nâng tốc độ chia sẻ màn hình Live Monitor lên 30 FPS và khắc phục triệt để các lỗi USB / Đồng hồ / Xem trước đề trong Phòng Thi Olympic.',
+    groups: [
+      {
+        title: 'Hiệu Ứng GPU WebGL GLSL & Hall of Fame 3D Holographic Foil',
+        icon: 'vfx',
+        items: [
+          'Tích hợp động cơ shader GPU WebGL1 GLSL thuần (WebGLVfxCanvas, không phụ thuộc thư viện nặng) với 3 chế độ hiệu ứng riêng: Nhật Thực Trảm Không (eclipse_sever), Triệu Hồi Tinh Tú (celestial_summon) và Cực Quang Lăng Kính (prism_aurora).',
+          'Kết nối trực tiếp WebGL Shader vào màn hình chúc mừng AC / Lên hạng (Celebration3D) và Quay Gacha (GachaReveal3DModal) cho các bậc từ Expert trở lên, đồng bộ nhịp beat và góc nghiêng chuột parallax thời gian thực.',
+          'Tự động tôn trọng video cutscene cá nhân, chế độ giảm chuyển động (Reduced Motion), tắt 3D và chế độ Tập trung Thi chính thức (Exam Focus), đồng thời giải phóng ngữ cảnh GPU sạch sẽ khi đóng.',
+          'Nâng cấp thẻ thành viên Hall of Fame với hiệu ứng 3D Holographic Foil nghiêng theo con trỏ chuột và ánh quang phổ hiếm cho các bậc cao.',
+        ],
+      },
+      {
+        title: 'Điêu Khắc 3D Toàn Bộ Khung & Thêm 6 Bộ Khung Huyền Thoại Mới',
+        icon: 'trophy',
+        items: [
+          'Nâng cấp toàn bộ Khung Avatar (Specialist → Legendary Grandmaster) với lớp chạm khắc SVG 3D, ánh gương quét chéo mặt khung, đổ bóng kim loại nổi và vương miện/huy hiệu đỉnh khung sắc nét.',
+          'Nâng cấp toàn bộ 5 Viền Màn Hình hiện có (Galaxy Nebula, Frost Ice, Cyber Circuit, Sakura Petals, Streak Aura) với 4 họa tiết góc điêu khắc SVG và 4 thanh năng lượng chạy dọc 4 cạnh, tự đổi màu theo chuỗi AC.',
+          'Bổ sung 6 bộ khung Huyền Thoại mới hoàn toàn (đủ cả Khung Avatar 3D + Viền Màn Hình đồng bộ, mở sẵn miễn phí): Hư Không Vô Cực, Bạch Long Ngọc Bích, Phượng Hoàng Thánh Hỏa, Lôi Thần Tinh Vực, Thiên Nga Băng Tuyết và Hoa Hồng Huyết Nguyệt.',
+          'Nâng tổng danh mục lên 133 vật phẩm (27 Khung Avatar, 13 Viền Màn Hình, 27 vật phẩm miễn phí mặc định) mà vẫn giữ nguyên tỉ lệ rơi và 106 vật phẩm trong hồ Gacha.',
+          'Tự động ẩn họa tiết góc viền khi ở chế độ IDE toàn màn hình, tắt 3D hoặc đang trong kỳ thi chính thức.',
+        ],
+      },
+      {
+        title: 'Live Monitor — Chia Sẻ Màn Hình Siêu Mượt Lên Tới 30 FPS',
+        icon: 'shield',
+        items: [
+          'Mở rộng tốc độ khung hình Live Monitor lên tới 30 FPS ở cả chế độ Lưới tổng quan (0.5 / 1 / 2 / 5 / 15 / 30 FPS) và chế độ Phóng to 1 học sinh (6 / 15 / 30 FPS, mặc định 30 FPS).',
+          'Bổ sung sự kiện đồng bộ thời gian thực monitor:set_focus_fps giữa máy giáo viên và máy học sinh.',
+          'Nâng trần ghi hình getDisplayMedia và hạ ngưỡng trễ vòng lặp gửi ảnh trên StudentBroadcaster (40ms → 10ms) giúp quan sát màn hình học sinh mượt như video trực tiếp qua LAN.',
+        ],
+      },
+      {
+        title: 'Phòng Thi Olympic Sandbox — Sửa Lỗi USB, Đồng Hồ & Xem Trước Đề',
+        icon: 'ide',
+        items: [
+          'Khắc phục lỗi cửa sổ USB Thu Bài tự đóng ngay khi vừa bật trong chế độ Sandbox (sửa điều kiện đồng bộ timer grace và bổ sung kiểm tra mousedown/click trên lớp nền AppModal).',
+          'Mở khóa nút "Ký xác nhận kết thúc (0 bài)" kèm hộp thoại xác nhận rõ ràng và cơ chế tự động thoát an toàn khi hết giờ grace, đảm bảo học sinh không bao giờ bị kẹt trong cửa sổ USB khi chưa có tệp hợp lệ.',
+          'Sửa lỗi thanh đồng hồ đếm ngược bị chữ trắng trên nền trắng khi app đang dùng theme Sáng / Cozy (tách khỏi bộ lọc inline style toàn cục, cố định nền tối #0f172a với chữ vàng sáng #fde047 và nền đỏ khi còn dưới 5 phút).',
+          'Sửa 4 lỗi ở cửa sổ Xem Trước Đề (Preview / Đề Thi Chính Thức): đồng bộ nút đổi Sáng/Tối vào ProblemStatementReader, bật lại khả năng bôi đen/sao chép chữ đề bài, tự động hiển thị fallbackHtml (statementHtml) khi bài chưa có mô tả thuần, bổ sung hiển thị phần Giải thích dưới Ví dụ mẫu và bỏ thanh cuộn kép khi xem Đề gốc PDF.',
+        ],
+      },
+    ],
+  },
+  {
     version: 'v2.1.4',
-    tag: 'Mới nhất · So với v2.1.3',
+    tag: 'So với v2.1.3',
     summary:
       'Tích hợp chế độ Olympic OS Sandbox ngay trong Phòng Tự Luyện (/sandbox) kèm Drag-to-Edge Snap Assist & phím tắt cửa sổ; nâng cấp Live Monitor thành Interactive Control Center (ghim học sinh, lọc theo ghim, chuyển nhanh Prev/Next trong Inspector); và bổ sung chế độ Xem trước kỳ thi như học sinh (Preview as Student) trong Quản lý Kỳ Thi.',
     groups: [
@@ -235,7 +283,7 @@ function renderGroupIcon(icon: LogGroup['icon']) {
 }
 
 export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClose }) => {
-  const [selectedVersion, setSelectedVersion] = useState<string>('v2.1.3');
+  const [selectedVersion, setSelectedVersion] = useState<string>('v2.1.5');
   const { pathname } = useLocation();
   const prevPathRef = useRef(pathname);
 
@@ -258,7 +306,7 @@ export const UpdateLogsModal: React.FC<UpdateLogsModalProps> = ({ isOpen, onClos
       onClose={onClose}
       icon={<Layers size={18} style={{ color: accentLight }} />}
       title="Nhật ký cập nhật (Update Logs)"
-      subtitle="So sánh thay đổi giữa phiên bản v2.1.3 và v2.0.0"
+      subtitle="Lịch sử cập nhật phiên bản mới nhất v2.1.5"
       maxWidth={760}
       maxHeight="84vh"
       className="glass-panel animate-fade-in"

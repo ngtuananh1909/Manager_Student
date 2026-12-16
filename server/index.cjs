@@ -485,8 +485,9 @@ let monitorGridFps = 1; // Configurable CCTV grid FPS: 0.5 | 1 | 2
 let monitorPaused = false;
 const monitorPageUsersBySocket = new Map(); // hostSocketId -> Set<string>
 
-const ALLOWED_MONITOR_GRID_FPS = new Set([0.5, 1, 2]);
-const MONITOR_FOCUS_FPS = 6;
+const ALLOWED_MONITOR_GRID_FPS = new Set([0.5, 1, 2, 5, 15, 30]);
+const ALLOWED_MONITOR_FOCUS_FPS = new Set([6, 15, 30]);
+let monitorFocusFps = 30;
 const MAX_SCREEN_FRAME_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
 
 function getActiveStudentCount() {
@@ -504,7 +505,7 @@ const STREAM_TIERS = {
   HIDDEN: { fps: 0, intervalMs: 0, width: 320, height: 180, quality: 50 },
   GRID_VISIBLE: { fps: 1, intervalMs: 1000, width: 320, height: 180, quality: 50 },
   HOVER_OR_BURST: { fps: 3, intervalMs: 333, width: 640, height: 360, quality: 60 },
-  FOCUS_MODAL: { fps: MONITOR_FOCUS_FPS, intervalMs: Math.round(1000 / MONITOR_FOCUS_FPS), width: 960, height: 540, quality: 70 }
+  FOCUS_MODAL: { fps: 30, intervalMs: Math.round(1000 / 30), width: 960, height: 540, quality: 70 }
 };
 
 const studentTiers = new Map(); // userId -> 'HIDDEN' | 'GRID_VISIBLE' | 'HOVER_OR_BURST' | 'FOCUS_MODAL'
@@ -538,7 +539,7 @@ function buildMonitorConfigPayload() {
   return {
     active: activeMonitorViewers > 0 && !monitorPaused,
     fps: monitorGridFps,
-    focusFps: MONITOR_FOCUS_FPS,
+    focusFps: monitorFocusFps,
     paused: monitorPaused,
     focusUserId: currentFocusedStudentId,
     activePageUserIds
@@ -554,7 +555,14 @@ function getCaptureProfileForStudent(userId) {
     return { tier: 'HIDDEN', active: false, fps: 0, intervalMs: 0, width: 320, height: 180, quality: 50, isFocused: false };
   }
   if (isFocused) {
-    return { tier: 'FOCUS_MODAL', active: true, ...STREAM_TIERS.FOCUS_MODAL, isFocused: true };
+    return {
+      tier: 'FOCUS_MODAL',
+      active: true,
+      ...STREAM_TIERS.FOCUS_MODAL,
+      fps: monitorFocusFps,
+      intervalMs: Math.max(33, Math.round(1000 / monitorFocusFps)),
+      isFocused: true
+    };
   }
   if (!isOnVisiblePage) {
     return { tier: 'HIDDEN', active: false, fps: 0, intervalMs: 0, width: 320, height: 180, quality: 50, isFocused: false };
@@ -724,12 +732,21 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Host controls grid FPS (0.5 | 1 | 2 FPS)
+  // Host controls grid FPS (0.5 | 1 | 2 | 5 | 15 | 30 FPS)
   socket.on('monitor:set_fps', (data) => {
     if (user.role !== 'host') return;
     const reqFps = Number(data && data.fps);
     if (!ALLOWED_MONITOR_GRID_FPS.has(reqFps)) return;
     monitorGridFps = reqFps;
+    broadcastDynamicCaptureState();
+  });
+
+  // Host controls focus-inspect FPS (6 | 15 | 30 FPS)
+  socket.on('monitor:set_focus_fps', (data) => {
+    if (user.role !== 'host') return;
+    const reqFps = Number(data && data.fps);
+    if (!ALLOWED_MONITOR_FOCUS_FPS.has(reqFps)) return;
+    monitorFocusFps = reqFps;
     broadcastDynamicCaptureState();
   });
 
@@ -887,7 +904,7 @@ io.on('connection', (socket) => {
       timestamp: nowTs,
       isFocus: isFocused,
       isFocused,
-      fps: Number(data.fps) || (isFocused ? MONITOR_FOCUS_FPS : monitorGridFps),
+      fps: Number(data.fps) || (isFocused ? monitorFocusFps : monitorGridFps),
       activeWindow: data.activeWindow || 'ChauCaoJudge',
       burstReason: data.burstReason || null
     };

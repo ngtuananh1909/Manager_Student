@@ -120,6 +120,26 @@ const renderTierIcon = (tier: string, size = 16) => {
 const rarityColor = (r: string) => RARITY_COLOR[r] || RARITY_COLOR.COMMON;
 const tierStyle = (rating: number) => ({ ['--hof-tier' as string]: getRatingTier(rating).color }) as React.CSSProperties;
 
+const handleFoilMove = (e: React.MouseEvent<HTMLElement>) => {
+  const el = e.currentTarget;
+  const rect = el.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const rx = (e.clientX - rect.left) / rect.width;
+  const ry = (e.clientY - rect.top) / rect.height;
+  el.style.setProperty('--foil-x', `${(rx * 100).toFixed(1)}%`);
+  el.style.setProperty('--foil-y', `${(ry * 100).toFixed(1)}%`);
+  el.style.setProperty('--tilt-x', `${((0.5 - ry) * 7).toFixed(2)}deg`);
+  el.style.setProperty('--tilt-y', `${((rx - 0.5) * 9).toFixed(2)}deg`);
+};
+
+const handleFoilLeave = (e: React.MouseEvent<HTMLElement>) => {
+  const el = e.currentTarget;
+  el.style.setProperty('--foil-x', '50%');
+  el.style.setProperty('--foil-y', '50%');
+  el.style.setProperty('--tilt-x', '0deg');
+  el.style.setProperty('--tilt-y', '0deg');
+};
+
 const RatingSparkline: React.FC<{ points: number[]; color: string }> = ({ points, color }) => {
   if (points.length < 2) {
     return (
@@ -255,11 +275,13 @@ const ProfileModal: React.FC<{
   return (
     <div className="hof-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="hof-profile"
+        className="hof-profile hof-foil-surface"
         role="dialog"
         aria-modal="true"
         aria-label="Hồ sơ thành tích"
         style={profile ? tierStyle(profile.rating) : undefined}
+        onMouseMove={handleFoilMove}
+        onMouseLeave={handleFoilLeave}
       >
         <div className="hof-profile-cover">
           <button type="button" className="hof-close" onClick={onClose} aria-label="Đóng">
@@ -419,7 +441,7 @@ const ProfileModal: React.FC<{
                         {profile.badges.map((b) => (
                           <div
                             key={b.id}
-                            className={`hof-badge ${profile.featuredBadgeIds.includes(b.id) ? 'is-featured' : ''}`}
+                            className={`hof-badge ${profile.featuredBadgeIds.includes(b.id) ? 'is-featured' : ''} ${b.rarity === 'LEGENDARY' || b.rarity === 'MYTHIC' ? 'is-rare-glow' : ''}`}
                             style={{ ['--hof-rarity' as string]: rarityColor(b.rarity) } as React.CSSProperties}
                             title={b.description}
                           >
@@ -618,8 +640,10 @@ export const HallOfFameView: React.FC = () => {
                   <button
                     key={e.userId}
                     type="button"
-                    className="hof-card"
+                    className="hof-card hof-foil-surface"
                     style={tierStyle(e.rating)}
+                    onMouseMove={handleFoilMove}
+                    onMouseLeave={handleFoilLeave}
                     onClick={() => setOpen({ userId: e.userId, edit: false })}
                   >
                     <div className="hof-card-head">

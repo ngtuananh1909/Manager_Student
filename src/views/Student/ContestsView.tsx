@@ -732,6 +732,7 @@ export const ContestsView: React.FC = () => {
     };
 
     const targetEndTime = getTargetTime() + extraTimeMs;
+    let wasInOlympicGrace = false;
 
     const updateTimer = () => {
       const now = getServerNow ? getServerNow() : Date.now();
@@ -772,6 +773,7 @@ export const ContestsView: React.FC = () => {
 
         if (inGrace) {
           // Chế độ Olympic Truyền Thống: giữ nguyên bàn máy thi & bật UI Thu Bài trong 5 phút ân hạn
+          wasInOlympicGrace = true;
           setIsOlympicTimeUpGrace(true);
           setShowOlympicSubmitModal(true);
           return;
@@ -781,7 +783,9 @@ export const ContestsView: React.FC = () => {
       }
 
       if (diffSec === 0) {
-        if (isOlympicContest) {
+        if (isOlympicContest && wasInOlympicGrace) {
+          // Chỉ tự đóng modal 1 lần đúng thời điểm hết 5 phút ân hạn, không đóng đè modal USB học sinh vừa bấm mở
+          wasInOlympicGrace = false;
           setIsOlympicTimeUpGrace(false);
           setShowOlympicSubmitModal(false);
         }

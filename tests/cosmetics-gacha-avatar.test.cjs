@@ -104,12 +104,12 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   });
 
-  it('1. 8-tier Codeforces catalog has exact 121 items across 7 categories (97 core slots + 24 VFX slots), weights=1000, 12 presets & LGM shards-only', () => {
+  it('1. 8-tier Codeforces catalog has exact 133 items across 7 categories (103 core slots + 30 VFX slots), weights=1000, 12 presets & LGM shards-only', () => {
     assert.equal(catalog.RARITY_TIERS.length, 8);
     assert.equal(catalog.TOTAL_GACHA_WEIGHT, 1000);
     assert.equal(catalog.COSMETIC_CATEGORIES.length, 7);
-    assert.equal(catalog.COSMETIC_ITEMS.length, 121);
-    assert.equal(catalog.DEFAULT_FREE_ITEM_IDS.length, 15);
+    assert.equal(catalog.COSMETIC_ITEMS.length, 133);
+    assert.equal(catalog.DEFAULT_FREE_ITEM_IDS.length, 27);
     assert.equal(catalog.AVATAR_PRESETS.length, 12);
 
     // Every Gacha pool tier must strictly exclude isDefaultFree items (106 gacha items total)
@@ -148,7 +148,7 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
     const legacyCategoryCount = catalog.COSMETIC_ITEMS.filter(
       it => ['ac_effect', 'avatar_frame', 'nameplate', 'profile_aura'].includes(it.category)
     ).length;
-    assert.equal(legacyCategoryCount, 97);
+    assert.equal(legacyCategoryCount, 103);
 
     const expectedNewIds = [
       'ac_anime_eclipse_sever',
@@ -158,10 +158,14 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
       'ac_anime_sololeveling_arise', 'ac_anime_demonslayer_hinokami', 'ac_anime_sukuna_shrine',
       'ac_anime_naruto_rasenshuriken', 'ac_anime_aot_paths', 'ac_anime_onepiece_gear5',
       'ac_anime_bleach_tensa', 'ac_anime_eva_horizon',
-      'frame_eclipse_sever', 'name_eclipse_sever', 'aura_eclipse_sever',
+      'frame_eclipse_sever', 'frame_void_infinity', 'frame_jade_dragon', 'frame_solar_phoenix',
+      'frame_thunder_sovereign', 'frame_glacial_seraph', 'frame_blood_moon_rose',
+      'name_eclipse_sever', 'aura_eclipse_sever',
       'tk_eclipse_sever', 'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula', 'tk_pixel_parade',
       'tk_constellation_laser', 'tk_golden_code_rain', 'tk_prism_shatter', 'tk_arcane_lightning', 'tk_black_hole',
-      'vb_eclipse_sever', 'vb_cute_corners', 'vb_sakura_petals', 'vb_frost_ice', 'vb_streak_aura', 'vb_cyber_circuit', 'vb_galaxy_nebula',
+      'vb_eclipse_sever', 'vb_void_infinity', 'vb_jade_dragon', 'vb_solar_phoenix',
+      'vb_thunder_sovereign', 'vb_glacial_seraph', 'vb_blood_moon_rose',
+      'vb_cute_corners', 'vb_sakura_petals', 'vb_frost_ice', 'vb_streak_aura', 'vb_cyber_circuit', 'vb_galaxy_nebula',
       'ct_eclipse_sever', 'ct_stardust', 'ct_cat_paws', 'ct_pastel_rainbow', 'ct_sakura_blossom', 'ct_cyber_plasma', 'ct_celestial_comet'
     ];
     for (const id of expectedNewIds) {
@@ -172,10 +176,18 @@ describe('Codeforces 8-Tier Gacha, Effects Shop, Pity, Avatar Security & DTO Enr
       'ac_anime_eclipse_sever',
       'ac_anime_gojo_purple',
       'frame_eclipse_sever',
+      'frame_void_infinity',
+      'frame_jade_dragon',
+      'frame_solar_phoenix',
+      'frame_thunder_sovereign',
+      'frame_glacial_seraph',
+      'frame_blood_moon_rose',
       'name_eclipse_sever',
       'aura_eclipse_sever',
       'tk_eclipse_sever', 'tk_kawaii_rain', 'tk_sakura_rainbow', 'tk_meteor_nebula',
-      'vb_eclipse_sever', 'vb_cute_corners', 'vb_sakura_petals',
+      'vb_eclipse_sever', 'vb_void_infinity', 'vb_jade_dragon', 'vb_solar_phoenix',
+      'vb_thunder_sovereign', 'vb_glacial_seraph', 'vb_blood_moon_rose',
+      'vb_cute_corners', 'vb_sakura_petals',
       'ct_eclipse_sever', 'ct_stardust', 'ct_cat_paws'
     ];
     assert.deepEqual([...catalog.DEFAULT_FREE_ITEM_IDS].sort(), [...expectedFreeIds].sort());
